@@ -1,0 +1,154 @@
+import XCTest
+@testable import mamer
+
+final class ArtworkResolverTests: XCTestCase {
+    /// Minimal in-memory FileSystem with a fake directory layout.
+    private final class FakeFS: FileSystem, @unchecked Sendable {
+        private var files: Set<String> = []
+        private var dirs: Set<String> = []
+        private var data: [String: Data] = [:]
+
+        func addFile(_ path: String) { files.insert(path) }
+        func addDir(_ path: String) { dirs.insert(path) }
+
+        func fileExists(atPath path: String, isDirectory: UnsafeMutablePointer<ObjCBool>?) -> Bool {
+            if files.contains(path) {
+                isDirectory?.pointee = false
+                return true
+            }
+            if dirs.contains(path) {
+                isDirectory?.pointee = true
+                return true
+            }
+            return false
+        }
+
+        func isExecutableFile(atPath path: String) -> Bool { false }
+
+        func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options: FileManager.DirectoryEnumerationOptions) throws -> [URL] {
+            let prefix = url.path.hasSuffix("/") ? url.path : url.path + "/"
+            return files
+                .filter { $0.hasPrefix(prefix) && $0 != prefix }
+                .map { URL(fileURLWithPath: $0) }
+                .sorted { $0.path < $1.path }
+        }
+
+        func createDirectory(at url: URL, withIntermediateDirectories createIntermediates: Bool) throws {
+            dirs.insert(url.path)
+        }
+
+        func removeItem(at url: URL) throws {
+            files.remove(url.path)
+        }
+
+        func readData(from url: URL) throws -> Data {
+            data[url.path] ?? Data()
+        }
+
+        func writeData(_ newData: Data, to url: URL, options: Data.WritingOptions) throws {
+            data[url.path] = newData
+            files.insert(url.path)
+        }
+    }
+
+    private func makeResolver(_ fs: FakeFS, artworkDirs: [String: [String]] = ["mame": ["/art"]]) -> ArtworkResolver {
+        ArtworkResolver(
+            artworkDirectories: artworkDirs,
+            paths: AppPaths(
+                supportDirectory: URL(fileURLWithPath: "/tmp/support"),
+                cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
+            ),
+            fs: fs
+        )
+    }
+
+    func testFlatFileInConfiguredDirectory() {
+        let fs = FakeFS()
+        fs.addFile("/art/pacman.png")
+        let resolver = makeResolver(fs)
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "pacman")?.path,
+            "/art/pacman.png"
+        )
+    }
+
+    func testFindsArtworkInMAMESnapSubdirectory() {
+        let fs = FakeFS()
+        fs.addDir("/art")
+        fs.addDir("/art/snap")
+        fs.addFile("/art/snap/pacman.png")
+        let resolver = makeResolver(fs)
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "pacman")?.path,
+            "/art/snap/pacman.png"
+        )
+    }
+
+    func testFindsArtworkInTitlesSubdirectory() {
+        let fs = FakeFS()
+        fs.addDir("/art")
+        fs.addDir("/art/titles")
+        fs.addFile("/art/titles/galaga.png")
+        let resolver = makeResolver(fs)
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "galaga")?.path,
+            "/art/titles/galaga.png"
+        )
+    }
+
+    func testFindsJpgVariant() {
+        let fs = FakeFS()
+        fs.addFile("/art/opwolf.jpg")
+        let resolver = makeResolver(fs)
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "opwolf")?.path,
+            "/art/opwolf.jpg"
+        )
+    }
+
+    func testCloneFallsBackToParentArtwork() {
+        let fs = FakeFS()
+        fs.addDir("/art/snap")
+        fs.addFile("/art/snap/pacman.png")
+        let resolver = makeResolver(fs)
+
+        // "puckman" is a clone of "pacman" and has no artwork of its own.
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "puckman", parentShortName: "pacman")?.path,
+            "/art/snap/pacman.png"
+        )
+    }
+
+    func testOwnArtworkWinsOverParent() {
+        let fs = FakeFS()
+        fs.addFile("/art/pacman.png")
+        fs.addFile("/art/puckman.png")
+        let resolver = makeResolver(fs)
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "puckman", parentShortName: "pacman")?.path,
+            "/art/puckman.png"
+        )
+    }
+
+    func testNumberedFolderConventionStillWorks() {
+        let fs = FakeFS()
+        fs.addDir("/art/pacman")
+        fs.addFile("/art/pacman/0000.png")
+        let resolver = makeResolver(fs)
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "pacman")?.path,
+            "/art/pacman/0000.png"
+        )
+    }
+
+    func testMissingArtworkReturnsNil() {
+        let resolver = makeResolver(FakeFS())
+        XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "doesnotexist"))
+    }
+}

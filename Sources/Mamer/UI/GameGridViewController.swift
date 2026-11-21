@@ -1,0 +1,177 @@
+import AppKit
+
+/// Shared grid behaviour for the desktop and cabinet library screens:
+/// collection data source/delegate, selection, launch/favorite actions, and
+/// library observation. Layout and chrome stay in the concrete controllers.
+@MainActor
+class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCollectionViewDelegate {
+    let library: GameLibrary
+    let favorites: FavoriteStore
+    let artworkLoader: ArtworkImageLoader
+    let collectionView = NSCollectionView()
+
+    private(set) var visibleGames: [GameDefinition] = []
+    private var libraryObserverToken: UUID?
+    private var favoritesObserverToken: UUID?
+
+    /// Notified when the selected game changes.
+    var onSelectionChange: ((GameDefinition?) -> Void)?
+    /// Called when the user asks to launch a game, with the light-gun mode
+    /// that applies to this screen.
+    var onLaunch: ((GameDefinition, Bool) -> Void)?
+
+    init(library: GameLibrary, favorites: FavoriteStore, artworkLoader: ArtworkImageLoader) {
+        self.library = library
+        self.favorites = favorites
+        self.artworkLoader = artworkLoader
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) not supported")
+    }
+
+    /// Whether launches from this screen pass light-gun configuration.
+    var launchLightGuns: Bool { false }
+
+    /// Configures the shared grid's layout, data source, delegate, and scroll
+    /// view. Subclasses add the scroll view (and any surrounding chrome).
+    func installCollectionView(
+        in scrollView: NSScrollView,
+        itemSize: NSSize,
+        sectionInset: NSEdgeInsets,
+        interitemSpacing: CGFloat,
+        lineSpacing: CGFloat,
+        background: NSColor
+    ) {
+        let layout = NSCollectionViewFlowLayout()
+        layout.itemSize = itemSize
+        layout.sectionInset = sectionInset
+        layout.minimumInteritemSpacing = interitemSpacing
+        layout.minimumLineSpacing = lineSpacing
+        collectionView.collectionViewLayout = layout
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(GameCellView.self, forItemWithIdentifier: GameCellView.identifier)
+        collectionView.isSelectable = true
+        collectionView.allowsMultipleSelection = false
+        collectionView.backgroundColors = [background]
+        scrollView.documentView = collectionView
+        scrollView.hasVerticalScroller = true
+        scrollView.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    /// Registers for library/favorites changes and performs the initial load.
+    /// Both controllers stay resident, so they reload on every notification.
+    func bindToLibrary() {
+        libraryObserverToken = library.addObserver { [weak self] in
+            self?.libraryDidChange()
+        }
+        favoritesObserverToken = favorites.addObserver { [weak self] in
+            self?.favoritesDidChange()
+        }
+        libraryDidChange()
+    }
+
+    /// Override to refresh screen-specific chrome.
+    func libraryDidChange() {}
+    func favoritesDidChange() {}
+
+    /// Removes observers before release. Call from the owner on the main
+    /// actor; `deinit` must not hop onto the main actor to do this.
+    func tearDown() {
+        if let libraryObserverToken {
+            library.removeObserver(libraryObserverToken)
+            self.libraryObserverToken = nil
+        }
+        if let favoritesObserverToken {
+            favorites.removeObserver(favoritesObserverToken)
+            self.favoritesObserverToken = nil
+        }
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    /// Replaces the visible games, reloads the grid, and restores the previous
+    /// selection by id when it still exists.
+    func setVisibleGames(_ games: [GameDefinition], restoringSelectionOf previous: GameDefinition?) {
+        visibleGames = games
+        collectionView.reloadData()
+        if let previous, let index = visibleGames.firstIndex(where: { $0.id == previous.id }) {
+            collectionView.selectItems(at: [IndexPath(item: index, section: 0)], scrollPosition: [])
+        }
+    }
+
+    var selectedGame: GameDefinition? {
+        guard let first = collectionView.selectionIndexPaths.first, first.item < visibleGames.count else {
+            return nil
+        }
+        return visibleGames[first.item]
+    }
+
+    /// Hook for subclasses that update status chrome on selection changes.
+    func selectionDidChange() {
+        onSelectionChange?(selectedGame)
+    }
+
+    func launchSelected() {
+        guard let game = selectedGame else { return }
+        NSLog("Mamer launchSelected: %@ (%@)", game.title, game.shortName)
+        onLaunch?(game, launchLightGuns)
+    }
+
+    func toggleFavoriteSelected() {
+        guard let game = selectedGame else { return }
+        favorites.toggle(game.id)
+    }
+
+    /// Returns the game whose grid cell contains a point in this view's
+    /// coordinate space. Used to map gun cursor positions onto games.
+    func gameAt(pointInView point: NSPoint) -> GameDefinition? {
+        let p = collectionView.convert(point, from: view)
+        guard let indexPath = collectionView.indexPathForItem(at: p),
+              indexPath.item < visibleGames.count else { return nil }
+        return visibleGames[indexPath.item]
+    }
+
+    /// Return/Enter; cabinet overrides this to activate a focused chip.
+    func handleReturnKey() {
+        launchSelected()
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 36, 76: // Return, Enter
+            handleReturnKey()
+        case 3: // F
+            toggleFavoriteSelected()
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    // MARK: - Collection data source / delegate
+
+    func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
+        visibleGames.count
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt indexPath: IndexPath) -> NSCollectionViewItem {
+        let item = collectionView.makeItem(withIdentifier: GameCellView.identifier, for: indexPath)
+        guard let cell = item as? GameCellView else { return item }
+        let game = visibleGames[indexPath.item]
+        cell.configure(game: game, loader: artworkLoader)
+        cell.onDoubleClick = { [weak self] in
+            guard let self else { return }
+            self.onLaunch?(game, self.launchLightGuns)
+        }
+        return cell
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
+        selectionDidChange()
+    }
+
+    func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
+        selectionDidChange()
+    }
+}

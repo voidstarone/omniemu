@@ -1,0 +1,328 @@
+import AppKit
+
+/// Full-screen game browser for cabinet mode. Deliberately separate layout
+/// from the desktop `LibraryViewController`: no sidebar, no status bar — a
+/// large grid plus two filter chip rows, all driven by d-pad, gun, and
+/// keyboard. Row 0 holds shootable category buttons (favorites plus one per
+/// facet); row 1 holds the selected category's option chips, with chevron
+/// buttons paging the strip when it overflows. Grid behaviour and model
+/// observation come from `GameGridViewController`.
+@MainActor
+final class CabinetLibraryViewController: GameGridViewController {
+    private let gridScrollView = NSScrollView()
+
+    // Filter strips: row 0 = category buttons, row 1 = the selected
+    // category's option chips.
+    private let stripsStack = NSStackView()
+    private var strips: [FilterChipStripView] = []
+    private var filterModel = CabinetFilterViewModel(facets: [])
+
+    // Filter focus (d-pad).
+    private(set) var filterModeActive = false
+    private var focusedRow = 0
+    private var focusedChip = 0
+
+    override var launchLightGuns: Bool { true }
+
+    /// Fired when the cabinet user presses B on the keyboard; the cabinet
+    /// window controller toggles the manual Sinden border override.
+    var onToggleSindenBorder: (() -> Void)?
+
+    override func loadView() {
+        // Constraint-based content. The cabinet window controller pins this
+        // view to the bezel's tube area with proportional constraints, so
+        // TAMIC must be off and no autoresizing-mask constraints may pin the
+        // view to a stale frame.
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 1280, height: 720))
+        root.translatesAutoresizingMaskIntoConstraints = false
+        root.wantsLayer = true
+        root.layer?.backgroundColor = NSColor(calibratedWhite: 0.05, alpha: 1).cgColor
+        view = root
+
+        // Filter chip strips.
+        stripsStack.translatesAutoresizingMaskIntoConstraints = false
+        stripsStack.orientation = .vertical
+        stripsStack.spacing = 2
+        root.addSubview(stripsStack)
+
+        // Grid.
+        installCollectionView(
+            in: gridScrollView,
+            itemSize: NSSize(width: 330, height: 286),
+            sectionInset: NSEdgeInsets(top: 12, left: 20, bottom: 20, right: 20),
+            interitemSpacing: 14,
+            lineSpacing: 14,
+            background: NSColor(calibratedWhite: 0.05, alpha: 1)
+        )
+        root.addSubview(gridScrollView)
+
+        NSLayoutConstraint.activate([
+            stripsStack.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            stripsStack.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            stripsStack.topAnchor.constraint(equalTo: root.topAnchor, constant: 6),
+
+            gridScrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            gridScrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            gridScrollView.topAnchor.constraint(equalTo: stripsStack.bottomAnchor),
+            gridScrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+        ])
+
+        bindToLibrary()
+    }
+
+    override func libraryDidChange() {
+        reload()
+    }
+
+    override func favoritesDidChange() {
+        reload()
+    }
+
+    // MARK: - Data
+
+    private func reload() {
+        let previous = selectedGame
+        filterModel = CabinetFilterViewModel(
+            facets: library.filterFacets,
+            state: filterModel.state,
+            selectedCategory: filterModel.selectedCategory
+        )
+        let onActivate: (CabinetFilterChip.Action) -> Void = { [weak self] action in
+            self?.applyFilterChip(action)
+        }
+        rebuildStrips(onActivate: onActivate)
+
+        var filter = filterModel.state
+        filter.search = ""
+        setVisibleGames(library.filtered(filter), restoringSelectionOf: previous)
+
+        focusedRow = min(focusedRow, max(0, filterModel.rows.count - 1))
+        focusedChip = min(focusedChip, max(0, filterModel.rows[focusedRow].count - 1))
+        refreshFocusVisuals()
+        onSelectionChange?(selectedGame)
+    }
+
+    private func rebuildStrips(onActivate: @escaping (CabinetFilterChip.Action) -> Void) {
+        for view in stripsStack.arrangedSubviews {
+            stripsStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        strips = filterModel.rows.map { chips in
+            let strip = FilterChipStripView()
+            strip.translatesAutoresizingMaskIntoConstraints = false
+            strip.configure(chips: chips, onActivate: onActivate)
+            // Add to the stack first: constraints that reference the stack
+            // need a common ancestor with it.
+            stripsStack.addArrangedSubview(strip)
+            NSLayoutConstraint.activate([
+                strip.heightAnchor.constraint(equalToConstant: 44),
+                strip.leadingAnchor.constraint(equalTo: stripsStack.leadingAnchor),
+                strip.trailingAnchor.constraint(equalTo: stripsStack.trailingAnchor),
+            ])
+            return strip
+        }
+    }
+
+    // MARK: - Filter chips
+
+    private func applyFilterChip(_ action: CabinetFilterChip.Action) {
+        let selectsCategory: Bool
+        switch action {
+        case .selectCategory: selectsCategory = true
+        case .toggleFavorites, .toggle: selectsCategory = false
+        }
+        filterModel.apply(action)
+        reload()
+        if selectsCategory {
+            // Focus drops into the freshly shown chip row.
+            focusedRow = 1
+            focusedChip = 0
+            refreshFocusVisuals()
+            scrollFocusedChipIntoView()
+        }
+    }
+
+    private var focusedStrip: FilterChipStripView? {
+        guard strips.indices.contains(focusedRow) else { return nil }
+        return strips[focusedRow]
+    }
+
+    private func refreshFocusVisuals() {
+        for (row, strip) in strips.enumerated() {
+            strip.setFocusedIndex(filterModeActive && row == focusedRow ? focusedChip : nil)
+        }
+    }
+
+    // MARK: - Filter focus (d-pad)
+
+    /// Moves the d-pad focus from the grid into the filter chips.
+    func enterFilterMode() {
+        guard !filterModeActive else { return }
+        filterModeActive = true
+        refreshFocusVisuals()
+        scrollFocusedChipIntoView()
+    }
+
+    func exitFilterMode() {
+        filterModeActive = false
+        refreshFocusVisuals()
+        focusGrid()
+    }
+
+    /// D-pad while filter mode is active. Horizontal moves across a row,
+    /// vertical switches between the category row and the option chip row;
+    /// moving down past the chip row drops back into the grid.
+    func moveFilterFocus(dx: Int, dy: Int) {
+        guard filterModeActive, !filterModel.rows.isEmpty else { return }
+        if dx != 0 {
+            let count = filterModel.rows[focusedRow].count
+            guard count > 0 else { return }
+            focusedChip = min(max(focusedChip + dx, 0), count - 1)
+        }
+        if dy > 0 {
+            // Up: toward the category row (row 0); nothing above it.
+            if focusedRow > 0 {
+                focusedRow -= 1
+            }
+        } else if dy < 0 {
+            // Down: the option chip row, then back into the grid.
+            if focusedRow < filterModel.rows.count - 1 {
+                focusedRow += 1
+            } else {
+                exitFilterMode()
+                return
+            }
+        }
+        focusedChip = min(focusedChip, max(0, filterModel.rows[focusedRow].count - 1))
+        refreshFocusVisuals()
+        scrollFocusedChipIntoView()
+    }
+
+    /// A on the d-pad: toggle/select the focused chip.
+    func activateFilter() {
+        guard filterModeActive else { return }
+        focusedStrip?.activateChip(at: focusedChip)
+    }
+
+    private func scrollFocusedChipIntoView() {
+        focusedStrip?.scrollToChip(at: focusedChip)
+    }
+
+    // MARK: - Grid
+
+    private var selectedIndex: Int? {
+        guard let first = collectionView.selectionIndexPaths.first else { return nil }
+        return first.item < visibleGames.count ? first.item : nil
+    }
+
+    /// Makes the grid the key view so arrow keys navigate selection.
+    func focusGrid() {
+        view.window?.makeFirstResponder(collectionView)
+    }
+
+    /// Pages the game grid one viewport toward `direction` (-1 up, +1 down).
+    /// Driven by the bezel's painted scroll arrows.
+    func scrollGrid(direction: Int) {
+        let clipView = gridScrollView.contentView
+        let clipHeight = clipView.bounds.height
+        let documentHeight = gridScrollView.documentView?.frame.height ?? 0
+        let maxY = max(0, documentHeight - clipHeight)
+        guard maxY > 0 else { return }
+        let origin = clipView.bounds.origin
+        let step = clipHeight * 0.8 * CGFloat(direction)
+        let y = min(max(origin.y + step, 0), maxY)
+        clipView.scroll(to: NSPoint(x: origin.x, y: y))
+        gridScrollView.reflectScrolledClipView(clipView)
+    }
+
+    /// Moves the selection by grid steps and keeps it scrolled into view.
+    /// A held d-pad direction is expected to call this repeatedly.
+    func moveSelection(dx: Int, dy: Int) {
+        guard !visibleGames.isEmpty else { return }
+
+        let itemSize = (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize ?? NSSize(width: 330, height: 286)
+        let spacing = (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.minimumInteritemSpacing ?? 14
+        let columns = max(1, Int(collectionView.bounds.width / (itemSize.width + spacing)))
+
+        let current = selectedIndex ?? -1
+        let next: Int
+        if dy != 0 {
+            if current < 0 {
+                next = dy > 0 ? 0 : visibleGames.count - 1
+            } else {
+                // dpad.y is +1 for up; row-major items count downward.
+                next = current - dy * columns
+            }
+        } else if dx != 0 {
+            if current < 0 {
+                next = dx > 0 ? 0 : visibleGames.count - 1
+            } else {
+                next = current + dx
+            }
+        } else {
+            return
+        }
+
+        guard next >= 0 && next < visibleGames.count else { return }
+        let path = IndexPath(item: next, section: 0)
+        collectionView.selectItems(at: [path], scrollPosition: [])
+        collectionView.scrollToItems(at: [path], scrollPosition: [.nearestHorizontalEdge, .nearestVerticalEdge])
+        onSelectionChange?(selectedGame)
+    }
+
+    // MARK: - Actions
+
+    override func handleReturnKey() {
+        if filterModeActive {
+            activateFilter()
+        } else {
+            super.handleReturnKey()
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 11: // B — toggle the manual Sinden border override
+            onToggleSindenBorder?()
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    /// Returns the gun hit target in this view's coordinate space; the
+    /// cabinet input router maps it to a navigation action.
+    func gunHitTarget(atPointInView point: NSPoint) -> CabinetInputRouter.GunHit {
+        if let dx = strips.compactMap({ $0.arrowDirection(atPointInView: point, from: view) }).first {
+            return .filterScroll(dx: dx)
+        }
+        if strips.contains(where: { $0.containsChip(atPointInView: point, from: view) }) {
+            return .filterChip
+        }
+        if let game = gameAt(pointInView: point) {
+            return .game(game)
+        }
+        return .miss
+    }
+
+    /// Gun trigger on a filter chip: activates it. Returns true when the
+    /// point hit the chip strip, so the caller does not also treat it as a
+    /// game shot.
+    func activateFilterChipAt(pointInView point: NSPoint) -> Bool {
+        for strip in strips {
+            if strip.activateChip(atPointInView: point, from: view) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Gun trigger on a strip chevron: pages that strip toward `dx`
+    /// (-1 left, +1 right). Returns true when the point hit a chevron.
+    func scrollFilterStrip(dx: Int, atPointInView point: NSPoint) -> Bool {
+        for strip in strips where strip.arrowDirection(atPointInView: point, from: view) == dx {
+            strip.pageScroll(direction: dx)
+            return true
+        }
+        return false
+    }
+}

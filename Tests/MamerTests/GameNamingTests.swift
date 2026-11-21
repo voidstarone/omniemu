@@ -1,0 +1,87 @@
+import XCTest
+@testable import mamer
+
+final class GameNamingTests: XCTestCase {
+    private func game(_ shortName: String, mediaPath: String, emulatorID: String = "mame") -> GameDefinition {
+        GameDefinition(
+            shortName: shortName,
+            title: shortName,
+            year: nil,
+            publisher: nil,
+            systemKey: "\(emulatorID):arcade",
+            systemTitle: "Arcade",
+            emulatorID: emulatorID,
+            mediaURL: URL(fileURLWithPath: mediaPath)
+        )
+    }
+
+    // MARK: - Duplicate suffix stripping
+
+    func testStripsBrowserDuplicateSuffix() {
+        XCTAssertEqual(GameDefinition.duplicateStripped("hotd(1)"), "hotd")
+        XCTAssertEqual(GameDefinition.duplicateStripped("hotd (1)"), "hotd")
+        XCTAssertEqual(GameDefinition.duplicateStripped("hotd (1) (2)"), "hotd")
+        XCTAssertEqual(GameDefinition.duplicateStripped("Metal Gear Solid 3 (2)"), "Metal Gear Solid 3")
+    }
+
+    func testLeavesOrdinaryNamesAlone() {
+        XCTAssertNil(GameDefinition.duplicateStripped("hotd"))
+        XCTAssertNil(GameDefinition.duplicateStripped("Sonic (USA)"))
+        XCTAssertNil(GameDefinition.duplicateStripped("Pac-Man (Japan) 2"))
+        XCTAssertNil(GameDefinition.duplicateStripped("(1)"))
+    }
+
+    // MARK: - PCSX2 titles
+
+    func testPCSX2PrettifyStripsDuplicateSuffixThenRegion() {
+        XCTAssertEqual(PCSX2Provider.prettify("Metal Gear Solid 3 (USA) (1)"), "Metal Gear Solid 3")
+        XCTAssertEqual(PCSX2Provider.prettify("hotd (2)"), "Hotd")
+        XCTAssertEqual(PCSX2Provider.prettify("Final_Fantasy_X (1)"), "Final Fantasy X")
+    }
+
+    // MARK: - Favorite id migration
+
+    func testFavoriteIDsAreNormalizedOnLoad() {
+        XCTAssertEqual(FavoriteStore.normalized("mame:hotd(1)"), "mame:hotd")
+        XCTAssertEqual(FavoriteStore.normalized("mame:hotd"), "mame:hotd")
+        XCTAssertEqual(FavoriteStore.normalized("pcsx2:Gran Turismo 4"), "pcsx2:Gran Turismo 4")
+    }
+
+    // MARK: - Dedupe prefers the real file
+
+    func testDedupePrefersRealSetFileOverBrowserDuplicate() {
+        let entries = [
+            game("hotd", mediaPath: "/roms/hotd(1).zip"),
+            game("hotd", mediaPath: "/roms/hotd.zip"),
+        ]
+
+        let result = GameLibrary.deduped(entries)
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].mediaURL.path, "/roms/hotd.zip")
+    }
+
+    func testDedupeKeepsFirstExactFileWhenBothMatch() {
+        let entries = [
+            game("pacman", mediaPath: "/vol/roms/pacman.zip"),
+            game("pacman", mediaPath: "/docs/roms/pacman.zip"),
+        ]
+
+        let result = GameLibrary.deduped(entries)
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].mediaURL.path, "/vol/roms/pacman.zip")
+    }
+
+    func testDedupeKeepsDuplicateWhenNoExactFileExists() {
+        let entries = [
+            game("hotd", mediaPath: "/roms/hotd(1).zip"),
+            game("hotd", mediaPath: "/roms/hotd (2).zip"),
+        ]
+
+        let result = GameLibrary.deduped(entries)
+
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].mediaURL.path, "/roms/hotd(1).zip")
+    }
+}

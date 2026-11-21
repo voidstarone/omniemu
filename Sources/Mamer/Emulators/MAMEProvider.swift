@@ -1,0 +1,132 @@
+import Foundation
+
+/// MAME backend: scans rom directories (arcade sets and software lists),
+/// merges with `-listxml` / `-listsoftware` metadata, launches via the
+/// MAME binary.
+@MainActor
+final class MAMEProvider: EmulatorProvider {
+    let id = "mame"
+    let displayName: String
+    let launcher: GameLauncher
+
+    private let executable: String
+    private let mediaDirectories: [MediaDirectoryConfig]
+    private let metadata: MAMEMetadataStore
+    private let mediaScanner: MediaScanning
+
+    init(config: EmulatorConfig, recoilOutput: Bool, paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem(), mediaScanner: MediaScanning? = nil) {
+        self.displayName = config.displayName
+        self.executable = config.executable
+        self.mediaDirectories = config.mediaDirectories
+        self.metadata = MAMEMetadataStore(executable: config.executable, paths: paths, fs: fs)
+        // Arcade rom directories, passed to MAME via -rompath so games found
+        // on any scanned volume launch even if mame.ini points elsewhere.
+        let romPath = config.mediaDirectories
+            .filter { $0.group == nil }
+            .map { (($0.path as NSString).expandingTildeInPath) }
+        // Recoil feedback reads MAME's output network server; enable it when
+        // the recoil system is on. Respect a user-supplied -output value.
+        var extraArgs = config.extraArgs
+        if recoilOutput, !extraArgs.contains("-output") {
+            extraArgs += ["-output", "network"]
+        }
+        self.launcher = MAMELauncher(
+            executable: config.executable,
+            extraArgs: extraArgs,
+            lightgunExtraArgs: config.lightgunExtraArgs,
+            romPath: romPath,
+            prepareForLaunch: extraArgs.contains("-fallback_artwork")
+                ? { FallbackBezelGenerator.ensure(mameDirectory: URL(fileURLWithPath: config.executable).deletingLastPathComponent()) }
+                : nil
+        )
+        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+    }
+
+    func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
+        metadata.loadMachines { [weak self] machines in
+            guard let self else { return }
+            let softwareMachines = Set(self.mediaDirectories.compactMap(\.group))
+            self.metadata.loadSoftware(machines: softwareMachines) { [weak self] software in
+                guard let self else { return }
+                completion(self.buildGames(machines: machines, software: software))
+            }
+        }
+    }
+
+    private func buildGames(machines: [String: MachineMetadata], software: [String: [String: SoftwareMetadata]]) -> [GameDefinition] {
+        let scanned = mediaScanner.scan(
+            directories: mediaDirectories,
+            extensions: ["zip"],
+            label: "MAME",
+            directoryKind: "rom"
+        )
+        var games: [GameDefinition] = []
+
+        for media in scanned {
+            // "hotd(1).zip" is a browser re-download of "hotd"; look the real
+            // set name up so the entry shows proper metadata.
+            let stripped = GameDefinition.duplicateStripped(media.name)
+            if let machine = media.directory.group, let list = software[machine] {
+                let machineHasLightgun = machines[machine]?.lightgun ?? false
+                if let meta = list[media.name] ?? stripped.flatMap({ list[$0] }) {
+                    games.append(GameDefinition(
+                        shortName: meta.name,
+                        title: meta.description,
+                        year: meta.year,
+                        publisher: meta.publisher,
+                        systemKey: "mame:\(machine)",
+                        systemTitle: GameDefinition.prettySystem(machine),
+                        emulatorID: id,
+                        mediaURL: media.url,
+                        isLightGun: machineHasLightgun,
+                        cloneOf: meta.cloneOf,
+                        cloneOfTitle: meta.cloneOf.flatMap { list[$0]?.description }
+                    ))
+                } else {
+                    games.append(.orphan(emulatorID: id, mediaURL: media.url, systemTitle: GameDefinition.prettySystem(machine), displayName: stripped))
+                }
+            } else if let meta = machines[media.name] ?? stripped.flatMap({ machines[$0] }) {
+                let systemKey: String
+                let systemTitle: String
+                if meta.isBios {
+                    systemKey = "mame:bios"
+                    systemTitle = "BIOSes"
+                } else {
+                    systemKey = "mame:\(Self.sourceKey(meta))"
+                    systemTitle = Self.sourceTitle(meta)
+                }
+                games.append(GameDefinition(
+                    shortName: meta.name,
+                    title: meta.description,
+                    year: meta.year,
+                    publisher: meta.manufacturer,
+                    systemKey: systemKey,
+                    systemTitle: systemTitle,
+                    emulatorID: id,
+                    mediaURL: media.url,
+                    isLightGun: meta.lightgun,
+                    isBios: meta.isBios,
+                    cloneOf: meta.cloneOf,
+                    cloneOfTitle: meta.cloneOf.flatMap { machines[$0]?.description },
+                    genre: meta.category,
+                    controls: meta.controls,
+                    buttons: meta.buttons
+                ))
+            } else {
+                games.append(.orphan(emulatorID: id, mediaURL: media.url, displayName: stripped))
+            }
+        }
+
+        return games
+    }
+
+    private static func sourceKey(_ meta: MachineMetadata) -> String {
+        guard let source = meta.sourceFile else { return "unknown" }
+        let base = (source as NSString).lastPathComponent
+        return (base as NSString).deletingPathExtension
+    }
+
+    private static func sourceTitle(_ meta: MachineMetadata) -> String {
+        GameDefinition.prettySystem(sourceKey(meta))
+    }
+}

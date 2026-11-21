@@ -1,0 +1,58 @@
+import Foundation
+
+/// Single launch path for the desktop library and cabinet mode. The launcher
+/// reports process exit through one callback slot; this service owns that
+/// slot for every launch and forwards the result to its owner, so the two
+/// entry points can no longer overwrite each other's termination handling.
+@MainActor
+final class GameLaunchService {
+    enum Context: Equatable, Sendable {
+        case desktop
+        case cabinet
+    }
+
+    private let library: GameLibrary
+
+    /// Runs on the main actor after the running checks pass and before the
+    /// game process is spawned.
+    var onWillLaunch: ((GameDefinition, Context) -> Void)?
+    /// Runs on the main actor after a successful spawn, with the game
+    /// process PID, so owners can attach to the launched window.
+    var onDidLaunch: ((GameDefinition, Context, Int32) -> Void)?
+    /// Runs when the game exits, including when the process fails to spawn.
+    var onGameEnded: ((GameDefinition, Context) -> Void)?
+
+    init(library: GameLibrary) {
+        self.library = library
+    }
+
+    @discardableResult
+    func launch(_ game: GameDefinition, lightGuns: Bool, context: Context) -> Bool {
+        guard let launcher = library.launcher(for: game.emulatorID) else { return false }
+        if launcher.isRunning { return false }
+
+        onWillLaunch?(game, context)
+        launcher.onTermination = { [weak self, weak launcher] in
+            launcher?.onTermination = nil
+            self?.onGameEnded?(game, context)
+        }
+
+        if context == .desktop {
+            NSLog("Mamer launch: %@ (%@) guns=%@", game.title, game.shortName, lightGuns ? "yes" : "no")
+        }
+
+        let started = launcher.launch(game, lightGuns: lightGuns)
+        if started, let pid = launcher.launchedPID {
+            onDidLaunch?(game, context, pid)
+        }
+        if !started {
+            switch context {
+            case .desktop:
+                NSLog("Mamer launch: %@ (%@) failed to start", game.title, game.shortName)
+            case .cabinet:
+                NSLog("Mamer cabinet launch: %@ (%@) failed to start", game.title, game.shortName)
+            }
+        }
+        return started
+    }
+}

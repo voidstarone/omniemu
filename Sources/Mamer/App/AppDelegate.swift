@@ -1,0 +1,370 @@
+import AppKit
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var mainWindowController: MainWindowController?
+    private var cabinetController: CabinetWindowController?
+    private var preferencesController: PreferencesWindowController?
+
+    private var library: GameLibrary!
+    private var favorites: FavoriteStore!
+    private var artworkResolver: ArtworkResolver!
+    private var artworkLoader: ArtworkImageLoader!
+    private var artworkFetcher: ArtworkFetcher!
+    private var launchService: GameLaunchService!
+    private var libraryController: LibraryViewController?
+    private var cursors: MultiCursorController!
+    private var config: AppConfig!
+    private var recoil: RecoilService?
+    private var recoilStatusItem: NSMenuItem?
+    private var sindenOverlay: SindenHelperClient?
+    private var sindenStatusItem: NSMenuItem?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        buildMenu()
+
+        let config = AppConfig.load()
+        self.config = config
+
+        // Recoil feedback is live from app launch: the service connects to
+        // MAME's output network server and arms the light guns whenever a
+        // game session starts. A nil config means disabled.
+        let recoilConfig = config.recoil ?? RecoilConfig(enabled: false)
+        if recoilConfig.enabled {
+            let service = RecoilService(config: recoilConfig, paths: config.paths)
+            service.onStatus = { [weak self] text in
+                self?.recoilStatusItem?.title = text
+            }
+            service.start()
+            recoil = service
+        } else {
+            recoilStatusItem?.title = "Recoil: disabled"
+        }
+
+        // Sinden border: a mode enabled in Settings. When on, light gun
+        // games get the white tracking border overlay. A nil config means
+        // the mode is off.
+        let sindenConfig = config.sindenBorder ?? SindenBorderConfig(enabled: false)
+        sindenOverlay = SindenHelperClient(thicknessFraction: sindenConfig.borderThickness)
+        updateSindenStatus()
+
+        favorites = FavoriteStore(paths: config.paths)
+        let infoOverrides = GameInfoOverridesStore(paths: config.paths)
+        let availableEmulators = config.availableEmulators()
+        let providers = availableEmulators.compactMap { EmulatorProviderFactory.make(config: $0, recoilOutput: recoilConfig.enabled, paths: config.paths) }
+        library = GameLibrary(providers: providers, favorites: favorites, infoOverrides: infoOverrides, paths: config.paths)
+
+        let artDirs = Dictionary(config.emulators.map { ($0.id, $0.artworkDirectories) }, uniquingKeysWith: { first, _ in first })
+        artworkResolver = ArtworkResolver(artworkDirectories: artDirs, paths: config.paths)
+        artworkLoader = ArtworkImageLoader(resolver: artworkResolver)
+        artworkFetcher = ArtworkFetcher(thumbnailSystems: config.thumbnailSystems, resolver: artworkResolver, paths: config.paths)
+
+        launchService = GameLaunchService(library: library)
+        launchService.onWillLaunch = { [weak self] game, context in
+            guard let self else { return }
+            switch context {
+            case .desktop:
+                break
+            case .cabinet:
+                // Release the seized pad so the emulator's SDL can open it as
+                // player 1 instead of fighting Mamer over exclusive access.
+                self.cabinetController?.suspendGamepadForGame()
+            }
+        }
+        launchService.onDidLaunch = { [weak self] game, _, pid in
+            guard let self else { return }
+            // Sinden mode: light gun games get the tracking border. The
+            // helper overlays fullscreen games and fits windowed ones.
+            if game.isLightGun, self.sindenModeEnabled {
+                self.sindenOverlay?.show(pid: pid)
+            }
+        }
+        launchService.onGameEnded = { [weak self] _, context in
+            guard let self else { return }
+            self.sindenOverlay?.hide()
+            // Also runs when the emulator fails to start, so the front end is
+            // restored instead of staying hidden.
+            NSApp.activate(ignoringOtherApps: true)
+            switch context {
+            case .desktop:
+                self.mainWindowController?.window?.makeKeyAndOrderFront(nil)
+            case .cabinet:
+                // Game over: take the pad back for cabinet navigation.
+                self.cabinetController?.restoreAfterGame()
+            }
+        }
+
+        cursors = MultiCursorController()
+        cursors.start()
+
+        let libraryVC = LibraryViewController(library: library, favorites: favorites, artworkLoader: artworkLoader)
+        libraryController = libraryVC
+        libraryVC.onLaunch = { [weak self] game, lightGuns in
+            self?.launchService.launch(game, lightGuns: lightGuns, context: .desktop)
+        }
+        libraryVC.onCabinetToggle = { [weak self] in self?.cabinetController?.toggle() }
+
+        let main = MainWindowController(libraryVC: libraryVC)
+        main.onCabinetToggle = { [weak self] in self?.cabinetController?.toggle() }
+        mainWindowController = main
+
+        cabinetController = CabinetWindowController(
+            library: library,
+            favorites: favorites,
+            artworkLoader: artworkLoader,
+            launchService: launchService,
+            cursors: cursors,
+            screenIndex: config.cabinetScreenIndex,
+            mameDirectory: mameDirectory,
+            manualSindenBorderToggle: { [weak self] in self?.toggleManualSindenBorder() }
+        )
+        cabinetController?.onExit = { [weak self] in
+            self?.mainWindowController?.window?.makeKeyAndOrderFront(nil)
+        }
+
+        main.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        // Kick thumbnail downloads once the first scan lands.
+        library.addObserver { [weak self] in
+            guard let self, !self.library.isScanning, !self.library.entries.isEmpty else { return }
+            if self.config.downloadArtwork {
+                self.artworkFetcher.fetchMissing(for: self.library.entries)
+            }
+        }
+
+        library.scan()
+    }
+
+    // MARK: - Preferences
+
+    @objc private func showPreferences(_ sender: Any?) {
+        guard let config else { return }
+        if preferencesController == nil {
+            preferencesController = PreferencesWindowController(config: config) { [weak self] newConfig in
+                self?.apply(newConfig)
+            }
+        }
+        preferencesController?.show(config: config)
+    }
+
+    /// Applies a configuration saved by the Preferences window. Recoil is
+    /// restarted, artwork paths are rebuilt, Sinden status is refreshed, and
+    /// the library is rescanned. Emulator provider instances and controllers
+    /// that captured launch-time values are rebuilt only at launch, so those
+    /// changes are deferred (and logged) until the next start.
+    func apply(_ newConfig: AppConfig) {
+        let previousConfig = config
+        config = newConfig
+
+        let previousRecoil = previousConfig?.recoil ?? RecoilConfig(enabled: false)
+        let nextRecoil = newConfig.recoil ?? RecoilConfig(enabled: false)
+        let pathsChanged = previousConfig?.paths != newConfig.paths
+        if pathsChanged || !Self.recoilConfigsMatch(previousRecoil, nextRecoil) {
+            recoil?.onStatus = nil
+            recoil?.stop()
+            recoil = nil
+            if nextRecoil.enabled {
+                let service = RecoilService(config: nextRecoil, paths: newConfig.paths)
+                service.onStatus = { [weak self] text in
+                    self?.recoilStatusItem?.title = text
+                }
+                service.start()
+                recoil = service
+            } else {
+                recoilStatusItem?.title = "Recoil: disabled"
+            }
+        }
+
+        let previousSinden = previousConfig?.sindenBorder ?? SindenBorderConfig(enabled: false)
+        let nextSinden = newConfig.sindenBorder ?? SindenBorderConfig(enabled: false)
+        if previousSinden.borderThickness != nextSinden.borderThickness || sindenOverlay == nil {
+            sindenOverlay?.updateThickness(nextSinden.borderThickness)
+        }
+        updateSindenStatus()
+
+        let artworkDirectories = Dictionary(
+            newConfig.emulators.map { ($0.id, $0.artworkDirectories) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let previousArtworkDirectories = previousConfig.map { config in
+            Dictionary(config.emulators.map { ($0.id, $0.artworkDirectories) }, uniquingKeysWith: { first, _ in first })
+        }
+        if previousConfig == nil || pathsChanged
+            || previousArtworkDirectories != artworkDirectories
+            || previousConfig?.thumbnailSystems != newConfig.thumbnailSystems {
+            artworkResolver = ArtworkResolver(artworkDirectories: artworkDirectories, paths: newConfig.paths)
+            artworkFetcher = ArtworkFetcher(
+                thumbnailSystems: newConfig.thumbnailSystems,
+                resolver: artworkResolver,
+                paths: newConfig.paths
+            )
+            // Existing grid controllers hold the loader built at launch with
+            // its old resolver; only later loads/downloads see the new paths.
+            NSLog("AppConfig.apply: artwork lookup rebuilt; existing grid previews keep the launch-time resolver until restart")
+        }
+
+        // The provider list (and therefore executable/media-directory launch
+        // behavior) is immutable after launch. Rescanning refreshes the game
+        // list with the current providers; provider changes need a relaunch.
+        library.scan()
+
+        let emulatorsChanged = !Self.emulatorConfigsMatch(previousConfig?.emulators ?? [], newConfig.emulators)
+        if emulatorsChanged || previousConfig?.cabinetScreenIndex != newConfig.cabinetScreenIndex {
+            NSLog("AppConfig.apply: emulator provider and cabinet window wiring are fixed at launch; game-source and cabinet screen/bezel changes apply after restart. Library rescan uses the existing providers.")
+        }
+        if pathsChanged {
+            NSLog("AppConfig.apply: recoil and artwork use the new paths immediately; favorites and the library cache keep their launch-time locations.")
+        }
+    }
+
+    private static func recoilConfigsMatch(_ lhs: RecoilConfig, _ rhs: RecoilConfig) -> Bool {
+        lhs.enabled == rhs.enabled
+            && lhs.host == rhs.host
+            && lhs.port == rhs.port
+            && lhs.gunSlots == rhs.gunSlots
+            && lhs.screenMode == rhs.screenMode
+    }
+
+    private static func emulatorConfigsMatch(_ lhs: [EmulatorConfig], _ rhs: [EmulatorConfig]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        return zip(lhs, rhs).allSatisfy { left, right in
+            left.id == right.id
+                && left.displayName == right.displayName
+                && left.executable == right.executable
+                && left.mediaDirectories == right.mediaDirectories
+                && left.artworkDirectories == right.artworkDirectories
+                && left.extraArgs == right.extraArgs
+                && left.lightgunExtraArgs == right.lightgunExtraArgs
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // Never leave an emulator running after Mamer quits. Querying the
+        // launchers covers both the library window path and cabinet mode.
+        for launcher in library?.activeLaunchers ?? [] {
+            launcher.terminate()
+        }
+        cursors?.stop()
+        recoil?.stop()
+        // Stop the Sinden border helper so the overlay never outlives Mamer.
+        sindenOverlay?.shutdown()
+        // Explicit teardown: controllers must not remove observers from
+        // deinit because that would require hopping back to the main actor.
+        libraryController?.tearDown()
+        cabinetController?.tearDown()
+    }
+
+    /// MAME executable directory, when a MAME provider is configured. Used
+    /// for MAME-side assets like the cabinet bezel image.
+    private var mameDirectory: URL? {
+        config.availableEmulators()
+            .first { $0.id == "mame" }
+            .map { URL(fileURLWithPath: $0.executable).deletingLastPathComponent() }
+    }
+
+    /// Sinden mode is a settings toggle: on means light gun games get the
+    /// tracking border overlay.
+    private var sindenModeEnabled: Bool {
+        (config?.sindenBorder ?? SindenBorderConfig(enabled: false)).enabled
+    }
+
+    /// Reflects Sinden mode state in the Game menu.
+    private func updateSindenStatus() {
+        guard let item = sindenStatusItem else { return }
+        if sindenModeEnabled {
+            item.title = "Sinden border: on"
+            item.state = .on
+        } else {
+            item.title = "Sinden border: off"
+            item.state = .off
+        }
+    }
+
+    /// Game-menu toggle: flips Sinden mode. Persisted so the choice
+    /// survives restarts.
+    @objc private func toggleSindenBorder(_ sender: Any?) {
+        guard config != nil else { return }
+        var sinden = config.sindenBorder ?? SindenBorderConfig()
+        sinden.enabled.toggle()
+        config.sindenBorder = sinden
+        do {
+            try config.save()
+        } catch {
+            NSLog("Mamer: failed to save Sinden mode toggle: %@", error.localizedDescription)
+        }
+        refreshSindenOverlay()
+        updateSindenStatus()
+    }
+
+    /// Cabinet-mode Sinden mode toggle, same master switch as the Game menu.
+    /// Returns the new state. Persisted immediately.
+    private func toggleManualSindenBorder() -> Bool? {
+        var sinden = config.sindenBorder ?? SindenBorderConfig()
+        sinden.enabled.toggle()
+        config.sindenBorder = sinden
+        do {
+            try config.save()
+        } catch {
+            NSLog("Mamer: failed to save Sinden mode toggle: %@", error.localizedDescription)
+        }
+        refreshSindenOverlay()
+        updateSindenStatus()
+        return sinden.enabled
+    }
+
+    /// Shows or hides the overlay to match the mode, so the cabinet-mode
+    /// toggle gives immediate visual feedback.
+    private func refreshSindenOverlay() {
+        if sindenModeEnabled {
+            sindenOverlay?.show()
+        } else {
+            sindenOverlay?.hide()
+        }
+    }
+
+    // MARK: - Menu
+
+    private func buildMenu() {
+        let mainMenu = NSMenu()
+
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About Mamer", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        let preferencesItem = NSMenuItem(title: "Preferences…", action: #selector(showPreferences(_:)), keyEquivalent: ",")
+        preferencesItem.target = self
+        appMenu.addItem(preferencesItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit Mamer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+
+        let gameMenuItem = NSMenuItem()
+        mainMenu.addItem(gameMenuItem)
+        let gameMenu = NSMenu(title: "Game")
+        gameMenu.addItem(withTitle: "Launch Game", action: #selector(LibraryViewController.launchSelectedGame(_:)), keyEquivalent: "\r")
+        gameMenu.addItem(withTitle: "Toggle Favorite", action: #selector(LibraryViewController.toggleFavorite(_:)), keyEquivalent: "f")
+        gameMenu.addItem(withTitle: "Get Info", action: #selector(LibraryViewController.showGameInfo(_:)), keyEquivalent: "i")
+        gameMenu.addItem(.separator())
+        let cabinetItem = NSMenuItem(title: "Enter Cabinet Mode", action: #selector(MainWindowController.toggleCabinet(_:)), keyEquivalent: "F")
+        cabinetItem.keyEquivalentModifierMask = [.command, .shift]
+        gameMenu.addItem(cabinetItem)
+        gameMenu.addItem(.separator())
+        let recoilItem = NSMenuItem(title: "Recoil: starting…", action: nil, keyEquivalent: "")
+        recoilItem.isEnabled = false
+        gameMenu.addItem(recoilItem)
+        recoilStatusItem = recoilItem
+        let sindenItem = NSMenuItem(title: "Sinden border: checking…", action: #selector(toggleSindenBorder(_:)), keyEquivalent: "")
+        sindenItem.target = self
+        gameMenu.addItem(sindenItem)
+        sindenStatusItem = sindenItem
+        gameMenuItem.submenu = gameMenu
+
+        NSApp.mainMenu = mainMenu
+    }
+}
