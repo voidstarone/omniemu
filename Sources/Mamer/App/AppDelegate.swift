@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var mainWindowController: MainWindowController?
     private var cabinetController: CabinetWindowController?
     private var preferencesController: PreferencesWindowController?
+    private var setupWizard: SetupWizardWindowController?
 
     private var library: GameLibrary!
     private var favorites: FavoriteStore!
@@ -19,12 +20,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var recoilStatusItem: NSMenuItem?
     private var sindenOverlay: SindenHelperClient?
     private var sindenStatusItem: NSMenuItem?
+    private var volumeTracker: LibraryVolumeTracker?
+    private var volumePromptShown = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         buildMenu()
 
         let config = AppConfig.load()
         self.config = config
+
+        if config.setupCompleted {
+            finishLaunching()
+        } else {
+            showSetupWizard()
+        }
+    }
+
+    /// First run: the wizard explains the prerequisites (emulators, BIOS
+    /// files and game folders must already be installed), detects what is on
+    /// the machine, and saves the user's choices back to the config before
+    /// the main window appears.
+    private func showSetupWizard() {
+        let wizard = SetupWizardWindowController(config: config) { [weak self] updated in
+            guard let self else { return }
+            self.config = updated
+            self.finishLaunching()
+        }
+        setupWizard = wizard
+        wizard.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func finishLaunching() {
+        guard let config else { return }
 
         // Recoil feedback is live from app launch: the service connects to
         // MAME's output network server and arms the light guns whenever a
@@ -51,8 +79,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         favorites = FavoriteStore(paths: config.paths)
         let infoOverrides = GameInfoOverridesStore(paths: config.paths)
         let availableEmulators = config.availableEmulators()
-        let providers = availableEmulators.compactMap { EmulatorProviderFactory.make(config: $0, recoilOutput: recoilConfig.enabled, paths: config.paths) }
-        library = GameLibrary(providers: providers, favorites: favorites, infoOverrides: infoOverrides, paths: config.paths)
+        let providers = availableEmulators.compactMap {
+            EmulatorProviderFactory.make(
+                config: $0,
+                recoilOutput: recoilConfig.enabled,
+                paths: config.paths,
+                // catver.ini is metadata (arcade genres), not artwork;
+                // fetch it even when artwork downloads are off.
+                allowCategoryDownload: true
+            )
+        }
+        // Every console a configured emulator can produce, so the sidebar
+        // lists set-up consoles even before any games scan for them.
+        let configuredConsoles = config.emulators.flatMap { emulator in
+            ConsoleCatalog.configuredConsoles(
+                emulatorID: emulator.id,
+                softwareListMachines: emulator.mediaDirectories.compactMap(\.group),
+                hasArcadeDirectories: emulator.mediaDirectories.contains { $0.group == nil }
+            )
+        }
+        library = GameLibrary(providers: providers, favorites: favorites, infoOverrides: infoOverrides, paths: config.paths, configuredConsoles: configuredConsoles)
 
         let artDirs = Dictionary(config.emulators.map { ($0.id, $0.artworkDirectories) }, uniquingKeysWith: { first, _ in first })
         artworkResolver = ArtworkResolver(artworkDirectories: artDirs, paths: config.paths)
@@ -125,15 +171,108 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
 
+        // Report game drives that are not connected yet, before the scan
+        // refreshes the list. The registry was persisted by an earlier
+        // session, so cached entries can already name the missing volumes.
+        volumeTracker = LibraryVolumeTracker(paths: config.paths)
+        updateVolumeRegistryAndPrompt()
+
         // Kick thumbnail downloads once the first scan lands.
         library.addObserver { [weak self] in
-            guard let self, !self.library.isScanning, !self.library.entries.isEmpty else { return }
-            if self.config.downloadArtwork {
-                self.artworkFetcher.fetchMissing(for: self.library.entries)
+            guard let self, !self.library.isScanning else { return }
+            if self.config.downloadArtwork, !self.library.entries.isEmpty {
+                let fetcher = self.artworkFetcher
+                let games = self.library.entries
+                Task { await fetcher?.fetchMissing(for: games) }
             }
+            // The scan just finished: refresh the volume registry so counts
+            // and connected drives stay current for the next launch.
+            self.updateVolumeRegistryAndPrompt()
         }
 
         library.scan()
+    }
+
+    // MARK: - Volume tracking
+
+    /// Refreshes the persisted volume registry from the current library and
+    /// prompts once per launch when a referenced volume is disconnected.
+    private func updateVolumeRegistryAndPrompt() {
+        guard let volumeTracker, let config else { return }
+        let roots = LibraryVolumeTracker.referencedVolumeRoots(
+            mediaDirectories: config.emulators.flatMap(\.mediaDirectories),
+            artworkDirectories: config.emulators.flatMap(\.artworkDirectories)
+        )
+        volumeTracker.refresh(from: library.entries, referencedRoots: roots)
+        guard !volumePromptShown else { return }
+        let mounted = Self.mountedVolumeURLs()
+        var missing = volumeTracker.missingVolumes(mountedRootPaths: mounted.roots, mountedUUIDs: mounted.uuids)
+        // A referenced volume the registry has never seen mounted (first run
+        // with the drive unplugged) still gets a prompt entry, named from
+        // its mount path and counted from the cached entries.
+        let recordedRoots = Set(missing.map(\.rootPath))
+        missing += LibraryVolumeTracker.missingPlaceholders(
+            referencedRoots: roots,
+            entries: library.entries,
+            mountedRootPaths: mounted.roots,
+            recordedRoots: recordedRoots
+        )
+        missing.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        guard !missing.isEmpty else { return }
+        volumePromptShown = true
+        presentMissingVolumesAlert(missing)
+    }
+
+    private static func mountedVolumeURLs() -> (roots: Set<String>, uuids: Set<String>) {
+        let urls = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: [.volumeUUIDStringKey],
+            options: [.skipHiddenVolumes]
+        ) ?? []
+        var roots = Set<String>()
+        var uuids = Set<String>()
+        for url in urls {
+            roots.insert(url.path)
+            if let values = try? url.resourceValues(forKeys: [.volumeUUIDStringKey]),
+               let uuid = values.volumeUUIDString {
+                uuids.insert(uuid)
+            }
+        }
+        return (roots, uuids)
+    }
+
+    private func presentMissingVolumesAlert(_ volumes: [LibraryVolume]) {
+        // Recheck at show time: a volume can mount while the app starts, and
+        // a share remounted under a new name stays reachable to the scanner.
+        // Skip the prompt entirely and load the games instead.
+        let mediaPaths = config.emulators.flatMap(\.mediaDirectories)
+            .map { ($0.path as NSString).expandingTildeInPath }
+        let stillMissing = LibraryVolumeTracker.stillMissing(
+            volumes,
+            mountedRootPaths: Self.mountedVolumeURLs().roots,
+            mediaDirectoryPaths: mediaPaths
+        )
+        guard !stillMissing.isEmpty else {
+            NSLog("Mamer: volume prompt skipped; volume mounted during startup, rescanning")
+            library.scan()
+            return
+        }
+        NSLog("Mamer: prompting to mount disconnected volumes: %@", stillMissing.map(\.name).joined(separator: ", "))
+        let lines = stillMissing.map { volume in
+            var parts = [String]()
+            if volume.gameCount > 0 { parts.append("\(volume.gameCount) games") }
+            if volume.biosCount > 0 { parts.append("\(volume.biosCount) BIOS files") }
+            let suffix = parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"
+            return "• \(volume.name)\(suffix)"
+        }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = stillMissing.count == 1 ? "Connect the game volume" : "Connect the game volumes"
+        alert.informativeText = "Games on the following volumes are unavailable:\n\n\(lines.joined(separator: "\n"))\n\nPlug in the drive or mount the share, then click Rescan to load its games. If the volume is connected under a different name, update your game folders in Preferences."
+        alert.addButton(withTitle: "Rescan")
+        alert.addButton(withTitle: "Continue Without It")
+        if alert.runModal() == .alertFirstButtonReturn {
+            library.scan()
+        }
     }
 
     // MARK: - Preferences
@@ -141,9 +280,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showPreferences(_ sender: Any?) {
         guard let config else { return }
         if preferencesController == nil {
-            preferencesController = PreferencesWindowController(config: config) { [weak self] newConfig in
+            preferencesController = PreferencesWindowController(config: config, onApply: { [weak self] newConfig in
                 self?.apply(newConfig)
-            }
+            }, onSyncMedia: { [weak self] in
+                self?.library.scan()
+            })
         }
         preferencesController?.show(config: config)
     }

@@ -7,18 +7,20 @@ extension Notification.Name {
 
 /// Downloads missing game thumbnails from libretro-thumbnails (GitHub raw)
 /// into Application Support/Mamer/artwork/<emulator>/<shortName>.png.
-/// One request at a time to stay polite to the remote host.
-final class ArtworkFetcher: @unchecked Sendable {
+/// One request at a time to stay polite to the remote host. An actor, so
+/// the download chain and retry state are serialized without hand-rolled
+/// locks or blocking semaphores.
+actor ArtworkFetcher {
     private let thumbnailSystems: [String: String]
     private let paths: AppPaths
     private let fs: FileSystem
     private let resolver: ArtworkResolver?
-    private let queue = OperationQueue()
     private let session: URLSession
     private var failed: Set<String> = []
-    private let failedLock = NSLock()
     private var outstanding: Set<String> = []
-    private let outstandingLock = NSLock()
+    /// Chain of in-flight batches; each `fetchMissing` appends to it so
+    /// batches run sequentially, never concurrently.
+    private var chain: Task<Void, Never>?
 
     private static let baseURL = "https://raw.githubusercontent.com/libretro-thumbnails"
 
@@ -39,8 +41,6 @@ final class ArtworkFetcher: @unchecked Sendable {
         self.resolver = resolver
         self.paths = paths
         self.fs = fs
-        queue.maxConcurrentOperationCount = 1
-        queue.qualityOfService = .utility
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
         config.timeoutIntervalForResource = 60
@@ -49,22 +49,29 @@ final class ArtworkFetcher: @unchecked Sendable {
     }
 
     /// Enqueues downloads for every game that has no local artwork yet.
+    /// Returns immediately; the batch runs after any earlier batch finishes.
     func fetchMissing(for games: [GameDefinition]) {
+        let previous = chain
+        chain = Task { [weak self] in
+            _ = await previous?.value
+            await self?.downloadMissing(games)
+        }
+    }
+
+    private func downloadMissing(_ games: [GameDefinition]) async {
         for game in games {
             guard !game.isBios else { continue } // bios roms have no artwork
             guard systemDirectory(for: game) != nil else { continue }
             guard resolver?.url(emulatorID: game.emulatorID, shortName: game.shortName) == nil else { continue }
-            guard !isFailed(game) else { continue }
-            guard !isOutstanding(game) else { continue }
-            markOutstanding(game, outstanding: true)
-            queue.addOperation { [weak self] in
-                self?.download(game)
-            }
+            guard !failed.contains(game.id) else { continue }
+            guard !outstanding.contains(game.id) else { continue }
+            outstanding.insert(game.id)
+            await download(game)
+            outstanding.remove(game.id)
         }
     }
 
-    private func download(_ game: GameDefinition) {
-        defer { markOutstanding(game, outstanding: false) }
+    private func download(_ game: GameDefinition) async {
         guard let system = systemDirectory(for: game) else { return }
         let encodedSystem = system.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? system
 
@@ -80,7 +87,7 @@ final class ArtworkFetcher: @unchecked Sendable {
                     sawTransientFailure = true
                     continue
                 }
-                switch fetch(url: url) {
+                switch await fetch(url: url) {
                 case .success(let data):
                     if !save(data, for: game) {
                         sawTransientFailure = true
@@ -95,7 +102,7 @@ final class ArtworkFetcher: @unchecked Sendable {
             }
         }
         if !sawTransientFailure {
-            markFailed(game)
+            failed.insert(game.id)
         }
     }
 
@@ -106,11 +113,13 @@ final class ArtworkFetcher: @unchecked Sendable {
             try fs.createDirectory(at: dir, withIntermediateDirectories: true)
             try fs.writeData(data, to: dir.appendingPathComponent("\(game.shortName).png"), options: .atomic)
             resolver?.invalidate(emulatorID: game.emulatorID, shortName: game.shortName)
-            DispatchQueue.main.async {
+            let emulatorID = game.emulatorID
+            let shortName = game.shortName
+            Task { @MainActor in
                 NotificationCenter.default.post(
                     name: .artworkDownloaded,
                     object: nil,
-                    userInfo: ["emulator": game.emulatorID, "name": game.shortName]
+                    userInfo: ["emulator": emulatorID, "name": shortName]
                 )
             }
             return true
@@ -120,49 +129,23 @@ final class ArtworkFetcher: @unchecked Sendable {
         }
     }
 
-    private func fetch(url: URL) -> FetchOutcome {
+    private func fetch(url: URL) async -> FetchOutcome {
         var request = URLRequest(url: url)
         request.timeoutInterval = 30
-
-        final class ResultBox: @unchecked Sendable {
-            private let lock = NSLock()
-            private var value: FetchOutcome = .failure("request did not complete")
-            func set(_ v: FetchOutcome) {
-                lock.lock()
-                value = v
-                lock.unlock()
-            }
-            var outcome: FetchOutcome {
-                lock.lock()
-                defer { lock.unlock() }
-                return value
-            }
-        }
-
-        let box = ResultBox()
-        let semaphore = DispatchSemaphore(value: 0)
-        session.dataTask(with: request) { data, response, error in
-            if let error {
-                box.set(.failure(error.localizedDescription))
-            } else if let http = response as? HTTPURLResponse {
+        do {
+            let (data, response) = try await session.data(for: request)
+            if let http = response as? HTTPURLResponse {
                 if http.statusCode == 404 {
-                    box.set(.notFound)
-                } else if http.statusCode != 200 {
-                    box.set(.failure("HTTP \(http.statusCode)"))
-                } else if let data, !data.isEmpty {
-                    box.set(.success(data))
-                } else {
-                    box.set(.failure("empty response"))
+                    return .notFound
                 }
-            } else if let data, !data.isEmpty {
-                box.set(.success(data))
-            } else {
-                box.set(.failure("empty response"))
+                if http.statusCode != 200 {
+                    return .failure("HTTP \(http.statusCode)")
+                }
             }
-            semaphore.signal()
-        }.resume()
-        semaphore.wait()
-        return box.outcome
+            return data.isEmpty ? .failure("empty response") : .success(data)
+        } catch {
+            return .failure(error.localizedDescription)
+        }
     }
 
     /// libretro-thumbnails keys files by game title with several separator
@@ -200,34 +183,11 @@ final class ArtworkFetcher: @unchecked Sendable {
         }
         // Arcade games group by source file; fall back to the emulator-wide
         // entry, e.g. "mame:" -> "MAME".
-        return thumbnailSystems["\(game.emulatorID):"]
-    }
-
-    private func markFailed(_ game: GameDefinition) {
-        failedLock.lock()
-        failed.insert(game.id)
-        failedLock.unlock()
-    }
-
-    private func isFailed(_ game: GameDefinition) -> Bool {
-        failedLock.lock()
-        defer { failedLock.unlock() }
-        return failed.contains(game.id)
-    }
-
-    private func markOutstanding(_ game: GameDefinition, outstanding: Bool) {
-        outstandingLock.lock()
-        if outstanding {
-            self.outstanding.insert(game.id)
-        } else {
-            self.outstanding.remove(game.id)
+        if let emulatorWide = thumbnailSystems["\(game.emulatorID):"] {
+            return emulatorWide
         }
-        outstandingLock.unlock()
-    }
-
-    private func isOutstanding(_ game: GameDefinition) -> Bool {
-        outstandingLock.lock()
-        defer { outstandingLock.unlock() }
-        return outstanding.contains(game.id)
+        // Console platforms resolve through the catalog, so RetroArch
+        // playlists download thumbnails without config entries.
+        return ConsoleCatalog.directoryName(forConsoleKey: game.consoleKey)
     }
 }
