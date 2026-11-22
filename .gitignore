@@ -2,3 +2,8 @@
 .swiftpm/
 dist/
 .DS_Store
+
+# Xcode user state
+Mamer.xcodeproj/xcuserdata/
+*.xcuserstate
+DerivedData/

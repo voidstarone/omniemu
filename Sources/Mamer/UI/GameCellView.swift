@@ -99,6 +99,11 @@ final class GameCellView: NSCollectionViewItem {
         starLabel.isHidden = !game.isFavorite
         gunLabel.isHidden = !game.isLightGun
         artImageView.image = nil
+        // Games on a disconnected volume stay listed but greyed out.
+        let dimmed = !game.available
+        titleLabel.textColor = dimmed ? .tertiaryLabelColor : .labelColor
+        yearLabel.textColor = dimmed ? .tertiaryLabelColor : .secondaryLabelColor
+        artImageView.alphaValue = dimmed ? 0.35 : 1
 
         artworkLoadTask = Task { [weak self] in
             let image = await loader.image(for: game)

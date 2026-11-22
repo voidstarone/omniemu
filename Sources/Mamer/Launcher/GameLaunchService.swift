@@ -28,6 +28,10 @@ final class GameLaunchService {
 
     @discardableResult
     func launch(_ game: GameDefinition, lightGuns: Bool, context: Context) -> Bool {
+        guard game.available else {
+            NSLog("Mamer launch blocked: %@ (%@) media volume not mounted", game.title, game.shortName)
+            return false
+        }
         guard let launcher = library.launcher(for: game.emulatorID) else { return false }
         if launcher.isRunning { return false }
 

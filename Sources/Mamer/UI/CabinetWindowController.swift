@@ -39,6 +39,11 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     /// the duplicate triggers a single gun press produces (see
     /// `handleGunTrigger`).
     private var lastTrigger: (point: NSPoint, time: TimeInterval)?
+    /// Position and time of the last docked-gun press, coalescing the OS
+    /// click plus gun trigger a single press produces.
+    private var lastGunPress: (point: NSPoint, time: TimeInterval)?
+    /// Currently mounted bezel panel; P swaps it.
+    private var panelKind: CabinetPanelKind = .controls
     /// Duplicate triggers from one physical press land within this window
     /// and within `triggerCoalesceRadius` points of each other.
     private static let triggerCoalesceWindow: TimeInterval = 0.12
@@ -78,6 +83,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         window.acceptsMouseMovedEvents = true
         super.init(window: window)
         window.delegate = self
+        window.onSwitchPanel = { [weak self] in
+            self?.switchPanel()
+        }
 
         buildContent()
         window.onEscape = { [weak self] in self?.exit() }
@@ -102,6 +110,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         libraryVC.onToggleSindenBorder = { [weak self] in
             self?.toggleSindenBorder()
         }
+        libraryVC.onSwitchPanel = { [weak self] in
+            self?.switchPanel()
+        }
 
         overlay = CursorOverlayView(frame: bezel.bounds)
         overlay.autoresizingMask = [.width, .height]
@@ -114,6 +125,10 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         bezel.onPanelControl = { [weak self] control in
             self?.handlePanelControl(control)
         }
+        bezel.onSelectorPress = { [weak self] choice, point in
+            self?.handleSelectorPress(choice, at: point)
+        }
+        bezel.panelKind = panelKind
 
         // Pin the grid to the tube area. Proportional constraints track the
         // bezel frame, so no manual frame juggling on resize; the grid's
@@ -321,6 +336,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
             libraryVC.scrollGrid(direction: dx)
         case .toggleFavorite:
             libraryVC.toggleFavoriteSelected()
+        case .switchPanel(let dx):
+            switchPanel(direction: dx)
         case .exitCabinet:
             exit()
         case .activateFilterChip, .scrollFilter, .launch, .none:
@@ -335,8 +352,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     /// physical equivalents.
     private var lastPanelControl: (control: CabinetBezelView.PanelControl, time: TimeInterval)?
 
-    private func handlePanelControl(_ control: CabinetBezelView.PanelControl) {
-        let now = ProcessInfo.processInfo.systemUptime
+    private func handlePanelControl(_ control: CabinetBezelView.PanelControl) {        let now = ProcessInfo.processInfo.systemUptime
         if let last = lastPanelControl, last.control == control, now - last.time < Self.triggerCoalesceWindow {
             return
         }
@@ -355,6 +371,43 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         } else {
             apply(action)
         }
+    }
+
+    // MARK: - Control selector (docked gun)
+
+    /// A press on the docked gun (mouse click or gun trigger — coalesced
+    /// like the other panel inputs) toggles the light-gun-only grid filter
+    /// A docked controller in the control-selector panel was pressed
+    /// (mouse click or gun trigger). Toggles that choice: selecting it
+    /// restricts the grid to its games, pressing it again clears the
+    /// filter. Choices are mutually exclusive.
+    private func handleSelectorPress(_ choice: ControlChoice, at point: NSPoint) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = lastGunPress, now - last.time < Self.triggerCoalesceWindow,
+           abs(point.x - last.point.x) < Self.triggerCoalesceRadius,
+           abs(point.y - last.point.y) < Self.triggerCoalesceRadius {
+            return
+        }
+        lastGunPress = (point, now)
+
+        let selected = bezel.selectedChoice == choice ? nil : choice
+        bezel.setSelected(selected)
+        bezel.flash(choice)
+        libraryVC.setControlChoice(selected)
+        flashMarquee(selected.map(\.filterMarquee) ?? "All games")
+    }
+
+    /// Swaps the mounted bezel panel in `direction` (-1 previous, +1 next).
+    /// A docked-controller selection does not carry across panel swaps.
+    private func switchPanel(direction: Int = 1) {
+        let kinds = CabinetPanelKind.allCases
+        guard let index = kinds.firstIndex(of: panelKind) else { return }
+        let next = kinds[(index + direction + kinds.count) % kinds.count]
+        panelKind = next
+        bezel.panelKind = next
+        bezel.setSelected(nil)
+        libraryVC.setControlChoice(nil)
+        flashMarquee("Panel: \(next.title)")
     }
 
     // MARK: - Launch
@@ -465,6 +518,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
             if let control = bezel.panelControl(at: bezelPoint) {
                 bezel.flashControl(control)
                 handlePanelControl(control)
+            } else if let choice = bezel.selectorHit(at: bezelPoint) {
+                handleSelectorPress(choice, at: point)
             }
             return
         }
@@ -491,6 +546,10 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
 @MainActor
 final class CabinetWindow: NSWindow {
     var onEscape: (() -> Void)?
+    /// P swaps the bezel panel. Handled here at the window because the
+    /// first responder (the grid's collection view) does not reliably
+    /// forward unhandled keys up to the view controllers.
+    var onSwitchPanel: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -506,6 +565,10 @@ final class CabinetWindow: NSWindow {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 { // Escape
             onEscape?()
+            return
+        }
+        if event.keyCode == 35 { // P — swap the cabinet panel
+            onSwitchPanel?()
             return
         }
         super.keyDown(with: event)

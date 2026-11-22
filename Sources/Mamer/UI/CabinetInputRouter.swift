@@ -21,6 +21,8 @@ struct CabinetInputRouter: Sendable {
         case exitCabinet
         case activateFilterChip
         case launch(GameDefinition)
+        /// Swaps the mounted bezel panel: -1 previous, +1 next.
+        case switchPanel(dx: Int)
         case none
     }
 
@@ -123,6 +125,8 @@ struct CabinetInputRouter: Sendable {
             return .scrollGrid(dx: direction)
         case .select:
             return action(forButton: Button.a, filterModeActive: filterModeActive)
+        case .swapPanel(let direction):
+            return .switchPanel(dx: direction)
         }
     }
 

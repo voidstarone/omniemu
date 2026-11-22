@@ -1,0 +1,41 @@
+# Namco arcade gun, converted from GLB via assimp; texture refs fixed up.
+newmtl $Material_0
+Kd 0.174647421 0.854992807 1
+Ke 0 0 0
+d 1
+illum 1
+map_Kd body_albedo.png
+bump body_normal.png
+map_bump body_normal.png
+
+newmtl $Material_1
+Kd 0.174647421 0.854992807 1
+Ke 0 0 0
+d 1
+illum 1
+map_Kd body_albedo.png
+bump body_normal.png
+map_bump body_normal.png
+
+newmtl $Material_2
+Kd 1 1 1
+Ke 0 0 0
+d 1
+Ns 562.5
+illum 2
+map_Kd screw_albedo.png
+bump screw_normal.png
+map_bump screw_normal.png
+
+newmtl $Material_3
+Kd 1 1 1
+Ke 0 0 0
+d 1
+Ns 562.5
+illum 2
+
+newmtl DefaultMaterial
+Kd 1 1 1
+Ke 0 0 0
+d 1
+illum 1

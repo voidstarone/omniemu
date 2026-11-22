@@ -16,6 +16,8 @@ final class CabinetBezelView: NSView {
         case scroll(direction: Int)
         /// Round button next to the d-pad: selects/launches the current item.
         case select
+        /// Swaps to the previous bezel panel (-1) or the next (+1).
+        case swapPanel(direction: Int)
     }
 
     /// The title shown in the marquee.
@@ -34,6 +36,24 @@ final class CabinetBezelView: NSView {
     /// hit). The window controller routes it like the physical equivalents.
     var onPanelControl: ((PanelControl) -> Void)?
 
+    /// Fired when a docked controller choice is pressed (mouse click or gun
+    /// hit). The point arrives in window coordinates for trigger coalescing
+    /// upstream.
+    var onSelectorPress: ((ControlChoice, NSPoint) -> Void)?
+
+    /// Which panel the bezel mounts. Swapping rebuilds the 3D panel scene.
+    var panelKind: CabinetPanelKind = .controls {
+        didSet {
+            guard panelKind != oldValue else { return }
+            panelScene.setKind(panelKind)
+            needsDisplay = true
+        }
+    }
+
+    /// The docked controller currently selected in the control-selector
+    /// panel.
+    var selectedChoice: ControlChoice? { panelScene.selectedChoice }
+
     /// 3D rendering of the panel controls; mouse clicks route through it,
     /// gun hits through `panelControl(at:)`.
     private let panelScene = CabinetPanelSceneView(frame: .zero)
@@ -46,6 +66,9 @@ final class CabinetBezelView: NSView {
         addSubview(panelScene)
         panelScene.onControl = { [weak self] control in
             self?.onPanelControl?(control)
+        }
+        panelScene.onSelectorPress = { [weak self] choice, point in
+            self?.onSelectorPress?(choice, point)
         }
     }
 
@@ -218,12 +241,39 @@ final class CabinetBezelView: NSView {
         cabinetRects.panel.contains(point)
     }
 
+    /// The docked controller under the point in the control-selector panel,
+    /// using the scene's own projection so hits match the render.
+    func selectorHit(at point: NSPoint) -> ControlChoice? {
+        guard panelKind == .controlSelector else { return nil }
+        let rect = cabinetRects.panel.insetBy(dx: 10, dy: 8)
+        if panelScene.frame != rect {
+            panelScene.frame = rect
+            panelScene.updateProjection()
+        }
+        let local = NSPoint(x: point.x - rect.minX, y: point.y - rect.minY)
+        let localRect = NSRect(x: 0, y: 0, width: rect.width, height: rect.height)
+        return panelScene.selectorHit(at: local, in: localRect)
+    }
+
+    /// Selects or deselects a docked controller (lift + glow animation).
+    func setSelected(_ choice: ControlChoice?) {
+        panelScene.setSelected(choice)
+    }
+
+    /// Presses a docked controller so gun shots (which deliver no mouse
+    /// events) still read visually.
+    func flash(_ choice: ControlChoice) {
+        panelScene.flash(choice)
+    }
+
     /// Presses the 3D button so gun shots (which deliver no mouse events)
     /// still read visually.
     func flashControl(_ control: PanelControl) {
         panelScene.press(control)
     }
 
+    /// Paints the flat deck backdrop behind the 3D scene. The scene draws
+    /// the tilted deck slab, controls, labels, and coin slot over it.
     private func drawControlPanel(_ rect: NSRect) {
         let deck = NSGradient(colors: [
             NSColor(calibratedRed: 0.10, green: 0.07, blue: 0.05, alpha: 1),
@@ -231,30 +281,5 @@ final class CabinetBezelView: NSView {
             NSColor(calibratedRed: 0.09, green: 0.06, blue: 0.04, alpha: 1),
         ])!
         deck.draw(in: NSBezierPath(roundedRect: rect.insetBy(dx: 10, dy: 8), xRadius: 22, yRadius: 22), angle: -90)
-
-        // Player labels under the 3D controls. Label centers use the same
-        // inset rect as the scene frame so they sit under the buttons.
-        let controlsRect = rect.insetBy(dx: 10, dy: 8)
-        let labelAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 11, weight: .bold),
-            .foregroundColor: NSColor(calibratedWhite: 0.45, alpha: 1),
-        ]
-        let dpadCenter = NSPoint(x: controlsRect.minX + controlsRect.width * 0.28, y: controlsRect.midY)
-        ("P1" as NSString).draw(at: NSPoint(x: dpadCenter.x - 9, y: rect.minY + 14), withAttributes: labelAttrs)
-        let arrowCenter = NSPoint(x: controlsRect.minX + controlsRect.width * 0.72, y: controlsRect.midY)
-        ("P2" as NSString).draw(at: NSPoint(x: arrowCenter.x - 9, y: rect.minY + 14), withAttributes: labelAttrs)
-
-        // Center coin slot strip.
-        let centerY = rect.midY
-        let coin = NSBezierPath(roundedRect: NSRect(x: rect.midX - 80, y: centerY - 16, width: 160, height: 32), xRadius: 8, yRadius: 8)
-        NSColor(calibratedWhite: 0.05, alpha: 0.9).setFill()
-        coin.fill()
-        let coinAttrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: NSColor(calibratedWhite: 0.55, alpha: 1),
-        ]
-        let coinText = "INSERT COIN" as NSString
-        let coinSize = coinText.size(withAttributes: coinAttrs)
-        coinText.draw(at: NSPoint(x: rect.midX - coinSize.width / 2, y: centerY - coinSize.height / 2), withAttributes: coinAttrs)
     }
 }

@@ -1,0 +1,105 @@
+name: Mamer
+options:
+  bundleIdPrefix: com.tlee
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  xcodeVersion: "27.2"
+  settingPresets: all
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Manual
+
+targets:
+  Mamer:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/Mamer
+        excludes:
+          - Info.plist
+    dependencies:
+      - target: SindenHelperLib
+      - sdk: libsqlite3.tbd
+    settings:
+      base:
+        PRODUCT_NAME: Mamer
+        PRODUCT_MODULE_NAME: mamer
+        EXECUTABLE_NAME: mamer
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer
+        INFOPLIST_FILE: Sources/Mamer/Info.plist
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_HARDENED_RUNTIME: YES
+
+  SindenHelperLib:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/SindenHelperLib
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: SindenHelperLib
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
+  sinden-helper:
+    type: tool
+    platform: macOS
+    sources:
+      - Sources/SindenHelper
+    dependencies:
+      - target: SindenHelperLib
+    settings:
+      base:
+        PRODUCT_NAME: sinden-helper
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        ENABLE_HARDENED_RUNTIME: YES
+
+  mamerTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/MamerTests
+    dependencies:
+      - target: Mamer
+      - target: SindenHelperLib
+      - sdk: libsqlite3.tbd
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Mamer.app/Contents/MacOS/mamer"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  SindenHelperTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/SindenHelperTests
+    dependencies:
+      - target: SindenHelperLib
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+
+schemes:
+  Mamer:
+    build:
+      targets:
+        Mamer: all
+        sinden-helper: all
+        mamerTests: [test]
+        SindenHelperTests: [test]
+    run:
+      config: Release
+    test:
+      config: Debug
+      targets:
+        - mamerTests
+        - SindenHelperTests

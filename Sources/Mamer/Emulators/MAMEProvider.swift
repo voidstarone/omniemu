@@ -12,13 +12,23 @@ final class MAMEProvider: EmulatorProvider {
     private let executable: String
     private let mediaDirectories: [MediaDirectoryConfig]
     private let metadata: MAMEMetadataStore
+    private let catver: MAMECatverStore
     private let mediaScanner: MediaScanning
 
-    init(config: EmulatorConfig, recoilOutput: Bool, paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem(), mediaScanner: MediaScanning? = nil) {
+    init(
+        config: EmulatorConfig,
+        recoilOutput: Bool,
+        paths: AppPaths = .defaultPaths(),
+        fs: FileSystem = DefaultFileSystem(),
+        mediaScanner: MediaScanning? = nil,
+        catver: MAMECatverStore? = nil,
+        allowCategoryDownload: Bool = true
+    ) {
         self.displayName = config.displayName
         self.executable = config.executable
         self.mediaDirectories = config.mediaDirectories
         self.metadata = MAMEMetadataStore(executable: config.executable, paths: paths, fs: fs)
+        self.catver = catver ?? MAMECatverStore(executable: config.executable, paths: paths, fs: fs, allowDownload: allowCategoryDownload)
         // Arcade rom directories, passed to MAME via -rompath so games found
         // on any scanned volume launch even if mame.ini points elsewhere.
         let romPath = config.mediaDirectories
@@ -48,12 +58,19 @@ final class MAMEProvider: EmulatorProvider {
             let softwareMachines = Set(self.mediaDirectories.compactMap(\.group))
             self.metadata.loadSoftware(machines: softwareMachines) { [weak self] software in
                 guard let self else { return }
-                completion(self.buildGames(machines: machines, software: software))
+                self.catver.loadCategories { [weak self] categories in
+                    guard let self else { return }
+                    completion(self.buildGames(machines: machines, software: software, categories: categories))
+                }
             }
         }
     }
 
-    private func buildGames(machines: [String: MachineMetadata], software: [String: [String: SoftwareMetadata]]) -> [GameDefinition] {
+    private func buildGames(
+        machines: [String: MachineMetadata],
+        software: [String: [String: SoftwareMetadata]],
+        categories: [String: String]
+    ) -> [GameDefinition] {
         let scanned = mediaScanner.scan(
             directories: mediaDirectories,
             extensions: ["zip"],
@@ -68,6 +85,7 @@ final class MAMEProvider: EmulatorProvider {
             let stripped = GameDefinition.duplicateStripped(media.name)
             if let machine = media.directory.group, let list = software[machine] {
                 let machineHasLightgun = machines[machine]?.lightgun ?? false
+                let console = ConsoleCatalog.console(forMAMESoftwareList: machine)
                 if let meta = list[media.name] ?? stripped.flatMap({ list[$0] }) {
                     games.append(GameDefinition(
                         shortName: meta.name,
@@ -75,9 +93,11 @@ final class MAMEProvider: EmulatorProvider {
                         year: meta.year,
                         publisher: meta.publisher,
                         systemKey: "mame:\(machine)",
-                        systemTitle: GameDefinition.prettySystem(machine),
+                        systemTitle: console?.title ?? GameDefinition.prettySystem(machine),
                         emulatorID: id,
                         mediaURL: media.url,
+                        consoleKey: console?.key ?? machine,
+                        consoleTitle: console?.title ?? GameDefinition.prettySystem(machine),
                         isLightGun: machineHasLightgun,
                         cloneOf: meta.cloneOf,
                         cloneOfTitle: meta.cloneOf.flatMap { list[$0]?.description }
@@ -104,11 +124,13 @@ final class MAMEProvider: EmulatorProvider {
                     systemTitle: systemTitle,
                     emulatorID: id,
                     mediaURL: media.url,
+                    consoleKey: "arcade",
+                    consoleTitle: "Arcade",
                     isLightGun: meta.lightgun,
                     isBios: meta.isBios,
                     cloneOf: meta.cloneOf,
                     cloneOfTitle: meta.cloneOf.flatMap { machines[$0]?.description },
-                    genre: meta.category,
+                    genre: categories[meta.name] ?? meta.category,
                     controls: meta.controls,
                     buttons: meta.buttons
                 ))

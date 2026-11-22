@@ -16,6 +16,17 @@ extension FileSystem {
     func fileExists(atPath path: String) -> Bool {
         fileExists(atPath: path, isDirectory: nil)
     }
+
+    /// Root paths of currently mounted volumes, used to mark games on
+    /// disconnected volumes as unavailable. Shared by every conformer via
+    /// the real FileManager; fakes in tests get it for free.
+    func mountedVolumeRoots() -> Set<String> {
+        let urls = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: nil,
+            options: [.skipHiddenVolumes]
+        ) ?? []
+        return Set(urls.map(\.path))
+    }
 }
 
 /// Production implementation backed by the real filesystem.

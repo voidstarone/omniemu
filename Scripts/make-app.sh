@@ -1,10 +1,10 @@
 #!/bin/bash
-# Build Mamer.app from the SwiftPM release binaries.
+# Build Mamer.app and the sinden-helper from the Xcode project, assemble
+# them into dist/Mamer.app, and sign with a stable identity.
 #
-# Wrapping the bare executables in an .app bundle with a stable bundle
-# identifier and code signature makes macOS TCC attribute file access
-# (Documents, network volumes) to Mamer the app. Permissions are then
-# granted once per build instead of on every run.
+# A stable Apple Development identity keeps the designated requirement
+# constant across rebuilds, so macOS TCC (Documents, network volumes)
+# remembers grants instead of re-prompting after every build.
 #
 # Usage:
 #   Scripts/make-app.sh            build and sign
@@ -12,56 +12,33 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD_DIR="$ROOT/.build/release"
+BUILD_DIR="$ROOT/.build"
+PRODUCTS="$BUILD_DIR/Build/Products/Release"
 DIST_DIR="$ROOT/dist"
 APP="$DIST_DIR/Mamer.app"
-CONTENTS="$APP/Contents"
-MACOS="$CONTENTS/MacOS"
-VERSION="${MAMER_VERSION:-1.0}"
-BUILD_NUM="${MAMER_BUILD:-1}"
 
-swift build -c release --package-path "$ROOT"
+xcodebuild -project "$ROOT/Mamer.xcodeproj" -scheme Mamer \
+    -configuration Release \
+    -derivedDataPath "$BUILD_DIR" \
+    build
 
 rm -rf "$APP"
-mkdir -p "$MACOS" "$CONTENTS/Resources"
+mkdir -p "$DIST_DIR"
+cp -R "$PRODUCTS/Mamer.app" "$APP"
 
-cp "$BUILD_DIR/mamer" "$MACOS/mamer"
-cp "$BUILD_DIR/sinden-helper" "$MACOS/sinden-helper"
+# The helper lives next to the app executable, as the old SwiftPM bundle did.
+cp "$PRODUCTS/sinden-helper" "$APP/Contents/MacOS/sinden-helper"
 
-cat > "$CONTENTS/Info.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
-	<key>CFBundleExecutable</key>
-	<string>mamer</string>
-	<key>CFBundleIdentifier</key>
-	<string>com.tlee.Mamer</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>Mamer</string>
-	<key>CFBundleDisplayName</key>
-	<string>Mamer</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$VERSION</string>
-	<key>CFBundleVersion</key>
-	<string>$BUILD_NUM</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
-</dict>
-</plist>
-PLIST
-
-codesign --force --deep --sign - "$APP"
+# Sign with a stable identity. Ad-hoc signing gives the app a fresh cdhash
+# on every rebuild, so TCC sees a new app each time and re-prompts.
+CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/.*"\(Apple Development:.*\)"/\1/p' | head -1)}"
+if [ -n "$CODESIGN_IDENTITY" ]; then
+    codesign --force --deep --sign "$CODESIGN_IDENTITY" "$APP"
+else
+    echo "warning: no Apple Development identity found; falling back to ad-hoc signing (TCC re-prompts after each rebuild)" >&2
+    codesign --force --deep --sign - "$APP"
+fi
 
 echo "Built: $APP"
 

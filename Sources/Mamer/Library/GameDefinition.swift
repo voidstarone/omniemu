@@ -17,6 +17,17 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     let emulatorID: String
     /// The media file on disk.
     let mediaURL: URL
+    /// Console disc serial (e.g. "SLUS-20915"), when the media or its file
+    /// name carries one. Powers light-gun detection and title lookups;
+    /// nil for backends and formats that have no serial.
+    let serial: String?
+    /// Console grouping for the filter sidebar, backend-independent so the
+    /// same platform groups together across emulators ("ps2", "arcade").
+    let consoleKey: String
+    /// Human readable console label ("PlayStation 2", "Arcade").
+    let consoleTitle: String
+    /// Backend-specific launch hints, e.g. the RetroArch core path.
+    let launchHints: [String: String]
     /// True when the game declares lightgun controls (from emulator metadata).
     let isLightGun: Bool
     /// True when this is a BIOS rom set, not a playable game.
@@ -34,6 +45,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     /// Highest button count across all inputs; used for fight-pad detection.
     let buttons: Int
     var isFavorite: Bool = false
+    /// False when the media lives on a volume that is not currently mounted.
+    /// Unavailable games stay in the list (from the persisted cache), shown
+    /// greyed out and not launchable.
+    var available: Bool = true
 
     /// Globally unique id across emulators.
     var id: String { "\(emulatorID):\(shortName)" }
@@ -42,8 +57,25 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     var genreBucket: String { GameGenre.bucket(for: genre) }
 
     /// Coarse controller buckets derived from raw controls and button count.
+    /// The light-gun flag also adds the Light Gun bucket: console backends
+    /// set it from curated catalogs and have no raw control strings.
+    /// Fighting games always earn the Fight Stick bucket — the genre is the
+    /// signal, so low-button fighters (Neo Geo) and console fighters with
+    /// genre metadata join too. Console-style platforms (everything not
+    /// the arcade) default to the Gamepad bucket, since the pad is the
+    /// controller their games run on.
     var controllerKinds: Set<ControllerKind> {
-        ControllerKind.kinds(controls: controls, buttons: buttons)
+        var kinds = ControllerKind.kinds(controls: controls, buttons: buttons)
+        if genreBucket == GameGenre.fighting {
+            kinds.insert(.fightPad)
+        }
+        if isLightGun {
+            kinds.insert(.lightGun)
+        }
+        if consoleKey != "arcade" {
+            kinds.insert(.gamepad)
+        }
+        return kinds
     }
 
     /// "1984" -> "1980s"; nil when the year is missing or unusable.
@@ -76,6 +108,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             systemTitle: systemTitle,
             emulatorID: emulatorID,
             mediaURL: mediaURL,
+            serial: serial,
+            consoleKey: consoleKey,
+            consoleTitle: consoleTitle,
+            launchHints: launchHints,
             isLightGun: effectiveLightGun,
             isBios: isBios,
             cloneOf: cloneOf,
@@ -83,7 +119,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             genre: overrides.genre ?? genre,
             controls: effectiveControls,
             buttons: effectiveButtons,
-            isFavorite: isFavorite
+            isFavorite: isFavorite,
+            available: available
         )
     }
 
@@ -96,6 +133,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         systemTitle: String,
         emulatorID: String,
         mediaURL: URL,
+        serial: String? = nil,
+        consoleKey: String? = nil,
+        consoleTitle: String? = nil,
+        launchHints: [String: String] = [:],
         isLightGun: Bool = false,
         isBios: Bool = false,
         cloneOf: String? = nil,
@@ -103,7 +144,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         genre: String? = nil,
         controls: [String] = [],
         buttons: Int = 0,
-        isFavorite: Bool = false
+        isFavorite: Bool = false,
+        available: Bool = true
     ) {
         self.shortName = shortName
         self.title = title
@@ -113,6 +155,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         self.systemTitle = systemTitle
         self.emulatorID = emulatorID
         self.mediaURL = mediaURL
+        self.serial = serial
+        self.consoleKey = consoleKey ?? systemKey
+        self.consoleTitle = consoleTitle ?? systemTitle
+        self.launchHints = launchHints
         self.isLightGun = isLightGun
         self.isBios = isBios
         self.cloneOf = cloneOf
@@ -121,14 +167,16 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         self.controls = controls
         self.buttons = buttons
         self.isFavorite = isFavorite
+        self.available = available
     }
 
     // Caches written before genre/controls/buttons existed decode with
     // empty facet data instead of failing; a scan repopulates the fields.
     private enum CodingKeys: String, CodingKey {
         case shortName, title, year, publisher, systemKey, systemTitle
-        case emulatorID, mediaURL, isLightGun, isBios, cloneOf, cloneOfTitle
-        case genre, controls, buttons, isFavorite
+        case emulatorID, mediaURL, serial, consoleKey, consoleTitle, launchHints
+        case isLightGun, isBios, cloneOf, cloneOfTitle
+        case genre, controls, buttons, isFavorite, available
     }
 
     init(from decoder: Decoder) throws {
@@ -141,6 +189,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         systemTitle = try container.decode(String.self, forKey: .systemTitle)
         emulatorID = try container.decode(String.self, forKey: .emulatorID)
         mediaURL = try container.decode(URL.self, forKey: .mediaURL)
+        serial = try container.decodeIfPresent(String.self, forKey: .serial)
+        consoleKey = try container.decodeIfPresent(String.self, forKey: .consoleKey) ?? systemKey
+        consoleTitle = try container.decodeIfPresent(String.self, forKey: .consoleTitle) ?? systemTitle
+        launchHints = try container.decodeIfPresent([String: String].self, forKey: .launchHints) ?? [:]
         isLightGun = try container.decode(Bool.self, forKey: .isLightGun)
         isBios = try container.decode(Bool.self, forKey: .isBios)
         cloneOf = try container.decodeIfPresent(String.self, forKey: .cloneOf)
@@ -149,6 +201,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         controls = try container.decodeIfPresent([String].self, forKey: .controls) ?? []
         buttons = try container.decodeIfPresent(Int.self, forKey: .buttons) ?? 0
         isFavorite = try container.decode(Bool.self, forKey: .isFavorite)
+        available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? true
     }
 
     func encode(to encoder: Encoder) throws {
@@ -161,6 +214,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(systemTitle, forKey: .systemTitle)
         try container.encode(emulatorID, forKey: .emulatorID)
         try container.encode(mediaURL, forKey: .mediaURL)
+        try container.encode(serial, forKey: .serial)
+        try container.encode(consoleKey, forKey: .consoleKey)
+        try container.encode(consoleTitle, forKey: .consoleTitle)
+        try container.encode(launchHints, forKey: .launchHints)
         try container.encode(isLightGun, forKey: .isLightGun)
         try container.encode(isBios, forKey: .isBios)
         try container.encode(cloneOf, forKey: .cloneOf)
@@ -169,6 +226,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(controls, forKey: .controls)
         try container.encode(buttons, forKey: .buttons)
         try container.encode(isFavorite, forKey: .isFavorite)
+        try container.encode(available, forKey: .available)
     }
 
     static func orphan(emulatorID: String, mediaURL: URL, systemTitle: String = "Unknown", displayName: String? = nil) -> GameDefinition {

@@ -16,7 +16,7 @@ final class SindenHotKey {
 
     @discardableResult
     func register() -> Bool {
-        var hotKeyID = EventHotKeyID(signature: 0x4D414D52, id: 1) // 'MAMR'
+        let hotKeyID = EventHotKeyID(signature: 0x4D414D52, id: 1) // 'MAMR'
         guard RegisterEventHotKey(
             UInt32(kVK_ANSI_B),
             UInt32(cmdKey | shiftKey),

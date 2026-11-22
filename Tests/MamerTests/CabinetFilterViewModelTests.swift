@@ -117,4 +117,26 @@ final class CabinetFilterViewModelTests: XCTestCase {
         model.apply(.selectCategory(facet: .genre))
         XCTAssertTrue(model.rows[1].first { $0.action == .toggle(facet: .genre, id: "Shooter") }?.isActive == true)
     }
+
+    func testControlChoicesAreExclusive() {
+        var model = CabinetFilterViewModel(facets: facets())
+
+        model.setControlChoice(.fightStick)
+        XCTAssertFalse(model.state.lightGunOnly)
+        XCTAssertEqual(model.state.controllers, [.fightPad])
+
+        // Switching choices replaces the previous restriction.
+        model.setControlChoice(.gamepad)
+        XCTAssertEqual(model.state.controllers, [.gamepad])
+
+        // Light gun uses the dedicated flag and clears controller kinds.
+        model.setControlChoice(.lightGun)
+        XCTAssertTrue(model.state.lightGunOnly)
+        XCTAssertTrue(model.state.controllers.isEmpty)
+
+        // Nil clears everything.
+        model.setControlChoice(nil)
+        XCTAssertFalse(model.state.lightGunOnly)
+        XCTAssertTrue(model.state.controllers.isEmpty)
+    }
 }

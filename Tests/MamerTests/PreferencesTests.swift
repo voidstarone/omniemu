@@ -43,7 +43,7 @@ final class PreferencesTests: XCTestCase {
     func testBackendDisplayNames() {
         XCTAssertEqual(PreferencesModel.backendDisplayName("mame"), "MAME")
         XCTAssertEqual(PreferencesModel.backendDisplayName("pcsx2"), "PCSX2")
-        XCTAssertEqual(PreferencesModel.backendDisplayName("retroarch"), "RETROARCH")
+        XCTAssertEqual(PreferencesModel.backendDisplayName("retroarch"), "RetroArch")
     }
 
     // MARK: - Config mutation helpers

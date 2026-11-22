@@ -56,6 +56,19 @@ struct CabinetFilterViewModel {
         state.search = ""
     }
 
+    /// Restricts the grid to the given controller choice, or clears the
+    /// restriction for nil. Driven by the control selector panel's docked
+    /// controllers; not represented by a chip row.
+    mutating func setControlChoice(_ choice: ControlChoice?) {
+        state.lightGunOnly = choice == .lightGun
+        if let kind = choice.flatMap(\.controllerKind) {
+            state.controllers = [kind]
+        } else {
+            state.controllers = []
+        }
+        rows = Self.makeRows(facets: facets, state: state, selectedCategory: selectedCategory)
+    }
+
     private mutating func toggle(_ id: String, in facet: FilterFacet.Name) {
         switch facet {
         case .console:

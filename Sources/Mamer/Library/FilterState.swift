@@ -10,10 +10,10 @@ struct FilterState: Equatable, Sendable {
     var lightGunOnly: Bool
     var search: String
 
-    /// Facet selections: console = emulator ids, genre = genre bucket names,
-    /// controller = `ControllerKind` raw values, decade = "1980s" style.
-    /// Empty set means the facet does not constrain. Options within a facet
-    /// OR together; facets AND together.
+    /// Facet selections: console = platform keys ("ps2", "arcade"), genre =
+    /// genre bucket names, controller = `ControllerKind` raw values, decade
+    /// = "1980s" style. Empty set means the facet does not constrain.
+    /// Options within a facet OR together; facets AND together.
     var consoles: Set<String>
     var genres: Set<String>
     var controllers: Set<ControllerKind>

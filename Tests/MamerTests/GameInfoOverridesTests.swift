@@ -61,6 +61,8 @@ final class GameInfoOverridesTests: XCTestCase {
             systemTitle: "System",
             emulatorID: "mame",
             mediaURL: URL(fileURLWithPath: "/roms/outrun.zip"),
+            consoleKey: "arcade",
+            consoleTitle: "Arcade",
             isLightGun: false,
             genre: "Driving / Race",
             controls: ["dial", "pedal"],

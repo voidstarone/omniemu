@@ -3,14 +3,19 @@ import Foundation
 /// Coarse controller buckets derived from raw control types. One game can
 /// belong to several buckets (a racer with both a wheel and a gear shift).
 enum ControllerKind: String, Codable, CaseIterable, Sendable {
-    case lightGun, wheel, fightPad, joystick, trackball, buttons, keypad, mahjong
+    // The three cabinet selector buckets lead the declaration order so the
+    // filter facets, selector panel, and Get Info checkboxes list them
+    // first.
+    case lightGun, fightPad, gamepad
+    case joystick, wheel, trackball, buttons, keypad, mahjong
 
     var label: String {
         switch self {
         case .lightGun: return "Light Gun"
-        case .wheel: return "Wheel"
-        case .fightPad: return "Fight Pad"
+        case .fightPad: return "Fight Stick"
+        case .gamepad: return "Gamepad"
         case .joystick: return "Joystick"
+        case .wheel: return "Wheel"
         case .trackball: return "Trackball"
         case .buttons: return "Buttons"
         case .keypad: return "Keypad"
@@ -23,9 +28,10 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
     var rawControlType: String {
         switch self {
         case .lightGun: return "lightgun"
-        case .wheel: return "dial"
         case .fightPad: return "joy8way"
+        case .gamepad: return "gamepad"
         case .joystick: return "joy8way"
+        case .wheel: return "dial"
         case .trackball: return "trackball"
         case .buttons: return "only_buttons"
         case .keypad: return "keypad"
@@ -35,6 +41,8 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
 
     private static let joystickTypes: Set<String> = [
         "joy8way", "joy4way", "doublejoy8way", "doublejoy4way", "stick",
+        // Legacy: caches written before MAME's type/ways split folded back.
+        "joy",
     ]
     /// Dial, paddle and positional all read as analog steering in MAME.
     private static let wheelTypes: Set<String> = ["dial", "paddle", "pedal", "positional"]
@@ -45,6 +53,7 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
         let types = Set(controls.map { $0.lowercased() })
         var result: Set<ControllerKind> = []
         if types.contains("lightgun") { result.insert(.lightGun) }
+        if types.contains("gamepad") { result.insert(.gamepad) }
         if !types.isDisjoint(with: wheelTypes) { result.insert(.wheel) }
         if types.contains("trackball") { result.insert(.trackball) }
         if types.contains("only_buttons") { result.insert(.buttons) }

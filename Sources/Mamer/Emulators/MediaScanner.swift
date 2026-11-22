@@ -24,6 +24,15 @@ protocol MediaScanning {
         label: String,
         directoryKind: String
     ) -> [ScannedMedia]
+
+    /// Returns subdirectories of the configured directories for which
+    /// `isGame` is true, e.g. RPCS3 game folders. Each hit becomes one
+    /// `ScannedMedia` whose URL is the folder itself.
+    func scanFolders(
+        directories: [MediaDirectoryConfig],
+        label: String,
+        isGame: (URL) -> Bool
+    ) -> [ScannedMedia]
 }
 
 /// Filesystem-backed media scanner shared by the emulator providers.
@@ -64,6 +73,40 @@ final class MediaScannerImpl: MediaScanning {
 
             for file in files where extensions.contains(file.pathExtension.lowercased()) {
                 media.append(ScannedMedia(directory: dirConfig, url: file))
+            }
+        }
+
+        return media
+    }
+
+    func scanFolders(
+        directories: [MediaDirectoryConfig],
+        label: String,
+        isGame: (URL) -> Bool
+    ) -> [ScannedMedia] {
+        var media: [ScannedMedia] = []
+
+        for dirConfig in directories {
+            let dirURL = URL(fileURLWithPath: (dirConfig.path as NSString).expandingTildeInPath)
+            let folders: [URL]
+            do {
+                folders = try fs.contentsOfDirectory(
+                    at: dirURL,
+                    includingPropertiesForKeys: [.isDirectoryKey],
+                    options: [.skipsHiddenFiles]
+                )
+            } catch {
+                let nsError = error as NSError
+                if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError {
+                    NSLog("%@: media directory is missing: %@", label, dirURL.path)
+                } else {
+                    NSLog("%@: cannot read media directory %@: %@", label, dirURL.path, error.localizedDescription)
+                }
+                continue
+            }
+
+            for folder in folders where isGame(folder) {
+                media.append(ScannedMedia(directory: dirConfig, url: folder))
             }
         }
 

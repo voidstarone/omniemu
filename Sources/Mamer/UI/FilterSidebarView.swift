@@ -131,11 +131,16 @@ final class FilterSidebarView: NSView {
             document.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
             document.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
             document.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
+            // A document shorter than the clip view gets clamped to the
+            // clip's scroll origin (bottom), which made the sidebar content
+            // render bottom-aligned. Force the document to always fill the
+            // clip so the top-pinned stack starts at the top.
+            document.heightAnchor.constraint(greaterThanOrEqualTo: scrollView.contentView.heightAnchor),
 
             contentStack.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 12),
             contentStack.trailingAnchor.constraint(equalTo: document.trailingAnchor, constant: -12),
             contentStack.topAnchor.constraint(equalTo: document.topAnchor, constant: 8),
-            contentStack.bottomAnchor.constraint(equalTo: document.bottomAnchor, constant: -12),
+            contentStack.bottomAnchor.constraint(lessThanOrEqualTo: document.bottomAnchor, constant: -12),
         ])
     }
 

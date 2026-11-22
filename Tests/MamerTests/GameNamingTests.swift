@@ -39,6 +39,18 @@ final class GameNamingTests: XCTestCase {
         XCTAssertEqual(PCSX2Provider.prettify("Final_Fantasy_X (1)"), "Final Fantasy X")
     }
 
+    // MARK: - Disc naming
+
+    func testDiscNamingKeepsMultiDiscTags() {
+        XCTAssertEqual(DiscNaming.prettify("Final Fantasy VII (Disc 1)"), "Final Fantasy VII (Disc 1)")
+        XCTAssertEqual(DiscNaming.prettify("Metal Gear Solid 3 (Disc 2) (USA)"), "Metal Gear Solid 3 (Disc 2)")
+    }
+
+    func testDiscNamingStripsExtendedRegionTags() {
+        XCTAssertEqual(DiscNaming.prettify("Foo (Brazil)"), "Foo")
+        XCTAssertEqual(DiscNaming.prettify("Foo (Poland) (Disc 1)"), "Foo (Disc 1)")
+    }
+
     // MARK: - Favorite id migration
 
     func testFavoriteIDsAreNormalizedOnLoad() {

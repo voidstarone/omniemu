@@ -28,6 +28,10 @@ final class CabinetLibraryViewController: GameGridViewController {
     /// window controller toggles the manual Sinden border override.
     var onToggleSindenBorder: (() -> Void)?
 
+    /// Fired when the cabinet user presses P; the cabinet window controller
+    /// swaps the bezel panel.
+    var onSwitchPanel: (() -> Void)?
+
     override func loadView() {
         // Constraint-based content. The cabinet window controller pins this
         // view to the bezel's tube area with proportional constraints, so
@@ -284,9 +288,27 @@ final class CabinetLibraryViewController: GameGridViewController {
         switch event.keyCode {
         case 11: // B — toggle the manual Sinden border override
             onToggleSindenBorder?()
+        case 35: // P — swap the cabinet panel
+            onSwitchPanel?()
         default:
             super.keyDown(with: event)
         }
+    }
+
+    /// Restricts the grid to the given controller choice (light gun, fight
+    /// stick, gamepad) or clears the restriction. Driven by the control
+    /// selector panel's docked controllers.
+    func setControlChoice(_ choice: ControlChoice?) {
+        let alreadySet: Bool
+        switch choice {
+        case .lightGun: alreadySet = filterModel.state.lightGunOnly
+        case .fightStick, .gamepad:
+            alreadySet = choice.flatMap(\.controllerKind).map { filterModel.state.controllers == [$0] } ?? false
+        case nil: alreadySet = !filterModel.state.lightGunOnly && filterModel.state.controllers.isEmpty
+        }
+        guard !alreadySet else { return }
+        filterModel.setControlChoice(choice)
+        reload()
     }
 
     /// Returns the gun hit target in this view's coordinate space; the

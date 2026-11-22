@@ -150,7 +150,7 @@ final class LibraryViewController: GameGridViewController {
             overlayLabel.stringValue = "Scanning game library…"
             overlayLabel.isHidden = false
         } else if library.entries.isEmpty {
-            overlayLabel.stringValue = "No games found. Add rom directories in config.json."
+            overlayLabel.stringValue = "No games found. Add rom directories in config.plist."
             overlayLabel.isHidden = false
         } else {
             // Cached entries stay visible while a background scan runs.
