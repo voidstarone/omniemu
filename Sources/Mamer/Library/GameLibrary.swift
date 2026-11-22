@@ -11,6 +11,9 @@ final class GameLibrary {
     let infoOverrides: GameInfoOverridesStore
     private let paths: AppPaths
     private let fs: FileSystem
+    /// Consoles the configured emulators can produce, independent of scan
+    /// results; listed in the sidebar even with zero scanned games.
+    private let configuredConsoles: [ConsoleCatalog.Console]
 
     private var libraryCacheURL: URL {
         paths.cacheDirectory.appendingPathComponent("library.json")
@@ -22,17 +25,25 @@ final class GameLibrary {
     private var baseEntries: [GameDefinition] = []
     private(set) var entries: [GameDefinition] = []
     private(set) var isScanning = false
-    private var observers: [UUID: () -> Void] = [:]
+    private var observers = ObserverRegistry<Void>()
     private static let scanTimeout: TimeInterval = 30
     private var scanGeneration = 0
     private var timeoutTask: Task<Void, Never>?
 
-    init(providers: [EmulatorProvider], favorites: FavoriteStore, infoOverrides: GameInfoOverridesStore, paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem()) {
+    init(
+        providers: [EmulatorProvider],
+        favorites: FavoriteStore,
+        infoOverrides: GameInfoOverridesStore,
+        paths: AppPaths = .defaultPaths(),
+        fs: FileSystem = DefaultFileSystem(),
+        configuredConsoles: [ConsoleCatalog.Console] = []
+    ) {
         self.providers = providers
         self.favorites = favorites
         self.infoOverrides = infoOverrides
         self.paths = paths
         self.fs = fs
+        self.configuredConsoles = configuredConsoles
         // Load the cached game list so the UI paints instantly; scan()
         // refreshes it afterwards.
         loadCachedEntries()
@@ -64,7 +75,8 @@ final class GameLibrary {
             let data = try fs.readData(from: libraryCacheURL)
             do {
                 let cached = try JSONDecoder().decode([GameDefinition].self, from: data)
-                baseEntries = applyFavorites(Self.deduped(cached))
+                let mounted = fs.mountedVolumeRoots()
+                baseEntries = Self.markAvailability(applyFavorites(Self.deduped(cached)), mountedRoots: mounted)
                 refreshEntries()
             } catch {
                 NSLog("GameLibrary cache decode failed: %@", error.localizedDescription)
@@ -79,39 +91,20 @@ final class GameLibrary {
     /// Copies an unreadable/corrupt cache aside so the next scan cannot
     /// silently overwrite it with a fresh library.
     private func quarantineCache(data: Data?) {
-        let stamp = ISO8601DateFormatter().string(from: Date())
-            .replacingOccurrences(of: ":", with: "-")
-        let quarantineURL = libraryCacheURL.appendingPathExtension("corrupt-\(stamp)")
-        do {
-            let contents: Data
-            if let data {
-                contents = data
-            } else {
-                contents = try fs.readData(from: libraryCacheURL)
-            }
-            try fs.writeData(contents, to: quarantineURL, options: .atomic)
-            try fs.removeItem(at: libraryCacheURL)
-            NSLog("GameLibrary quarantined unreadable cache at %@", quarantineURL.path)
-        } catch {
-            NSLog("GameLibrary cache quarantine failed: %@", error.localizedDescription)
-        }
+        CorruptFileQuarantine.quarantine(fileAt: libraryCacheURL, data: data, fs: fs)
     }
 
     @discardableResult
     func addObserver(_ handler: @escaping () -> Void) -> UUID {
-        let token = UUID()
-        observers[token] = handler
-        return token
+        observers.add(handler)
     }
 
     func removeObserver(_ token: UUID) {
-        observers.removeValue(forKey: token)
+        observers.remove(token)
     }
 
     private func notifyObservers() {
-        for handler in observers.values {
-            handler()
-        }
+        observers.notify(())
     }
 
     func scan() {
@@ -149,6 +142,20 @@ final class GameLibrary {
             if dropped > 0 {
                 NSLog("GameLibrary dropped %d duplicate entries", dropped)
             }
+            // Cached entries on volumes that are still disconnected survive
+            // the scan: they keep listing (greyed, unlaunchable) instead of
+            // vanishing until the drive comes back. Fresh scan results win
+            // when a volume is mounted, so a reconnected drive replaces the
+            // stale entries.
+            let mounted = fs.mountedVolumeRoots()
+            let freshIDs = Set(merged.map(\.id))
+            let stale = baseEntries.filter { entry in
+                guard !freshIDs.contains(entry.id) else { return false }
+                guard let root = LibraryVolumeTracker.volumeRoot(entry.mediaURL.path) else { return false }
+                return !mounted.contains(root)
+            }
+            merged += stale
+            merged = Self.markAvailability(merged, mountedRoots: mounted)
             merged.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
             baseEntries = merged
             isScanning = false
@@ -196,6 +203,22 @@ final class GameLibrary {
             result[i].isFavorite = favNames.contains(result[i].id)
         }
         return result
+    }
+
+    /// Marks games whose media sits on an unmounted volume as unavailable.
+    /// Local paths and mounted volumes stay available. Pure and static so
+    /// tests can drive it without a scan or a real filesystem.
+    nonisolated static func markAvailability(
+        _ games: [GameDefinition],
+        mountedRoots: Set<String>
+    ) -> [GameDefinition] {
+        games.map { game in
+            guard let root = LibraryVolumeTracker.volumeRoot(game.mediaURL.path),
+                  !mountedRoots.contains(root) else { return game }
+            var copy = game
+            copy.available = false
+            return copy
+        }
     }
 
     private func persistCache() {
@@ -252,38 +275,39 @@ final class GameLibrary {
     // MARK: - Facets
 
     /// The four filter facet stacks (console, genre, controller, decade),
-    /// with per-option counts over the playable entries. MAME is presented
-    /// as "Arcade" regardless of its configured display name.
+    /// with per-option counts over the playable entries. Consoles are the
+    /// platforms games run on, shared across emulator backends.
     var filterFacets: [FilterFacet] {
-        let consoleTitles = Dictionary(
-            providers.map { ($0.id, $0.id == "mame" ? "Arcade" : $0.displayName) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        return Self.facets(
-            for: entries,
-            consoleTitles: consoleTitles,
-            consoleOrder: providers.map(\.id)
-        )
+        Self.facets(for: entries, configuredConsoles: configuredConsoles)
     }
 
     /// Pure facet builder so the grouping rules can be tested without a
-    /// library scan or UI. BIOS sets are not counted or offered.
+    /// library scan or UI. BIOS sets are not counted or offered. Configured
+    /// consoles appear with a zero count when no games scan for them yet.
     nonisolated static func facets(
         for entries: [GameDefinition],
-        consoleTitles: [String: String],
-        consoleOrder: [String]
+        configuredConsoles: [ConsoleCatalog.Console] = []
     ) -> [FilterFacet] {
         let playable = entries.filter { !$0.isBios }
 
         var consoleCounts: [String: Int] = [:]
-        for entry in playable { consoleCounts[entry.emulatorID, default: 0] += 1 }
-        var consoleOptions = consoleCounts.map { id, count in
-            FilterFacet.Option(id: id, title: consoleTitles[id] ?? id, count: count)
+        var consoleTitles: [String: String] = [:]
+        var consoleOrder: [String] = []
+        for entry in playable {
+            consoleCounts[entry.consoleKey, default: 0] += 1
+            if consoleTitles[entry.consoleKey] == nil {
+                consoleTitles[entry.consoleKey] = entry.consoleTitle
+                consoleOrder.append(entry.consoleKey)
+            }
         }
-        consoleOptions.sort { lhs, rhs in
-            let left = consoleOrder.firstIndex(of: lhs.id) ?? Int.max
-            let right = consoleOrder.firstIndex(of: rhs.id) ?? Int.max
-            return left == right ? lhs.title < rhs.title : left < right
+        // Consoles that are set up but have no scanned games yet still list,
+        // after the consoles that have games.
+        for console in configuredConsoles where consoleCounts[console.key] == nil {
+            consoleTitles[console.key] = console.title
+            consoleOrder.append(console.key)
+        }
+        let consoleOptions = consoleOrder.map { key in
+            FilterFacet.Option(id: key, title: consoleTitles[key] ?? key, count: consoleCounts[key] ?? 0)
         }
 
         var genreCounts: [String: Int] = [:]
@@ -295,9 +319,12 @@ final class GameLibrary {
         for entry in playable {
             for kind in entry.controllerKinds { controllerCounts[kind, default: 0] += 1 }
         }
-        let controllerOptions = controllerCounts
-            .map { FilterFacet.Option(id: $0.key.rawValue, title: $0.key.label, count: $0.value) }
-            .sorted { $0.count == $1.count ? $0.title < $1.title : $0.count > $1.count }
+        // Declaration order keeps the cabinet selector buckets (Light Gun,
+        // Fight Stick, Gamepad) first; options without games are dropped
+        // by the renderers.
+        let controllerOptions = ControllerKind.allCases.compactMap { kind in
+            controllerCounts[kind].map { FilterFacet.Option(id: kind.rawValue, title: kind.label, count: $0) }
+        }
 
         var decadeCounts: [String: Int] = [:]
         for entry in playable {
@@ -344,7 +371,7 @@ final class GameLibrary {
             result = result.filter { !$0.isBios }
         }
         if !filter.consoles.isEmpty {
-            result = result.filter { filter.consoles.contains($0.emulatorID) }
+            result = result.filter { filter.consoles.contains($0.consoleKey) }
         }
         if !filter.genres.isEmpty {
             result = result.filter { filter.genres.contains($0.genreBucket) }

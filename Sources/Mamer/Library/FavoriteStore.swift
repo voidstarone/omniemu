@@ -6,7 +6,7 @@ final class FavoriteStore {
     private let fileURL: URL
     private let fs: FileSystem
     private(set) var names: Set<String>
-    private var observers: [UUID: () -> Void] = [:]
+    private var observers = ObserverRegistry<Void>()
 
     init(paths: AppPaths = .defaultPaths(), fileURL: URL? = nil, fs: FileSystem = DefaultFileSystem()) {
         self.fileURL = fileURL ?? paths.supportDirectory.appendingPathComponent("favorites.json")
@@ -36,22 +36,7 @@ final class FavoriteStore {
     /// Copies a corrupt favorites file aside before a later persist can
     /// overwrite it, so the user's favorites remain recoverable.
     private func quarantineCorruptFile(data: Data?) {
-        let stamp = ISO8601DateFormatter().string(from: Date())
-            .replacingOccurrences(of: ":", with: "-")
-        let quarantineURL = fileURL.appendingPathExtension("corrupt-\(stamp)")
-        do {
-            let contents: Data
-            if let data {
-                contents = data
-            } else {
-                contents = try fs.readData(from: fileURL)
-            }
-            try fs.writeData(contents, to: quarantineURL, options: .atomic)
-            try fs.removeItem(at: fileURL)
-            NSLog("FavoriteStore quarantined corrupt favorites at %@", quarantineURL.path)
-        } catch {
-            NSLog("FavoriteStore favorites quarantine failed: %@", error.localizedDescription)
-        }
+        CorruptFileQuarantine.quarantine(fileAt: fileURL, data: data, fs: fs)
     }
 
     /// Migrates ids recorded before duplicate-suffix stripping
@@ -62,19 +47,15 @@ final class FavoriteStore {
 
     @discardableResult
     func addObserver(_ handler: @escaping () -> Void) -> UUID {
-        let token = UUID()
-        observers[token] = handler
-        return token
+        observers.add(handler)
     }
 
     func removeObserver(_ token: UUID) {
-        observers.removeValue(forKey: token)
+        observers.remove(token)
     }
 
     private func notifyObservers() {
-        for handler in observers.values {
-            handler()
-        }
+        observers.notify(())
     }
 
     func toggle(_ name: String) {

@@ -4,16 +4,25 @@ import Foundation
 /// factory closure in `factories`; adding an emulator means adding a registry
 /// entry (or registering one at runtime) without changing dispatch code.
 enum EmulatorProviderFactory {
-    typealias Factory = @MainActor (EmulatorConfig, Bool, AppPaths) -> EmulatorProvider?
+    typealias Factory = @MainActor (EmulatorConfig, Bool, AppPaths, Bool) -> EmulatorProvider?
 
     /// Built-in backend registry, keyed by `EmulatorConfig.id`.
     @MainActor
     private static let factories: [String: Factory] = [
-        "mame": { config, recoilOutput, paths in
-            MAMEProvider(config: config, recoilOutput: recoilOutput, paths: paths)
+        "mame": { config, recoilOutput, paths, allowCategoryDownload in
+            MAMEProvider(config: config, recoilOutput: recoilOutput, paths: paths, allowCategoryDownload: allowCategoryDownload)
         },
-        "pcsx2": { config, _, _ in
+        "pcsx2": { config, _, _, _ in
             PCSX2Provider(config: config)
+        },
+        "duckstation": { config, _, _, _ in
+            DuckStationProvider(config: config)
+        },
+        "rpcs3": { config, _, _, _ in
+            RPCS3Provider(config: config)
+        },
+        "retroarch": { config, _, _, _ in
+            RetroArchProvider(config: config)
         },
     ]
 
@@ -24,12 +33,28 @@ enum EmulatorProviderFactory {
         factories.keys.sorted()
     }
 
+    /// The single registry of backend ids and display names. Picker UIs and
+    /// name lookups read from here; adding a backend means editing only the
+    /// `factories` table plus this list.
+    static let knownBackends: [(id: String, displayName: String)] = [
+        ("mame", "MAME"),
+        ("pcsx2", "PCSX2"),
+        ("duckstation", "DuckStation"),
+        ("rpcs3", "RPCS3"),
+        ("retroarch", "RetroArch"),
+    ]
+
     @MainActor
-    static func make(config: EmulatorConfig, recoilOutput: Bool = false, paths: AppPaths = .defaultPaths()) -> EmulatorProvider? {
+    static func make(
+        config: EmulatorConfig,
+        recoilOutput: Bool = false,
+        paths: AppPaths = .defaultPaths(),
+        allowCategoryDownload: Bool = true
+    ) -> EmulatorProvider? {
         guard let factory = factories[config.id] else {
             NSLog("Unknown emulator id %@ in config; skipping", config.id)
             return nil
         }
-        return factory(config, recoilOutput, paths)
+        return factory(config, recoilOutput, paths, allowCategoryDownload)
     }
 }

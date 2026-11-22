@@ -1,0 +1,386 @@
+import AppKit
+
+/// First-launch setup wizard. Explains that emulators, game files and BIOS
+/// files must already be installed, detects what is on the machine, and lets
+/// the user pick which emulators Mamer uses. The result is saved to the
+/// config, marking setup complete so the wizard never shows again.
+@MainActor
+final class SetupWizardWindowController: NSWindowController {
+    private let baseConfig: AppConfig
+    private let fs: FileSystem
+    private let onComplete: @MainActor (AppConfig) -> Void
+
+    /// Emulator backends the wizard knows about, in display order. Read from
+    /// the provider factory so the backend registry stays one source.
+    private static let specs: [(id: String, name: String)] =
+        EmulatorProviderFactory.knownBackends.map { (id: $0.id, name: $0.displayName) }
+
+    private struct Row {
+        let id: String
+        let displayName: String
+        var config: EmulatorConfig?
+        var selected: Bool
+        var status: String
+    }
+
+    private var rows: [Row] = []
+    /// MAME binary the user picked manually, overriding detection.
+    private var customMAME: EmulatorConfig?
+    /// Choices the user unchecked; re-detection keeps them unchecked.
+    private var previouslyUnchecked: Set<String> = []
+
+    private let pageContainer = NSView()
+    private var welcomePage: NSView!
+    private var emulatorsPage: NSView!
+    private let continueButton = NSButton()
+    private let backButton = NSButton()
+    private let finishButton = NSButton()
+    private let chooseMAMEButton = NSButton()
+
+    init(config: AppConfig, fs: FileSystem = DefaultFileSystem(), onComplete: @escaping @MainActor (AppConfig) -> Void) {
+        self.baseConfig = config
+        self.fs = fs
+        self.onComplete = onComplete
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 660, height: 520),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Mamer Setup"
+        window.isReleasedWhenClosed = false
+        super.init(window: window)
+
+        welcomePage = buildWelcome()
+        buildContent()
+        rebuildEmulatorsPage()
+        showWelcome()
+        window.center()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) not supported")
+    }
+
+    // MARK: - Layout
+
+    private func buildContent() {
+        guard let window else { return }
+
+        pageContainer.translatesAutoresizingMaskIntoConstraints = false
+        let content = window.contentView!
+        content.addSubview(pageContainer)
+        NSLayoutConstraint.activate([
+            pageContainer.topAnchor.constraint(equalTo: content.topAnchor),
+            pageContainer.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            pageContainer.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            pageContainer.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
+    }
+
+    private func showWelcome() {
+        guard let window else { return }
+        if emulatorsPage.superview != nil {
+            emulatorsPage.removeFromSuperview()
+        }
+        if welcomePage.superview == nil {
+            pageContainer.addSubview(welcomePage)
+            pin(welcomePage, to: pageContainer)
+        }
+        window.title = "Mamer Setup"
+    }
+
+    private func showEmulators() {
+        guard let window else { return }
+        if welcomePage.superview != nil {
+            welcomePage.removeFromSuperview()
+        }
+        if emulatorsPage.superview == nil {
+            pageContainer.addSubview(emulatorsPage)
+            pin(emulatorsPage, to: pageContainer)
+        }
+        window.title = "Choose Emulators"
+    }
+
+    private func pin(_ view: NSView, to container: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: container.topAnchor),
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+            view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+        ])
+    }
+
+    // MARK: - Welcome page
+
+    private func buildWelcome() -> NSView {
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = NSTextField(labelWithString: "Welcome to Mamer")
+        title.font = .systemFont(ofSize: 26, weight: .bold)
+
+        let body = NSTextField(wrappingLabelWithString: """
+        Mamer is a launcher for emulators you already have installed.
+        It does not include emulators, game files, or BIOS files.
+
+        Before you continue, make sure:
+
+        • Your emulators are installed and run games on their own
+        • Each emulator is set up with the BIOS files it needs
+        • Your game folders are organized somewhere on this Mac
+          (or an attached drive)
+
+        Mamer will now detect the emulators on this Mac and pick up
+        their game folders automatically.
+        """)
+        body.font = .systemFont(ofSize: 14)
+
+        continueButton.title = "Continue"
+        continueButton.keyEquivalent = "\r"
+        continueButton.bezelStyle = .rounded
+        continueButton.target = self
+        continueButton.action = #selector(continueTapped)
+
+        let stack = NSStackView(views: [title, body, continueButton])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -28),
+            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 36),
+            body.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -28),
+        ])
+        return container
+    }
+
+    // MARK: - Emulators page
+
+    /// Rebuilds the page from current detection state, preserving the user's
+    /// unchecked choices.
+    private func rebuildEmulatorsPage() {
+        rows = Self.detect(customMAME: customMAME, previouslyUnchecked: previouslyUnchecked, fs: fs)
+        let page = makeEmulatorsPage()
+        let wasVisible = emulatorsPage?.superview != nil
+        emulatorsPage?.removeFromSuperview()
+        emulatorsPage = page
+        if wasVisible {
+            pageContainer.addSubview(emulatorsPage)
+            pin(emulatorsPage, to: pageContainer)
+        }
+    }
+
+    private static func detect(customMAME: EmulatorConfig?, previouslyUnchecked: Set<String>, fs: FileSystem) -> [Row] {
+        let console = EmulatorDetector.detect(fs: fs)
+        var byID = Dictionary(console.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        if let mame = customMAME ?? EmulatorDetector.mameConfig(fs: fs) {
+            byID["mame"] = mame
+        }
+
+        return specs.map { spec in
+            let config = byID[spec.id]
+            let status: String
+            if let config {
+                let folderCount = config.mediaDirectories.count
+                if folderCount > 0 {
+                    status = "\(folderCount) game folder\(folderCount == 1 ? "" : "s") found"
+                } else {
+                    status = "Found, but no game folders configured"
+                }
+            } else if spec.id == "mame" {
+                status = "Not installed"
+            } else {
+                status = "Not installed — look in /Applications or ~/Applications"
+            }
+            return Row(
+                id: spec.id,
+                displayName: spec.name,
+                config: config,
+                selected: config != nil && !previouslyUnchecked.contains(spec.id),
+                status: status
+            )
+        }
+    }
+
+    private func makeEmulatorsPage() -> NSView {
+        let container = NSView()
+        container.translatesAutoresizingMaskIntoConstraints = false
+
+        let title = NSTextField(labelWithString: "Detected emulators")
+        title.font = .systemFont(ofSize: 22, weight: .bold)
+
+        let subtitle = NSTextField(wrappingLabelWithString: "Choose the emulators Mamer should use. Missing ones can be installed later and added in Preferences.")
+        subtitle.font = .systemFont(ofSize: 13)
+        subtitle.textColor = .secondaryLabelColor
+
+        let rowStack = NSStackView()
+        rowStack.orientation = .vertical
+        rowStack.alignment = .leading
+        rowStack.spacing = 12
+        for row in rows {
+            rowStack.addArrangedSubview(makeRowView(for: row))
+        }
+
+        let rescanButton = NSButton(title: "Rescan", target: self, action: #selector(rescanTapped))
+        rescanButton.bezelStyle = .rounded
+
+        backButton.title = "Back"
+        backButton.bezelStyle = .rounded
+        backButton.target = self
+        backButton.action = #selector(backTapped)
+
+        finishButton.title = "Finish"
+        finishButton.keyEquivalent = "\r"
+        finishButton.bezelStyle = .rounded
+        finishButton.target = self
+        finishButton.action = #selector(finishTapped)
+
+        let footer = NSStackView(views: [rescanButton, NSView(), backButton, finishButton])
+        footer.orientation = .horizontal
+        footer.spacing = 12
+        footer.distribution = .fill
+
+        let stack = NSStackView(views: [title, subtitle, rowStack, footer])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 16
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        container.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -28),
+            stack.topAnchor.constraint(equalTo: container.topAnchor, constant: 28),
+            footer.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            subtitle.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -28),
+        ])
+        return container
+    }
+
+    private func makeRowView(for row: Row) -> NSView {
+        let box = NSBox()
+        box.boxType = .custom
+        box.cornerRadius = 6
+        box.borderWidth = 1
+        box.borderColor = .separatorColor
+        box.translatesAutoresizingMaskIntoConstraints = false
+
+        let checkbox = NSButton(checkboxWithTitle: row.displayName, target: self, action: #selector(checkboxToggled(_:)))
+        checkbox.state = row.selected ? .on : .off
+        checkbox.isEnabled = row.config != nil
+        checkbox.identifier = NSUserInterfaceItemIdentifier(row.id)
+        checkbox.font = .systemFont(ofSize: 14, weight: .semibold)
+
+        let status = NSTextField(labelWithString: row.status)
+        status.font = .systemFont(ofSize: 12)
+        status.textColor = .secondaryLabelColor
+        status.lineBreakMode = .byTruncatingMiddle
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        if let config = row.config {
+            status.toolTip = config.executable
+        }
+
+        let trailing: NSView
+        if row.id == "mame", row.config == nil {
+            chooseMAMEButton.title = "Choose…"
+            chooseMAMEButton.bezelStyle = .rounded
+            chooseMAMEButton.target = self
+            chooseMAMEButton.action = #selector(chooseMAMETapped)
+            trailing = chooseMAMEButton
+        } else {
+            trailing = NSView()
+        }
+
+        let stack = NSStackView(views: [checkbox, status, trailing])
+        stack.orientation = .horizontal
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        box.contentView = stack
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -12),
+            stack.topAnchor.constraint(equalTo: box.topAnchor, constant: 8),
+            stack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -8),
+        ])
+        return box
+    }
+
+    // MARK: - Actions
+
+    @objc private func continueTapped() {
+        rebuildEmulatorsPage()
+        showEmulators()
+    }
+
+    @objc private func backTapped() {
+        showWelcome()
+    }
+
+    @objc private func rescanTapped() {
+        rebuildEmulatorsPage()
+    }
+
+    @objc private func checkboxToggled(_ sender: NSButton) {
+        let id = sender.identifier?.rawValue ?? ""
+        if sender.state == .on {
+            previouslyUnchecked.remove(id)
+        } else {
+            previouslyUnchecked.insert(id)
+        }
+    }
+
+    @objc private func chooseMAMETapped() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose the MAME executable"
+        panel.prompt = "Use this MAME"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        customMAME = EmulatorDetector.mameConfig(executable: url.path, fs: fs)
+        previouslyUnchecked.remove("mame")
+        rebuildEmulatorsPage()
+    }
+
+    @objc private func finishTapped() {
+        let selected = rows.compactMap { row in row.selected ? row.config : nil }
+        // Only emulators the user saw and unchecked are disabled, so a
+        // backend installed later is still picked up by auto-detection.
+        let disabledIDs = rows.compactMap { row in
+            row.config != nil && !row.selected ? row.id : nil
+        }
+        let updated = SetupSelection.apply(base: baseConfig, selected: selected, disabledIDs: disabledIDs)
+        do {
+            try updated.save(fs: fs)
+        } catch {
+            NSLog("Setup wizard failed to save config: %@", error.localizedDescription)
+        }
+        // Finish first: closing the wizard while it is the only window
+        // would terminate the app (last-window-closed policy) before the
+        // main window exists.
+        onComplete(updated)
+        close()
+    }
+}
+
+/// Folds the wizard's choices into the config. Pure so the mapping is
+/// testable without UI.
+enum SetupSelection {
+    /// Keeps the selected emulator configs, records detected-but-unchecked
+    /// backends as disabled so auto-detection does not resurrect them, and
+    /// marks setup complete so the wizard never shows again.
+    nonisolated static func apply(base: AppConfig, selected: [EmulatorConfig], disabledIDs: [String]) -> AppConfig {
+        var config = base
+        config.emulators = selected
+        config.disabledEmulatorIDs = Array(Set(config.disabledEmulatorIDs).union(disabledIDs)).sorted()
+        config.setupCompleted = true
+        return config
+    }
+}

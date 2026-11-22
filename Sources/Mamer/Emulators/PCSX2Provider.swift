@@ -1,24 +1,45 @@
 import Foundation
 
-/// PCSX2 backend: scans directories for PlayStation 2 disc images.
-/// Titles come from file names for now; a serial DB lookup can be added
-/// later without touching the library UI.
+/// PCSX2 backend: scans directories for PlayStation 2 disc images, reads
+/// each disc's serial for light-gun detection, and falls back to the
+/// emulator's own GameIndex.yaml for titles when a file name carries no
+/// readable name.
 @MainActor
 final class PCSX2Provider: EmulatorProvider {
+    /// The console this backend produces; the filter sidebar and
+    /// `ConsoleCatalog.configuredConsoles` read it, so the title lives here
+    /// alone.
+    nonisolated static let console = ConsoleCatalog.Console(key: "ps2", title: "PlayStation 2")
+
     let id = "pcsx2"
     let displayName: String
     let launcher: GameLauncher
 
     private let mediaDirectories: [MediaDirectoryConfig]
     private let mediaScanner: MediaScanning
+    private let metadataReader: DiscMetadataReading
+    private let gameIndex: GameIndexStore
 
     private static let discExtensions: Set<String> = ["iso", "chd", "cso", "img", "gz"]
 
-    init(config: EmulatorConfig, fs: FileSystem = DefaultFileSystem(), mediaScanner: MediaScanning? = nil) {
+    init(
+        config: EmulatorConfig,
+        fs: FileSystem = DefaultFileSystem(),
+        mediaScanner: MediaScanning? = nil,
+        metadataReader: DiscMetadataReading? = nil,
+        gameIndex: GameIndexStore? = nil
+    ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
-        self.launcher = PCSX2Launcher(executable: config.executable, extraArgs: config.extraArgs, lightgunExtraArgs: config.lightgunExtraArgs)
+        self.launcher = ConsoleLauncher(
+            executable: config.executable,
+            label: "PCSX2",
+            extraArgs: config.extraArgs,
+            lightgunExtraArgs: config.lightgunExtraArgs
+        )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+        self.metadataReader = metadataReader ?? DiscMetadataReader()
+        self.gameIndex = gameIndex ?? GameIndexStore(candidates: GameIndexStore.standardCandidates(executable: config.executable), fs: fs)
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -33,46 +54,50 @@ final class PCSX2Provider: EmulatorProvider {
             label: "PCSX2",
             directoryKind: "media"
         ).map { media in
-            GameDefinition(
+            let serial = serial(for: media)
+            return GameDefinition(
                 shortName: media.name,
-                title: Self.prettify(media.name),
+                title: title(for: media, serial: serial),
                 year: nil,
                 publisher: nil,
                 systemKey: "\(id):ps2",
                 systemTitle: "PlayStation 2",
                 emulatorID: id,
-                mediaURL: media.url
+                mediaURL: media.url,
+                serial: serial,
+                consoleKey: Self.console.key,
+                consoleTitle: Self.console.title,
+                isLightGun: LightGunCatalog.isLightGun(consoleKey: "ps2", title: media.name)
             )
         }
     }
 
-    /// "Metal Gear Solid 3 (USA).iso" -> "Metal Gear Solid 3".
-    /// Strips browser duplicate suffixes and region tags, turns separators
-    /// into spaces, title-cases.
-    nonisolated static func prettify(_ raw: String) -> String {
-        var name = raw
-            .replacingOccurrences(of: "[", with: "(")
-            .replacingOccurrences(of: "]", with: ")")
-        // Re-downloads append "(1)", "(2)"; strip first so a following
-        // region tag still matches.
-        while let stripped = GameDefinition.duplicateStripped(name), stripped != name {
-            name = stripped
-        }
-        // Drop trailing region/paren tags like "(USA)".
-        name = name.replacingOccurrences(
-            of: #"\s*\((USA|Europe|Japan|World|Australia|Asia|Korea|China|Spain|France|Germany|Italy|Russia|Unknown)\)$"#,
-            with: "",
-            options: .regularExpression
-        )
-        let words = name
-            .replacingOccurrences(of: "_", with: " ")
-            .split(separator: " ")
-        guard !words.isEmpty else { return raw }
-        return words
-            .map { word in
-                if word.allSatisfy(\.isUppercase), word.count <= 4 { return String(word) } // keep "III", "USA"
-                return word.prefix(1).uppercased() + word.dropFirst().lowercased()
+    private func serial(for media: ScannedMedia) -> String? {
+        // chd/cso/gz have no plain ISO9660 layout; only the file name may
+        // carry a serial.
+        if ["iso", "img"].contains(media.url.pathExtension.lowercased()) {
+            if let serial = metadataReader.serial(in: media.url) {
+                return serial
             }
-            .joined(separator: " ")
+        }
+        return DiscSerial.fromFilename(media.name)
+    }
+
+    private func title(for media: ScannedMedia, serial: String?) -> String {
+        let prettified = DiscNaming.prettify(media.name)
+        // When the file name is just a serial ("SLUS-20915.iso") the
+        // emulator's GameIndex supplies the real title.
+        if DiscSerial.fromAny(media.name) != nil, let serial, let title = gameIndex.title(for: serial) {
+            return title
+        }
+        return prettified
+    }
+}
+
+extension PCSX2Provider {
+    /// Compatibility shim for older call sites; shared logic lives in
+    /// `DiscNaming.prettify`.
+    nonisolated static func prettify(_ raw: String) -> String {
+        DiscNaming.prettify(raw)
     }
 }

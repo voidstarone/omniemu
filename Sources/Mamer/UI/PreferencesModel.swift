@@ -82,11 +82,10 @@ enum PreferencesModel {
     }
 
     static func backendDisplayName(_ backendID: String) -> String {
-        switch backendID {
-        case "mame": return "MAME"
-        case "pcsx2": return "PCSX2"
-        default: return backendID.uppercased()
+        if let entry = EmulatorProviderFactory.knownBackends.first(where: { $0.id == backendID }) {
+            return entry.displayName
         }
+        return backendID.uppercased()
     }
 
     /// Expands "~" in every persisted path and trims empty group hints.

@@ -7,6 +7,24 @@ struct MediaDirectoryConfig: Codable, Hashable, Sendable {
     /// Optional grouping hint. For MAME this names the software-list machine
     /// (e.g. "megadriv"); other emulators may use it as a system label.
     var group: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case path
+        case group
+    }
+
+    init(path: String, group: String? = nil) {
+        self.path = path
+        self.group = group
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        // Tolerant: a hand-edited entry without a path is kept as empty and
+        // pruned on load instead of failing the whole config decode.
+        path = try container.decodeIfPresent(String.self, forKey: .path) ?? ""
+        group = try container.decodeIfPresent(String.self, forKey: .group)
+    }
 }
 
 /// Configuration for one emulator backend.
@@ -29,6 +47,30 @@ struct EmulatorConfig: Codable, Sendable {
         self.artworkDirectories = artworkDirectories
         self.extraArgs = extraArgs
         self.lightgunExtraArgs = lightgunExtraArgs
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case displayName
+        case executable
+        case mediaDirectories
+        case artworkDirectories
+        case extraArgs
+        case lightgunExtraArgs
+    }
+
+    /// Tolerant decoding: missing optional-ish fields fall back to sensible
+    /// defaults so one damaged entry cannot sink the whole config. Only the
+    /// backend id is required; an empty id is pruned by AppConfig on load.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        displayName = try container.decodeIfPresent(String.self, forKey: .displayName) ?? id
+        executable = try container.decodeIfPresent(String.self, forKey: .executable) ?? ""
+        mediaDirectories = try container.decodeIfPresent([MediaDirectoryConfig].self, forKey: .mediaDirectories) ?? []
+        artworkDirectories = try container.decodeIfPresent([String].self, forKey: .artworkDirectories) ?? []
+        extraArgs = try container.decodeIfPresent([String].self, forKey: .extraArgs) ?? []
+        lightgunExtraArgs = try container.decodeIfPresent([String].self, forKey: .lightgunExtraArgs) ?? []
     }
 }
 
@@ -106,6 +148,12 @@ struct SindenBorderConfig: Codable, Sendable {
 
 struct AppConfig: Codable, Sendable {
     var emulators: [EmulatorConfig]
+    /// Backend ids the user removed in Preferences. Auto-detection skips
+    /// them so a deliberately removed emulator does not reappear.
+    var disabledEmulatorIDs: [String]
+    /// True once the first-launch setup wizard finished. Defaults true so
+    /// configs written before the wizard existed are treated as set up.
+    var setupCompleted: Bool = true
     var cabinetScreenIndex: Int
     /// Download missing artwork from the network into the local artwork store.
     var downloadArtwork: Bool
@@ -121,13 +169,19 @@ struct AppConfig: Codable, Sendable {
     var paths: AppPaths = .defaultPaths()
 
     /// Location of the config file in the standard support directory. Loading
-    /// with custom paths goes through `configURL(for:)` instead.
+    /// with custom paths goes through `configFileURL(for:)` instead.
     static var configURL: URL {
-        configURL(for: .defaultPaths())
+        configFileURL(for: .defaultPaths())
     }
 
-    private static func configURL(for paths: AppPaths) -> URL {
+    /// Configs from before the plist era lived at config.json in the same
+    /// directory; the first successful load migrates and removes them.
+    private static func legacyJSONURL(for paths: AppPaths) -> URL {
         paths.supportDirectory.appendingPathComponent("config.json")
+    }
+
+    private static func configFileURL(for paths: AppPaths) -> URL {
+        paths.supportDirectory.appendingPathComponent("config.plist")
     }
 
     /// Per-emulator config migrations, run on every load. A migration returns
@@ -156,39 +210,128 @@ struct AppConfig: Codable, Sendable {
         },
     ]
 
-    static func load(fs: FileSystem = DefaultFileSystem(), paths: AppPaths = .defaultPaths()) -> AppConfig {
-        let url = configURL(for: paths)
+    static func load(
+        fs: FileSystem = DefaultFileSystem(),
+        paths: AppPaths = .defaultPaths(),
+        detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig] = EmulatorDetector.detect,
+        detectMAME: @Sendable (FileSystem) -> EmulatorConfig? = EmulatorDetector.mameConfig
+    ) -> AppConfig {
+        let url = Self.configFileURL(for: paths)
         let data: Data
         do {
             data = try fs.readData(from: url)
         } catch {
-            // A missing file is a normal first run; an existing file that
-            // cannot be read must not be silently replaced by defaults.
+            // A missing file is a normal first run, or the first run after an
+            // older version: try migrating the legacy JSON config before
+            // falling back to defaults. An existing file that cannot be read
+            // must not be silently replaced by defaults.
             guard fs.fileExists(atPath: url.path) else {
+                if let migrated = migrateLegacyJSON(fs: fs, paths: paths, detectEmulators: detectEmulators, detectMAME: detectMAME) {
+                    return migrated
+                }
                 return writeDefaults(fs: fs, paths: paths)
             }
             NSLog("AppConfig: failed to read config at %@: %@", url.path, error.localizedDescription)
-            quarantineConfig(data: nil, fs: fs, paths: paths)
+            quarantineConfig(data: nil, at: url, fs: fs)
             return writeDefaults(fs: fs, paths: paths)
         }
 
         let cfg: AppConfig
         do {
-            cfg = try JSONDecoder().decode(AppConfig.self, from: data)
+            cfg = try PropertyListDecoder().decode(AppConfig.self, from: data)
         } catch {
             NSLog("AppConfig: failed to decode config at %@: %@", url.path, error.localizedDescription)
-            quarantineConfig(data: data, fs: fs, paths: paths)
+            quarantineConfig(data: data, at: url, fs: fs)
             return writeDefaults(fs: fs, paths: paths)
         }
 
+        let (cleaned, changed) = finalized(
+            from: cfg,
+            fs: fs,
+            paths: paths,
+            detectEmulators: detectEmulators,
+            detectMAME: detectMAME
+        )
+        if changed {
+            try? cleaned.save(fs: fs)
+        }
+        return cleaned
+    }
+
+    /// Migrates the pre-plist config.json to config.plist. Returns the
+    /// finalized config when the legacy file exists and decodes; the legacy
+    /// file is then removed. A corrupt legacy file is quarantined and nil is
+    /// returned so the caller falls back to defaults.
+    private static func migrateLegacyJSON(
+        fs: FileSystem,
+        paths: AppPaths,
+        detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig],
+        detectMAME: @Sendable (FileSystem) -> EmulatorConfig?
+    ) -> AppConfig? {
+        let legacyURL = legacyJSONURL(for: paths)
+        guard fs.fileExists(atPath: legacyURL.path) else { return nil }
+        let data: Data
+        do {
+            data = try fs.readData(from: legacyURL)
+        } catch {
+            NSLog("AppConfig: failed to read legacy config at %@: %@", legacyURL.path, error.localizedDescription)
+            quarantineConfig(data: nil, at: legacyURL, fs: fs)
+            return nil
+        }
+        let cfg: AppConfig
+        do {
+            cfg = try JSONDecoder().decode(AppConfig.self, from: data)
+        } catch {
+            NSLog("AppConfig: failed to decode legacy config at %@: %@", legacyURL.path, error.localizedDescription)
+            quarantineConfig(data: data, at: legacyURL, fs: fs)
+            return nil
+        }
+        let (cleaned, _) = finalized(
+            from: cfg,
+            fs: fs,
+            paths: paths,
+            detectEmulators: detectEmulators,
+            detectMAME: detectMAME
+        )
+        // Persist to the directory the config was loaded from; a legacy file
+        // without a paths key must never leak the default support directory
+        // into a save.
+        var migrated = cleaned
+        migrated.paths = paths
+        try? migrated.save(fs: fs)
+        try? fs.removeItem(at: legacyURL)
+        NSLog("AppConfig: migrated legacy config.json to config.plist")
+        return migrated
+    }
+
+    /// Applies per-emulator migrations, expands tildes, drops entries that
+    /// cannot map to a backend, and re-runs auto-detection. Returns the
+    /// finalized config plus whether anything changed (so callers know to
+    /// persist).
+    private static func finalized(
+        from cfg: AppConfig,
+        fs: FileSystem,
+        paths: AppPaths,
+        detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig],
+        detectMAME: @Sendable (FileSystem) -> EmulatorConfig?
+    ) -> (AppConfig, Bool) {
         var changed = false
         // Expand "~" so tilde paths validate and launch. Entries whose
         // executable is temporarily missing (unmounted volume, disconnected
         // drive) are kept in the config so reconnecting restores them;
         // providers skip unavailable entries for the current session.
-        let expanded = cfg.emulators.map { emulator -> EmulatorConfig in
+        // Entries without a backend id can never map to a provider, so a
+        // hand-edited or partially damaged file drops them instead of
+        // blocking the whole config.
+        let expanded = cfg.emulators.compactMap { emulator -> EmulatorConfig? in
+            guard !emulator.id.isEmpty else {
+                NSLog("AppConfig: dropping emulator entry with empty id: %@", emulator.displayName)
+                changed = true
+                return nil
+            }
             var copy = emulator
             copy.executable = (copy.executable as NSString).expandingTildeInPath
+            copy.mediaDirectories = emulator.mediaDirectories.filter { !$0.path.isEmpty }
             return copy
         }
         let sanitized = expanded.map { emulator -> EmulatorConfig in
@@ -197,6 +340,22 @@ struct AppConfig: Codable, Sendable {
                 changed = true
             }
             return copy
+        }
+        // Auto-detect console emulators installed in the standard app
+        // folders; entries the user removed stay removed.
+        var emulators = sanitized
+        let knownIDs = Set(emulators.map(\.id))
+        let disabledIDs = Set(cfg.disabledEmulatorIDs)
+        let detected = detectEmulators(fs).filter { !knownIDs.contains($0.id) && !disabledIDs.contains($0.id) }
+        if !detected.isEmpty {
+            emulators += detected
+            changed = true
+        }
+        // MAME at its default install location, same rules: a missing entry
+        // comes back while the binary is present, a removed one stays gone.
+        if !knownIDs.contains("mame"), !disabledIDs.contains("mame"), let mame = detectMAME(fs) {
+            emulators.append(mame)
+            changed = true
         }
         // nil recoil/sindenBorder stays nil: the documented "nil means
         // disabled" is preserved instead of silently enabling features.
@@ -208,11 +367,8 @@ struct AppConfig: Codable, Sendable {
             recoil = migrated
             changed = true
         }
-        let cleaned = AppConfig(emulators: sanitized, cabinetScreenIndex: cfg.cabinetScreenIndex, downloadArtwork: cfg.downloadArtwork, thumbnailSystems: cfg.thumbnailSystems, recoil: recoil, sindenBorder: cfg.sindenBorder, paths: cfg.paths)
-        if changed {
-            try? cleaned.save(fs: fs)
-        }
-        return cleaned
+        let cleaned = AppConfig(emulators: emulators, disabledEmulatorIDs: cfg.disabledEmulatorIDs, setupCompleted: cfg.setupCompleted, cabinetScreenIndex: cfg.cabinetScreenIndex, downloadArtwork: cfg.downloadArtwork, thumbnailSystems: cfg.thumbnailSystems, recoil: recoil, sindenBorder: cfg.sindenBorder, paths: cfg.paths)
+        return (cleaned, changed)
     }
 
     /// Emulators whose executable is present right now, with "~" expanded.
@@ -242,72 +398,26 @@ struct AppConfig: Codable, Sendable {
 
     /// Copies an unreadable/corrupt config aside before defaults replace it,
     /// so the user's settings remain recoverable.
-    private static func quarantineConfig(data: Data?, fs: FileSystem, paths: AppPaths) {
-        let url = configURL(for: paths)
-        let stamp = ISO8601DateFormatter().string(from: Date())
-            .replacingOccurrences(of: ":", with: "-")
-        let quarantineURL = url.appendingPathExtension("corrupt-\(stamp)")
-        do {
-            let contents: Data
-            if let data {
-                contents = data
-            } else {
-                contents = try fs.readData(from: url)
-            }
-            try fs.writeData(contents, to: quarantineURL, options: .atomic)
-            try fs.removeItem(at: url)
-            NSLog("AppConfig quarantined unreadable config at %@", quarantineURL.path)
-        } catch {
-            NSLog("AppConfig config quarantine failed: %@", error.localizedDescription)
-        }
+    private static func quarantineConfig(data: Data?, at url: URL, fs: FileSystem) {
+        CorruptFileQuarantine.quarantine(fileAt: url, data: data, fs: fs)
     }
 
     static func makeDefault(fs: FileSystem = DefaultFileSystem(), paths: AppPaths = .defaultPaths()) -> AppConfig {
         var emulators: [EmulatorConfig] = []
 
         // MAME.
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let mameDir = home.appendingPathComponent("Documents/mame0289-arm64")
-        let mame = mameDir.appendingPathComponent("mame")
-        if isExecutableFile(mame.path, fs: fs) {
-            var media = [MediaDirectoryConfig(path: mameDir.appendingPathComponent("roms").path)]
-            var art: [String] = []
-
-            let volume = URL(fileURLWithPath: "/Volumes/media/games/roms/mame/mame0289-arm64")
-            if fs.fileExists(atPath: volume.path) {
-                media.append(MediaDirectoryConfig(path: volume.appendingPathComponent("roms").path))
-                art.append(volume.appendingPathComponent("snap").path)
-            }
-
-            emulators.append(EmulatorConfig(
-                id: "mame",
-                displayName: "MAME",
-                executable: mame.path,
-                mediaDirectories: media,
-                artworkDirectories: art,
-                extraArgs: ["-artwork_crop", "-fallback_artwork", "mamer-fallback"],
-                lightgunExtraArgs: ["-lightgun"]
-            ))
+        if let mame = EmulatorDetector.mameConfig(fs: fs) {
+            emulators.append(mame)
         }
 
-        // PCSX2, if present.
-        for candidate in [home.appendingPathComponent("Developer/pcsx2"), home.appendingPathComponent("Applications/pcsx2.app")] {
-            let exe = pcsx2Executable(at: candidate, fs: fs)
-            if let exe, isExecutableFile(exe.path, fs: fs) {
-                emulators.append(EmulatorConfig(
-                    id: "pcsx2",
-                    displayName: "PCSX2",
-                    executable: exe.path,
-                    mediaDirectories: [],
-                    artworkDirectories: [],
-                    extraArgs: ["-fullscreen"]
-                ))
-                break
-            }
-        }
+        // Console emulators found in /Applications and ~/Applications, with
+        // game directories mined from each emulator's own config files.
+        emulators += EmulatorDetector.detect(fs: fs)
 
         return AppConfig(
             emulators: emulators,
+            disabledEmulatorIDs: [],
+            setupCompleted: false,
             cabinetScreenIndex: 0,
             downloadArtwork: true,
             thumbnailSystems: Self.defaultThumbnailSystems,
@@ -342,6 +452,8 @@ struct AppConfig: Codable, Sendable {
         "mame:ngp": "SNK - Neo Geo Pocket",
         "mame:ngpc": "SNK - Neo Geo Pocket Color",
         "pcsx2:ps2": "Sony - PlayStation 2",
+        "duckstation:psx": "Sony - PlayStation",
+        "rpcs3:ps3": "Sony - PlayStation 3",
     ]
 
     private static func isExecutableFile(_ path: String, fs: FileSystem) -> Bool {
@@ -350,30 +462,32 @@ struct AppConfig: Codable, Sendable {
         return fs.isExecutableFile(atPath: path)
     }
 
-    private static func pcsx2Executable(at url: URL, fs: FileSystem) -> URL? {
-        if url.pathExtension == "app" {
-            return url.appendingPathComponent("Contents/MacOS/pcsx2-qt")
-        }
-        for name in ["pcsx2-qt", "pcsx2"] {
-            let candidate = url.appendingPathComponent(name)
-            if isExecutableFile(candidate.path, fs: fs) {
-                return candidate
-            }
-        }
-        return nil
-    }
-
     func save(fs: FileSystem = DefaultFileSystem()) throws {
         let dir = paths.supportDirectory
         try fs.createDirectory(at: dir, withIntermediateDirectories: true)
-        let data = try JSONEncoder.pretty.encode(self)
-        try fs.writeData(data, to: Self.configURL(for: paths), options: .atomic)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .xml
+        let data = try encoder.encode(self)
+        try fs.writeData(data, to: Self.configFileURL(for: paths), options: .atomic)
     }
 }
 
 extension AppConfig {
+    /// Wraps a decodable so one broken element is dropped instead of failing
+    /// the array decode. Self-repair: a single damaged emulator entry cannot
+    /// sink the whole config.
+    private struct Failable<T: Decodable>: Decodable {
+        let value: T?
+
+        init(from decoder: Decoder) throws {
+            value = try? T(from: decoder)
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case emulators
+        case disabledEmulatorIDs
+        case setupCompleted
         case cabinetScreenIndex
         case downloadArtwork
         case thumbnailSystems
@@ -384,18 +498,28 @@ extension AppConfig {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        emulators = try container.decode([EmulatorConfig].self, forKey: .emulators)
-        cabinetScreenIndex = try container.decode(Int.self, forKey: .cabinetScreenIndex)
-        downloadArtwork = try container.decode(Bool.self, forKey: .downloadArtwork)
-        thumbnailSystems = try container.decode([String: String].self, forKey: .thumbnailSystems)
-        recoil = try container.decodeIfPresent(RecoilConfig.self, forKey: .recoil)
-        sindenBorder = try container.decodeIfPresent(SindenBorderConfig.self, forKey: .sindenBorder)
-        paths = try container.decodeIfPresent(AppPaths.self, forKey: .paths) ?? .defaultPaths()
+        // Tolerant decoding: a missing or damaged key falls back to its
+        // default instead of failing the whole config. Self-repair keeps the
+        // rest of the user's settings alive.
+        let wrapped = try container.decodeIfPresent([Failable<EmulatorConfig>].self, forKey: .emulators) ?? []
+        emulators = wrapped.compactMap(\.value)
+        disabledEmulatorIDs = try container.decodeIfPresent([String].self, forKey: .disabledEmulatorIDs) ?? []
+        // Configs written before the wizard existed have no key: they were
+        // already set up, so default to complete.
+        setupCompleted = try container.decodeIfPresent(Bool.self, forKey: .setupCompleted) ?? true
+        cabinetScreenIndex = try container.decodeIfPresent(Int.self, forKey: .cabinetScreenIndex) ?? 0
+        downloadArtwork = try container.decodeIfPresent(Bool.self, forKey: .downloadArtwork) ?? true
+        thumbnailSystems = try container.decodeIfPresent([String: String].self, forKey: .thumbnailSystems) ?? [:]
+        recoil = try container.decodeIfPresent(Failable<RecoilConfig>.self, forKey: .recoil)?.value
+        sindenBorder = try container.decodeIfPresent(Failable<SindenBorderConfig>.self, forKey: .sindenBorder)?.value
+        paths = try container.decodeIfPresent(Failable<AppPaths>.self, forKey: .paths)?.value ?? .defaultPaths()
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(emulators, forKey: .emulators)
+        try container.encode(disabledEmulatorIDs, forKey: .disabledEmulatorIDs)
+        try container.encode(setupCompleted, forKey: .setupCompleted)
         try container.encode(cabinetScreenIndex, forKey: .cabinetScreenIndex)
         try container.encode(downloadArtwork, forKey: .downloadArtwork)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
