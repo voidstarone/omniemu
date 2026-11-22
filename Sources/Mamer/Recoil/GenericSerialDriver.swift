@@ -87,7 +87,7 @@ final class GenericSerialDriver: LightGunDriver {
     }
 }
 
-final class GenericSerialDevice: SerialLightGunDevice {
+final class GenericSerialDevice: SerialLightGunDevice, LightGunDevice {
     private let commands: GenericDriverSpec.Commands
 
     init(descriptor: GunDeviceDescriptor, baudRate: Int, spec: GenericDriverSpec, serial: SerialPortWriting = POSIXSerialPort()) {
@@ -101,7 +101,7 @@ final class GenericSerialDevice: SerialLightGunDevice {
         super.init(descriptor: descriptor, capabilities: capabilities, baudRate: baudRate, serial: serial)
     }
 
-    override func perform(_ action: GunAction) throws {
+    func perform(_ action: GunAction) throws {
         let text: String?
         switch action {
         case .enterControlMode: text = emptyAsNil(commands.enter)

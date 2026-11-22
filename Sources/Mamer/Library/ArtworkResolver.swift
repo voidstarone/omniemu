@@ -25,7 +25,10 @@ final class ArtworkResolver: @unchecked Sendable {
     }
 
     func url(emulatorID: String, shortName: String, parentShortName: String? = nil) -> URL? {
-        let key = "\(emulatorID):\(shortName)"
+        // The key must carry every query input: a caller that asks with a
+        // parent fallback must not reuse a nil result cached by a caller
+        // that asked without one.
+        let key = "\(emulatorID):\(shortName)|\(parentShortName ?? "")"
         lock.lock()
         if let cached = cache[key] {
             lock.unlock()

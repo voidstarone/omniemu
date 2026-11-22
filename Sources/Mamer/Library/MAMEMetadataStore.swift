@@ -79,12 +79,15 @@ final class MAMEMetadataStore {
         NSLog("MAMEMetadataStore: loadMachinesSync start, exe=%@", executable)
         let version = mameVersion(executable: executable)
         NSLog("MAMEMetadataStore: mame version %@", version)
-        let cacheURL = cacheDirectory.appendingPathComponent("machines-\(version)-v3.json")
+        // v4: MAME >= 0.280-ish moved buttons onto <control> and split
+        // joy8way into type="joy" ways="8"; v3 caches lost both.
+        let cacheURL = cacheDirectory.appendingPathComponent("machines-\(version)-v4.json")
 
         if let cached = try? fs.readData(from: cacheURL),
            let dict = try? JSONDecoder().decode([MachineMetadata].self, from: cached),
            !dict.isEmpty {
-            return Dictionary(uniqueKeysWithValues: dict.map { ($0.name, $0) })
+            NSLog("MAMEMetadataStore: machine cache hit (%d machines)", dict.count)
+            return Dictionary(dict.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         }
 
         let xmlURL = cacheDirectory.appendingPathComponent("machines-\(version).xml")
@@ -93,13 +96,20 @@ final class MAMEMetadataStore {
             let parser = MachinesParserDelegate()
             // listxml is ~320 MB for modern MAME; stream it instead of
             // loading the whole document into memory.
+            var list: [MachineMetadata] = []
             if let stream = InputStream(url: xmlURL) {
                 let xml = XMLParser(stream: stream)
                 xml.delegate = parser
-                xml.parse()
+                let parseSucceeded = xml.parse()
+                if parseSucceeded {
+                    list = parser.results.values.sorted { $0.name < $1.name }
+                } else {
+                    NSLog("MAMEMetadataStore: machine XML parse failed: %@", xml.parserError?.localizedDescription ?? "unknown error")
+                }
             }
-            let list = parser.results.values.sorted { $0.name < $1.name }
             try? fs.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+            // Only a successful parse may become the cache: a truncated or
+            // malformed dump must never replace a usable one.
             if !list.isEmpty, let data = try? JSONEncoder().encode(list) {
                 try? fs.writeData(data, to: cacheURL, options: .atomic)
             }
@@ -109,7 +119,7 @@ final class MAMEMetadataStore {
                 NSLog("MAMEMetadataStore: no machines parsed from %@", xmlURL.path)
                 return nil
             }
-            return Dictionary(uniqueKeysWithValues: list.map { ($0.name, $0) })
+            return Dictionary(list.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         }
         return nil
     }
@@ -126,9 +136,12 @@ final class MAMEMetadataStore {
         let fs = fs
         let cacheDir = cacheDirectory
         DispatchQueue.global(qos: .userInitiated).async {
+            // Version probe runs once for the whole batch, not once per
+            // machine.
+            let version = Self.mameVersion(executable: exe)
             var results: [String: [String: SoftwareMetadata]] = [:]
             for machine in missing {
-                results[machine] = Self.loadSoftwareSync(executable: exe, machine: machine, cacheDirectory: cacheDir, fs: fs)
+                results[machine] = Self.loadSoftwareSync(executable: exe, machine: machine, version: version, cacheDirectory: cacheDir, fs: fs)
             }
             Task { @MainActor in
                 for (key, value) in results where !value.isEmpty {
@@ -139,37 +152,44 @@ final class MAMEMetadataStore {
         }
     }
 
-    nonisolated static func loadSoftwareSync(executable: String, machine: String, cacheDirectory: URL, fs: FileSystem) -> [String: SoftwareMetadata] {
-        let version = mameVersion(executable: executable)
+    nonisolated static func loadSoftwareSync(executable: String, machine: String, version: String, cacheDirectory: URL, fs: FileSystem) -> [String: SoftwareMetadata] {
         let cacheURL = cacheDirectory.appendingPathComponent("software-\(version)-\(machine)-v2.json")
 
         if let cached = try? fs.readData(from: cacheURL),
            let list = try? JSONDecoder().decode([SoftwareMetadata].self, from: cached) {
-            return Dictionary(uniqueKeysWithValues: list.map { ($0.name, $0) })
+            return Dictionary(list.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         }
 
         let xmlURL = cacheDirectory.appendingPathComponent("software-\(version)-\(machine).xml")
         if runMAME(executable: executable, args: [machine, "-listsoftware"], output: xmlURL, fs: fs) {
             let parser = SoftwareParserDelegate()
+            var list: [SoftwareMetadata] = []
             if let stream = InputStream(url: xmlURL) {
                 let xml = XMLParser(stream: stream)
                 xml.delegate = parser
-                xml.parse()
+                let parseSucceeded = xml.parse()
+                if parseSucceeded {
+                    list = parser.results.values.sorted { $0.name < $1.name }
+                } else {
+                    NSLog("MAMEMetadataStore: software XML parse failed (%@): %@", machine, xml.parserError?.localizedDescription ?? "unknown error")
+                }
             }
-            let list = parser.results.values.sorted { $0.name < $1.name }
             try? fs.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
+            // Only a successful parse may become the cache.
             if !list.isEmpty, let data = try? JSONEncoder().encode(list) {
                 try? fs.writeData(data, to: cacheURL, options: .atomic)
             }
             try? fs.removeItem(at: xmlURL)
-            return Dictionary(uniqueKeysWithValues: list.map { ($0.name, $0) })
+            return Dictionary(list.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         }
         return [:]
     }
 
     // MARK: - Helpers
 
-    private nonisolated static func mameVersion(executable: String) -> String {
+    /// Shared with MAMECatverStore so the category cache keys on the same
+    /// version stamp as the machine cache.
+    nonisolated static func mameVersion(executable: String) -> String {
         let pipe = Pipe()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: executable)
@@ -181,16 +201,19 @@ final class MAMEMetadataStore {
             NSLog("MAMEMetadataStore: failed to run %@: %@", executable, error.localizedDescription)
             return "unknown"
         }
-        p.waitUntilExit()
+        // Drain before waiting: a child that fills the pipe buffer blocks
+        // forever on write, and waiting first would deadlock.
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
         let text = String(data: data, encoding: .utf8) ?? ""
         // "0.289 (unknown)" or similar on the first line.
         return text.components(separatedBy: .newlines).first?.components(separatedBy: " ").first ?? "unknown"
     }
 
-    private nonisolated static func runMAME(executable: String, args: [String], output: URL, fs: FileSystem) -> Bool {
-        // Pipe-drain stdout; FileHandle(forWritingAtPath:) needs a
-        // pre-existing file and silently returns nil otherwise.
+    /// Runs MAME with stdout streamed to `output` in chunks (a full listxml
+    /// is ~320 MB and must never be buffered in memory), with a watchdog
+    /// that terminates a hung process.
+    private nonisolated static func runMAME(executable: String, args: [String], output: URL, fs: FileSystem, timeout: TimeInterval = 180) -> Bool {
         let pipe = Pipe()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: executable)
@@ -203,16 +226,73 @@ final class MAMEMetadataStore {
             NSLog("MAMEMetadataStore: failed to run %@: %@", executable, error.localizedDescription)
             return false
         }
-        let outData = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0, !outData.isEmpty else { return false }
         do {
             try fs.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try fs.writeData(outData, to: output, options: .atomic)
-            return true
         } catch {
+            NSLog("MAMEMetadataStore: failed to create %@: %@", output.deletingLastPathComponent().path, error.localizedDescription)
             return false
         }
+        let outputHandle: FileHandle
+        do {
+            outputHandle = try FileHandle(forWritingTo: output)
+        } catch {
+            NSLog("MAMEMetadataStore: cannot open %@ for writing: %@", output.path, error.localizedDescription)
+            return false
+        }
+
+        // Drain on the pipe's own queue; a semaphore makes the drain joinable
+        // from this blocking call site. `wroteAny` crosses threads, so it
+        // lives behind a lock.
+        let drained = DispatchSemaphore(value: 0)
+        final class DrainState: @unchecked Sendable {
+            private let lock = NSLock()
+            private var flag = false
+            func set() {
+                lock.lock()
+                flag = true
+                lock.unlock()
+            }
+            var value: Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                return flag
+            }
+        }
+        let drainState = DrainState()
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                drained.signal()
+            } else {
+                try? outputHandle.write(contentsOf: chunk)
+                drainState.set()
+            }
+        }
+
+        // Watchdog: a wedged MAME must not leave the scan blocked forever.
+        let watchdog = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        watchdog.schedule(deadline: .now() + timeout)
+        watchdog.setEventHandler {
+            NSLog("MAMEMetadataStore: %@ did not finish within %.0f seconds; terminating", executable, timeout)
+            p.terminate()
+        }
+        watchdog.resume()
+
+        p.waitUntilExit()
+        watchdog.cancel()
+
+        // EOF arrives once the pipe closes; give the drain queue a moment.
+        if drained.wait(timeout: .now() + 10) == .timedOut {
+            NSLog("MAMEMetadataStore: %@ output drain timed out", executable)
+        }
+        try? outputHandle.close()
+
+        guard p.terminationStatus == 0, drainState.value else {
+            try? fs.removeItem(at: output)
+            return false
+        }
+        return true
     }
 }
 
@@ -257,12 +337,19 @@ private final class MachinesParserDelegate: NSObject, XMLParserDelegate {
             }
         } else if elementName == "control", inMachine {
             // type may be a comma-separated list, e.g. "stick,lightgun".
+            // MAME >= 0.280 spells 8-way joysticks type="joy" ways="8"
+            // (and moved the button count onto this element), so fold the
+            // ways attribute back into the control type.
             let types = (attributeDict["type"] ?? "").split(separator: ",")
+            let ways = attributeDict["ways"]
             for type in types {
                 let trimmed = type.trimmingCharacters(in: .whitespaces)
                 if !trimmed.isEmpty {
-                    currentControls.insert(trimmed)
+                    currentControls.insert(Self.normalizedControlType(trimmed, ways: ways))
                 }
+            }
+            if let buttons = attributeDict["buttons"], let count = Int(buttons), count > currentButtons {
+                currentButtons = count
             }
         }
     }
@@ -300,6 +387,18 @@ private final class MachinesParserDelegate: NSObject, XMLParserDelegate {
             inMachine = false
             currentName = nil
         default: break
+        }
+    }
+
+    /// Folds MAME's type/ways split back into a single control type:
+    /// type="joy" ways="8" -> "joy8way". Non-joystick types pass through
+    /// untouched ("lightgun", "dial", "only_buttons", ...).
+    private static func normalizedControlType(_ type: String, ways: String?) -> String {
+        guard let ways, ways.count == 1 else { return type }
+        switch type {
+        case "joy", "stick": return "joy\(ways)way"
+        case "doublejoy": return "doublejoy\(ways)way"
+        default: return type
         }
     }
 }

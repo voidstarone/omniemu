@@ -67,7 +67,7 @@ final class OpenFIREProtocolDriver: LightGunDriver {
     }
 }
 
-final class OpenFIREProtocolDevice: SerialLightGunDevice {
+final class OpenFIREProtocolDevice: SerialLightGunDevice, LightGunDevice {
     init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting = POSIXSerialPort()) {
         super.init(
             descriptor: descriptor,
@@ -77,7 +77,7 @@ final class OpenFIREProtocolDevice: SerialLightGunDevice {
         )
     }
 
-    override func perform(_ action: GunAction) throws {
+    func perform(_ action: GunAction) throws {
         let text: String?
         switch action {
         case .enterControlMode: text = "S"

@@ -39,7 +39,7 @@ final class RS3ReaperDriver: LightGunDriver {
     }
 }
 
-final class RS3ReaperDevice: SerialLightGunDevice {
+final class RS3ReaperDevice: SerialLightGunDevice, LightGunDevice {
     init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting = POSIXSerialPort()) {
         super.init(
             descriptor: descriptor,
@@ -49,7 +49,7 @@ final class RS3ReaperDevice: SerialLightGunDevice {
         )
     }
 
-    override func perform(_ action: GunAction) throws {
+    func perform(_ action: GunAction) throws {
         let command: RS3Command?
         switch action {
         case .enterControlMode: command = .enterExternalControl

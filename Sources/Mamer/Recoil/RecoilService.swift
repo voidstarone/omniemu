@@ -14,7 +14,23 @@ final class RecoilService: @unchecked Sendable {
     private var session: RecoilSession?
     private var started = false
 
-    var onStatus: ((String) -> Void)?
+    /// Written from the main thread, read on the service queue in `publish`;
+    /// guard it so the two sides never race.
+    private let statusLock = NSLock()
+    private var statusHandler: ((String) -> Void)?
+
+    var onStatus: ((String) -> Void)? {
+        get {
+            statusLock.lock()
+            defer { statusLock.unlock() }
+            return statusHandler
+        }
+        set {
+            statusLock.lock()
+            defer { statusLock.unlock() }
+            statusHandler = newValue
+        }
+    }
 
     init(config: RecoilConfig,
          paths: AppPaths = .defaultPaths(),
@@ -164,7 +180,6 @@ final class RecoilService: @unchecked Sendable {
         let handler = onStatus
         DispatchQueue.main.async { handler?(text) }
     }
-
     // MARK: - Default wiring
 
     /// Built-in drivers plus JSON plugins from the plugins directory.

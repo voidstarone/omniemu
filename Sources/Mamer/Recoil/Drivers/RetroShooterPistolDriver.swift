@@ -23,7 +23,7 @@ final class RetroShooterPistolDriver: LightGunDriver {
     }
 }
 
-final class RetroShooterPistolDevice: SerialLightGunDevice {
+final class RetroShooterPistolDevice: SerialLightGunDevice, LightGunDevice {
     init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting = POSIXSerialPort()) {
         super.init(
             descriptor: descriptor,
@@ -33,7 +33,7 @@ final class RetroShooterPistolDevice: SerialLightGunDevice {
         )
     }
 
-    override func perform(_ action: GunAction) throws {
+    func perform(_ action: GunAction) throws {
         // Player 2 commands; every other slot uses the player 1 commands.
         let isSecondPlayer = descriptor.playerIndex == 2
         let text: String?

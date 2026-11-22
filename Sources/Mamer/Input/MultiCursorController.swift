@@ -39,6 +39,10 @@ final class MultiCursorController {
         var xElement: IOHIDElement?
         var yElement: IOHIDElement?
         var buttonElements: [IOHIDElement] = []
+        /// Cookies of the elements registered above. Cookies are unique per
+        /// device, not globally, so routing is scoped to this record instead
+        /// of a process-wide map (two identical guns share cookie values).
+        var elementCookies: Set<UInt32> = []
         var x: Double = 0.5
         var y: Double = 0.5
         var buttons: UInt32 = 0
@@ -60,51 +64,42 @@ final class MultiCursorController {
 
     private var manager: IOHIDManager?
     private var devices: [UInt64: DeviceRecord] = [:]
-    private var elementToDevice: [UInt32: DeviceRecord] = [:]
     private var systemCursorActive = false
     private var localMouseMonitor: Any?
 
     /// Cursor state snapshots, updated on input. Keys are device ids.
     private(set) var cursors: [CursorState] = []
-    private var changeObservers: [UUID: () -> Void] = [:]
-    private var triggerObservers: [UUID: (CursorState) -> Void] = [:]
+    private var changeObservers = ObserverRegistry<Void>()
+    private var triggerObservers = ObserverRegistry<CursorState>()
 
     /// Registers for cursor movement/state changes. Multiple consumers can
     /// subscribe without overwriting each other.
     @discardableResult
     func addChangeObserver(_ handler: @escaping () -> Void) -> UUID {
-        let token = UUID()
-        changeObservers[token] = handler
-        return token
+        changeObservers.add(handler)
     }
 
     func removeChangeObserver(_ token: UUID) {
-        changeObservers.removeValue(forKey: token)
+        changeObservers.remove(token)
     }
 
     /// Registers for gun button presses. Multiple consumers can subscribe
     /// without overwriting each other.
     @discardableResult
     func addTriggerObserver(_ handler: @escaping (CursorState) -> Void) -> UUID {
-        let token = UUID()
-        triggerObservers[token] = handler
-        return token
+        triggerObservers.add(handler)
     }
 
     func removeTriggerObserver(_ token: UUID) {
-        triggerObservers.removeValue(forKey: token)
+        triggerObservers.remove(token)
     }
 
     private func notifyChangeObservers() {
-        for handler in Array(changeObservers.values) {
-            handler()
-        }
+        changeObservers.notify(())
     }
 
     private func notifyTriggerObservers(_ state: CursorState) {
-        for handler in Array(triggerObservers.values) {
-            handler(state)
-        }
+        triggerObservers.notify(state)
     }
 
     // MARK: - Lifecycle
@@ -204,7 +199,6 @@ final class MultiCursorController {
         }
         manager = nil
         devices.removeAll()
-        elementToDevice.removeAll()
         systemCursorActive = false
         systemCursorArmed = false
         systemCursorButtons = 0
@@ -276,11 +270,9 @@ final class MultiCursorController {
             return
         }
         devices[id] = record
-        for element in record.buttonElements {
-            elementToDevice[IOHIDElementGetCookie(element)] = record
-        }
-        if let x = record.xElement { elementToDevice[IOHIDElementGetCookie(x)] = record }
-        if let y = record.yElement { elementToDevice[IOHIDElementGetCookie(y)] = record }
+        record.elementCookies = Set(record.buttonElements.map { IOHIDElementGetCookie($0) })
+        if let x = record.xElement { record.elementCookies.insert(IOHIDElementGetCookie(x)) }
+        if let y = record.yElement { record.elementCookies.insert(IOHIDElementGetCookie(y)) }
 
         rebuildCursors()
         NSLog("Cursor device attached: %@", record.name)
@@ -291,7 +283,6 @@ final class MultiCursorController {
         // different random fallback and leave the record behind forever.
         guard let id = devices.first(where: { $0.value.device === device })?.key,
               let record = devices.removeValue(forKey: id) else { return }
-        elementToDevice = elementToDevice.filter { $0.value !== record }
         IOHIDDeviceClose(record.device, IOOptionBits(kIOHIDOptionsTypeNone))
         rebuildCursors()
         NSLog("Cursor device removed: %@", record.name)
@@ -300,7 +291,9 @@ final class MultiCursorController {
     // MARK: - Input handling
 
     private func handleValue(cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int) {
-        guard let record = elementToDevice[cookie] else { return }
+        // Cookies repeat across devices; find the owning record by its own
+        // element set instead of a global cookie map.
+        guard let record = devices.values.first(where: { $0.elementCookies.contains(cookie) }) else { return }
 
         if usagePage == 0x01, usage == 0x30, let element = record.xElement {
             applyAxis(value: intValue, element: element, absolute: record.xAbsolute, to: &record.x, invert: false)

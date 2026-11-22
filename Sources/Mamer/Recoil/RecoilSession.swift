@@ -13,9 +13,8 @@ import Foundation
 /// Not thread-safe; all calls must arrive on one serial queue.
 final class RecoilSession {
     private struct GunState {
-        var bullets = RecoilDefaults.clipSize
+        var tracker = AmmoTracker()
         var isOpen = false
-        var ammoDriven = false
     }
 
     let gameName: String
@@ -43,15 +42,23 @@ final class RecoilSession {
     /// Opens every gun, enters external control mode, runs MameStart actions.
     func begin() {
         for (index, gun) in guns.enumerated() {
+            var controlModeEntered = false
             do {
                 try gun.open()
                 states[index].isOpen = true
                 try gun.perform(.enterControlMode)
+                controlModeEntered = true
                 if let screenMode, gun.capabilities.contains(.screenMode) {
                     try gun.perform(screenMode)
                 }
                 log("Recoil: \(gun.descriptor.playerLabel) \(gun.descriptor.driverTypeID) armed (\(gun.descriptor.serialPath))")
             } catch {
+                // A gun left in external control mode ignores its own
+                // trigger even though the session records it closed; undo
+                // the mode before releasing the port.
+                if controlModeEntered {
+                    try? gun.perform(.exitControlMode)
+                }
                 // open() may have succeeded before a later step failed; close
                 // unconditionally so the port's fd is never leaked.
                 gun.close()
@@ -98,76 +105,35 @@ final class RecoilSession {
         guard lastValues[lower] != value else { return }
         lastValues[lower] = value
 
-        // 2. Built-in rules, matched on output-name heuristics.
-        guard let player = playerIndex(in: lower), let index = gunIndex(player) else { return }
-        if lower.contains("recoil") {
-            handleRecoil(index: index, rising: value == 1)
-        } else if lower.contains("ammo") || lower.contains("bullet") || lower.contains("clip") {
-            handleAmmo(index: index, count: value)
-        } else if lower.contains("reload") {
-            handleReload(index: index, prompting: value == 1)
-        } else if lower.contains("damage") || lower.contains("hurt") || lower.contains("hit") {
-            if value == 1 { perform(.rumble, on: index) }
-        }
-    }
-
-    // MARK: - Built-in behaviors
-
-    /// A shot: decrement ammo, fire recoil once with the new bullet count
-    /// where the gun supports it. When ammo hits zero, guns with a slide
-    /// hold it back; others show the empty state.
-    private func handleRecoil(index: Int, rising: Bool) {
-        guard rising else { return }
-        guard !states[index].ammoDriven else { return } // ammo output drives the gun
-        let gun = guns[index]
-        if states[index].bullets > 1 {
-            states[index].bullets -= 1
-            perform(actions(for: .shot(bullets: states[index].bullets), gun: gun), on: index)
-        } else {
-            states[index].bullets = 0
-            perform(actions(for: .emptyClip, gun: gun), on: index)
-        }
-    }
-
-    /// Games with an ammo output: its value drives recoil + display directly.
-    private func handleAmmo(index: Int, count: Int) {
-        let gun = guns[index]
-        states[index].ammoDriven = true
-        let bullets = min(max(count, 0), 255)
-        states[index].bullets = bullets
-        perform(actions(for: bullets >= 1 ? .shot(bullets: bullets) : .reloadStarted, gun: gun), on: index)
-    }
-
-    /// Reload output high: reload state. Falling edge: reload done.
-    private func handleReload(index: Int, prompting: Bool) {
-        let gun = guns[index]
-        if prompting {
-            states[index].bullets = 0
-            perform(actions(for: .reloadStarted, gun: gun), on: index)
-        } else {
-            states[index].bullets = RecoilDefaults.clipSize
-            perform(actions(for: .reloadFinished, gun: gun), on: index)
+        // 2. Built-in rules, matched on output-name heuristics. The name
+        // grammar and ammo state machine live in their own types.
+        guard let event = RecoilOutputRouter.route(lowercasedName: lower, value: value),
+              let index = gunIndex(event.player) else { return }
+        switch event.kind {
+        case .recoil:
+            guard let feedback = states[index].tracker.recoilRising() else { return }
+            perform(actions(for: feedback, gun: guns[index]), on: index)
+        case .ammo(let count):
+            let feedback = states[index].tracker.ammo(count: count)
+            perform(actions(for: feedback, gun: guns[index]), on: index)
+        case .reloadStarted:
+            let feedback = states[index].tracker.reload(prompting: true)
+            perform(actions(for: feedback, gun: guns[index]), on: index)
+        case .reloadFinished:
+            let feedback = states[index].tracker.reload(prompting: false)
+            perform(actions(for: feedback, gun: guns[index]), on: index)
+        case .damage:
+            perform(.rumble, on: index)
         }
     }
 
     /// What the session wants the gun to express. All capability branching
     /// lives in `actions(for:gun:)`, so a new capability means editing one
     /// table instead of every output handler.
-    private enum Feedback {
-        /// A shot was fired and `bullets` remain.
-        case shot(bullets: Int)
-        /// The trigger was pulled with an empty clip.
-        case emptyClip
-        /// A reload began, or an ammo output reported zero.
-        case reloadStarted
-        /// A reload finished: back to a full clip.
-        case reloadFinished
-    }
-
     /// Maps feedback to concrete gun actions by capability. Slide guns
     /// express reload state mechanically; other guns fire with ammo context
     /// when they support it and show the count on their LEDs.
-    private func actions(for feedback: Feedback, gun: LightGunDevice) -> [GunAction] {
+    private func actions(for feedback: AmmoTracker.Feedback, gun: LightGunDevice) -> [GunAction] {
         let caps = gun.capabilities
         switch feedback {
         case .shot(let bullets):
@@ -288,52 +254,5 @@ final class RecoilSession {
         }
         let payload = cursor < trimmed.endIndex ? String(trimmed[cursor...]) : nil
         return (prefix, port, payload)
-    }
-
-    /// Detects which player an output name belongs to ("P1", "1P", "player2",
-    /// "P3"...); names without a player tag default to player 1 for the
-    /// built-in feedback outputs.
-    private func playerIndex(in lowercasedName: String) -> Int? {
-        if let player = Self.playerNumber(in: lowercasedName) { return player }
-        if lowercasedName.contains("recoil") || lowercasedName.contains("reload")
-            || lowercasedName.contains("ammo") || lowercasedName.contains("damage") {
-            return 1
-        }
-        return nil
-    }
-
-    /// Parses a 1-based player tag ("p2", "2p" or "player2") out of an
-    /// output name. Any player number works, not just P1/P2.
-    private static func playerNumber(in name: String) -> Int? {
-        let characters = Array(name)
-        var index = 0
-        while index < characters.count {
-            if characters[index] == "p" {
-                let digitStart: Int
-                if characters.count >= index + 6,
-                   String(characters[index..<(index + 6)]) == "player" {
-                    digitStart = index + 6
-                } else {
-                    digitStart = index + 1
-                }
-                if let (number, _) = digits(in: characters, from: digitStart) {
-                    return number
-                }
-            }
-            if characters[index].isNumber, index == 0 || !characters[index - 1].isNumber,
-               let (number, end) = digits(in: characters, from: index),
-               end < characters.count, characters[end] == "p" {
-                return number
-            }
-            index += 1
-        }
-        return nil
-    }
-
-    private static func digits(in characters: [Character], from start: Int) -> (value: Int, end: Int)? {
-        var end = start
-        while end < characters.count, characters[end].isNumber { end += 1 }
-        guard end > start, let value = Int(String(characters[start..<end])) else { return nil }
-        return (value, end)
     }
 }

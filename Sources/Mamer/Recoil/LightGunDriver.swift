@@ -145,7 +145,10 @@ final class LightGunDriverRegistry {
 }
 
 /// Shared base for serial-protocol drivers: POSIX port at the driver's baud.
-class SerialLightGunDevice: LightGunDevice {
+/// Does not itself conform to `LightGunDevice`: `perform` is brand-specific,
+/// so every concrete device must implement it (checked at compile time) —
+/// a subclass can never inherit a trap.
+class SerialLightGunDevice {
     let descriptor: GunDeviceDescriptor
     let capabilities: Set<RecoilCapability>
     private let serial: SerialPortWriting
@@ -177,9 +180,5 @@ class SerialLightGunDevice: LightGunDevice {
 
     func close() {
         serial.close()
-    }
-
-    func perform(_ action: GunAction) throws {
-        fatalError("Subclasses must implement perform(_:)")
     }
 }

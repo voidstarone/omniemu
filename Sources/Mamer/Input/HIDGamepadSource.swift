@@ -23,6 +23,10 @@ final class HIDGamepadSource: GamepadSource {
         var hatValue: Int = -1
         var dpadPressed: Set<Int> = []
         var buttons: Set<Int> = []
+        /// Cookies of the elements registered above. Cookies are unique per
+        /// device, not globally, so routing is scoped to this record instead
+        /// of a process-wide map (two identical pads share cookie values).
+        var elementCookies: Set<UInt32> = []
 
         init(device: IOHIDDevice) {
             self.device = device
@@ -39,7 +43,6 @@ final class HIDGamepadSource: GamepadSource {
 
     private var manager: IOHIDManager?
     private var devices: [UInt64: DeviceRecord] = [:]
-    private var elementToDevice: [UInt32: DeviceRecord] = [:]
 
     /// Current combined d-pad direction across all attached gamepads.
     private(set) var dpad: (x: Int, y: Int) = (0, 0)
@@ -94,7 +97,6 @@ final class HIDGamepadSource: GamepadSource {
         }
         manager = nil
         devices.removeAll()
-        elementToDevice.removeAll()
         dpad = (0, 0)
         armedButtons.removeAll()
         isAttached = false
@@ -183,18 +185,20 @@ final class HIDGamepadSource: GamepadSource {
         }, context)
 
         devices[id] = record
-        if let hat = record.hatElement { elementToDevice[IOHIDElementGetCookie(hat)] = record }
-        for element in record.dpadElements.values { elementToDevice[IOHIDElementGetCookie(element)] = record }
-        for element in record.buttonElements.values { elementToDevice[IOHIDElementGetCookie(element)] = record }
+        if let hat = record.hatElement { record.elementCookies.insert(IOHIDElementGetCookie(hat)) }
+        for element in record.dpadElements.values { record.elementCookies.insert(IOHIDElementGetCookie(element)) }
+        for element in record.buttonElements.values { record.elementCookies.insert(IOHIDElementGetCookie(element)) }
 
         isAttached = true
         NSLog("Mamer hid gamepad attached: %@", name)
     }
 
     private func removeDevice(_ device: IOHIDDevice) {
-        let id = Self.registryID(of: device)
-        guard let record = devices.removeValue(forKey: id) else { return }
-        elementToDevice = elementToDevice.filter { $0.value !== record }
+        // Look the record up by device identity: re-deriving the registry
+        // id can hit the random fallback, miss the map, and leave the pad
+        // open and seized forever.
+        guard let id = devices.first(where: { $0.value.device === device })?.key,
+              let record = devices.removeValue(forKey: id) else { return }
         closeDevice(record)
         rebuildDpad()
         isAttached = !devices.isEmpty
@@ -210,7 +214,9 @@ final class HIDGamepadSource: GamepadSource {
     // MARK: - Input handling
 
     private func handleValue(cookie: UInt32, usagePage: UInt32, usage: Int, intValue: Int) {
-        guard let record = elementToDevice[cookie] else { return }
+        // Cookies repeat across devices; find the owning record by its own
+        // element set instead of a global cookie map.
+        guard let record = devices.values.first(where: { $0.elementCookies.contains(cookie) }) else { return }
 
         if usagePage == 0x01, usage == 0x39 {
             record.hatValue = intValue
