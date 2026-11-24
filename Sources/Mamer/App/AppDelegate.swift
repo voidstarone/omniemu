@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        cursors = MultiCursorController()
+        cursors = MultiCursorController(playerStore: GunPlayerStore(directory: config.paths.supportDirectory))
         cursors.start()
 
         let libraryVC = LibraryViewController(library: library, favorites: favorites, artworkLoader: artworkLoader)

@@ -20,6 +20,10 @@ final class FeaturesTabView: NSView {
     private let sindenThicknessField = NSTextField()
     private let downloadArtworkButton = NSButton()
     private let cabinetScreenField = NSTextField()
+    private let calibrateGunsButton = NSButton()
+    /// Called with the cabinet screen index when the user asks to calibrate
+    /// the guns; the window controller spawns the helper process.
+    var onCalibrateGuns: ((Int) -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -48,6 +52,17 @@ final class FeaturesTabView: NSView {
         sindenNote.textColor = .secondaryLabelColor
         sindenNote.translatesAutoresizingMaskIntoConstraints = false
 
+        calibrateGunsButton.title = "Calibrate light guns…"
+        calibrateGunsButton.bezelStyle = .rounded
+        calibrateGunsButton.target = self
+        calibrateGunsButton.action = #selector(calibrateGuns(_:))
+        calibrateGunsButton.translatesAutoresizingMaskIntoConstraints = false
+
+        let calibrateNote = NSTextField(wrappingLabelWithString: "Opens the fullscreen Retro Shooter crosshair-setting screen on the cabinet display: press START on a gun, then shoot the four bullseyes. Esc returns.")
+        calibrateNote.font = .systemFont(ofSize: 11)
+        calibrateNote.textColor = .secondaryLabelColor
+        calibrateNote.translatesAutoresizingMaskIntoConstraints = false
+
         let recoilSeparator = NSBox()
         recoilSeparator.boxType = .separator
         recoilSeparator.translatesAutoresizingMaskIntoConstraints = false
@@ -66,6 +81,9 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(sindenEnabledButton, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Thickness", controls: [sindenThicknessField]), to: stack)
         PrefsLayout.addFullWidth(sindenNote, to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light guns"), to: stack)
+        PrefsLayout.addFullWidth(calibrateGunsButton, to: stack)
+        PrefsLayout.addFullWidth(calibrateNote, to: stack)
         PrefsLayout.addFullWidth(librarySeparator, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Library"), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
@@ -132,6 +150,11 @@ final class FeaturesTabView: NSView {
     @objc private func featureToggled(_ sender: NSButton) {
         updateFeatureEnabledStates()
         delegate?.featuresTabMarkDirty()
+    }
+
+    @objc private func calibrateGuns(_ sender: NSButton) {
+        let screenIndex = Int(cabinetScreenField.stringValue) ?? 0
+        onCalibrateGuns?(screenIndex)
     }
 }
 

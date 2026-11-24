@@ -15,14 +15,18 @@ struct CursorState: Identifiable, Sendable {
     /// Set once when a button transitions to pressed; cleared after the
     /// consumer observes it.
     var triggerArmed: Bool
+    /// Player number read from the gun's own switch (1 or 2); nil until
+    /// classified.
+    var player: Int?
 
-    init(id: UInt64, name: String, x: Double = 0.5, y: Double = 0.5, buttons: UInt32 = 0, triggerArmed: Bool = false) {
+    init(id: UInt64, name: String, x: Double = 0.5, y: Double = 0.5, buttons: UInt32 = 0, triggerArmed: Bool = false, player: Int? = nil) {
         self.id = id
         self.name = name
         self.x = x
         self.y = y
         self.buttons = buttons
         self.triggerArmed = triggerArmed
+        self.player = player
     }
 }
 
@@ -36,6 +40,9 @@ final class MultiCursorController {
         let device: IOHIDDevice
         let id: UInt64
         let name: String
+        /// USB product ID; the RetroShooter player switch keeps the PID
+        /// stable per gun, so it keys the persisted player classification.
+        let pid: Int32
         var xElement: IOHIDElement?
         var yElement: IOHIDElement?
         var buttonElements: [IOHIDElement] = []
@@ -54,11 +61,36 @@ final class MultiCursorController {
         /// report positions. Heuristic: large logical range means absolute.
         var xAbsolute: Bool = true
         var yAbsolute: Bool = true
+        /// Context box handed to the device's input callback; kept alive by
+        /// the record so the callback can always resolve controller and
+        /// device.
+        var inputBox: DeviceInputBox?
+        /// Player number from the gun's switch (1/2), nil until observed or
+        /// restored from the store.
+        var player: Int?
+        /// Logs the first input event this device delivers, so a gun that
+        /// registers but never streams is visible in the console.
+        var didLogInput = false
 
-        init(device: IOHIDDevice, id: UInt64, name: String) {
+        init(device: IOHIDDevice, id: UInt64, name: String, pid: Int32) {
             self.device = device
             self.id = id
             self.name = name
+            self.pid = pid
+        }
+    }
+
+    /// The device-level input callback is a C function pointer, so it
+    /// cannot capture context; everything it needs travels in this box
+    /// passed as the callback context. The controller is weak because the
+    /// box outlives the callback registration window.
+    private final class DeviceInputBox {
+        weak var controller: MultiCursorController?
+        let device: IOHIDDevice
+
+        init(controller: MultiCursorController, device: IOHIDDevice) {
+            self.controller = controller
+            self.device = device
         }
     }
 
@@ -66,6 +98,14 @@ final class MultiCursorController {
     private var devices: [UInt64: DeviceRecord] = [:]
     private var systemCursorActive = false
     private var localMouseMonitor: Any?
+    /// Persisted player classification per gun PID.
+    private let playerStore: GunPlayerStore?
+    private var playerByPID: [Int32: Int] = [:]
+
+    init(playerStore: GunPlayerStore? = nil) {
+        self.playerStore = playerStore
+        self.playerByPID = playerStore?.load() ?? [:]
+    }
 
     /// Cursor state snapshots, updated on input. Keys are device ids.
     private(set) var cursors: [CursorState] = []
@@ -128,21 +168,6 @@ final class MultiCursorController {
             Task { @MainActor in controller.removeDevice(device) }
         }, context)
 
-        IOHIDManagerRegisterInputValueCallback(mgr, { ctx, _, _, value in
-            guard let ctx else { return }
-            let controller = Unmanaged<MultiCursorController>.fromOpaque(ctx).takeUnretainedValue()
-            // IOHIDValue is only valid for the duration of the callback, so
-            // copy the fields before hopping to the main actor.
-            let element = IOHIDValueGetElement(value)
-            let cookie = IOHIDElementGetCookie(element)
-            let usagePage = IOHIDElementGetUsagePage(element)
-            let usage = IOHIDElementGetUsage(element)
-            let intValue = IOHIDValueGetIntegerValue(value)
-            Task { @MainActor in
-                controller.handleValue(cookie: cookie, usagePage: usagePage, usage: usage, intValue: intValue)
-            }
-        }, context)
-
         IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
         IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
         manager = mgr
@@ -159,12 +184,27 @@ final class MultiCursorController {
         ]) { [weak self] event in
             guard let self else { return event }
             Task { @MainActor in
+                // Absolute-mouse guns reveal the OS cursor on every report,
+                // undoing the cabinet's NSCursor.hide(); re-assert while the
+                // cabinet window is active.
+                if self.systemCursorWindow != nil {
+                    NSCursor.hide()
+                }
                 switch event.type {
                 case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
                     self.updateSystemPosition()
                 case .leftMouseDown, .rightMouseDown, .otherMouseDown:
-                    self.systemCursorButtons |= 1 << UInt32(event.buttonNumber)
-                    self.systemCursorArmed = true
+                    self.updateSystemPosition()
+                    // With device cursors attached, macOS synthesizes every
+                    // gun pull as an OS click at the merged pointer
+                    // position; arming the System Mouse would fire a
+                    // duplicate (or, with two guns, a phantom shot at the
+                    // last-moved gun's aim point). Genuine mouse clicks only
+                    // arm when no device cursor exists.
+                    if self.devices.isEmpty {
+                        self.systemCursorButtons |= 1 << UInt32(event.buttonNumber)
+                        self.systemCursorArmed = true
+                    }
                     self.rebuildCursors()
                     self.notifyChangeObservers()
                 case .leftMouseUp, .rightMouseUp, .otherMouseUp:
@@ -190,12 +230,11 @@ final class MultiCursorController {
             // never fire against a deallocated controller.
             IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
             IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
-            IOHIDManagerRegisterInputValueCallback(manager, nil, nil)
             IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         }
         // Devices were opened directly, so the manager does not close them.
         for record in devices.values {
-            IOHIDDeviceClose(record.device, IOOptionBits(kIOHIDOptionsTypeNone))
+            closeDevice(record)
         }
         manager = nil
         devices.removeAll()
@@ -219,6 +258,11 @@ final class MultiCursorController {
         guard manager != nil else { return }
         let id = Self.registryID(of: device)
         guard devices[id] == nil else { return }
+        // Gamepads (PrimaryUsage 5) expose absolute joystick axes; they are
+        // gamepad sources, not pointers, and must never grow a crosshair.
+        // HIDGamepadSource seizes them, so a cursor record here would sit
+        // dead while the pad still navigates.
+        guard Self.primaryUsage(of: device) != 5 else { return }
         // Composite guns expose several HID interfaces (mouse + joystick)
         // for one physical device; each lands here as its own IOHIDDevice.
         // Dedupe by USB location so one gun cannot produce two crosshairs.
@@ -235,8 +279,10 @@ final class MultiCursorController {
         let record = DeviceRecord(
             device: device,
             id: id,
-            name: Self.productName(of: device) ?? "Pointer \(devices.count + 1)"
+            name: Self.productName(of: device) ?? "Pointer \(devices.count + 1)",
+            pid: Self.productID(of: device)
         )
+        record.player = playerByPID[record.pid]
 
         for element in elements {
             let usagePage = IOHIDElementGetUsagePage(element)
@@ -274,6 +320,31 @@ final class MultiCursorController {
         if let x = record.xElement { record.elementCookies.insert(IOHIDElementGetCookie(x)) }
         if let y = record.yElement { record.elementCookies.insert(IOHIDElementGetCookie(y)) }
 
+        // Input callbacks must be registered on the device itself: the
+        // device is opened directly, so manager-level input callbacks never
+        // fire for it. The box carries controller and device into the C
+        // callback, which cannot capture context, and two identical guns
+        // share every element cookie value, so routing starts from the box's
+        // device rather than a cookie lookup.
+        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        let box = DeviceInputBox(controller: self, device: device)
+        record.inputBox = box
+        IOHIDDeviceRegisterInputValueCallback(device, { ctx, _, _, value in
+            guard let ctx else { return }
+            let box = Unmanaged<DeviceInputBox>.fromOpaque(ctx).takeUnretainedValue()
+            guard let controller = box.controller else { return }
+            // IOHIDValue is only valid for the duration of the callback, so
+            // copy the fields before hopping to the main actor.
+            let element = IOHIDValueGetElement(value)
+            let cookie = IOHIDElementGetCookie(element)
+            let usagePage = IOHIDElementGetUsagePage(element)
+            let usage = IOHIDElementGetUsage(element)
+            let intValue = IOHIDValueGetIntegerValue(value)
+            Task { @MainActor in
+                controller.handleValue(device: box.device, cookie: cookie, usagePage: usagePage, usage: usage, intValue: intValue)
+            }
+        }, Unmanaged.passUnretained(box).toOpaque())
+
         rebuildCursors()
         NSLog("Cursor device attached: %@", record.name)
     }
@@ -283,20 +354,69 @@ final class MultiCursorController {
         // different random fallback and leave the record behind forever.
         guard let id = devices.first(where: { $0.value.device === device })?.key,
               let record = devices.removeValue(forKey: id) else { return }
-        IOHIDDeviceClose(record.device, IOOptionBits(kIOHIDOptionsTypeNone))
+        closeDevice(record)
         rebuildCursors()
         NSLog("Cursor device removed: %@", record.name)
     }
 
+    private func closeDevice(_ record: DeviceRecord) {
+        IOHIDDeviceRegisterInputValueCallback(record.device, nil, nil)
+        record.inputBox = nil
+        IOHIDDeviceUnscheduleFromRunLoop(record.device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDDeviceClose(record.device, IOOptionBits(kIOHIDOptionsTypeNone))
+    }
+
+    // MARK: - Player switch classification
+
+    /// Reads the gun's player switch from its keyboard data and persists
+    /// the result per PID. Arrow keys (0x4F...0x52) mark the player 2 gun;
+    /// the player 1 gun sends letters instead. Once one gun is classified,
+    /// the other gun's any keyboard usage identifies it as the remaining
+    /// player by elimination.
+    private func classifyPlayer(record: DeviceRecord, keyboardUsage: UInt32) {
+        guard record.player == nil else { return }
+        let isArrow = (0x4F...0x52).contains(keyboardUsage)
+        let player: Int?
+        if isArrow {
+            player = 2
+        } else if devices.values.contains(where: { $0 !== record && $0.player == 2 }) {
+            player = 1
+        } else {
+            player = nil
+        }
+        guard let player else { return }
+        record.player = player
+        playerByPID[record.pid] = player
+        playerStore?.save(playerByPID)
+        NSLog("Mamer gun switch: %@ -> P%d (usage=0x%02x)", record.name, player, keyboardUsage)
+        rebuildCursors()
+    }
+
     // MARK: - Input handling
 
-    private func handleValue(cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int) {
-        // Cookies repeat across devices; find the owning record by its own
-        // element set instead of a global cookie map.
-        guard let record = devices.values.first(where: { $0.elementCookies.contains(cookie) }) else { return }
+    private func handleValue(device: IOHIDDevice, cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int) {
+        // Two identical guns share every element cookie value, so routing
+        // must start from the source device the manager callback names; the
+        // cookie only confirms the element belongs to this record's
+        // registered set (its mouse axes, not a second collection's).
+        guard let record = devices.values.first(where: { $0.device === device }),
+              record.elementCookies.contains(cookie) else {
+            // Keyboard usages lie outside the registered set and carry the
+            // gun's player switch: the player 2 gun sends arrow keys for
+            // its d-pad, the player 1 gun sends letters.
+            if usagePage == 0x07, intValue != 0,
+               let record = devices.values.first(where: { $0.device === device }) {
+                classifyPlayer(record: record, keyboardUsage: usage)
+            }
+            return
+        }
 
         if usagePage == 0x01, usage == 0x30, let element = record.xElement {
             applyAxis(value: intValue, element: element, absolute: record.xAbsolute, to: &record.x, invert: false)
+            if !record.didLogInput {
+                record.didLogInput = true
+                NSLog("Mamer cursor input: %@ x=%.4f y=%.4f (rawX=%d)", record.name, record.x, record.y, intValue)
+            }
         } else if usagePage == 0x01, usage == 0x31, let element = record.yElement {
             applyAxis(value: intValue, element: element, absolute: record.yAbsolute, to: &record.y, invert: true)
         } else if usagePage == 0x09, usage >= 1, usage <= 32 {
@@ -385,27 +505,27 @@ final class MultiCursorController {
         var snapshot: [CursorState] = []
         for record in devices.values.sorted(by: { $0.id < $1.id }) {
             let pressed = record.buttons & ~record.previousButtons
-            if pressed != 0 {
+            // Only the primary button (usage 1) is a trigger. Secondary
+            // buttons belong to gamepad handling (right button = filter
+            // mode toggle) and must not double as gun triggers.
+            if pressed & 1 != 0 {
                 record.triggerArmed = true
                 record.previousButtons = record.buttons
             }
             snapshot.append(CursorState(id: record.id, name: record.name, x: record.x, y: record.y,
-                                        buttons: record.buttons, triggerArmed: record.triggerArmed))
+                                        buttons: record.buttons, triggerArmed: record.triggerArmed,
+                                        player: record.player))
         }
-        // An absolute-mouse gun drives the OS cursor too, so the system
-        // cursor duplicates the gun's position. Hide the System Mouse
-        // crosshair while it overlaps a device cursor: one gun must not
-        // render (or fire triggers) twice.
-        if systemCursorActive, !snapshot.contains(where: { Self.overlaps($0.x, $0.y, systemCursor.x, systemCursor.y) }) {
+        // An absolute-mouse gun drives the OS cursor too, so with device
+        // cursors present the System Mouse is only a duplicate — often
+        // offset from the gun's own position because macOS maps the
+        // merged pointer slightly differently. Hide it entirely: real
+        // mouse users still see it when no device cursors exist.
+        if systemCursorActive, snapshot.isEmpty {
             snapshot.append(CursorState(id: 0, name: "System Mouse", x: systemCursor.x, y: systemCursor.y,
                                         buttons: systemCursorButtons, triggerArmed: systemCursorArmed))
         }
         cursors = snapshot
-    }
-
-    /// Two normalized cursor positions close enough to be the same pointer.
-    private static func overlaps(_ ax: Double, _ ay: Double, _ bx: Double, _ by: Double) -> Bool {
-        abs(ax - bx) < 0.012 && abs(ay - by) < 0.012
     }
 
     /// Discards trigger presses accumulated while no consumer was polling
@@ -462,11 +582,24 @@ final class MultiCursorController {
         IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String
     }
 
-    /// Absolute vs relative heuristic: guns report large logical ranges
-    /// (0...32767 and up); mice report small deltas.
+    private static func productID(of device: IOHIDDevice) -> Int32 {
+        (IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber)?.int32Value ?? 0
+    }
+
+    /// Absolute vs relative: relative devices (mice, trackpads) report
+    /// deltas and their logical minimum is negative (-127...127); absolute
+    /// devices (light guns, touchscreens) report positions with a
+    /// non-negative minimum. RetroShooter-style guns use small absolute
+    /// ranges (0...1023), so a pure range check misclassifies them — the
+    /// minimum sign is the reliable discriminator.
     private static func isAbsolute(_ element: IOHIDElement) -> Bool {
         let min = Double(IOHIDElementGetLogicalMin(element))
         let max = Double(IOHIDElementGetLogicalMax(element))
-        return (max - min) > 4096
+        guard max > min, min >= 0 else { return false }
+        return (max - min) > 512
+    }
+
+    private static func primaryUsage(of device: IOHIDDevice) -> Int {
+        (IOHIDDeviceGetProperty(device, kIOHIDPrimaryUsageKey as CFString) as? NSNumber)?.intValue ?? 0
     }
 }

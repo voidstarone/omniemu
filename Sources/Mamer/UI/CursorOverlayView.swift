@@ -31,7 +31,10 @@ final class CursorOverlayView: NSView {
             let slot = slot(for: cursor.id)
             let color = Self.palette[slot % Self.palette.count]
             let center = NSPoint(x: cursor.x * bounds.width, y: (1 - cursor.y) * bounds.height)
-            drawCursor(at: center, color: color, label: "P\(slot + 1)")
+            // The label follows the gun's own player switch when it has
+            // been read; the slot number is only a fallback.
+            let label = cursor.player.map { "P\($0)" } ?? "P\(slot + 1)"
+            drawCursor(at: center, color: color, label: label)
             if let flash = flashTimes[cursor.id], Date().timeIntervalSinceReferenceDate - flash < 0.18 {
                 drawFlash(at: center, color: color)
             }

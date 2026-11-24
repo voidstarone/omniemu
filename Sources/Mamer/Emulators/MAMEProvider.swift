@@ -40,13 +40,26 @@ final class MAMEProvider: EmulatorProvider {
         if recoilOutput, !extraArgs.contains("-output") {
             extraArgs += ["-output", "network"]
         }
+        // Assets the configured args rely on are ensured before every
+        // spawn: the fallback bezel artwork, and the two-gun ctrlr file
+        // that light gun launches pass via -ctrlr.
+        let mameDirectory = URL(fileURLWithPath: config.executable).deletingLastPathComponent()
+        let needsFallbackArtwork = extraArgs.contains("-fallback_artwork")
+        let usesLightGuns = !config.lightgunExtraArgs.isEmpty
         self.launcher = MAMELauncher(
             executable: config.executable,
             extraArgs: extraArgs,
             lightgunExtraArgs: config.lightgunExtraArgs,
             romPath: romPath,
-            prepareForLaunch: extraArgs.contains("-fallback_artwork")
-                ? { FallbackBezelGenerator.ensure(mameDirectory: URL(fileURLWithPath: config.executable).deletingLastPathComponent()) }
+            prepareForLaunch: (needsFallbackArtwork || usesLightGuns)
+                ? {
+                    if needsFallbackArtwork {
+                        FallbackBezelGenerator.ensure(mameDirectory: mameDirectory)
+                    }
+                    if usesLightGuns {
+                        MAMETwoGunConfig.ensure(in: mameDirectory)
+                    }
+                }
                 : nil
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)

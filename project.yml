@@ -22,6 +22,7 @@ targets:
           - Info.plist
     dependencies:
       - target: SindenHelperLib
+      - target: GunCalibrationLib
       - sdk: libsqlite3.tbd
     settings:
       base:
@@ -45,6 +46,29 @@ targets:
         PRODUCT_MODULE_NAME: SindenHelperLib
         SWIFT_INSTALL_OBJC_HEADER: NO
 
+  GunCalibrationLib:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/GunCalibrationLib
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: GunCalibrationLib
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
+  gun-calibrator:
+    type: tool
+    platform: macOS
+    sources:
+      - Sources/GunCalibrator
+    dependencies:
+      - target: GunCalibrationLib
+    settings:
+      base:
+        PRODUCT_NAME: gun-calibrator
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        ENABLE_HARDENED_RUNTIME: YES
+
   sinden-helper:
     type: tool
     platform: macOS
@@ -66,6 +90,7 @@ targets:
     dependencies:
       - target: Mamer
       - target: SindenHelperLib
+      - target: GunCalibrationLib
       - sdk: libsqlite3.tbd
     settings:
       base:
@@ -94,6 +119,7 @@ schemes:
       targets:
         Mamer: all
         sinden-helper: all
+        gun-calibrator: all
         mamerTests: [test]
         SindenHelperTests: [test]
     run:

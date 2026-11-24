@@ -3,9 +3,13 @@ import IOKit.hid
 
 /// Reads d-pad/hat-switch and face-button state from raw HID game
 /// controllers (gamepads, arcade sticks, gun handles with d-pads). Devices
-/// without a hat switch or d-pad usages are ignored, so light guns keep
-/// flowing through MultiCursorController only and their triggers never
-/// count as gamepad buttons.
+/// without a hat switch or d-pad usages are ignored, so pointer-only light
+/// guns flow through MultiCursorController only.
+///
+/// Gun handles that also carry a hat switch are claimed for d-pad
+/// navigation, but a device with absolute pointer axes is shared with
+/// MultiCursorController instead of seized, and its primary trigger never
+/// counts as a gamepad button.
 ///
 /// Pads claimed by Apple's Game Controller framework (Sony, Microsoft,
 /// Nintendo) are skipped here: the framework leaves them in a private
@@ -20,6 +24,11 @@ final class HIDGamepadSource: GamepadSource {
         var dpadElements: [Int: IOHIDElement] = [:]
         /// Button page (0x09) usages 1...16, keyed by usage number.
         var buttonElements: [Int: IOHIDElement] = [:]
+        /// True when the device carries absolute pointer axes, marking it as
+        /// a cursor device MultiCursorController tracks. Such devices are
+        /// opened non-exclusively and their primary trigger (usage 1) is
+        /// not a gamepad button.
+        var hasAbsolutePointerAxes = false
         var hatValue: Int = -1
         var dpadPressed: Set<Int> = []
         var buttons: Set<Int> = []
@@ -27,8 +36,25 @@ final class HIDGamepadSource: GamepadSource {
         /// device, not globally, so routing is scoped to this record instead
         /// of a process-wide map (two identical pads share cookie values).
         var elementCookies: Set<UInt32> = []
+        /// Context box handed to the device's input callback; kept alive by
+        /// the record so the callback can always resolve source and device.
+        var callbackBox: InputCallbackBox?
 
         init(device: IOHIDDevice) {
+            self.device = device
+        }
+    }
+
+    /// The device-level input callback is a C function pointer, so it
+    /// cannot capture context; everything it needs travels in this box
+    /// passed as the callback context. The source is weak because the box
+    /// outlives the callback registration window.
+    private final class InputCallbackBox {
+        weak var source: HIDGamepadSource?
+        let device: IOHIDDevice
+
+        init(source: HIDGamepadSource, device: IOHIDDevice) {
+            self.source = source
             self.device = device
         }
     }
@@ -120,6 +146,7 @@ final class HIDGamepadSource: GamepadSource {
         }
 
         let record = DeviceRecord(device: device)
+        var buttonCandidates: [(usage: Int, element: IOHIDElement)] = []
         for element in elements {
             let usagePage = IOHIDElementGetUsagePage(element)
             let usage = Int(IOHIDElementGetUsage(element))
@@ -127,9 +154,21 @@ final class HIDGamepadSource: GamepadSource {
                 record.hatElement = element
             } else if usagePage == 0x01, (0x90...0x93).contains(usage) {
                 record.dpadElements[usage] = element
+            } else if usagePage == 0x01, (usage == 0x30 || usage == 0x31) {
+                if Self.isAbsolute(element) {
+                    record.hasAbsolutePointerAxes = true
+                }
             } else if usagePage == 0x09, (1...16).contains(usage) {
-                record.buttonElements[usage] = element
+                buttonCandidates.append((usage, element))
             }
+        }
+        // The primary trigger of a cursor device fires through
+        // MultiCursorController; counting it here would map one gun pull to
+        // both A (launch selected) and the gun trigger (launch aimed-at
+        // game). Decided after the axis scan so descriptor ordering cannot
+        // matter.
+        for candidate in buttonCandidates where !(record.hasAbsolutePointerAxes && candidate.usage == 1) {
+            record.buttonElements[candidate.usage] = candidate.element
         }
 
         let name = Self.productName(of: device) ?? "?"
@@ -153,10 +192,23 @@ final class HIDGamepadSource: GamepadSource {
         // framework, so a plain open fails with kIOReturnExclusiveAccess
         // and no input ever arrives. Seize the device; fall back to a
         // non-exclusive open for devices that refuse it.
-        var openResult = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
-        let seized = openResult == kIOReturnSuccess
-        if !seized {
+        // Cursor devices (absolute-pointer guns, primary usage mouse or
+        // pointer) are an exception: MultiCursorController tracks them for
+        // aiming, and a seize would starve its input stream. Both sources
+        // share the device non-exclusively.
+        let primaryUsage = Self.primaryUsage(of: device)
+        let cursorDevice = record.hasAbsolutePointerAxes && (primaryUsage == 1 || primaryUsage == 2)
+        var openResult = kIOReturnError
+        let seized: Bool
+        if cursorDevice {
             openResult = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            seized = false
+        } else {
+            openResult = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
+            seized = openResult == kIOReturnSuccess
+            if !seized {
+                openResult = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
+            }
         }
         guard openResult == kIOReturnSuccess else {
             NSLog("Mamer hid gamepad open failed (%#x, seize %@): %@", openResult, seized ? "ok" : "failed", name)
@@ -168,10 +220,15 @@ final class HIDGamepadSource: GamepadSource {
         // device is opened directly, so manager-level input callbacks never
         // fire for it. Schedule it on the main run loop first.
         IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        let context = Unmanaged.passUnretained(self).toOpaque()
+        // Two identical guns share every element cookie value; the box
+        // carries this device into the callback so routing never bleeds one
+        // gun's input into the other's record.
+        let box = InputCallbackBox(source: self, device: device)
+        record.callbackBox = box
         IOHIDDeviceRegisterInputValueCallback(device, { ctx, _, _, value in
             guard let ctx else { return }
-            let source = Unmanaged<HIDGamepadSource>.fromOpaque(ctx).takeUnretainedValue()
+            let box = Unmanaged<InputCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
+            guard let source = box.source else { return }
             // IOHIDValue is only valid for the duration of the callback, so
             // copy the fields before hopping to the main actor.
             let element = IOHIDValueGetElement(value)
@@ -180,9 +237,12 @@ final class HIDGamepadSource: GamepadSource {
             let usage = Int(IOHIDElementGetUsage(element))
             let intValue = IOHIDValueGetIntegerValue(value)
             Task { @MainActor in
-                source.handleValue(cookie: cookie, usagePage: usagePage, usage: usage, intValue: intValue)
+                source.handleValue(
+                    device: box.device,
+                    cookie: cookie, usagePage: usagePage, usage: usage, intValue: intValue
+                )
             }
-        }, context)
+        }, Unmanaged.passUnretained(box).toOpaque())
 
         devices[id] = record
         if let hat = record.hatElement { record.elementCookies.insert(IOHIDElementGetCookie(hat)) }
@@ -207,16 +267,19 @@ final class HIDGamepadSource: GamepadSource {
 
     private func closeDevice(_ record: DeviceRecord) {
         IOHIDDeviceRegisterInputValueCallback(record.device, nil, nil)
+        record.callbackBox = nil
         IOHIDDeviceUnscheduleFromRunLoop(record.device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
         IOHIDDeviceClose(record.device, IOOptionBits(kIOHIDOptionsTypeNone))
     }
 
     // MARK: - Input handling
 
-    private func handleValue(cookie: UInt32, usagePage: UInt32, usage: Int, intValue: Int) {
-        // Cookies repeat across devices; find the owning record by its own
-        // element set instead of a global cookie map.
-        guard let record = devices.values.first(where: { $0.elementCookies.contains(cookie) }) else { return }
+    private func handleValue(device: IOHIDDevice, cookie: UInt32, usagePage: UInt32, usage: Int, intValue: Int) {
+        // Two identical guns share every element cookie value; route by the
+        // device this callback was registered on, then confirm the element
+        // belongs to this record's registered set.
+        guard let record = devices.values.first(where: { $0.device === device }),
+              record.elementCookies.contains(cookie) else { return }
 
         if usagePage == 0x01, usage == 0x39 {
             record.hatValue = intValue
@@ -274,6 +337,25 @@ final class HIDGamepadSource: GamepadSource {
     }
 
     // MARK: - IOKit helpers
+
+    /// Absolute vs relative: relative devices (mice, trackpads) report
+    /// deltas and their logical minimum is negative (-127...127); absolute
+    /// devices (light guns, touchscreens) report positions with a
+    /// non-negative minimum. RetroShooter-style guns use small absolute
+    /// ranges (0...1023), so a pure range check misclassifies them — the
+    /// minimum sign is the reliable discriminator. Mirrors
+    /// MultiCursorController's classification so the two sources never
+    /// disagree about a device.
+    private static func isAbsolute(_ element: IOHIDElement) -> Bool {
+        let min = Double(IOHIDElementGetLogicalMin(element))
+        let max = Double(IOHIDElementGetLogicalMax(element))
+        guard max > min, min >= 0 else { return false }
+        return (max - min) > 512
+    }
+
+    private static func primaryUsage(of device: IOHIDDevice) -> Int {
+        (IOHIDDeviceGetProperty(device, kIOHIDPrimaryUsageKey as CFString) as? NSNumber)?.intValue ?? 0
+    }
 
     private static func registryID(of device: IOHIDDevice) -> UInt64 {
         let prop = IOHIDDeviceGetProperty(device, "RegistryEntryID" as CFString)

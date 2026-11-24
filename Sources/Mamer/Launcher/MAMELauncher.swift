@@ -39,6 +39,10 @@ final class MAMELauncher: GameLauncher {
     /// without spawning a process. `shimRomPath` is a directory holding a
     /// symlink named after the set; it is searched before the configured
     /// rom paths.
+    ///
+    /// Light gun launches add the two-gun ctrlr so each gun drives its own
+    /// player in MAME instead of both fighting over the system pointer.
+    /// A user-supplied `-ctrlr` in the configured args wins.
     func buildArguments(game: GameDefinition, lightGuns: Bool, shimRomPath: String? = nil) -> [String] {
         var args: [String] = []
         var paths = romPath
@@ -51,6 +55,9 @@ final class MAMELauncher: GameLauncher {
         args += [game.shortName] + extraArgs
         if lightGuns {
             args += lightgunExtraArgs
+            if !args.contains("-ctrlr") {
+                args += ["-ctrlr", MAMETwoGunConfig.ctrlrName]
+            }
         }
         return args
     }

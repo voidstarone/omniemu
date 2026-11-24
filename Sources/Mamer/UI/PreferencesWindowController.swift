@@ -16,6 +16,10 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private let directoriesTab = DirectoriesTabView()
     private let featuresTab = FeaturesTabView()
 
+    /// Spawns the calibration helper on demand; the helper exits with
+    /// Mamer via the notification on terminate.
+    private let gunCalibration = GunCalibrationClient()
+
     private let saveStatusLabel = NSTextField(labelWithString: "")
 
     init(config: AppConfig, onApply: @escaping @MainActor (AppConfig) -> Void, onSyncMedia: @escaping @MainActor () -> Void) {
@@ -63,6 +67,12 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         sourcesTab.delegate = self
         directoriesTab.delegate = self
         featuresTab.delegate = self
+        featuresTab.onCalibrateGuns = { [weak self] screenIndex in
+            // Close the prefs window so the fullscreen overlay owns the
+            // cabinet screen, then launch the helper.
+            self?.window?.orderOut(nil)
+            self?.gunCalibration.start(screenIndex: screenIndex)
+        }
 
         let tabView = NSTabView()
         tabView.translatesAutoresizingMaskIntoConstraints = false

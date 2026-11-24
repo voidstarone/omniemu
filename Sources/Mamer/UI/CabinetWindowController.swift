@@ -296,6 +296,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func pollInput() {
+        // Absolute-mouse guns re-reveal the OS cursor with every report;
+        // re-assert the hide each tick so it stays gone in cabinet mode.
+        NSCursor.hide()
         cursors.pollTriggers()
         overlay.cursorStates = cursors.cursors
         pollGamepad()
