@@ -1,0 +1,303 @@
+import Foundation
+
+/// Light gun hardware models Mamer can identify by USB product id. The
+/// classification table lives in one place so the input pipeline, the
+/// device scanner and the Preferences Controllers tab never disagree
+/// about which gun a device is.
+enum GunModel: String, Equatable, Sendable {
+    /// "3A-3H Retro Shooter" guns (VID 0x0483, PIDs 0x5750/0x5751):
+    /// composite absolute mouse + keyboard + silent joystick.
+    case retroShooter
+    /// Retro Shooter RS3 Reaper (VID 0x0483, PIDs 0x5740/0x5741):
+    /// composite absolute mouse + keyboard + joystick; only mouse +
+    /// keyboard stream by default, the joystick collection activates
+    /// through the gun's own mode switch.
+    case rs3Reaper
+    /// MamerGunHID virtual absolute mouse (PIDs 0x6001/0x6002), one per
+    /// gun slot; this is the device MAME registers as a lightgun in
+    /// virtual-HID mode.
+    case virtualGunMouse
+    /// MamerGunHID virtual joystick (PIDs 0x6011/0x6012) published next
+    /// to each virtual mouse; carries the gun's buttons for games that
+    /// read joysticks.
+    case virtualGunStick
+    /// Any other device; shown in listings but carries no profile.
+    case unknown
+
+    /// Physical RetroShooter gun product ids (VID 0x0483). The Reaper and
+    /// the classic gun are different hardware with different HID reports.
+    static let retroShooterPIDs: Set<Int32> = [0x5750, 0x5751]
+    static let rs3ReaperPIDs: Set<Int32> = [0x5740, 0x5741]
+    static let virtualGunMousePIDs: Set<Int32> = [0x6001, 0x6002]
+    static let virtualGunStickPIDs: Set<Int32> = [0x6011, 0x6012]
+
+    /// Physical guns the MamerGunHID system extension claims (and hides
+    /// from the system event stream) in virtual-HID mode.
+    static let seizedPIDs: Set<Int32> = retroShooterPIDs.union(rs3ReaperPIDs)
+
+    static func classify(pid: Int32) -> GunModel {
+        if retroShooterPIDs.contains(pid) { return .retroShooter }
+        if rs3ReaperPIDs.contains(pid) { return .rs3Reaper }
+        if virtualGunMousePIDs.contains(pid) { return .virtualGunMouse }
+        if virtualGunStickPIDs.contains(pid) { return .virtualGunStick }
+        return .unknown
+    }
+
+    var displayName: String {
+        switch self {
+        case .retroShooter: return "Retro Shooter"
+        case .rs3Reaper: return "RS3 Reaper"
+        case .virtualGunMouse: return "Mamer virtual gun mouse"
+        case .virtualGunStick: return "Mamer virtual gun stick"
+        case .unknown: return "Unknown device"
+        }
+    }
+
+    /// Physical light guns, as opposed to the virtual devices the dext
+    /// publishes in their place.
+    var isPhysicalGun: Bool {
+        self == .retroShooter || self == .rs3Reaper
+    }
+
+    /// Gun slot (1 or 2) for MamerGunHID virtual devices, keyed by PID;
+    /// nil for physical devices. Slot assignment is deterministic by PID,
+    /// so it survives replugs.
+    static func virtualSlot(pid: Int32) -> Int? {
+        if pid == 0x6001 || pid == 0x6011 { return 1 }
+        if pid == 0x6002 || pid == 0x6012 { return 2 }
+        return nil
+    }
+}
+
+/// One physical control on a light gun, with its default computer-mode
+/// input and the MAME ports it most commonly drives. The profile data
+/// comes from the Retro Shooter user manual (computer-mode button
+/// instructions); MAME port suggestions are conventions, not bindings —
+/// the ctrlr file still owns the real mapping.
+struct GunControl: Equatable, Sendable {
+    enum Kind: String, Equatable, Sendable {
+        case trigger
+        case button
+        case dpad
+        case stick
+        case dipSwitch
+        case slide
+        case led
+    }
+
+    let id: String
+    let name: String
+    let kind: Kind
+    /// Default computer-mode inputs, e.g. "Mouse left button",
+    /// "Keyboard 1 (hold 4 s = Esc)".
+    let defaultInputs: [String]
+    /// Suggested MAME ports the control usually drives, e.g. P1_BUTTON1.
+    /// Empty when the control has no direct port (LEDs, DIP switch).
+    let mamePorts: [String]
+    /// One-sentence explanation shown under the control.
+    let note: String?
+}
+
+/// Keyboard keys one RS3 Reaper sends in computer mode. The gun's SW1
+/// DIP switch picks its player number, and the player number selects the
+/// key set: the 1P gun types one layout, the 2P gun another, so the keys
+/// a gun sends identify its switch position.
+struct ReaperKeyMap: Equatable, Sendable {
+    /// D-pad (rear grip, thumb): four directions plus center press.
+    let dpad: DirectionKeys
+    /// Second stick (front grip): four directions plus center press.
+    let stick: DirectionKeys
+    /// Reload/start button: sends this key, Esc when held 4 seconds.
+    let reloadKey: String
+    /// Second side button: sends this key, Esc when held 4 seconds.
+    let auxHoldKey: String
+    /// Third auxiliary key (no hold behavior in the manual).
+    let auxKey: String
+
+    struct DirectionKeys: Equatable, Sendable {
+        let up: String
+        let down: String
+        let left: String
+        let right: String
+        let press: String
+    }
+
+    /// Computer-mode layout for the gun whose DIP switch reads 1P
+    /// (Retro Shooter manual §3.4.3, left diagram).
+    static let player1 = ReaperKeyMap(
+        dpad: DirectionKeys(up: "T", down: "Y", left: "←", right: "→", press: "Q"),
+        stick: DirectionKeys(up: "R", down: "F", left: "D", right: "G", press: "T"),
+        reloadKey: "1",
+        auxHoldKey: "6",
+        auxKey: "3"
+    )
+
+    /// Computer-mode layout for the gun whose DIP switch reads 2P
+    /// (Retro Shooter manual §3.4.3, right diagram).
+    static let player2 = ReaperKeyMap(
+        dpad: DirectionKeys(up: "U", down: "V", left: "W", right: "X", press: "S"),
+        stick: DirectionKeys(up: "I", down: "K", left: "J", right: "L", press: "Y"),
+        reloadKey: "2",
+        auxHoldKey: "8",
+        auxKey: "4"
+    )
+
+    /// The map for a player number (1 or 2); nil for any other value.
+    static func map(forPlayer player: Int) -> ReaperKeyMap? {
+        switch player {
+        case 1: return .player1
+        case 2: return .player2
+        default: return nil
+        }
+    }
+
+    /// Every key the gun emits, for player-switch classification: a key
+    /// from one set identifies the gun as that player. Arrow keys are
+    /// normalized to usage names so classification can compare usages.
+    var allKeys: Set<String> {
+        func directions(_ keys: DirectionKeys) -> [String] {
+            [keys.up, keys.down, keys.left, keys.right, keys.press]
+                .map { key in
+                    key == "←" ? "KEYCODE_LEFT" : key == "→" ? "KEYCODE_RIGHT" : key
+                }
+        }
+        return Set([reloadKey, auxHoldKey, auxKey]
+            + directions(dpad)
+            + directions(stick))
+    }
+
+    /// Keys unique to this player's key set. The manual's two layouts are
+    /// NOT fully disjoint — the 1P d-pad down and the 2P stick press both
+    /// type "Y" — so a classifier must only trust keys that belong to
+    /// exactly one player.
+    var distinctiveKeys: Set<String> {
+        allKeys.subtracting(Self.sharedKeys)
+    }
+
+    /// Keys both player layouts emit; these carry no player information.
+    static let sharedKeys: Set<String> = {
+        player1.allKeys.intersection(player2.allKeys)
+    }()
+
+    /// Whether the distinctive key sets share no key, so classification
+    /// by elimination stays unambiguous (the full sets may still overlap
+    /// on shared keys).
+    static var distinctiveSetsAreDisjoint: Bool {
+        player1.distinctiveKeys.isDisjoint(with: player2.distinctiveKeys)
+    }
+}
+
+/// Static hardware facts for the RS3 Reaper, used by the Preferences
+/// Controllers tab to identify the gun and draw its control layout.
+/// Data from the Retro Shooter 2025 user manual (§1, §3.4.3, §5.3).
+enum RS3ReaperProfile {
+    static let vendorID = 0x0483
+    static let productIDs: Set<Int32> = [0x5740, 0x5741]
+
+    /// USB interfaces the gun exposes; only mouse + keyboard stream by
+    /// default (manual §5.3.5).
+    static let interfaces: [String] = ["Mouse", "Keyboard", "Joystick"]
+
+    /// Controls in drawing order (top to bottom on a side view).
+    static let controls: [GunControl] = [
+        GunControl(
+            id: "slide",
+            name: "Motorized slide",
+            kind: .slide,
+            defaultInputs: ["Serial commands Z0–Z6 (recoil/reload)"],
+            mamePorts: [],
+            note: "The barrel slide is driven by recoil output, not by MAME input."
+        ),
+        GunControl(
+            id: "dpad",
+            name: "D-pad (rear grip)",
+            kind: .dpad,
+            defaultInputs: ["1P gun: T / Y / ← / →, press Q", "2P gun: U / V / W / X, press S"],
+            mamePorts: ["P1_JOYSTICK_UP…", "P2_JOYSTICK_UP…"],
+            note: "Eight-way switch typing keyboard keys in mouse + keyboard mode."
+        ),
+        GunControl(
+            id: "trigger",
+            name: "Trigger",
+            kind: .trigger,
+            defaultInputs: ["Mouse left button"],
+            mamePorts: ["P1_BUTTON1", "P2_BUTTON1"],
+            note: "The aim X/Y come from the same mouse device's absolute axes."
+        ),
+        GunControl(
+            id: "sideButton",
+            name: "Side button (mouse right)",
+            kind: .button,
+            defaultInputs: ["Mouse right button"],
+            mamePorts: ["P1_BUTTON2", "P2_BUTTON2"],
+            note: "Free for a secondary action (bomb, cover, reload)."
+        ),
+        GunControl(
+            id: "reloadButton",
+            name: "Small handle button",
+            kind: .button,
+            defaultInputs: ["1P gun: key 1, Esc when held 4 s", "2P gun: key 2, Esc when held 4 s"],
+            mamePorts: ["P1_BUTTON2 (offscreen reload)", "P2_BUTTON2"],
+            note: "Default reload button; hold 4 seconds acts as Esc to exit games. Can swap roles with the magazine button (manual §5.3.2)."
+        ),
+        GunControl(
+            id: "magazineButton",
+            name: "Big magazine button",
+            kind: .button,
+            defaultInputs: ["Mouse middle button"],
+            mamePorts: [],
+            note: "Bottom of the grip; doubles as mouse middle button. Hold while plugging in to swap reload roles (manual §5.3.2)."
+        ),
+        GunControl(
+            id: "stick",
+            name: "Stick (front grip)",
+            kind: .stick,
+            defaultInputs: ["1P gun: R / F / D / G, press T", "2P gun: I / K / J / L, press Y"],
+            mamePorts: ["P1_JOYSTICK_UP…", "P2_JOYSTICK_UP…"],
+            note: "In joystick mode this becomes real game-controller axes and buttons; in default mode it types keys."
+        ),
+        GunControl(
+            id: "dipSwitch",
+            name: "SW1 DIP switch",
+            kind: .dipSwitch,
+            defaultInputs: ["Player number 1P–4P + recoil mode"],
+            mamePorts: [],
+            note: "Set before connecting USB. The player position selects the keyboard key set the gun types."
+        ),
+        GunControl(
+            id: "leds",
+            name: "Ammo LEDs (5 per side)",
+            kind: .led,
+            defaultInputs: ["Serial commands Z1–Z5 set the lit count"],
+            mamePorts: [],
+            note: "Orange = bullets left, red = spent; driven by recoil output."
+        ),
+    ]
+
+    /// Copy shown when the tab explains how the gun appears to MAME.
+    static let inputModeNote = """
+    The Reaper enumerates as three USB devices — mouse, keyboard and
+    joystick — but only mouse + keyboard stream by default; the joystick
+    collection activates through the gun's own mode switch (hold the start
+    button and push the stick right 3 s; LED3 yellow = joystick mode).
+    MAME sees the gun as an absolute mouse plus a keyboard, so aim and
+    trigger come from the mouse device and every other control arrives as
+    a key.
+    """
+
+    /// Copy for the gamepad role: the same gun doubles as a game
+    /// controller (NES-style pad) once joystick mode is on.
+    static let gamepadModeNote = """
+    Gamepad role: in joystick mode the gun acts as a game controller, so
+    it can play NES-style games as a pad (d-pad + buttons) instead of a
+    gun. The mode is switched on the gun itself — hold the start button
+    and push the stick right 3 s (LED3 yellow) — and is NOT remembered
+    across power cycles, so it must be re-toggled each session. MAME sees
+    the gamepad as a joystick device (JOYCODE_<n>); assign it through the
+    gamepad row like any other pad. The exact button-to-A/B/Start/Select
+    layout is not published in the manual — verify it with MAME's input
+    test once the gun is connected. (Future work: the recoil service could
+    send the serial ZJ/ZM commands to switch the mode automatically at
+    game start — see RS3Command.)
+    """
+}

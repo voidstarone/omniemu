@@ -24,24 +24,16 @@ final class FeaturesTabView: NSView {
     private let cabinetScreenField = NSTextField()
     private let calibrateGunsButton = NSButton()
     private let calibrateMAMEAimButton = NSButton()
-    private let gunP1MouseField = NSTextField()
-    private let gunP2MouseField = NSTextField()
     private let fightP1JoyField = NSTextField()
     private let fightP2JoyField = NSTextField()
     private let gamepadP1JoyField = NSTextField()
     private let gamepadP2JoyField = NSTextField()
-    private let detectDevicesButton = NSButton()
-    private let deviceStatusLabel = NSTextField(wrappingLabelWithString: "")
     /// Called with the cabinet screen index when the user asks to calibrate
     /// the guns; the window controller spawns the helper process.
     var onCalibrateGuns: ((Int) -> Void)?
     /// Opens Mamer's own aim-calibration overlay (samples the gun positions
     /// at the screen edges and stores the bounds MAME maps to the screen).
     var onCalibrateMAMEAim: (() -> Void)?
-    /// Runs a short MAME probe and reports the device listing MAME sees.
-    /// The window controller parses it, prefills the device fields and
-    /// shows the result in the status label.
-    var onDetectDevices: ((@escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -50,8 +42,6 @@ final class FeaturesTabView: NSView {
         PrefsLayout.configureField(recoilPortField, placeholder: "8000", delegate: self)
         PrefsLayout.configureField(sindenThicknessField, placeholder: "0.02", delegate: self)
         PrefsLayout.configureField(cabinetScreenField, placeholder: "0", delegate: self)
-        PrefsLayout.configureField(gunP1MouseField, placeholder: "1", delegate: self)
-        PrefsLayout.configureField(gunP2MouseField, placeholder: "2", delegate: self)
         PrefsLayout.configureField(fightP1JoyField, placeholder: "1", delegate: self)
         PrefsLayout.configureField(fightP2JoyField, placeholder: "2", delegate: self)
         PrefsLayout.configureField(gamepadP1JoyField, placeholder: "1", delegate: self)
@@ -100,25 +90,10 @@ final class FeaturesTabView: NSView {
         calibrateAimNote.textColor = .secondaryLabelColor
         calibrateAimNote.translatesAutoresizingMaskIntoConstraints = false
 
-        let gunMouseNote = NSTextField(wrappingLabelWithString: "MAME lightgun device number each gun uses (\"Input: Adding lightgun #N\" order; gun 1 and 2 in virtual-HID mode). Swap the two values if the players come out reversed.")
-        gunMouseNote.font = .systemFont(ofSize: 11)
-        gunMouseNote.textColor = .secondaryLabelColor
-        gunMouseNote.translatesAutoresizingMaskIntoConstraints = false
-
-        let joyNote = NSTextField(wrappingLabelWithString: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working.")
+        let joyNote = NSTextField(wrappingLabelWithString: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working. Light gun mapping lives in the Controllers tab.")
         joyNote.font = .systemFont(ofSize: 11)
         joyNote.textColor = .secondaryLabelColor
         joyNote.translatesAutoresizingMaskIntoConstraints = false
-
-        detectDevicesButton.title = "Detect devices…"
-        detectDevicesButton.bezelStyle = .rounded
-        detectDevicesButton.target = self
-        detectDevicesButton.action = #selector(detectDevices(_:))
-        detectDevicesButton.translatesAutoresizingMaskIntoConstraints = false
-
-        deviceStatusLabel.font = .systemFont(ofSize: 11)
-        deviceStatusLabel.textColor = .secondaryLabelColor
-        deviceStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let recoilSeparator = NSBox()
         recoilSeparator.boxType = .separator
@@ -138,14 +113,11 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(sindenEnabledButton, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Thickness", controls: [sindenThicknessField]), to: stack)
         PrefsLayout.addFullWidth(sindenNote, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light guns"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light gun calibration"), to: stack)
         PrefsLayout.addFullWidth(calibrateGunsButton, to: stack)
         PrefsLayout.addFullWidth(calibrateNote, to: stack)
         PrefsLayout.addFullWidth(calibrateMAMEAimButton, to: stack)
         PrefsLayout.addFullWidth(calibrateAimNote, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 gun mouse", controls: [gunP1MouseField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 gun mouse", controls: [gunP2MouseField]), to: stack)
-        PrefsLayout.addFullWidth(gunMouseNote, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Fight sticks"), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 joystick", controls: [fightP1JoyField]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 joystick", controls: [fightP2JoyField]), to: stack)
@@ -153,8 +125,6 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 joystick", controls: [gamepadP1JoyField]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 joystick", controls: [gamepadP2JoyField]), to: stack)
         PrefsLayout.addFullWidth(joyNote, to: stack)
-        PrefsLayout.addFullWidth(detectDevicesButton, to: stack)
-        PrefsLayout.addFullWidth(deviceStatusLabel, to: stack)
         PrefsLayout.addFullWidth(librarySeparator, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Library"), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
@@ -213,8 +183,6 @@ final class FeaturesTabView: NSView {
         gunDaemonButton.state = config.gunDaemonEnabled ? .on : .off
         cabinetScreenField.stringValue = String(config.cabinetScreenIndex)
         let mappings = config.mameMappings ?? MAMEMappingConfig()
-        gunP1MouseField.stringValue = String(mappings.lightGun.player1Index)
-        gunP2MouseField.stringValue = String(mappings.lightGun.player2Index)
         fightP1JoyField.stringValue = String(mappings.fightPad.player1Index)
         fightP2JoyField.stringValue = String(mappings.fightPad.player2Index)
         gamepadP1JoyField.stringValue = String(mappings.gamepad.player1Index)
@@ -233,8 +201,6 @@ final class FeaturesTabView: NSView {
     var pinSystemCursor: Bool { pinCursorButton.state == .on }
     var gunDaemonEnabled: Bool { gunDaemonButton.state == .on }
     var cabinetScreen: String { cabinetScreenField.stringValue }
-    var gunP1Mouse: String { gunP1MouseField.stringValue }
-    var gunP2Mouse: String { gunP2MouseField.stringValue }
     var fightP1Joy: String { fightP1JoyField.stringValue }
     var fightP2Joy: String { fightP2JoyField.stringValue }
     var gamepadP1Joy: String { gamepadP1JoyField.stringValue }
@@ -260,81 +226,6 @@ final class FeaturesTabView: NSView {
 
     @objc private func calibrateMAMEAim(_ sender: NSButton) {
         onCalibrateMAMEAim?()
-    }
-
-    @objc private func detectDevices(_ sender: NSButton) {
-        guard let onDetectDevices else { return }
-        detectDevicesButton.isEnabled = false
-        deviceStatusLabel.stringValue = "Probing MAME device list…"
-        onDetectDevices { [weak self] result in
-            // Delivered on the main actor by the window controller.
-            guard let self else { return }
-            self.detectDevicesButton.isEnabled = true
-            switch result {
-            case .success(let devices):
-                self.applyDetection(devices)
-            case .failure(let error):
-                self.deviceStatusLabel.stringValue = error.localizedDescription
-            }
-        }
-    }
-
-    /// Prefills the device fields from a probe result. In virtual-HID
-    /// mode each gun is its own MAME lightgun device (GUNCODE_1 = slot 1,
-    /// GUNCODE_2 = slot 2), so the lightgun list maps straight onto the
-    /// gun fields. Without lightgun devices (dext off, plain SDL) the
-    /// probe falls back to the last two mice. Fight sticks take the first
-    /// joysticks that are not the guns' own virtual sticks, and gamepads
-    /// the next pair. If players come out swapped in game, flip the two
-    /// fields of that kind.
-    private func applyDetection(_ devices: [MAMEInputListParser.Device]) {
-        let lightguns = MAMEInputListParser.devices(devices, of: .lightgun)
-            .sorted { $0.index < $1.index }
-        let mice = MAMEInputListParser.devices(devices, of: .mouse)
-        // The guns' virtual sticks (Mamer Gun N Stick) pollute the
-        // joystick list; exclude them so fight stick detection sees only
-        // real pads.
-        let joysticks = MAMEInputListParser.devices(devices, of: .joystick)
-            .filter { !$0.name.contains("Mamer Gun") }
-        var parts: [String] = []
-        if lightguns.count >= 2 {
-            let p1 = lightguns[0].index
-            let p2 = lightguns[1].index
-            gunP1MouseField.stringValue = String(p1)
-            gunP2MouseField.stringValue = String(p2)
-            parts.append("\(lightguns.count) lightguns (guns set to \(p1) and \(p2))")
-        } else if mice.count >= 2 {
-            let p1 = mice[mice.count - 2].index
-            let p2 = mice[mice.count - 1].index
-            gunP1MouseField.stringValue = String(p1)
-            gunP2MouseField.stringValue = String(p2)
-            parts.append("\(mice.count) mice (guns set to \(p1) and \(p2))")
-        } else if !lightguns.isEmpty || !mice.isEmpty {
-            parts.append("gun devices missing — plug both guns in for gun detection")
-        }
-        if joysticks.count >= 2 {
-            let f1 = joysticks[0].index
-            let f2 = joysticks[1].index
-            fightP1JoyField.stringValue = String(f1)
-            fightP2JoyField.stringValue = String(f2)
-            parts.append("\(joysticks.count) joysticks (fight sticks set to \(f1) and \(f2))")
-            if joysticks.count >= 4 {
-                let g1 = joysticks[2].index
-                let g2 = joysticks[3].index
-                gamepadP1JoyField.stringValue = String(g1)
-                gamepadP2JoyField.stringValue = String(g2)
-                parts[parts.count - 1] = "\(joysticks.count) joysticks (fight sticks \(f1)/\(f2), gamepads \(g1)/\(g2))"
-            }
-        } else if !joysticks.isEmpty {
-            parts.append("\(joysticks.count) joystick device\(joysticks.count == 1 ? "" : "s") — plug both sticks in for detection")
-        }
-        let detail = parts.joined(separator: "; ")
-        if parts.isEmpty {
-            deviceStatusLabel.stringValue = "MAME saw no guns, mice or joysticks — plug the controllers in and try again."
-        } else {
-            deviceStatusLabel.stringValue = "MAME saw \(detail). Swap two fields of one kind if its players come out reversed."
-        }
-        delegate?.featuresTabMarkDirty()
     }
 }
 

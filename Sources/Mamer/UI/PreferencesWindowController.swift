@@ -5,7 +5,7 @@ import AppKit
 /// tab owns its controls and reports edits upward, so this controller only
 /// changes when window policy changes.
 @MainActor
-final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate {
+final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate {
     private let onApply: @MainActor (AppConfig) -> Void
     private let onSyncMedia: @MainActor () -> Void
 
@@ -14,6 +14,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     private let sourcesTab = GameSourcesTabView()
     private let directoriesTab = DirectoriesTabView()
+    private let controllersTab = ControllersTabView()
     private let featuresTab = FeaturesTabView()
 
     /// Spawns the calibration helper on demand; the helper exits with
@@ -24,6 +25,10 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     /// main actor. Wired by the app delegate, which owns the MAME
     /// executable and the library used to pick a probe game.
     var onDetectDevices: ((@escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
+    /// Scans the USB HID bus for gun identity. Wired by the app delegate,
+    /// which owns the persisted player classifications and the
+    /// virtual-HID mode flag.
+    var onScanGuns: ((@escaping ([DetectedGun]) -> Void) -> Void)?
     /// Opens Mamer's aim-calibration overlay; wired by the app delegate.
     var onCalibrateMAMEAim: (@MainActor () -> Void)?
 
@@ -73,6 +78,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
         sourcesTab.delegate = self
         directoriesTab.delegate = self
+        controllersTab.delegate = self
         featuresTab.delegate = self
         featuresTab.onCalibrateGuns = { [weak self] screenIndex in
             // Close the prefs window so the fullscreen overlay owns the
@@ -84,8 +90,11 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             self?.window?.orderOut(nil)
             self?.onCalibrateMAMEAim?()
         }
-        featuresTab.onDetectDevices = { [weak self] completion in
+        controllersTab.onDetectDevices = { [weak self] completion in
             self?.detectDevices(completion: completion)
+        }
+        controllersTab.onScanGuns = { [weak self] completion in
+            self?.scanGuns(completion: completion)
         }
         let tabView = NSTabView()
         tabView.translatesAutoresizingMaskIntoConstraints = false
@@ -103,6 +112,11 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         directoriesItem.label = "Directories"
         directoriesItem.view = directoriesTab
         tabView.addTabViewItem(directoriesItem)
+
+        let controllersItem = NSTabViewItem(identifier: "controllers")
+        controllersItem.label = "Controllers"
+        controllersItem.view = controllersTab
+        tabView.addTabViewItem(controllersItem)
 
         let featuresItem = NSTabViewItem(identifier: "features")
         featuresItem.label = "Features"
@@ -177,6 +191,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private func loadFromSavedConfig() {
         sourcesTab.setEmulators(savedConfig.emulators)
         directoriesTab.load(paths: savedConfig.paths)
+        controllersTab.load(config: savedConfig)
         featuresTab.load(config: savedConfig)
         setDirty(false)
     }
@@ -253,8 +268,8 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             existing: savedConfig.sindenBorder
         )
         let mameMappings = try PreferencesModel.mameMappingsConfig(
-            gunP1Text: featuresTab.gunP1Mouse,
-            gunP2Text: featuresTab.gunP2Mouse,
+            gunP1Text: controllersTab.gunP1Device,
+            gunP2Text: controllersTab.gunP2Device,
             fightP1Text: featuresTab.fightP1Joy,
             fightP2Text: featuresTab.fightP2Joy,
             gamepadP1Text: featuresTab.gamepadP1Joy,
@@ -328,6 +343,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     func sourcesTabMarkDirty() { markDirty() }
     func directoriesTabMarkDirty() { markDirty() }
+    func controllersTabMarkDirty() { markDirty() }
     func featuresTabMarkDirty() { markDirty() }
     func directoriesTabSyncMedia() { onSyncMedia() }
 
@@ -340,6 +356,18 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         }
         onDetectDevices { result in
             Task { @MainActor in completion(result) }
+        }
+    }
+
+    /// Forwards the gun scan and delivers the result on the main actor,
+    /// whatever queue the app delegate's closure completes on.
+    private func scanGuns(completion: @escaping ([DetectedGun]) -> Void) {
+        guard let onScanGuns else {
+            completion([])
+            return
+        }
+        onScanGuns { guns in
+            Task { @MainActor in completion(guns) }
         }
     }
 

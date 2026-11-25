@@ -11,6 +11,15 @@ import Foundation
 /// - "Z0" holds the slide back (reload state, auto-returns after 10 s),
 ///   "Z6" returns the slide and resets LEDs to full.
 /// - "ZZ" spins the rumble motor once (damage feedback).
+///
+/// NOTE (possible future work): the manual also defines "ZJ" (switch the
+/// gun to joystick/gamepad mode) and "ZM" (switch back to mouse +
+/// keyboard), plus "ZR" (LED auto control). The Reaper's mode switch is
+/// otherwise manual (hold start + stick right 3 s) and is NOT remembered
+/// across power cycles, so RecoilSession could send ZJ when launching
+/// NES-style games and ZM after — enabling the gun as an NES pad
+/// automatically. Not implemented yet; the gun-mode state is per device,
+/// so a session would need to track and restore it.
 enum RS3Command: Equatable, Sendable {
     /// "ZS" — enter external control mode (serial commands take over).
     case enterExternalControl

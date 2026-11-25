@@ -316,6 +316,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferencesController?.onDetectDevices = { [weak self] completion in
                 self?.detectInputDevices(completion: completion)
             }
+            preferencesController?.onScanGuns = { [weak self] completion in
+                guard let self else {
+                    completion([])
+                    return
+                }
+                let players = GunPlayerStore(directory: self.config.paths.supportDirectory).load()
+                completion(GunScanner.scan(players: players, dextActive: self.config.gunDaemonEnabled))
+            }
             preferencesController?.onCalibrateMAMEAim = { [weak self] in
                 self?.showAimCalibration()
             }
