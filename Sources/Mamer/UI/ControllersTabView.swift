@@ -82,7 +82,9 @@ final class ControllersTabView: NSView {
         reaperBox.spacing = 6
         reaperBox.translatesAutoresizingMaskIntoConstraints = false
         reaperBox.isHidden = true
-        reaperBox.addArrangedSubview(buildReaperPanel())
+        let (reaperPanel, reaperConstraints) = buildReaperPanel()
+        reaperBox.addArrangedSubview(reaperPanel)
+        NSLayoutConstraint.activate(reaperConstraints)
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -166,6 +168,10 @@ final class ControllersTabView: NSView {
         }
         for row in rows {
             gunsStack.addArrangedSubview(row)
+            // Activate after the row joins the stack: a width constraint to
+            // the stack needs a common ancestor, or AppKit raises when it
+            // is activated (and menu dispatch swallows the exception).
+            row.widthAnchor.constraint(equalTo: gunsStack.widthAnchor).isActive = true
         }
     }
 
@@ -252,7 +258,6 @@ final class ControllersTabView: NSView {
             row.alignment = .leading
             row.spacing = 2
             row.translatesAutoresizingMaskIntoConstraints = false
-            row.widthAnchor.constraint(equalTo: gunsStack.widthAnchor).isActive = true
 
             let title = NSTextField(labelWithString: "\(gun.modelLabel) — \(gun.name)")
             title.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -303,7 +308,6 @@ final class ControllersTabView: NSView {
         label.font = .systemFont(ofSize: 11)
         label.textColor = .secondaryLabelColor
         label.translatesAutoresizingMaskIntoConstraints = false
-        label.widthAnchor.constraint(equalTo: gunsStack.widthAnchor).isActive = true
         return label
     }
 
@@ -314,8 +318,12 @@ final class ControllersTabView: NSView {
     }
 
     /// Builds the expandable Reaper panel once: input-mode note, the
-    /// schematic drawing, and one row per control.
-    private func buildReaperPanel() -> NSView {
+    /// schematic drawing, and one row per control. Returns the panel plus
+    /// width constraints that pair subviews with `reaperBox`; the caller
+    /// activates them once the panel is inside `reaperBox`, because
+    /// activating a constraint with no common ancestor raises an exception.
+    private func buildReaperPanel() -> (panel: NSView, deferredConstraints: [NSLayoutConstraint]) {
+        var deferred: [NSLayoutConstraint] = []
         let panel = NSStackView()
         panel.orientation = .vertical
         panel.alignment = .leading
@@ -326,7 +334,7 @@ final class ControllersTabView: NSView {
         modeNote.font = .systemFont(ofSize: 11)
         modeNote.textColor = .secondaryLabelColor
         modeNote.translatesAutoresizingMaskIntoConstraints = false
-        modeNote.widthAnchor.constraint(equalTo: reaperBox.widthAnchor).isActive = true
+        deferred.append(modeNote.widthAnchor.constraint(equalTo: reaperBox.widthAnchor))
         panel.addArrangedSubview(modeNote)
 
         let drawing = ReaperLayoutView(frame: NSRect(x: 0, y: 0, width: 480, height: 240))
@@ -336,7 +344,9 @@ final class ControllersTabView: NSView {
         panel.addArrangedSubview(drawing)
 
         for control in RS3ReaperProfile.controls {
-            panel.addArrangedSubview(controlRow(for: control))
+            let (row, rowConstraint) = controlRow(for: control)
+            deferred.append(rowConstraint)
+            panel.addArrangedSubview(row)
         }
 
         let gamepadLabel = NSTextField(labelWithString: "Gamepad role (NES-style play)")
@@ -348,18 +358,18 @@ final class ControllersTabView: NSView {
         gamepadNote.font = .systemFont(ofSize: 11)
         gamepadNote.textColor = .secondaryLabelColor
         gamepadNote.translatesAutoresizingMaskIntoConstraints = false
-        gamepadNote.widthAnchor.constraint(equalTo: reaperBox.widthAnchor).isActive = true
+        deferred.append(gamepadNote.widthAnchor.constraint(equalTo: reaperBox.widthAnchor))
         panel.addArrangedSubview(gamepadNote)
-        return panel
+        return (panel, deferred)
     }
 
-    private func controlRow(for control: GunControl) -> NSView {
+    private func controlRow(for control: GunControl) -> (row: NSView, widthConstraint: NSLayoutConstraint) {
         let row = NSStackView()
         row.orientation = .vertical
         row.alignment = .leading
         row.spacing = 2
         row.translatesAutoresizingMaskIntoConstraints = false
-        row.widthAnchor.constraint(equalTo: reaperBox.widthAnchor).isActive = true
+        let widthConstraint = row.widthAnchor.constraint(equalTo: reaperBox.widthAnchor)
 
         let header = NSStackView()
         header.orientation = .horizontal
@@ -397,6 +407,6 @@ final class ControllersTabView: NSView {
             noteLabel.translatesAutoresizingMaskIntoConstraints = false
             row.addArrangedSubview(noteLabel)
         }
-        return row
+        return (row, widthConstraint)
     }
 }
