@@ -163,6 +163,12 @@ final class MultiCursorController {
 
     func start() {
         guard manager == nil else { return }
+        // HID device access is gated by the Input Monitoring privacy
+        // setting (kTCCServiceListenEvent). Without approval the manager
+        // silently matches nothing and the guns never appear; requesting
+        // here makes macOS show the prompt on first run instead of
+        // failing silently.
+        IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
         let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
 
         // Match every Generic Desktop device, then filter to those with
@@ -186,7 +192,12 @@ final class MultiCursorController {
         }, context)
 
         IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+        let openResult = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+        if openResult != kIOReturnSuccess {
+            // Typically the Input Monitoring permission was denied or the
+            // prompt was dismissed: no matching callbacks will ever fire.
+            NSLog("Mamer cursor manager open failed (%#x) — Input Monitoring may be denied", openResult)
+        }
         manager = mgr
 
         // 125 Hz device rate: 8 ms reads a fresh value most ticks without

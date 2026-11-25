@@ -123,10 +123,24 @@ final class GunCalibrationWindowController: NSWindowController {
               step, Self.targets[step % Self.targets.count].name, cursor.id, cursor.x, cursor.y)
         step += 1
         if step < Self.targets.count * 2 {
-            showTarget()
+            // Pass 1 done: with only one gun attached there is no second
+            // pass to run — finish with the samples collected. The user
+            // can re-run calibration from Preferences when a second gun
+            // is plugged in.
+            if step == Self.targets.count, !hasSecondGun(besides: cursor) {
+                finish()
+            } else {
+                showTarget()
+            }
         } else {
             finish()
         }
+    }
+
+    /// True when a cursor other than the system mouse and the given one
+    /// exists; the second calibration pass needs a second gun to fire.
+    private func hasSecondGun(besides cursor: CursorState) -> Bool {
+        cursors.cursors.contains { $0.id != 0 && $0.id != cursor.id }
     }
 
     /// Gun slot (1/2) for a cursor: the player switch when classified,
@@ -141,18 +155,8 @@ final class GunCalibrationWindowController: NSWindowController {
 
     private func finish() {
         guard let gunA = gunACursor else { return }
-        let gunB = cursors.cursors.first { $0.id != 0 && $0.id != gunA.id }
-        guard let gunB else {
-            overlay.message = "Only one gun detected. Plug in the second gun, or press Esc to cancel."
-            return
-        }
-        guard let slotA = slot(for: gunA), let slotB = slot(for: gunB), slotA != slotB else {
-            overlay.message = "Gun slots could not be identified (gun names: \(gunA.name), \(gunB.name)). Press Esc to cancel."
-            return
-        }
-        guard let configA = makeConfig(from: Array(samples[0..<Self.targets.count])),
-              let configB = makeConfig(from: Array(samples[Self.targets.count..<Self.targets.count * 2])) else {
-            // Out-of-order samples: restart the whole two-gun sequence.
+        guard let configA = makeConfig(from: Array(samples[0..<Self.targets.count])) else {
+            // Out-of-order samples: restart the whole sequence.
             step = 0
             samples.removeAll()
             gunACursor = nil
@@ -160,9 +164,35 @@ final class GunCalibrationWindowController: NSWindowController {
             overlay.message = "Samples out of order — starting over. \(overlay.message)"
             return
         }
+        if let gunB = cursors.cursors.first(where: { $0.id != 0 && $0.id != gunA.id }) {
+            guard let slotA = slot(for: gunA), let slotB = slot(for: gunB), slotA != slotB else {
+                overlay.message = "Gun slots could not be identified (gun names: \(gunA.name), \(gunB.name)). Press Esc to cancel."
+                return
+            }
+            guard let configB = makeConfig(from: Array(samples[Self.targets.count..<Self.targets.count * 2])) else {
+                // Out-of-order samples: restart the whole two-gun sequence.
+                step = 0
+                samples.removeAll()
+                gunACursor = nil
+                showTarget()
+                overlay.message = "Samples out of order — starting over. \(overlay.message)"
+                return
+            }
+            tearDown()
+            NSCursor.unhide()
+            onFinish([slotA: configA, slotB: configB])
+            return
+        }
+        // Single gun attached: calibrate it alone. Slot 2 stays
+        // uncalibrated until the second gun is plugged in and
+        // calibration runs again.
+        guard let slotA = slot(for: gunA) else {
+            overlay.message = "Gun slot could not be identified (gun name: \(gunA.name)). Press Esc to cancel."
+            return
+        }
         tearDown()
         NSCursor.unhide()
-        onFinish([slotA: configA, slotB: configB])
+        onFinish([slotA: configA])
     }
 
     /// Bounds from one pass's four samples, nil when the order is wrong.
