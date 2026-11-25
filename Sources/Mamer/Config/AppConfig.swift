@@ -146,6 +146,43 @@ struct SindenBorderConfig: Codable, Sendable {
     }
 }
 
+/// Legacy two-gun mouse indices, superseded by MAMEMappingConfig. Kept so
+/// configs written before the layered mapping system still decode; the
+/// light gun row migrates into `AppConfig.mameMappings` on load.
+struct GunMAMEConfig: Codable, Equatable, Sendable {
+    var player1MouseIndex: Int
+    var player2MouseIndex: Int
+
+    init(player1MouseIndex: Int = 3, player2MouseIndex: Int = 4) {
+        self.player1MouseIndex = player1MouseIndex
+        self.player2MouseIndex = player2MouseIndex
+    }
+}
+
+/// On-screen axis bounds a gun actually reaches, in virtual-device units
+/// (0...4095). The gun camera's field of view is taller than a 16:9 screen,
+/// so the reported Y range only spans part of the virtual range; MAME maps
+/// the raw values directly to the screen and needs these bounds to cover it
+/// edge to edge. Captured by the calibration tool; nil = full range.
+struct GunCalibrationConfig: Codable, Equatable, Sendable {
+    var xMin: Double = 0
+    var xMax: Double = 4095
+    var yMin: Double = 0
+    var yMax: Double = 4095
+
+    /// MAME env vars carrying the bounds into the IOHID lightgun provider,
+    /// suffixed with the gun slot so each gun gets its own range.
+    func environment(slot: Int) -> [String: String] {
+        let suffix = "_S\(slot)"
+        return [
+            "MAMER_LIGHTGUN_XMIN" + suffix: String(xMin),
+            "MAMER_LIGHTGUN_XMAX" + suffix: String(xMax),
+            "MAMER_LIGHTGUN_YMIN" + suffix: String(yMin),
+            "MAMER_LIGHTGUN_YMAX" + suffix: String(yMax),
+        ]
+    }
+}
+
 struct AppConfig: Codable, Sendable {
     var emulators: [EmulatorConfig]
     /// Backend ids the user removed in Preferences. Auto-detection skips
@@ -157,6 +194,15 @@ struct AppConfig: Codable, Sendable {
     var cabinetScreenIndex: Int
     /// Download missing artwork from the network into the local artwork store.
     var downloadArtwork: Bool
+    /// Warp the system cursor to a fixed safe spot whenever a gun (absolute
+    /// mouse) reports movement, so gun aim never drags the macOS pointer.
+    /// Trackpads and mice keep normal control between gun reports.
+    var pinSystemCursor: Bool = true
+    /// Route guns through the virtual-HID pipeline: the gun-daemon helper
+    /// seizes the real guns and the MamerGunHID system extension publishes
+    /// virtual absolute mice and joysticks for emulators and Mamer.
+    /// Requires the system extension to be installed and approved.
+    var gunDaemonEnabled: Bool = false
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
     /// e.g. "mame:megadriv" -> "Sega - Mega Drive - Genesis".
     var thumbnailSystems: [String: String]
@@ -164,6 +210,17 @@ struct AppConfig: Codable, Sendable {
     var recoil: RecoilConfig?
     /// Sinden border settings; nil means disabled.
     var sindenBorder: SindenBorderConfig?
+    /// Legacy: MAME mouse indices for the two light guns, superseded by
+    /// `mameMappings`. Kept only so configs written before the layered
+    /// mapping system still decode; `finalized` migrates the value.
+    var gunMAME: GunMAMEConfig?
+    /// System-wide MAME device assignments per controller type; nil falls
+    /// back to the built-in defaults.
+    var mameMappings: MAMEMappingConfig?
+    /// Per-gun on-screen axis bounds captured by the calibration tool,
+    /// keyed by gun slot (1/2); nil lets MAME use the virtual devices'
+    /// full 0...4095 range for every gun.
+    var gunCalibration: [Int: GunCalibrationConfig]? = nil
     /// Filesystem locations. Older config files omit this key and fall back
     /// to the standard per-user directories.
     var paths: AppPaths = .defaultPaths()
@@ -367,7 +424,18 @@ struct AppConfig: Codable, Sendable {
             recoil = migrated
             changed = true
         }
-        let cleaned = AppConfig(emulators: emulators, disabledEmulatorIDs: cfg.disabledEmulatorIDs, setupCompleted: cfg.setupCompleted, cabinetScreenIndex: cfg.cabinetScreenIndex, downloadArtwork: cfg.downloadArtwork, thumbnailSystems: cfg.thumbnailSystems, recoil: recoil, sindenBorder: cfg.sindenBorder, paths: cfg.paths)
+        // Migrate the pre-layering two-gun mouse indices into the light gun
+        // row of the new per-controller-type mapping system.
+        var mameMappings = cfg.mameMappings
+        if mameMappings == nil, let legacyGuns = cfg.gunMAME {
+            mameMappings = MAMEMappingConfig(lightGun: MAMEDeviceAssignment(
+                player1Index: legacyGuns.player1MouseIndex,
+                player2Index: legacyGuns.player2MouseIndex
+            ))
+            changed = true
+        }
+        let legacyGunMAME = (mameMappings == nil) ? cfg.gunMAME : nil
+        let cleaned = AppConfig(emulators: emulators, disabledEmulatorIDs: cfg.disabledEmulatorIDs, setupCompleted: cfg.setupCompleted, cabinetScreenIndex: cfg.cabinetScreenIndex, downloadArtwork: cfg.downloadArtwork, pinSystemCursor: cfg.pinSystemCursor, gunDaemonEnabled: cfg.gunDaemonEnabled, thumbnailSystems: cfg.thumbnailSystems, recoil: recoil, sindenBorder: cfg.sindenBorder, gunMAME: legacyGunMAME, mameMappings: mameMappings, gunCalibration: cfg.gunCalibration, paths: cfg.paths)
         return (cleaned, changed)
     }
 
@@ -423,6 +491,8 @@ struct AppConfig: Codable, Sendable {
             thumbnailSystems: Self.defaultThumbnailSystems,
             recoil: RecoilConfig(),
             sindenBorder: SindenBorderConfig(),
+            gunMAME: nil,
+            mameMappings: MAMEMappingConfig(),
             paths: paths
         )
     }
@@ -490,9 +560,13 @@ extension AppConfig {
         case setupCompleted
         case cabinetScreenIndex
         case downloadArtwork
+        case pinSystemCursor
+        case gunDaemonEnabled
         case thumbnailSystems
         case recoil
         case sindenBorder
+        case gunMAME
+        case mameMappings
         case paths
     }
 
@@ -509,9 +583,13 @@ extension AppConfig {
         setupCompleted = try container.decodeIfPresent(Bool.self, forKey: .setupCompleted) ?? true
         cabinetScreenIndex = try container.decodeIfPresent(Int.self, forKey: .cabinetScreenIndex) ?? 0
         downloadArtwork = try container.decodeIfPresent(Bool.self, forKey: .downloadArtwork) ?? true
+        pinSystemCursor = try container.decodeIfPresent(Bool.self, forKey: .pinSystemCursor) ?? true
+        gunDaemonEnabled = try container.decodeIfPresent(Bool.self, forKey: .gunDaemonEnabled) ?? false
         thumbnailSystems = try container.decodeIfPresent([String: String].self, forKey: .thumbnailSystems) ?? [:]
         recoil = try container.decodeIfPresent(Failable<RecoilConfig>.self, forKey: .recoil)?.value
         sindenBorder = try container.decodeIfPresent(Failable<SindenBorderConfig>.self, forKey: .sindenBorder)?.value
+        gunMAME = try container.decodeIfPresent(Failable<GunMAMEConfig>.self, forKey: .gunMAME)?.value
+        mameMappings = try container.decodeIfPresent(Failable<MAMEMappingConfig>.self, forKey: .mameMappings)?.value
         paths = try container.decodeIfPresent(Failable<AppPaths>.self, forKey: .paths)?.value ?? .defaultPaths()
     }
 
@@ -522,9 +600,17 @@ extension AppConfig {
         try container.encode(setupCompleted, forKey: .setupCompleted)
         try container.encode(cabinetScreenIndex, forKey: .cabinetScreenIndex)
         try container.encode(downloadArtwork, forKey: .downloadArtwork)
+        try container.encode(pinSystemCursor, forKey: .pinSystemCursor)
+        try container.encode(gunDaemonEnabled, forKey: .gunDaemonEnabled)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
         try container.encodeIfPresent(recoil, forKey: .recoil)
         try container.encodeIfPresent(sindenBorder, forKey: .sindenBorder)
+        try container.encodeIfPresent(mameMappings, forKey: .mameMappings)
+        // The legacy key is only written when the layered system is absent,
+        // so configs saved by this version never double-store the guns.
+        if mameMappings == nil {
+            try container.encodeIfPresent(gunMAME, forKey: .gunMAME)
+        }
         try container.encode(paths, forKey: .paths)
     }
 }

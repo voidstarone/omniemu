@@ -10,6 +10,14 @@ final class MAMELauncher: GameLauncher {
     /// Runs before spawning, for assets the configured args rely on (e.g. the
     /// generated fallback bezel when `-fallback_artwork` is configured).
     private let prepareForLaunch: (() -> Void)?
+    /// Decides whether a game's launch passes the Mamer ctrlr file. The
+    /// provider wires the layered mapping system in: true for games whose
+    /// controller kinds participate, or that carry a per-game override.
+    private let ctrlrApplicable: (GameDefinition) -> Bool
+    /// Per-gun on-screen axis bounds handed to MAME's IOHID lightgun
+    /// provider through env vars, so gun aim covers the screen edge to
+    /// edge. Keyed by gun slot.
+    private let gunCalibration: [Int: GunCalibrationConfig]?
     private let processLauncher: ProcessLaunching
     /// Symlink created for the running game's media file, removed when the
     /// process exits. Only set when the file name does not match the set name.
@@ -25,6 +33,8 @@ final class MAMELauncher: GameLauncher {
         lightgunExtraArgs: [String] = [],
         romPath: [String] = [],
         prepareForLaunch: (() -> Void)? = nil,
+        ctrlrApplicable: @escaping (GameDefinition) -> Bool = { _ in false },
+        gunCalibration: [Int: GunCalibrationConfig]? = nil,
         processLauncher: ProcessLaunching = ProcessLauncherImpl()
     ) {
         self.executable = executable
@@ -32,6 +42,8 @@ final class MAMELauncher: GameLauncher {
         self.lightgunExtraArgs = lightgunExtraArgs
         self.romPath = romPath
         self.prepareForLaunch = prepareForLaunch
+        self.ctrlrApplicable = ctrlrApplicable
+        self.gunCalibration = gunCalibration
         self.processLauncher = processLauncher
     }
 
@@ -40,9 +52,9 @@ final class MAMELauncher: GameLauncher {
     /// symlink named after the set; it is searched before the configured
     /// rom paths.
     ///
-    /// Light gun launches add the two-gun ctrlr so each gun drives its own
-    /// player in MAME instead of both fighting over the system pointer.
-    /// A user-supplied `-ctrlr` in the configured args wins.
+    /// Games the mapping system applies to get the Mamer ctrlr so each
+    /// player's slot binds its own physical controller. A user-supplied
+    /// `-ctrlr` in the configured args wins.
     func buildArguments(game: GameDefinition, lightGuns: Bool, shimRomPath: String? = nil) -> [String] {
         var args: [String] = []
         var paths = romPath
@@ -55,9 +67,22 @@ final class MAMELauncher: GameLauncher {
         args += [game.shortName] + extraArgs
         if lightGuns {
             args += lightgunExtraArgs
-            if !args.contains("-ctrlr") {
-                args += ["-ctrlr", MAMETwoGunConfig.ctrlrName]
+        }
+        if lightGuns, ctrlrApplicable(game) {
+            // The guns are MAME lightgun devices from the IOHID provider
+            // (one per MamerGunHID virtual mouse). Pin the provider and
+            // the device class explicitly so a user's ini that still says
+            // lightgunprovider auto / lightgun_device mouse cannot fall
+            // back to SDL system-pointer guns.
+            if !args.contains("-lightgunprovider") {
+                args += ["-lightgunprovider", "iohid"]
             }
+            if !args.contains("-lightgun_device") {
+                args += ["-lightgun_device", "lightgun"]
+            }
+        }
+        if ctrlrApplicable(game), !args.contains("-ctrlr") {
+            args += ["-ctrlr", MAMECtrlrConfig.ctrlrName]
         }
         return args
     }
@@ -107,6 +132,15 @@ final class MAMELauncher: GameLauncher {
         // desktop instead, which MAME renders chrome-free.
         var env = ProcessInfo.processInfo.environment
         env["SDL_VIDEO_MAC_FULLSCREEN_SPACES"] = "0"
+        // On-screen gun bounds for the IOHID lightgun provider: the gun
+        // camera's FOV is taller than the screen, so the raw Y range only
+        // spans part of the virtual range. Per-slot vars; nil leaves the
+        // full range.
+        if let gunCalibration {
+            for (slot, calibration) in gunCalibration {
+                env.merge(calibration.environment(slot: slot), uniquingKeysWith: { _, new in new })
+            }
+        }
         let onFailure: @MainActor (Error) -> Void = { [weak self] _ in
             // A failed spawn is a failed launch: restore the owner's state
             // the same way a normal exit does.

@@ -69,6 +69,9 @@ final class HIDGamepadSource: GamepadSource {
 
     private var manager: IOHIDManager?
     private var devices: [UInt64: DeviceRecord] = [:]
+    /// Skip the seized real guns in daemon mode (they already fail to
+    /// open, but the log stays clean).
+    var excludeRealGunPIDs = false
 
     /// Current combined d-pad direction across all attached gamepads.
     private(set) var dpad: (x: Int, y: Int) = (0, 0)
@@ -141,6 +144,14 @@ final class HIDGamepadSource: GamepadSource {
         guard manager != nil else { return }
         let id = Self.registryID(of: device)
         guard devices[id] == nil else { return }
+        let pid = Self.productID(of: device)
+        // Virtual gun devices (MamerGunHID dext) must never be claimed as
+        // navigation pads: seizing the virtual joysticks would starve the
+        // emulators' SDL. Real guns join the exclusion in daemon mode so
+        // their failed open does not spam the log.
+        if Self.isVirtualGunPID(pid) || (excludeRealGunPIDs && MultiCursorController.isRealGunPID(Int32(pid))) {
+            return
+        }
         guard let elements = IOHIDDeviceCopyMatchingElements(device, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] else {
             return
         }
@@ -373,6 +384,11 @@ final class HIDGamepadSource: GamepadSource {
 
     private static func productID(of device: IOHIDDevice) -> Int {
         (IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber)?.intValue ?? 0
+    }
+
+    /// Virtual devices published by the MamerGunHID dext.
+    static func isVirtualGunPID(_ pid: Int) -> Bool {
+        pid == 0x6001 || pid == 0x6002 || pid == 0x6011 || pid == 0x6012
     }
 
     private static func transport(of device: IOHIDDevice) -> String? {

@@ -7,3 +7,5 @@ dist/
 Mamer.xcodeproj/xcuserdata/
 *.xcuserstate
 DerivedData/
+
+build/

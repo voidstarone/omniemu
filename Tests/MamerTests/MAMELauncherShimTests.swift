@@ -7,6 +7,7 @@ private final class FakeProcessLauncher: ProcessLaunching {
     var isRunning = false
     var launchedPID: Int32? = 1234
     var lastArguments: [String] = []
+    var lastEnvironment: [String: String]?
     private var onTermination: (@MainActor () -> Void)?
     var launchResult = true
 
@@ -21,6 +22,7 @@ private final class FakeProcessLauncher: ProcessLaunching {
     ) -> Bool {
         self.isRunning = true
         self.lastArguments = arguments
+        self.lastEnvironment = environment
         self.onTermination = onTermination
         return launchResult
     }
@@ -74,6 +76,44 @@ final class MAMELauncherShimTests: XCTestCase {
         XCTAssertEqual(args.prefix(2), ["-rompath", "/roms"])
     }
 
+    func testGunLaunchPinsIohidLightgunProviderAndDeviceClass() {
+        let launcher = MAMELauncher(
+            executable: "/usr/bin/mame",
+            lightgunExtraArgs: ["-lightgun"],
+            ctrlrApplicable: { _ in true },
+            processLauncher: FakeProcessLauncher()
+        )
+        let args = launcher.buildArguments(game: game("area51", mediaPath: "/roms/area51.zip"), lightGuns: true)
+
+        XCTAssertTrue(args.contains("-lightgunprovider"))
+        XCTAssertTrue(args.contains("iohid"))
+        XCTAssertTrue(args.contains("-lightgun_device"))
+        XCTAssertTrue(args.contains("lightgun"))
+        XCTAssertTrue(args.contains("-ctrlr"))
+
+        // A user-supplied provider in the configured args wins.
+        let custom = MAMELauncher(
+            executable: "/usr/bin/mame",
+            extraArgs: ["-lightgunprovider", "sdl"],
+            ctrlrApplicable: { _ in true },
+            processLauncher: FakeProcessLauncher()
+        )
+        let customArgs = custom.buildArguments(game: game("area51", mediaPath: "/roms/area51.zip"), lightGuns: true)
+        XCTAssertTrue(customArgs.contains("sdl"))
+        XCTAssertFalse(customArgs.contains("iohid"))
+    }
+
+    func testNonGunLaunchKeepsStockProviders() {
+        let launcher = MAMELauncher(
+            executable: "/usr/bin/mame",
+            ctrlrApplicable: { _ in true },
+            processLauncher: FakeProcessLauncher()
+        )
+        let args = launcher.buildArguments(game: game("sf2", mediaPath: "/roms/sf2.zip"), lightGuns: false)
+        XCTAssertFalse(args.contains("-lightgunprovider"))
+        XCTAssertFalse(args.contains("-lightgun_device"))
+    }
+
     func testMakeRomShimCreatesSetNamedSymlink() throws {
         let fm = FileManager.default
         let media = try makeTempMedia("hotd(1).zip")
@@ -122,5 +162,30 @@ final class MAMELauncherShimTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: link.path))
         // The set-name argument is what MAME resolves through the shim.
         XCTAssertTrue(processLauncher.lastArguments.contains("hotd"))
+    }
+
+    func testLaunchPassesGunCalibrationEnvToMAME() {
+        let processLauncher = FakeProcessLauncher()
+        let calibration = GunCalibrationConfig(xMin: 12, xMax: 4080, yMin: 568, yMax: 3070)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", gunCalibration: [1: calibration], processLauncher: processLauncher)
+        let game = game("area51", mediaPath: "/roms/area51.zip")
+
+        XCTAssertTrue(launcher.launch(game, lightGuns: true))
+
+        XCTAssertEqual(processLauncher.lastEnvironment?["MAMER_LIGHTGUN_XMIN_S1"], "12.0")
+        XCTAssertEqual(processLauncher.lastEnvironment?["MAMER_LIGHTGUN_XMAX_S1"], "4080.0")
+        XCTAssertEqual(processLauncher.lastEnvironment?["MAMER_LIGHTGUN_YMIN_S1"], "568.0")
+        XCTAssertEqual(processLauncher.lastEnvironment?["MAMER_LIGHTGUN_YMAX_S1"], "3070.0")
+    }
+
+    func testLaunchWithoutCalibrationLeavesGunEnvUnset() {
+        let processLauncher = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: processLauncher)
+        let game = game("area51", mediaPath: "/roms/area51.zip")
+
+        XCTAssertTrue(launcher.launch(game, lightGuns: true))
+
+        XCTAssertNil(processLauncher.lastEnvironment?["MAMER_LIGHTGUN_YMIN_S1"])
+        XCTAssertEqual(processLauncher.lastEnvironment?["SDL_VIDEO_MAC_FULLSCREEN_SPACES"], "0")
     }
 }

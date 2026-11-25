@@ -20,6 +20,13 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     /// Mamer via the notification on terminate.
     private let gunCalibration = GunCalibrationClient()
 
+    /// Runs the MAME input probe in the background and completes on the
+    /// main actor. Wired by the app delegate, which owns the MAME
+    /// executable and the library used to pick a probe game.
+    var onDetectDevices: ((@escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
+    /// Opens Mamer's aim-calibration overlay; wired by the app delegate.
+    var onCalibrateMAMEAim: (@MainActor () -> Void)?
+
     private let saveStatusLabel = NSTextField(labelWithString: "")
 
     init(config: AppConfig, onApply: @escaping @MainActor (AppConfig) -> Void, onSyncMedia: @escaping @MainActor () -> Void) {
@@ -73,7 +80,13 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             self?.window?.orderOut(nil)
             self?.gunCalibration.start(screenIndex: screenIndex)
         }
-
+        featuresTab.onCalibrateMAMEAim = { [weak self] in
+            self?.window?.orderOut(nil)
+            self?.onCalibrateMAMEAim?()
+        }
+        featuresTab.onDetectDevices = { [weak self] completion in
+            self?.detectDevices(completion: completion)
+        }
         let tabView = NSTabView()
         tabView.translatesAutoresizingMaskIntoConstraints = false
         // NSTabView lays out item views from its contentRect when items are
@@ -239,6 +252,15 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             thicknessText: featuresTab.sindenThickness,
             existing: savedConfig.sindenBorder
         )
+        let mameMappings = try PreferencesModel.mameMappingsConfig(
+            gunP1Text: featuresTab.gunP1Mouse,
+            gunP2Text: featuresTab.gunP2Mouse,
+            fightP1Text: featuresTab.fightP1Joy,
+            fightP2Text: featuresTab.fightP2Joy,
+            gamepadP1Text: featuresTab.gamepadP1Joy,
+            gamepadP2Text: featuresTab.gamepadP2Joy,
+            existing: savedConfig.mameMappings
+        )
         let screenIndex = try PreferencesModel.cabinetScreenIndex(featuresTab.cabinetScreen)
 
         // Removed emulators join the disabled list so auto-detection does
@@ -254,9 +276,13 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             disabledEmulatorIDs: disabledEmulatorIDs,
             cabinetScreenIndex: screenIndex,
             downloadArtwork: featuresTab.downloadArtwork,
+            pinSystemCursor: featuresTab.pinSystemCursor,
+            gunDaemonEnabled: featuresTab.gunDaemonEnabled,
             thumbnailSystems: savedConfig.thumbnailSystems,
             recoil: recoil,
             sindenBorder: sinden,
+            gunMAME: nil,
+            mameMappings: mameMappings,
             paths: paths
         )
     }
@@ -303,8 +329,19 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     func sourcesTabMarkDirty() { markDirty() }
     func directoriesTabMarkDirty() { markDirty() }
     func featuresTabMarkDirty() { markDirty() }
-
     func directoriesTabSyncMedia() { onSyncMedia() }
+
+    /// Forwards the probe request and delivers the result on the main actor,
+    /// whatever queue the app delegate's closure completes on.
+    private func detectDevices(completion: @escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) {
+        guard let onDetectDevices else {
+            completion(.failure(NSError(domain: "Mamer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Device detection is not available."])))
+            return
+        }
+        onDetectDevices { result in
+            Task { @MainActor in completion(result) }
+        }
+    }
 
     func sourcesTabConfirmExecutableBeforeAdd(_ path: String) -> Bool {
         if !path.isEmpty, FileManager.default.isExecutableFile(atPath: path) {

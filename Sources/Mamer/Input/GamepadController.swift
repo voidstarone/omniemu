@@ -31,6 +31,12 @@ final class GamepadController {
         mfi.start()
     }
 
+    /// Excludes the seized real guns (daemon mode) from HID navigation
+    /// candidates. Virtual gun devices are always excluded.
+    func setExcludedGunPIDs(_ excludeReal: Bool) {
+        hid.excludeRealGunPIDs = excludeReal
+    }
+
     func stop() {
         hid.stop()
         mfi.stop()

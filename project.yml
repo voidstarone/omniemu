@@ -23,6 +23,8 @@ targets:
     dependencies:
       - target: SindenHelperLib
       - target: GunCalibrationLib
+      - target: MamerGunHID
+        embed: true
       - sdk: libsqlite3.tbd
     settings:
       base:
@@ -31,7 +33,9 @@ targets:
         EXECUTABLE_NAME: mamer
         PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer
         INFOPLIST_FILE: Sources/Mamer/Info.plist
-        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        CODE_SIGN_ENTITLEMENTS: Sources/Mamer/Mamer.entitlements
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: KRJ5CMXKT5
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_HARDENED_RUNTIME: YES
@@ -82,6 +86,35 @@ targets:
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
         ENABLE_HARDENED_RUNTIME: YES
 
+  MamerGunHID:
+    type: driver-extension
+    platform: macOS
+    sources:
+      - path: Sources/MamerGunHID
+        excludes:
+          - Info.plist
+    fileTypes:
+      iig: sourcecode.iig
+    settings:
+      base:
+        # The embedded extension file must be named <bundle-id>.dext for
+        # OSSystemExtensionRequest to match it.
+        PRODUCT_NAME: com.tlee.MamerGunHID
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.MamerGunHID
+        INFOPLIST_FILE: Sources/MamerGunHID/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/MamerGunHID/MamerGunHID.entitlements
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: KRJ5CMXKT5
+        SDKROOT: driverkit
+        SUPPORTED_PLATFORMS: driverkit
+        DRIVERKIT_DEPLOYMENT_TARGET: "27.0"
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SDKROOT)/System/DriverKit/System/Library/Frameworks"
+        LD_RUNPATH_SEARCH_PATHS: ""
+        OTHER_LDFLAGS: "$(inherited) -framework DriverKit -framework HIDDriverKit -framework USBDriverKit"
+
   mamerTests:
     type: bundle.unit-test
     platform: macOS
@@ -118,6 +151,7 @@ schemes:
     build:
       targets:
         Mamer: all
+        MamerGunHID: all
         sinden-helper: all
         gun-calibrator: all
         mamerTests: [test]

@@ -132,6 +132,78 @@ final class PreferencesTests: XCTestCase {
         ))
     }
 
+    func testMAMEMappingsConfigParsing() throws {
+        let config = try XCTUnwrap(PreferencesModel.mameMappingsConfig(
+            gunP1Text: " 4 ", gunP2Text: "5",
+            fightP1Text: "1", fightP2Text: "2",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        ))
+        XCTAssertEqual(config.lightGun, MAMEDeviceAssignment(player1Index: 4, player2Index: 5))
+        XCTAssertEqual(config.fightPad, MAMEDeviceAssignment(player1Index: 1, player2Index: 2))
+        // An untouched pair falls back to the built-in defaults.
+        XCTAssertEqual(config.gamepad, MAMEMappingConfig().gamepad)
+
+        // All fields blank means "use the defaults" (nil).
+        XCTAssertNil(try PreferencesModel.mameMappingsConfig(
+            gunP1Text: "", gunP2Text: " ",
+            fightP1Text: "", fightP2Text: "",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        ))
+        // A blank pair keeps the existing value for that kind.
+        let kept = try XCTUnwrap(PreferencesModel.mameMappingsConfig(
+            gunP1Text: "6", gunP2Text: "7",
+            fightP1Text: "", fightP2Text: "",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: MAMEMappingConfig()
+        ))
+        XCTAssertEqual(kept.lightGun, MAMEDeviceAssignment(player1Index: 6, player2Index: 7))
+        XCTAssertEqual(kept.fightPad, MAMEMappingConfig().fightPad)
+
+        let blank = try PreferencesModel.mameMappingsConfig(
+            gunP1Text: "", gunP2Text: "",
+            fightP1Text: "", fightP2Text: "",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        )
+        XCTAssertNil(blank)
+
+        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+            gunP1Text: "3", gunP2Text: "",
+            fightP1Text: "", fightP2Text: "",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        ))
+        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+            gunP1Text: "one", gunP2Text: "4",
+            fightP1Text: "", fightP2Text: "",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        ))
+        // Gun devices start at 1 like joysticks (GUNCODE_1 is the first
+        // lightgun device; there is no system-pointer slot).
+        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+            gunP1Text: "0", gunP2Text: "4",
+            fightP1Text: "", fightP2Text: "",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        ))
+        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+            gunP1Text: "4", gunP2Text: "4",
+            fightP1Text: "", fightP2Text: "",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        ))
+        // Joysticks start at 1.
+        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+            gunP1Text: "", gunP2Text: "",
+            fightP1Text: "0", fightP2Text: "2",
+            gamepadP1Text: "", gamepadP2Text: "",
+            existing: nil
+        ))
+    }
+
     func testCabinetScreenIndexParsing() throws {
         XCTAssertEqual(try PreferencesModel.cabinetScreenIndex(" 2 "), 2)
         XCTAssertEqual(try PreferencesModel.cabinetScreenIndex("0"), 0)

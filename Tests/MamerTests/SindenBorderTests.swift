@@ -8,7 +8,8 @@ final class MAMELauncherArgumentsTests: XCTestCase {
             executable: "/tmp/mame",
             extraArgs: ["-artwork_crop"],
             lightgunExtraArgs: ["-lightgun"],
-            romPath: ["/tmp/roms"]
+            romPath: ["/tmp/roms"],
+            ctrlrApplicable: { _ in true }
         )
         let game = GameDefinition.orphan(emulatorID: "mame", mediaURL: URL(fileURLWithPath: "/tmp/roms/opwolf.zip"))
 
@@ -17,26 +18,43 @@ final class MAMELauncherArgumentsTests: XCTestCase {
             "-rompath", "/tmp/roms",
             "opwolf", "-artwork_crop",
             "-lightgun",
-            "-ctrlr", MAMETwoGunConfig.ctrlrName,
+            "-lightgunprovider", "iohid",
+            "-lightgun_device", "lightgun",
+            "-ctrlr", MAMECtrlrConfig.ctrlrName,
         ])
 
+        // The light-gun extra args stay tied to the lightGuns flag, but the
+        // ctrlr decision is the mapping system's, not the flag's.
         let plainArgs = launcher.buildArguments(game: game, lightGuns: false)
         XCTAssertFalse(plainArgs.contains("-lightgun"))
-        XCTAssertFalse(plainArgs.contains("-ctrlr"))
+        XCTAssertTrue(plainArgs.contains("-ctrlr"))
+
+        // A launcher without the mapping system never passes the ctrlr.
+        let unmapped = MAMELauncher(
+            executable: "/tmp/mame",
+            extraArgs: [],
+            lightgunExtraArgs: ["-lightgun"],
+            romPath: []
+        )
+        XCTAssertFalse(unmapped.buildArguments(game: game, lightGuns: true).contains("-ctrlr"))
     }
 
     @MainActor
-    func testUserCtrlrArgumentWinsOverTwoGunCtrlr() {
+    func testUserCtrlrArgumentWinsOverMappedCtrlr() {
         let launcher = MAMELauncher(
             executable: "/tmp/mame",
             extraArgs: [],
             lightgunExtraArgs: ["-lightgun", "-ctrlr", "my-custom"],
-            romPath: []
+            romPath: [],
+            ctrlrApplicable: { _ in true }
         )
         let game = GameDefinition.orphan(emulatorID: "mame", mediaURL: URL(fileURLWithPath: "/tmp/opwolf.zip"))
 
         let args = launcher.buildArguments(game: game, lightGuns: true)
-        XCTAssertEqual(args, ["opwolf", "-lightgun", "-ctrlr", "my-custom"])
-        XCTAssertFalse(args.contains(MAMETwoGunConfig.ctrlrName))
+        XCTAssertEqual(args, [
+            "opwolf", "-lightgun", "-ctrlr", "my-custom",
+            "-lightgunprovider", "iohid", "-lightgun_device", "lightgun",
+        ])
+        XCTAssertFalse(args.contains(MAMECtrlrConfig.ctrlrName))
     }
 }

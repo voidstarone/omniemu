@@ -4,24 +4,24 @@ import Foundation
 /// factory closure in `factories`; adding an emulator means adding a registry
 /// entry (or registering one at runtime) without changing dispatch code.
 enum EmulatorProviderFactory {
-    typealias Factory = @MainActor (EmulatorConfig, Bool, AppPaths, Bool) -> EmulatorProvider?
+    typealias Factory = @MainActor (EmulatorConfig, Bool, AppPaths, Bool, MAMEMappingConfig?, [Int: GunCalibrationConfig]?, MAMEGameMappingStore) -> EmulatorProvider?
 
     /// Built-in backend registry, keyed by `EmulatorConfig.id`.
     @MainActor
     private static let factories: [String: Factory] = [
-        "mame": { config, recoilOutput, paths, allowCategoryDownload in
-            MAMEProvider(config: config, recoilOutput: recoilOutput, paths: paths, allowCategoryDownload: allowCategoryDownload)
+        "mame": { config, recoilOutput, paths, allowCategoryDownload, mameMappings, gunCalibration, gameMappings in
+            MAMEProvider(config: config, recoilOutput: recoilOutput, paths: paths, allowCategoryDownload: allowCategoryDownload, mameMappings: mameMappings, gunCalibration: gunCalibration, gameMappings: gameMappings)
         },
-        "pcsx2": { config, _, _, _ in
+        "pcsx2": { config, _, _, _, _, _, _ in
             PCSX2Provider(config: config)
         },
-        "duckstation": { config, _, _, _ in
+        "duckstation": { config, _, _, _, _, _, _ in
             DuckStationProvider(config: config)
         },
-        "rpcs3": { config, _, _, _ in
+        "rpcs3": { config, _, _, _, _, _, _ in
             RPCS3Provider(config: config)
         },
-        "retroarch": { config, _, _, _ in
+        "retroarch": { config, _, _, _, _, _, _ in
             RetroArchProvider(config: config)
         },
     ]
@@ -49,12 +49,15 @@ enum EmulatorProviderFactory {
         config: EmulatorConfig,
         recoilOutput: Bool = false,
         paths: AppPaths = .defaultPaths(),
-        allowCategoryDownload: Bool = true
+        allowCategoryDownload: Bool = true,
+        mameMappings: MAMEMappingConfig? = nil,
+        gunCalibration: [Int: GunCalibrationConfig]? = nil,
+        gameMappings: MAMEGameMappingStore = MAMEGameMappingStore()
     ) -> EmulatorProvider? {
         guard let factory = factories[config.id] else {
             NSLog("Unknown emulator id %@ in config; skipping", config.id)
             return nil
         }
-        return factory(config, recoilOutput, paths, allowCategoryDownload)
+        return factory(config, recoilOutput, paths, allowCategoryDownload, mameMappings, gunCalibration, gameMappings)
     }
 }

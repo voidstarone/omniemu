@@ -22,7 +22,10 @@ final class MAMEProvider: EmulatorProvider {
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
         catver: MAMECatverStore? = nil,
-        allowCategoryDownload: Bool = true
+        allowCategoryDownload: Bool = true,
+        mameMappings: MAMEMappingConfig? = nil,
+        gunCalibration: [Int: GunCalibrationConfig]? = nil,
+        gameMappings: MAMEGameMappingStore = MAMEGameMappingStore()
     ) {
         self.displayName = config.displayName
         self.executable = config.executable
@@ -41,26 +44,28 @@ final class MAMEProvider: EmulatorProvider {
             extraArgs += ["-output", "network"]
         }
         // Assets the configured args rely on are ensured before every
-        // spawn: the fallback bezel artwork, and the two-gun ctrlr file
-        // that light gun launches pass via -ctrlr.
+        // spawn: the fallback bezel artwork, and the layered ctrlr file
+        // (system-wide assignments plus per-game overrides) that mapped
+        // launches pass via -ctrlr.
         let mameDirectory = URL(fileURLWithPath: config.executable).deletingLastPathComponent()
         let needsFallbackArtwork = extraArgs.contains("-fallback_artwork")
-        let usesLightGuns = !config.lightgunExtraArgs.isEmpty
+        let mappingSystem = mameMappings ?? MAMEMappingConfig()
+        let prepareAssets = {
+            if needsFallbackArtwork {
+                FallbackBezelGenerator.ensure(mameDirectory: mameDirectory)
+            }
+            MAMECtrlrConfig.ensure(in: mameDirectory, system: mappingSystem, games: gameMappings.snapshot())
+        }
         self.launcher = MAMELauncher(
             executable: config.executable,
             extraArgs: extraArgs,
             lightgunExtraArgs: config.lightgunExtraArgs,
             romPath: romPath,
-            prepareForLaunch: (needsFallbackArtwork || usesLightGuns)
-                ? {
-                    if needsFallbackArtwork {
-                        FallbackBezelGenerator.ensure(mameDirectory: mameDirectory)
-                    }
-                    if usesLightGuns {
-                        MAMETwoGunConfig.ensure(in: mameDirectory)
-                    }
-                }
-                : nil
+            prepareForLaunch: prepareAssets,
+            ctrlrApplicable: { game in
+                MAMEMappingResolver.applies(to: game, override: gameMappings.mapping(for: game.shortName))
+            },
+            gunCalibration: gunCalibration
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
     }

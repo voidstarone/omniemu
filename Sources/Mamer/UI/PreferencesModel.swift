@@ -139,6 +139,52 @@ enum PreferencesModel {
         return config
     }
 
+    /// nil means the user cleared every field: fall back to the built-in
+    /// defaults. A cleared pair keeps its current assignment; one empty
+    /// field of a pair is an error. All device classes start at index 1
+    /// (GUNCODE_1 is the first lightgun device, JOYCODE_1 the first
+    /// joystick).
+    static func mameMappingsConfig(
+        gunP1Text: String,
+        gunP2Text: String,
+        fightP1Text: String,
+        fightP2Text: String,
+        gamepadP1Text: String,
+        gamepadP2Text: String,
+        existing: MAMEMappingConfig?
+    ) throws -> MAMEMappingConfig? {
+        let texts = [gunP1Text, gunP2Text, fightP1Text, fightP2Text, gamepadP1Text, gamepadP2Text]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard texts.contains(where: { !$0.isEmpty }) else { return nil }
+
+        func pair(_ p1Text: String, _ p2Text: String, kind: ControllerKind, label: String) throws -> MAMEDeviceAssignment? {
+            if p1Text.isEmpty && p2Text.isEmpty { return nil }
+            guard let p1 = Int(p1Text), let p2 = Int(p2Text) else {
+                throw ValidationError(message: "\(label) device indices must be whole numbers (MAME's device order).")
+            }
+            let minimum = MAMEMappingResolver.minimumIndex(for: kind)
+            guard p1 >= minimum, p2 >= minimum else {
+                throw ValidationError(message: "\(label) device indices must be \(minimum) or higher.")
+            }
+            guard p1 != p2 else {
+                throw ValidationError(message: "The two \(label.lowercased()) players need different device indices.")
+            }
+            return MAMEDeviceAssignment(player1Index: p1, player2Index: p2)
+        }
+
+        var config = existing ?? MAMEMappingConfig()
+        if let guns = try pair(texts[0], texts[1], kind: .lightGun, label: "Gun mouse") {
+            config.lightGun = guns
+        }
+        if let sticks = try pair(texts[2], texts[3], kind: .fightPad, label: "Fight stick") {
+            config.fightPad = sticks
+        }
+        if let pads = try pair(texts[4], texts[5], kind: .gamepad, label: "Gamepad") {
+            config.gamepad = pads
+        }
+        return config
+    }
+
     static func cabinetScreenIndex(_ text: String) throws -> Int {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let index = Int(text), index >= 0 else {

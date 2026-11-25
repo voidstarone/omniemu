@@ -20,6 +20,7 @@ APP="$DIST_DIR/Mamer.app"
 xcodebuild -project "$ROOT/Mamer.xcodeproj" -scheme Mamer \
     -configuration Release \
     -derivedDataPath "$BUILD_DIR" \
+    -allowProvisioningUpdates \
     build
 
 rm -rf "$APP"
@@ -32,10 +33,19 @@ cp "$PRODUCTS/gun-calibrator" "$APP/Contents/MacOS/gun-calibrator"
 
 # Sign with a stable identity. Ad-hoc signing gives the app a fresh cdhash
 # on every rebuild, so TCC sees a new app each time and re-prompts.
+# Two Apple Development certs share a display name in the keychain, so
+# pick the identity by SHA-1 hash, not by name.
 CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null \
-    | sed -n 's/.*"\(Apple Development:.*\)"/\1/p' | head -1)}"
+    | sed -n 's/^[[:space:]]*[0-9]) \([0-9A-F]\{40\}\) "Apple Development:.*/\1/p' | head -1)}"
 if [ -n "$CODESIGN_IDENTITY" ]; then
-    codesign --force --deep --sign "$CODESIGN_IDENTITY" "$APP"
+    # The xcodebuild output is fully signed (app, embedded dext, daemon
+    # bundle). Adding gun-daemon breaks the app seal, so capture the
+    # app's Xcode-applied entitlements and re-sign the app LAST without
+    # --deep so every nested signature stays untouched.
+    APP_ENTITLEMENTS="$(mktemp)"
+    codesign -d --entitlements :- "$APP" > "$APP_ENTITLEMENTS" 2>/dev/null || true
+    codesign --force --sign "$CODESIGN_IDENTITY" --entitlements "$APP_ENTITLEMENTS" "$APP"
+    rm -f "$APP_ENTITLEMENTS"
 else
     echo "warning: no Apple Development identity found; falling back to ad-hoc signing (TCC re-prompts after each rebuild)" >&2
     codesign --force --deep --sign - "$APP"

@@ -16,17 +16,31 @@ final class LibraryViewController: GameGridViewController {
 
     /// Retained while open so the panel survives beyond the menu action.
     private var infoPanel: GameInfoPanelController?
+    private let gameMappings: MAMEGameMappingStore
+    private let systemMappings: MAMEMappingConfig
 
     /// Opens (or refocuses) the Get Info panel for the selected game.
     @objc func showGameInfo(_ sender: Any?) {
         guard let game = selectedGame else { return }
         if infoPanel == nil {
-            infoPanel = GameInfoPanelController(overrides: library.infoOverrides)
+            infoPanel = GameInfoPanelController(
+                overrides: library.infoOverrides,
+                gameMappings: gameMappings,
+                systemMappings: systemMappings
+            )
         }
         infoPanel?.present(game: game)
     }
 
-    override init(library: GameLibrary, favorites: FavoriteStore, artworkLoader: ArtworkImageLoader) {
+    init(
+        library: GameLibrary,
+        favorites: FavoriteStore,
+        artworkLoader: ArtworkImageLoader,
+        gameMappings: MAMEGameMappingStore,
+        systemMappings: MAMEMappingConfig
+    ) {
+        self.gameMappings = gameMappings
+        self.systemMappings = systemMappings
         super.init(library: library, favorites: favorites, artworkLoader: artworkLoader)
         NotificationCenter.default.addObserver(self, selector: #selector(artworkArrived(_:)), name: .artworkDownloaded, object: nil)
     }

@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cabinetController: CabinetWindowController?
     private var preferencesController: PreferencesWindowController?
     private var setupWizard: SetupWizardWindowController?
+    private var calibrationController: GunCalibrationWindowController?
 
     private var library: GameLibrary!
     private var favorites: FavoriteStore!
@@ -15,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var launchService: GameLaunchService!
     private var libraryController: LibraryViewController?
     private var cursors: MultiCursorController!
+    private var gunDaemon: GunDaemonClient?
     private var config: AppConfig!
     private var recoil: RecoilService?
     private var recoilStatusItem: NSMenuItem?
@@ -78,6 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         favorites = FavoriteStore(paths: config.paths)
         let infoOverrides = GameInfoOverridesStore(paths: config.paths)
+        // Shared between the MAME provider (launch-time ctrlr generation)
+        // and the Get Info panel (editor), so per-game edits reach the
+        // next launch without reloading anything.
+        let gameMappings = MAMEGameMappingStore(paths: config.paths)
         let availableEmulators = config.availableEmulators()
         let providers = availableEmulators.compactMap {
             EmulatorProviderFactory.make(
@@ -86,7 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 paths: config.paths,
                 // catver.ini is metadata (arcade genres), not artwork;
                 // fetch it even when artwork downloads are off.
-                allowCategoryDownload: true
+                allowCategoryDownload: true,
+                mameMappings: config.mameMappings,
+                gunCalibration: config.gunCalibration,
+                gameMappings: gameMappings
             )
         }
         // Every console a configured emulator can produce, so the sidebar
@@ -140,18 +149,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        cursors = MultiCursorController(playerStore: GunPlayerStore(directory: config.paths.supportDirectory))
+        cursors = MultiCursorController(
+            playerStore: GunPlayerStore(directory: config.paths.supportDirectory),
+            pinSystemCursor: config.pinSystemCursor,
+            ignoreRealGunPIDs: config.gunDaemonEnabled
+        )
+        if config.gunDaemonEnabled {
+            // Virtual-HID pipeline: the MamerGunHID extension claims the
+            // real guns and publishes virtual devices in their place.
+            let daemon = GunDaemonClient()
+            daemon.start()
+            gunDaemon = daemon
+        }
         cursors.start()
 
-        let libraryVC = LibraryViewController(library: library, favorites: favorites, artworkLoader: artworkLoader)
+        let libraryVC = LibraryViewController(
+            library: library,
+            favorites: favorites,
+            artworkLoader: artworkLoader,
+            gameMappings: gameMappings,
+            systemMappings: config.mameMappings ?? MAMEMappingConfig()
+        )
         libraryController = libraryVC
         libraryVC.onLaunch = { [weak self] game, lightGuns in
             self?.launchService.launch(game, lightGuns: lightGuns, context: .desktop)
         }
-        libraryVC.onCabinetToggle = { [weak self] in self?.cabinetController?.toggle() }
+        libraryVC.onCabinetToggle = { [weak self] in self?.toggleCabinet() }
 
         let main = MainWindowController(libraryVC: libraryVC)
-        main.onCabinetToggle = { [weak self] in self?.cabinetController?.toggle() }
+        main.onCabinetToggle = { [weak self] in self?.toggleCabinet() }
         mainWindowController = main
 
         cabinetController = CabinetWindowController(
@@ -162,7 +188,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             cursors: cursors,
             screenIndex: config.cabinetScreenIndex,
             mameDirectory: mameDirectory,
-            manualSindenBorderToggle: { [weak self] in self?.toggleManualSindenBorder() }
+            manualSindenBorderToggle: { [weak self] in self?.toggleManualSindenBorder() },
+            gunDaemonEnabled: config.gunDaemonEnabled,
+            gunCalibration: config.gunCalibration
         )
         cabinetController?.onExit = { [weak self] in
             self?.mainWindowController?.window?.makeKeyAndOrderFront(nil)
@@ -285,8 +313,92 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }, onSyncMedia: { [weak self] in
                 self?.library.scan()
             })
+            preferencesController?.onDetectDevices = { [weak self] completion in
+                self?.detectInputDevices(completion: completion)
+            }
+            preferencesController?.onCalibrateMAMEAim = { [weak self] in
+                self?.showAimCalibration()
+            }
         }
         preferencesController?.show(config: config)
+    }
+
+    /// Fullscreen aim-calibration overlay on the cabinet screen. Samples
+    /// the guns at the four screen edges and persists the bounds MAME maps
+    /// to the screen. With `thenEnterCabinet`, cabinet mode opens when the
+    /// calibration finishes (or is skipped with Esc) — the first-run path.
+    private func showAimCalibration(thenEnterCabinet: Bool = false) {
+        guard let config else { return }
+        let controller = GunCalibrationWindowController(
+            cursors: cursors,
+            screenIndex: config.cabinetScreenIndex
+        ) { [weak self] calibration in
+            guard let self, var newConfig = self.config else { return }
+            newConfig.gunCalibration = calibration
+            do {
+                try newConfig.save()
+            } catch {
+                NSLog("Mamer: failed to save gun aim calibration: %@", error.localizedDescription)
+            }
+            self.apply(newConfig)
+            NSLog("Mamer: gun aim calibration saved (%@)",
+                  calibration.map { "slot \($0.key): x \($0.value.xMin)...\($0.value.xMax), y \($0.value.yMin)...\($0.value.yMax)" }
+                      .sorted()
+                      .joined(separator: "; "))
+            if thenEnterCabinet {
+                self.cabinetController?.toggle()
+            }
+        }
+        controller.onCancel = { [weak self] in
+            if thenEnterCabinet {
+                self?.toggleCabinet()
+            }
+        }
+        calibrationController = controller
+        controller.start()
+    }
+
+    /// Cabinet toggle with a first-run guard: without saved aim
+    /// calibration, the guns cannot cover the screen edges, so the entry
+    /// runs the calibration overlay first.
+    private func toggleCabinet() {
+        guard let cabinetController else { return }
+        if cabinetController.isActive {
+            cabinetController.toggle()
+        } else if config.gunCalibration == nil {
+            showAimCalibration(thenEnterCabinet: true)
+        } else {
+            cabinetController.toggle()
+        }
+    }
+
+    /// Probes MAME's input enumeration for the Preferences "Detect
+    /// devices" button. Uses the first MAME light gun game as the probe
+    /// vehicle (any working set boots far enough to print the input
+    /// listing), runs on a background queue, and completes on whatever
+    /// queue the caller provided — the window controller hops to the
+    /// main actor before touching the UI.
+    private func detectInputDevices(completion: @escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) {
+        guard let mame = config?.emulators.first(where: { $0.id == "mame" }) else {
+            completion(.failure(NSError(domain: "Mamer", code: 2, userInfo: [NSLocalizedDescriptionKey: "No MAME backend configured."])))
+            return
+        }
+        let games = library?.entries ?? []
+        let probeGame = (games.first { $0.emulatorID == "mame" && $0.isLightGun }
+            ?? games.first { $0.emulatorID == "mame" })?.shortName
+        guard let probeGame else {
+            completion(.failure(NSError(domain: "Mamer", code: 3, userInfo: [NSLocalizedDescriptionKey: "No MAME games scanned yet — scan the library first, then detect."])))
+            return
+        }
+        let executable = (mame.executable as NSString).expandingTildeInPath
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let output = try MAMEInputProbe.run(executable: executable, game: probeGame)
+                completion(.success(MAMEInputListParser.parse(output)))
+            } catch {
+                completion(.failure(error))
+            }
+        }
     }
 
     /// Applies a configuration saved by the Preferences window. Recoil is
@@ -297,6 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func apply(_ newConfig: AppConfig) {
         let previousConfig = config
         config = newConfig
+        cabinetController?.gunCalibration = newConfig.gunCalibration
 
         let previousRecoil = previousConfig?.recoil ?? RecoilConfig(enabled: false)
         let nextRecoil = newConfig.recoil ?? RecoilConfig(enabled: false)

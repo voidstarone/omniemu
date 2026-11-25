@@ -1,0 +1,25 @@
+#ifndef MamerGunHIDVirtualDevice_iig
+#define MamerGunHIDVirtualDevice_iig
+
+#include <HIDDriverKit/IOUserHIDDevice.iig>
+
+/// One virtual HID device (absolute mouse or joystick) for one gun slot.
+/// Created by the user client; receives reports via
+/// IOUserHIDDevice::handleReport, called directly by the user client.
+class MamerGunHIDVirtualDevice : public IOUserHIDDevice
+{
+public:
+    virtual bool init() override;
+    virtual void free() override;
+
+    virtual bool handleStart(IOService * provider) override;
+
+    virtual OSDictionary * newDeviceDescription() override;
+    virtual OSData * newReportDescriptor() override;
+
+    /// Called by the user client right after Create(): pins the gun slot
+    /// (1 or 2) and device kind before the kernel reads the description.
+    bool configure(uint32_t slot, uint32_t kind) LOCALONLY;
+};
+
+#endif /* !MamerGunHIDVirtualDevice_iig */

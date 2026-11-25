@@ -96,15 +96,32 @@ final class MultiCursorController {
 
     private var manager: IOHIDManager?
     private var devices: [UInt64: DeviceRecord] = [:]
+    /// HIDDriverKit never delivers axis element values of the virtual
+    /// mice through the runloop input callback (buttons arrive, axes do
+    /// not), so axes are read by polling `IOHIDDeviceGetValue`. The
+    /// callback keeps handling buttons and the guns' keyboard usages.
+    private var axisPollTimer: Timer?
     private var systemCursorActive = false
     private var localMouseMonitor: Any?
+    /// Warp the system cursor to a safe spot whenever a gun reports
+    /// movement, so gun aim never drags the macOS pointer.
+    private let pinSystemCursor: Bool
+    /// True in virtual-HID daemon mode: the daemon seizes the real guns,
+    /// so they must not be opened here; the virtual devices (PIDs
+    /// 0x6001/0x6002) provide the crosshairs instead.
+    private let ignoreRealGunPIDs: Bool
+    /// Last point the cursor was warped to, so repeated gun reports in one
+    /// stream warp once instead of fighting the trackpad every sample.
+    private var lastPinPoint: CGPoint?
     /// Persisted player classification per gun PID.
     private let playerStore: GunPlayerStore?
     private var playerByPID: [Int32: Int] = [:]
 
-    init(playerStore: GunPlayerStore? = nil) {
+    init(playerStore: GunPlayerStore? = nil, pinSystemCursor: Bool = true, ignoreRealGunPIDs: Bool = false) {
         self.playerStore = playerStore
         self.playerByPID = playerStore?.load() ?? [:]
+        self.pinSystemCursor = pinSystemCursor
+        self.ignoreRealGunPIDs = ignoreRealGunPIDs
     }
 
     /// Cursor state snapshots, updated on input. Keys are device ids.
@@ -172,6 +189,12 @@ final class MultiCursorController {
         IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
         manager = mgr
 
+        // 125 Hz device rate: 8 ms reads a fresh value most ticks without
+        // burning the runloop.
+        axisPollTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 125.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.pollAxes() }
+        }
+
         // System mouse tracked via NSEvent so the local pointer keeps its
         // cursor in cabinet mode even if the OS hides the hardware cursor.
         // Buttons ride the same monitor so a mouse click behaves like a gun
@@ -221,6 +244,8 @@ final class MultiCursorController {
     }
 
     func stop() {
+        axisPollTimer?.invalidate()
+        axisPollTimer = nil
         if let localMouseMonitor {
             NSEvent.removeMonitor(localMouseMonitor)
             self.localMouseMonitor = nil
@@ -243,6 +268,7 @@ final class MultiCursorController {
         systemCursorButtons = 0
         systemCursor = (0.5, 0.5)
         cursors = []
+        lastPinPoint = nil
     }
 
     deinit {
@@ -276,11 +302,30 @@ final class MultiCursorController {
             return
         }
 
+        let pid = Self.productID(of: device)
+        // Virtual-HID mode: the gun-daemon seizes the real guns, so they
+        // must not be opened here; the virtual devices feed the
+        // crosshairs instead. Virtual joysticks are always skipped so a
+        // gun never grows two crosshairs (the LocationID dedupe below is
+        // a second guard).
+        if ignoreRealGunPIDs, Self.isRealGunPID(pid) {
+            NSLog("Mamer cursor skip (daemon-seized gun): %@", Self.productName(of: device) ?? "gun")
+            return
+        }
+        if Self.isVirtualGunStickPID(pid) {
+            return
+        }
+        // The daemon writes player assignments into the shared store;
+        // re-read when a virtual device attaches so its player is fresh.
+        if Self.isVirtualGunMousePID(pid), playerStore != nil {
+            playerByPID = playerStore?.load() ?? playerByPID
+        }
+
         let record = DeviceRecord(
             device: device,
             id: id,
             name: Self.productName(of: device) ?? "Pointer \(devices.count + 1)",
-            pid: Self.productID(of: device)
+            pid: pid
         )
         record.player = playerByPID[record.pid]
 
@@ -394,6 +439,54 @@ final class MultiCursorController {
 
     // MARK: - Input handling
 
+    /// Polls axis values directly. See `axisPollTimer`: the input callback
+    /// never fires for the virtual mice's X/Y elements, while
+    /// `IOHIDDeviceGetValue` returns the live state (MAME's probe reads
+    /// the same devices the same way).
+    private func pollAxes() {
+        guard !devices.isEmpty else { return }
+        var changed = false
+        for record in devices.values {
+            if let element = record.xElement {
+                let pointer = UnsafeMutablePointer<Unmanaged<IOHIDValue>>.allocate(capacity: 1)
+                defer { pointer.deallocate() }
+                if IOHIDDeviceGetValue(record.device, element, pointer) == kIOReturnSuccess {
+                    let before = record.x
+                    applyAxis(value: IOHIDValueGetIntegerValue(pointer.pointee.takeUnretainedValue()), element: element,
+                              absolute: record.xAbsolute, to: &record.x, invert: false)
+                    if record.x != before {
+                        changed = true
+                        logFirstInput(record)
+                    }
+                }
+            }
+            if let element = record.yElement {
+                let pointer = UnsafeMutablePointer<Unmanaged<IOHIDValue>>.allocate(capacity: 1)
+                defer { pointer.deallocate() }
+                if IOHIDDeviceGetValue(record.device, element, pointer) == kIOReturnSuccess {
+                    let before = record.y
+                    applyAxis(value: IOHIDValueGetIntegerValue(pointer.pointee.takeUnretainedValue()), element: element,
+                              absolute: record.yAbsolute, to: &record.y, invert: true)
+                    if record.y != before {
+                        changed = true
+                        logFirstInput(record)
+                    }
+                }
+            }
+        }
+        if changed {
+            pinCursorIfNeeded()
+            rebuildCursors()
+            notifyChangeObservers()
+        }
+    }
+
+    private func logFirstInput(_ record: DeviceRecord) {
+        guard !record.didLogInput else { return }
+        record.didLogInput = true
+        NSLog("Mamer cursor input: %@ x=%.4f y=%.4f", record.name, record.x, record.y)
+    }
+
     private func handleValue(device: IOHIDDevice, cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int) {
         // Two identical guns share every element cookie value, so routing
         // must start from the source device the manager callback names; the
@@ -413,12 +506,12 @@ final class MultiCursorController {
 
         if usagePage == 0x01, usage == 0x30, let element = record.xElement {
             applyAxis(value: intValue, element: element, absolute: record.xAbsolute, to: &record.x, invert: false)
-            if !record.didLogInput {
-                record.didLogInput = true
-                NSLog("Mamer cursor input: %@ x=%.4f y=%.4f (rawX=%d)", record.name, record.x, record.y, intValue)
-            }
+            pinCursorIfNeeded()
+            logFirstInput(record)
         } else if usagePage == 0x01, usage == 0x31, let element = record.yElement {
             applyAxis(value: intValue, element: element, absolute: record.yAbsolute, to: &record.y, invert: true)
+            pinCursorIfNeeded()
+            logFirstInput(record)
         } else if usagePage == 0x09, usage >= 1, usage <= 32 {
             // Edge detection: previousButtons must reflect state before this event.
             record.previousButtons = record.buttons
@@ -431,6 +524,22 @@ final class MultiCursorController {
         }
         rebuildCursors()
         notifyChangeObservers()
+    }
+
+    /// Guns are absolute mice, so macOS moves the system cursor on every
+    /// report. Warp it back to a fixed, out-of-the-way point on the
+    /// primary screen's right edge (clear of hot corners, menu bar and
+    /// dock). Skipped when the cursor already sits at the pin point, so a
+    /// stream of gun reports warps once and a trackpad can retake the
+    /// cursor between movements.
+    private func pinCursorIfNeeded() {
+        guard pinSystemCursor, let screen = NSScreen.main else { return }
+        let frame = screen.frame
+        // Quartz global coordinates: origin at the primary screen's top-left.
+        let point = CGPoint(x: frame.maxX - 16, y: frame.height / 2)
+        guard point != lastPinPoint else { return }
+        CGWarpMouseCursorPosition(point)
+        lastPinPoint = point
     }
 
     /// Normalized positions use top-left origin. HID relative deltas are
@@ -584,6 +693,23 @@ final class MultiCursorController {
 
     private static func productID(of device: IOHIDDevice) -> Int32 {
         (IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber)?.int32Value ?? 0
+    }
+
+    /// RetroShooter gun PIDs, seized by the gun daemon in virtual-HID mode.
+    static func isRealGunPID(_ pid: Int32) -> Bool {
+        pid == 0x5750 || pid == 0x5751
+    }
+
+    /// Virtual absolute mice published by the MamerGunHID dext, one per
+    /// gun slot.
+    static func isVirtualGunMousePID(_ pid: Int32) -> Bool {
+        pid == 0x6001 || pid == 0x6002
+    }
+
+    /// Virtual joysticks published by the MamerGunHID dext; the mouse of
+    /// the same gun already carries the crosshair.
+    static func isVirtualGunStickPID(_ pid: Int32) -> Bool {
+        pid == 0x6011 || pid == 0x6012
     }
 
     /// Absolute vs relative: relative devices (mice, trackpads) report

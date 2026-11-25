@@ -14,6 +14,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     private let screenIndex: Int
     /// MAME directory whose generated fallback bezel frames the cabinet UI.
     private let mameDirectory: URL?
+    /// Per-gun on-screen axis bounds captured by the calibration tool,
+    /// keyed by gun slot (1/2). Gun raw values only span part of the
+    /// virtual range (the camera sees more than a 16:9 screen), so
+    /// crosshair positions are remapped through these bounds. Updated by
+    /// the app delegate when preferences apply.
+    var gunCalibration: [Int: GunCalibrationConfig]?
     /// Toggles the manual Sinden border override and returns the new state,
     /// or nil when no border controller is available (no MAME). The app
     /// delegate owns persistence.
@@ -30,6 +36,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     /// so repeated Esc presses must not toggle full-screen again.
     private var isExiting = false
     private let gamepad = GamepadController()
+    /// Virtual-HID mode: excludes the daemon-seized real guns from
+    /// gamepad navigation candidates.
+    private let gunDaemonEnabled: Bool
     private var inputRouter = CabinetInputRouter()
     private var cursorChangeToken: UUID?
     private var cursorTriggerToken: UUID?
@@ -58,7 +67,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         cursors: MultiCursorController,
         screenIndex: Int,
         mameDirectory: URL? = nil,
-        manualSindenBorderToggle: @escaping () -> Bool? = { nil }
+        manualSindenBorderToggle: @escaping () -> Bool? = { nil },
+        gunDaemonEnabled: Bool = false,
+        gunCalibration: [Int: GunCalibrationConfig]? = nil
     ) {
         self.library = library
         self.favorites = favorites
@@ -68,6 +79,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         self.screenIndex = screenIndex
         self.mameDirectory = mameDirectory
         self.manualSindenBorderToggle = manualSindenBorderToggle
+        self.gunDaemonEnabled = gunDaemonEnabled
+        self.gunCalibration = gunCalibration
 
         let screen = NSScreen.screens.indices.contains(screenIndex) ? NSScreen.screens[screenIndex] : (NSScreen.main ?? NSScreen.screens[0])
         let window = CabinetWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -189,7 +202,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         subscribeToCursors()
         cursors.systemCursorWindow = window
         cursors.refreshSystemCursor()
-        overlay.cursorStates = cursors.cursors
+        overlay.cursorStates = cursors.cursors.map { calibrated($0) }
         for state in cursors.cursors {
             NSLog("Mamer cabinet cursor: id=%@ name=%@ x=%.4f y=%.4f",
                   String(state.id), state.name, state.x, state.y)
@@ -199,6 +212,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
               bezel.bounds.width, bezel.bounds.height,
               NSStringFromRect(window.frame))
 
+        gamepad.setExcludedGunPIDs(gunDaemonEnabled)
         gamepad.start()
 
         // AppKit consumes the first Escape in a full-screen Space (it exits
@@ -300,8 +314,43 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         // re-assert the hide each tick so it stays gone in cabinet mode.
         NSCursor.hide()
         cursors.pollTriggers()
-        overlay.cursorStates = cursors.cursors
+        overlay.cursorStates = cursors.cursors.map { calibrated($0) }
         pollGamepad()
+    }
+
+    /// Remaps a gun cursor through its captured on-screen bounds. The gun
+    /// camera's field of view is taller than the screen, so raw values only
+    /// span part of the virtual range; without this the crosshair stops
+    /// short of the top/bottom edges. The system mouse is already
+    /// window-normalized and passes through untouched. A gun without a
+    /// stored calibration keeps the raw mapping.
+    private func calibrated(_ state: CursorState) -> CursorState {
+        guard state.id != 0, let gunCalibration,
+              let calibration = calibration(for: state) else {
+            return state
+        }
+        var copy = state
+        copy.x = Swift.min(Swift.max((state.x * 4095 - calibration.xMin) / (calibration.xMax - calibration.xMin), 0), 1)
+        copy.y = Swift.min(Swift.max((state.y * 4095 - calibration.yMin) / (calibration.yMax - calibration.yMin), 0), 1)
+        return copy
+    }
+
+    /// Calibration entry for a cursor: by player number when classified,
+    /// otherwise by the slot in the device name ("Mamer Gun N Mouse").
+    private func calibration(for state: CursorState) -> GunCalibrationConfig? {
+        let candidate: GunCalibrationConfig?
+        if let player = state.player, let calibration = gunCalibration?[player] {
+            candidate = calibration
+        } else if let digit = state.name.filter(\.isNumber).first,
+                  let slot = Int(String(digit)) {
+            candidate = gunCalibration?[slot]
+        } else {
+            candidate = nil
+        }
+        guard let candidate, candidate.xMax > candidate.xMin, candidate.yMax > candidate.yMin else {
+            return nil
+        }
+        return candidate
     }
 
     // MARK: - Input
@@ -497,6 +546,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func handleGunTrigger(_ cursor: CursorState) {
+        let cursor = calibrated(cursor)
         let point = NSPoint(x: cursor.x * overlay.bounds.width, y: (1 - cursor.y) * overlay.bounds.height)
         // Mouse-mode guns fire twice per press: macOS synthesizes system
         // mouse events for the same physical trigger while the HID record
