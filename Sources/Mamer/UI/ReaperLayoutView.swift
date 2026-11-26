@@ -1,4 +1,5 @@
 import AppKit
+import GunCalibrationLib
 
 /// Schematic side view of the RS3 Reaper with every control called out.
 /// Drawing is deliberately schematic, not a rendering: the point is that
@@ -21,6 +22,7 @@ final class ReaperLayoutView: NSView {
         Anchor(controlID: "trigger", point: CGPoint(x: 240, y: 88)),
         Anchor(controlID: "sideButton", point: CGPoint(x: 262, y: 118)),
         Anchor(controlID: "reloadButton", point: CGPoint(x: 248, y: 132)),
+        Anchor(controlID: "auxHoldButton", point: CGPoint(x: 205, y: 152)),
         Anchor(controlID: "magazineButton", point: CGPoint(x: 288, y: 52)),
         Anchor(controlID: "stick", point: CGPoint(x: 112, y: 78)),
         Anchor(controlID: "dipSwitch", point: CGPoint(x: 185, y: 72)),
@@ -108,6 +110,9 @@ final class ReaperLayoutView: NSView {
         circle(center: NSPoint(x: 295, y: 138), radius: 11, color: outlineColor.withAlphaComponent(0.5))
         // Small handle button above the trigger.
         circle(center: NSPoint(x: 248, y: 132), radius: 6, color: outlineColor.withAlphaComponent(0.5))
+        // Aux/hold button at the rear of the slide (key 6 on the
+        // cabinet's guns; the manual calls it the 8-key button).
+        circle(center: NSPoint(x: 205, y: 143), radius: 5, color: outlineColor.withAlphaComponent(0.5))
         // Side button on the body.
         circle(center: NSPoint(x: 262, y: 118), radius: 5, color: outlineColor.withAlphaComponent(0.5))
         // Stick on the front grip.

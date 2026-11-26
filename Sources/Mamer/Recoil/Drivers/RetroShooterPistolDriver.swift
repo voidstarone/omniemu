@@ -18,7 +18,7 @@ final class RetroShooterPistolDriver: LightGunDriver {
         [] // hub protocol: no reliable VID/PID; use config pinning
     }
 
-    func makeDevice(descriptor: GunDeviceDescriptor, baudRate: Int) -> LightGunDevice {
+    func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
         RetroShooterPistolDevice(descriptor: descriptor, baudRate: baudRate)
     }
 }

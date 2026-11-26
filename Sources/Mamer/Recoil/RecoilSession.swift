@@ -213,7 +213,11 @@ final class RecoilSession {
             switch prefix {
             case "cmw":
                 guard states[index].isOpen, let payload, !payload.isEmpty else { continue }
-                try? guns[index].sendRaw(Array(payload.utf8))
+                do {
+                    try guns[index].sendRaw(Array(payload.utf8))
+                } catch {
+                    log("Recoil: cmw write to \(guns[index].descriptor.serialPath) failed: \(error.localizedDescription)")
+                }
             case "cmo":
                 guard !states[index].isOpen else { continue }
                 do {

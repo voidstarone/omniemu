@@ -11,6 +11,10 @@ final class RecoilService: @unchecked Sendable {
     private let client: MAMEOutputSession
     private let registry: LightGunDriverRegistry
     private let loadINI: (String) -> MAMEHookerINI?
+    /// Resolves a persisted player number for a gun's USB product id
+    /// (from the gun's own player switch); nil to fall back to positional
+    /// assignment.
+    private let playerForPID: ((Int32) -> Int?)?
     private var session: RecoilSession?
     private var started = false
 
@@ -18,6 +22,7 @@ final class RecoilService: @unchecked Sendable {
     /// guard it so the two sides never race.
     private let statusLock = NSLock()
     private var statusHandler: ((String) -> Void)?
+    private var sessionChangedHandler: ((Bool) -> Void)?
 
     var onStatus: ((String) -> Void)? {
         get {
@@ -32,13 +37,29 @@ final class RecoilService: @unchecked Sendable {
         }
     }
 
+    /// Reports true when a game session armed its guns (serial ports owned)
+    /// and false when it disarmed. The idle LED layer uses this to yield.
+    var onSessionChanged: ((Bool) -> Void)? {
+        get {
+            statusLock.lock()
+            defer { statusLock.unlock() }
+            return sessionChangedHandler
+        }
+        set {
+            statusLock.lock()
+            defer { statusLock.unlock() }
+            sessionChangedHandler = newValue
+        }
+    }
+
     init(config: RecoilConfig,
          paths: AppPaths = .defaultPaths(),
          client: MAMEOutputSession = MAMEOutputSessionImpl(),
          registry: LightGunDriverRegistry? = nil,
          portScanner: PortScanning = IOKitScannerImpl(),
          loadPluginSpecs: (() -> [GenericDriverSpec])? = nil,
-         loadINI: ((String) -> MAMEHookerINI?)? = nil) {
+         loadINI: ((String) -> MAMEHookerINI?)? = nil,
+         playerForPID: ((Int32) -> Int?)? = nil) {
         self.config = config
         self.client = client
         self.registry = registry ?? RecoilService.makeDefaultRegistry(
@@ -46,6 +67,7 @@ final class RecoilService: @unchecked Sendable {
             scanner: portScanner
         )
         self.loadINI = loadINI ?? RecoilService.defaultINILoader(paths: paths)
+        self.playerForPID = playerForPID
     }
 
     func start() {
@@ -68,6 +90,7 @@ final class RecoilService: @unchecked Sendable {
             self.client.stop()
             self.session?.end()
             self.session = nil
+            self.notifySessionChanged(armed: false)
         }
     }
 
@@ -102,6 +125,7 @@ final class RecoilService: @unchecked Sendable {
             )
             session.begin()
             self.session = session
+            notifySessionChanged(armed: true)
             let labels = guns.map { device -> String in
                 let brand = registry.driver(typeID: device.descriptor.driverTypeID)?.displayName ?? device.descriptor.driverTypeID
                 return "\(device.descriptor.playerLabel) \(brand)"
@@ -110,6 +134,7 @@ final class RecoilService: @unchecked Sendable {
         case .gameStop(let name):
             session?.end()
             session = nil
+            notifySessionChanged(armed: false)
             publish("Recoil: \(name) ended")
         case .output(let name, let value):
             session?.handleOutput(name: name, value: value)
@@ -122,6 +147,13 @@ final class RecoilService: @unchecked Sendable {
     /// paths/drivers), then auto-detected guns from every registered driver.
     /// Duplicate serial paths are skipped so a pinned slot and detection
     /// never claim the same port twice.
+    /// Builds the player-ordered gun list: config slots first (pinned
+    /// paths/drivers), then auto-detected guns from every registered driver.
+    /// Duplicate serial paths are skipped so a pinned slot and detection
+    /// never claim the same port twice. Player assignment prefers the
+    /// persisted per-PID assignment (read from the gun's own player
+    /// switch), falling back to the positional slot for guns without one
+    /// or on conflicts.
     private func buildGuns() -> [LightGunDevice] {
         var descriptors: [GunDeviceDescriptor] = []
         var claimedPaths: Set<String> = []
@@ -138,10 +170,16 @@ final class RecoilService: @unchecked Sendable {
             descriptors.append(descriptor)
         }
 
+        var takenPlayers = Set<Int>()
         return descriptors.enumerated().compactMap { index, base -> LightGunDevice? in
             var descriptor = base
-            descriptor.playerIndex = index + 1
-            descriptor.playerLabel = "P\(index + 1)"
+            if let persisted = playerForPID?(Int32(base.productID)), !takenPlayers.contains(persisted) {
+                descriptor.playerIndex = persisted
+            } else {
+                descriptor.playerIndex = (1...descriptors.count).first { !takenPlayers.contains($0) } ?? index + 1
+            }
+            takenPlayers.insert(descriptor.playerIndex)
+            descriptor.playerLabel = "P\(descriptor.playerIndex)"
             return registry.makeDevice(descriptor: descriptor)
         }
     }
@@ -180,6 +218,11 @@ final class RecoilService: @unchecked Sendable {
         let handler = onStatus
         DispatchQueue.main.async { handler?(text) }
     }
+
+    private func notifySessionChanged(armed: Bool) {
+        let handler = onSessionChanged
+        DispatchQueue.main.async { handler?(armed) }
+    }
     // MARK: - Default wiring
 
     /// Built-in drivers plus JSON plugins from the plugins directory.
@@ -202,13 +245,21 @@ final class RecoilService: @unchecked Sendable {
         }
     }
 
-    /// Loads "<support>/ini/<game>.ini" when present.
-    static func defaultINILoader(paths: AppPaths = .defaultPaths()) -> (String) -> MAMEHookerINI? {
+    /// Loads "<support>/ini/<game>.ini" when present. A missing file is
+    /// normal (most games have no INI); a file that exists but does not
+    /// parse is reported through `log` so a corrupt INI is never silently
+    /// treated as "no recoil rules".
+    static func defaultINILoader(paths: AppPaths = .defaultPaths(),
+                                 log: @escaping (String) -> Void = { NSLog("%@", $0) }) -> (String) -> MAMEHookerINI? {
         let iniDirectory = paths.supportDirectory.appendingPathComponent("ini", isDirectory: true)
         return { game in
             let url = iniDirectory.appendingPathComponent(game + ".ini")
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-            return MAMEHookerINIParser.parse(text)
+            guard let ini = MAMEHookerINIParser.parse(text) else {
+                log("Recoil: \(game).ini exists but does not parse; ignoring it")
+                return nil
+            }
+            return ini
         }
     }
 }

@@ -1,4 +1,6 @@
 import AppKit
+import GunCalibrationLib
+import GunWatchdogLib
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -20,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var config: AppConfig!
     private var recoil: RecoilService?
     private var recoilStatusItem: NSMenuItem?
+    private var gunSerial: GunSerialController?
     private var sindenOverlay: SindenHelperClient?
     private var sindenStatusItem: NSMenuItem?
     private var volumeTracker: LibraryVolumeTracker?
@@ -61,9 +64,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // game session starts. A nil config means disabled.
         let recoilConfig = config.recoil ?? RecoilConfig(enabled: false)
         if recoilConfig.enabled {
-            let service = RecoilService(config: recoilConfig, paths: config.paths)
+            // Player assignment follows the product identity (0x5750 ->
+            // player 1, 0x5751 -> player 2), the same rule the dext uses to
+            // fix slots. The DIP-derived key-set store must not move the
+            // slot — it only picks which keyboard keys the gun types — or a
+            // stale entry cross-wires the guns' recoil and LEDs.
+            let service = RecoilService(config: recoilConfig, paths: config.paths,
+                                        playerForPID: { pid in GunModel.productPlayer(pid: pid) })
             service.onStatus = { [weak self] text in
                 self?.recoilStatusItem?.title = text
+            }
+            // The idle LED display must yield the serial ports the moment a
+            // game session arms its guns, and take them back afterwards.
+            service.onSessionChanged = { [weak self] armed in
+                self?.gunSerialSessionChanged(armed: armed)
             }
             service.start()
             recoil = service
@@ -88,14 +102,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let providers = availableEmulators.compactMap {
             EmulatorProviderFactory.make(
                 config: $0,
-                recoilOutput: recoilConfig.enabled,
-                paths: config.paths,
-                // catver.ini is metadata (arcade genres), not artwork;
-                // fetch it even when artwork downloads are off.
-                allowCategoryDownload: true,
-                mameMappings: config.mameMappings,
-                gunCalibration: config.gunCalibration,
-                gameMappings: gameMappings
+                dependencies: EmulatorProviderFactory.Dependencies(
+                    recoilOutput: recoilConfig.enabled,
+                    paths: config.paths,
+                    // catver.ini is metadata (arcade genres), not artwork;
+                    // fetch it even when artwork downloads are off.
+                    allowCategoryDownload: true,
+                    mameMappings: config.mameMappings,
+                    gunCalibration: config.gunCalibration,
+                    gameMappings: gameMappings,
+                    reaperBindings: config.reaperBindings
+                )
             )
         }
         // Every console a configured emulator can produce, so the sidebar
@@ -117,6 +134,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchService = GameLaunchService(library: library)
         launchService.onWillLaunch = { [weak self] game, context in
             guard let self else { return }
+            // Light gun games own the gun serial ports (recoil/LEDs); yield
+            // the idle player display before the emulator takes over.
+            if game.isLightGun {
+                self.gunSerial?.suspend(for: "game launch")
+            }
             switch context {
             case .desktop:
                 break
@@ -134,9 +156,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.sindenOverlay?.show(pid: pid)
             }
         }
-        launchService.onGameEnded = { [weak self] _, context in
+        launchService.onGameEnded = { [weak self] game, context in
             guard let self else { return }
             self.sindenOverlay?.hide()
+            if game.isLightGun {
+                self.gunSerial?.resume()
+            }
             // Also runs when the emulator fails to start, so the front end is
             // restored instead of staying hidden.
             NSApp.activate(ignoringOtherApps: true)
@@ -154,14 +179,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pinSystemCursor: config.pinSystemCursor,
             ignoreRealGunPIDs: config.gunDaemonEnabled
         )
+        // Mirror the explicit cursor-control opt-in into the flag file the
+        // gun watchdog daemon watches. The daemon allows the gunwarp cursor
+        // tool only while this is on AND a gun is plugged in.
+        GunCursorFlagStore.sync(enabled: config.gunDaemonEnabled && config.gunCursorEnabled)
         if config.gunDaemonEnabled {
             // Virtual-HID pipeline: the MamerGunHID extension claims the
             // real guns and publishes virtual devices in their place.
             let daemon = GunDaemonClient()
             daemon.start()
             gunDaemon = daemon
+            // The watchdog daemon kills the scratch gunwarp cursor tool the
+            // moment the opt-in is off or the last gun is unplugged.
+            GunWatchdogService.registerIfNeeded()
         }
         cursors.start()
+
+        // Idle gun LED display: the side LEDs show the gun's player number,
+        // and every trigger pull replays the fire command (animation + back
+        // to the player count). Games and calibration suspend it so their
+        // own feedback owns the serial ports. Player assignment is product
+        // identity (0x5750 -> P1), the same rule as the dext slot map.
+        let gunSerial = GunSerialController(
+            playerForPID: { pid in GunModel.productPlayer(pid: pid) }
+        )
+        self.gunSerial = gunSerial
+        cursors.onGunAttached = { gunSerial.gunAttached($0) }
+        cursors.onGunDetached = { gunSerial.gunDetached($0) }
+        cursors.onGunTriggerPressed = { gunSerial.triggerPulled($0) }
 
         let libraryVC = LibraryViewController(
             library: library,
@@ -342,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             screenIndex: config.cabinetScreenIndex
         ) { [weak self] calibration in
             guard let self, var newConfig = self.config else { return }
+            self.gunSerial?.resume()
             newConfig.gunCalibration = calibration
             do {
                 try newConfig.save()
@@ -358,12 +404,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         controller.onCancel = { [weak self] in
+            self?.gunSerial?.resume()
             if thenEnterCabinet {
                 self?.toggleCabinet()
             }
         }
         calibrationController = controller
+        // Trigger pulls during aim sampling must not fire the gun: the
+        // recoil would disturb the shot being measured.
+        gunSerial?.suspend(for: "aim calibration")
         controller.start()
+    }
+
+    /// RecoilService reports session arming on the main thread; the idle
+    /// LED display yields the ports for the session's duration.
+    private func gunSerialSessionChanged(armed: Bool) {
+        if armed {
+            gunSerial?.suspend(for: "MAME session armed")
+        } else {
+            gunSerial?.resume()
+        }
     }
 
     /// Cabinet toggle with a first-run guard: without saved aim
@@ -418,6 +478,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previousConfig = config
         config = newConfig
         cabinetController?.gunCalibration = newConfig.gunCalibration
+        GunCursorFlagStore.sync(enabled: newConfig.gunDaemonEnabled && newConfig.gunCursorEnabled)
 
         let previousRecoil = previousConfig?.recoil ?? RecoilConfig(enabled: false)
         let nextRecoil = newConfig.recoil ?? RecoilConfig(enabled: false)
@@ -427,7 +488,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recoil?.stop()
             recoil = nil
             if nextRecoil.enabled {
-                let service = RecoilService(config: nextRecoil, paths: newConfig.paths)
+                let service = RecoilService(config: nextRecoil, paths: newConfig.paths,
+                                            playerForPID: { pid in GunModel.productPlayer(pid: pid) })
                 service.onStatus = { [weak self] text in
                     self?.recoilStatusItem?.title = text
                 }
@@ -513,6 +575,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         cursors?.stop()
         recoil?.stop()
+        // Leave the guns' LEDs in self-control, not frozen on the player
+        // display, once Mamer quits.
+        gunSerial?.shutdown()
         // Stop the Sinden border helper so the overlay never outlives Mamer.
         sindenOverlay?.shutdown()
         // Explicit teardown: controllers must not remove observers from

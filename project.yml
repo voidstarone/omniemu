@@ -23,9 +23,19 @@ targets:
     dependencies:
       - target: SindenHelperLib
       - target: GunCalibrationLib
+      - target: GunWatchdogLib
       - target: MamerGunHID
         embed: true
+      - target: MamerGunWatchdog
+        embed: true
       - sdk: libsqlite3.tbd
+    postBuildScripts:
+      - name: Embed gun watchdog launchd plist
+        basedOnDependencyAnalysis: false
+        script: |
+          mkdir -p "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons"
+          cp "$SRCROOT/Sources/MamerGunWatchdog/com.tlee.Mamer.gunwatchdog.plist" \
+            "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons/"
     settings:
       base:
         PRODUCT_NAME: Mamer
@@ -60,6 +70,32 @@ targets:
         PRODUCT_MODULE_NAME: GunCalibrationLib
         SWIFT_INSTALL_OBJC_HEADER: NO
 
+  GunWatchdogLib:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/GunWatchdogLib
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: GunWatchdogLib
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
+  MamerGunWatchdog:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Sources/MamerGunWatchdog
+        excludes:
+          - com.tlee.Mamer.gunwatchdog.plist
+    dependencies:
+      - target: GunWatchdogLib
+    settings:
+      base:
+        PRODUCT_NAME: MamerGunWatchdog
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        ENABLE_HARDENED_RUNTIME: YES
+
   gun-calibrator:
     type: tool
     platform: macOS
@@ -70,6 +106,19 @@ targets:
     settings:
       base:
         PRODUCT_NAME: gun-calibrator
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        ENABLE_HARDENED_RUNTIME: YES
+
+  gun-buttons:
+    type: tool
+    platform: macOS
+    sources:
+      - Sources/GunButtonProbe
+    dependencies:
+      - target: GunCalibrationLib
+    settings:
+      base:
+        PRODUCT_NAME: gun-buttons
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
         ENABLE_HARDENED_RUNTIME: YES
 
@@ -124,6 +173,7 @@ targets:
       - target: Mamer
       - target: SindenHelperLib
       - target: GunCalibrationLib
+      - target: GunWatchdogLib
       - sdk: libsqlite3.tbd
     settings:
       base:
@@ -152,8 +202,11 @@ schemes:
       targets:
         Mamer: all
         MamerGunHID: all
+        MamerGunWatchdog: all
+        GunWatchdogLib: all
         sinden-helper: all
         gun-calibrator: all
+        gun-buttons: all
         mamerTests: [test]
         SindenHelperTests: [test]
     run:

@@ -81,7 +81,7 @@ private final class FakeDriver: LightGunDriver {
         detectResult.filter { !claimedPaths.contains($0.serialPath) }
     }
 
-    func makeDevice(descriptor: GunDeviceDescriptor, baudRate: Int) -> LightGunDevice {
+    func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
         let device = RecordingDevice(descriptor: descriptor)
         self.device = device
         return device

@@ -1,4 +1,5 @@
 import Foundation
+import GunCalibrationLib
 
 /// Retro Shooter RS3 Reaper. Serial protocol (Retro Shooter manual §6):
 /// 115200 8N1, two-character commands. "Z1"..."Z5" fire slide+recoil once
@@ -8,7 +9,7 @@ final class RS3ReaperDriver: LightGunDriver {
     /// Retro Shooter RS3 Reaper gun (0x5740) and related devices (0x5741);
     /// the hub reports its own product id and must not be claimed as a gun.
     static let vendorID = 0x0483
-    static let productIDs: Set<Int> = [0x5740, 0x5741]
+    static let productIDs: Set<Int> = Set(GunModel.rs3ReaperPIDs.map(Int.init))
 
     private let scanner: PortScanning
 
@@ -34,7 +35,7 @@ final class RS3ReaperDriver: LightGunDriver {
             }
     }
 
-    func makeDevice(descriptor: GunDeviceDescriptor, baudRate: Int) -> LightGunDevice {
+    func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
         RS3ReaperDevice(descriptor: descriptor, baudRate: baudRate)
     }
 }

@@ -34,7 +34,7 @@ final class PreferencesTests: XCTestCase {
 
     @MainActor
     func testBackendIDsAreExposedAndSorted() {
-        let ids = EmulatorProviderFactory.backends
+        let ids = EmulatorProviderFactory.backendIDs
         XCTAssertEqual(ids, ids.sorted())
         XCTAssertTrue(ids.contains("mame"))
         XCTAssertTrue(ids.contains("pcsx2"))
@@ -135,18 +135,21 @@ final class PreferencesTests: XCTestCase {
     func testMAMEMappingsConfigParsing() throws {
         let config = try XCTUnwrap(PreferencesModel.mameMappingsConfig(
             gunP1Text: " 4 ", gunP2Text: "5",
+            gunStickP1Text: "2", gunStickP2Text: "3",
             fightP1Text: "1", fightP2Text: "2",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
         XCTAssertEqual(config.lightGun, MAMEDeviceAssignment(player1Index: 4, player2Index: 5))
         XCTAssertEqual(config.fightPad, MAMEDeviceAssignment(player1Index: 1, player2Index: 2))
+        XCTAssertEqual(config.gunSticks, MAMEDeviceAssignment(player1Index: 2, player2Index: 3))
         // An untouched pair falls back to the built-in defaults.
         XCTAssertEqual(config.gamepad, MAMEMappingConfig().gamepad)
 
         // All fields blank means "use the defaults" (nil).
         XCTAssertNil(try PreferencesModel.mameMappingsConfig(
             gunP1Text: "", gunP2Text: " ",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -154,6 +157,7 @@ final class PreferencesTests: XCTestCase {
         // A blank pair keeps the existing value for that kind.
         let kept = try XCTUnwrap(PreferencesModel.mameMappingsConfig(
             gunP1Text: "6", gunP2Text: "7",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: MAMEMappingConfig()
@@ -163,6 +167,7 @@ final class PreferencesTests: XCTestCase {
 
         let blank = try PreferencesModel.mameMappingsConfig(
             gunP1Text: "", gunP2Text: "",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -171,12 +176,14 @@ final class PreferencesTests: XCTestCase {
 
         XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
             gunP1Text: "3", gunP2Text: "",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
         XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
             gunP1Text: "one", gunP2Text: "4",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -185,12 +192,14 @@ final class PreferencesTests: XCTestCase {
         // lightgun device; there is no system-pointer slot).
         XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
             gunP1Text: "0", gunP2Text: "4",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
         XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
             gunP1Text: "4", gunP2Text: "4",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -198,6 +207,7 @@ final class PreferencesTests: XCTestCase {
         // Joysticks start at 1.
         XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
             gunP1Text: "", gunP2Text: "",
+            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "0", fightP2Text: "2",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil

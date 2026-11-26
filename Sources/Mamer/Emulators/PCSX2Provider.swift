@@ -31,11 +31,14 @@ final class PCSX2Provider: EmulatorProvider {
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
-        self.launcher = ConsoleLauncher(
+        self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "PCSX2",
-            extraArgs: config.extraArgs,
-            lightgunExtraArgs: config.lightgunExtraArgs
+            buildArguments: { game, lightGuns in
+                config.extraArgs
+                    + (lightGuns ? config.lightgunExtraArgs : [])
+                    + [game.mediaURL.path]
+            }
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
         self.metadataReader = metadataReader ?? DiscMetadataReader()

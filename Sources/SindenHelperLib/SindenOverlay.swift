@@ -7,6 +7,9 @@ public enum SindenCommand: Equatable, Sendable {
     case show(thickness: Double, pid: Int32?)
     case hide
     case quit
+    /// Posted by the helper once its observer is registered, so Mamer can
+    /// repeat a show command that raced the helper's launch.
+    case ready
 
     /// Notification name this command travels under.
     public var notificationName: String {
@@ -14,6 +17,7 @@ public enum SindenCommand: Equatable, Sendable {
         case .show: return SindenNotificationNames.show
         case .hide: return SindenNotificationNames.hide
         case .quit: return SindenNotificationNames.quit
+        case .ready: return SindenNotificationNames.ready
         }
     }
 
@@ -26,7 +30,7 @@ public enum SindenCommand: Equatable, Sendable {
                 payload["pid"] = String(pid)
             }
             return payload
-        case .hide, .quit:
+        case .hide, .quit, .ready:
             return [:]
         }
     }
@@ -34,9 +38,10 @@ public enum SindenCommand: Equatable, Sendable {
 
 /// Notification names the Sinden command channel uses.
 public enum SindenNotificationNames {
-    static let show = "mamer.sinden.show"
-    static let hide = "mamer.sinden.hide"
-    static let quit = "mamer.sinden.quit"
+    public static let show = "mamer.sinden.show"
+    public static let hide = "mamer.sinden.hide"
+    public static let quit = "mamer.sinden.quit"
+    public static let ready = "mamer.sinden.ready"
 }
 
 /// Posts Sinden commands over the distributed notification center.
@@ -105,6 +110,7 @@ public protocol SindenOverlayDisplaying: AnyObject {
 public final class SindenHelperService {
     private let display: SindenOverlayDisplaying
     private let observer: SindenCommandObserving
+    private let poster: SindenCommandPosting
     private let currentParentPID: () -> Int32
     private let exitProcess: (Int32) -> Void
     private let makeWindowFitter: (Int32, Double) -> SindenWindowFitting?
@@ -119,6 +125,7 @@ public final class SindenHelperService {
     public init(
         display: SindenOverlayDisplaying,
         observer: SindenCommandObserving,
+        poster: SindenCommandPosting = SindenNotificationPoster(),
         currentParentPID: @escaping () -> Int32,
         exitProcess: @escaping (Int32) -> Void,
         makeWindowFitter: @escaping (Int32, Double) -> SindenWindowFitting? = { pid, thickness in
@@ -132,6 +139,7 @@ public final class SindenHelperService {
     ) {
         self.display = display
         self.observer = observer
+        self.poster = poster
         self.currentParentPID = currentParentPID
         self.exitProcess = exitProcess
         self.makeWindowFitter = makeWindowFitter
@@ -144,6 +152,10 @@ public final class SindenHelperService {
                 self?.handle(command)
             }
         }
+        // Tell Mamer the observer is live: a show command posted while the
+        // helper was still launching was dropped, and Mamer repeats it on
+        // this signal.
+        poster.post(.ready)
         // Re-parenting to launchd (pid 1) means Mamer died; clean up and
         // leave so the border never outlives the front end.
         watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -159,9 +171,13 @@ public final class SindenHelperService {
         case .show(let thickness, let pid):
             dismissed = false
             lastShow = (thickness, pid)
+            // Stop any old fitter first: its 0.5s refit timer must never
+            // keep adjusting the previous game's window after a show that
+            // carries no pid (border-only preview).
+            windowFitter?.stop()
+            windowFitter = nil
             display.show(thickness: thickness, contentFrame: nil)
             if let pid {
-                windowFitter?.stop()
                 let fitter = makeWindowFitter(pid, thickness)
                 fitter?.onWindowFitted = { [weak self] contentFrame in
                     self?.display.show(thickness: thickness, contentFrame: contentFrame)
@@ -177,6 +193,8 @@ public final class SindenHelperService {
             display.hide()
         case .quit:
             shutdown()
+        case .ready:
+            break // helper -> Mamer signal; never observed here
         }
     }
 

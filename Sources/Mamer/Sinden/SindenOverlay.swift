@@ -19,6 +19,19 @@ final class SindenHelperClient {
     init(thicknessFraction: Double, poster: SindenCommandPosting = SindenNotificationPoster()) {
         self.thicknessFraction = thicknessFraction
         self.poster = poster
+        // The helper posts `ready` once its observer is registered; a show
+        // command sent while the helper was still launching was dropped,
+        // so repeat the last command when the signal arrives.
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(SindenNotificationNames.ready),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.isShowing else { return }
+                self.poster.post(.show(thickness: self.thicknessFraction, pid: self.emulatorPID))
+            }
+        }
     }
 
     /// Shows the border and, when `pid` names the emulator, fits its window

@@ -33,7 +33,13 @@ final class GameLaunchService {
             return false
         }
         guard let launcher = library.launcher(for: game.emulatorID) else { return false }
-        if launcher.isRunning { return false }
+        // One game at a time across every backend. While a game runs, its
+        // own trigger presses still land on the cabinet grid, and a press
+        // over another backend's game must not stack a second emulator on
+        // top of the running one.
+        if library.activeLaunchers.contains(where: { $0.isRunning }) {
+            return false
+        }
 
         onWillLaunch?(game, context)
         launcher.onTermination = { [weak self, weak launcher] in

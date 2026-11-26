@@ -62,7 +62,7 @@ final class OpenFIREProtocolDriver: LightGunDriver {
             }
     }
 
-    func makeDevice(descriptor: GunDeviceDescriptor, baudRate: Int) -> LightGunDevice {
+    func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
         OpenFIREProtocolDevice(descriptor: descriptor, baudRate: baudRate)
     }
 }

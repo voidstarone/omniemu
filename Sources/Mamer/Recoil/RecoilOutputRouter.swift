@@ -17,25 +17,45 @@ enum RecoilOutputRouter {
         let kind: Kind
     }
 
+    /// One built-in feedback keyword group. Route matching and the
+    /// untagged-name default-to-player-1 rule both derive from this table,
+    /// so the two vocabularies can never disagree and silently drop a
+    /// name ("bullets", "clip", "hurt") that only one of them knows.
+    private enum Keyword {
+        case recoil
+        case ammo
+        case reload
+        case damage
+
+        static func match(in name: String) -> Keyword? {
+            if name.contains("recoil") { return .recoil }
+            if name.contains("ammo") || name.contains("bullet") || name.contains("clip") { return .ammo }
+            if name.contains("reload") { return .reload }
+            if name.contains("damage") || name.contains("hurt") || name.contains("hit") { return .damage }
+            return nil
+        }
+    }
+
     /// Routes a lowercased built-in output name to a feedback event.
     /// Names without a player tag default to player 1. Nil when no
     /// built-in rule handles the name.
     static func route(lowercasedName name: String, value: Int) -> Event? {
-        guard let player = playerIndex(in: name) else { return nil }
-        if name.contains("recoil") {
+        guard let keyword = Keyword.match(in: name),
+              let player = playerIndex(in: name) else { return nil }
+        switch keyword {
+        case .recoil:
             // Only the rising edge fires a shot; falling edges are no-ops
             // (the session still records the value for edge detection).
             guard value == 1 else { return nil }
             return Event(player: player, kind: .recoil)
-        } else if name.contains("ammo") || name.contains("bullet") || name.contains("clip") {
+        case .ammo:
             return Event(player: player, kind: .ammo(value))
-        } else if name.contains("reload") {
+        case .reload:
             return Event(player: player, kind: value == 1 ? .reloadStarted : .reloadFinished)
-        } else if name.contains("damage") || name.contains("hurt") || name.contains("hit") {
+        case .damage:
             guard value == 1 else { return nil }
             return Event(player: player, kind: .damage)
         }
-        return nil
     }
 
     /// Detects which player an output name belongs to ("P1", "1P", "player2",
@@ -43,11 +63,7 @@ enum RecoilOutputRouter {
     /// built-in feedback outputs.
     static func playerIndex(in lowercasedName: String) -> Int? {
         if let player = playerNumber(in: lowercasedName) { return player }
-        if lowercasedName.contains("recoil") || lowercasedName.contains("reload")
-            || lowercasedName.contains("ammo") || lowercasedName.contains("damage") {
-            return 1
-        }
-        return nil
+        return Keyword.match(in: lowercasedName) != nil ? 1 : nil
     }
 
     /// Parses a 1-based player tag ("p2", "2p" or "player2") out of an

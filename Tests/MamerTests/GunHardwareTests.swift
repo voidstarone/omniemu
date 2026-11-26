@@ -1,17 +1,17 @@
 import XCTest
 @testable import mamer
+import GunCalibrationLib
 
 final class GunHardwareTests: XCTestCase {
     // MARK: - GunModel classification
 
-    func testClassifyRetroShooterPIDs() {
-        XCTAssertEqual(GunModel.classify(pid: 0x5750), .retroShooter)
-        XCTAssertEqual(GunModel.classify(pid: 0x5751), .retroShooter)
-    }
-
     func testClassifyRS3ReaperPIDs() {
+        // 0x5740/0x5741 from the manual, plus the cabinet's guns
+        // (0x5750/0x5751), which send the Reaper key set.
         XCTAssertEqual(GunModel.classify(pid: 0x5740), .rs3Reaper)
         XCTAssertEqual(GunModel.classify(pid: 0x5741), .rs3Reaper)
+        XCTAssertEqual(GunModel.classify(pid: 0x5750), .rs3Reaper)
+        XCTAssertEqual(GunModel.classify(pid: 0x5751), .rs3Reaper)
     }
 
     func testClassifyVirtualDevicePIDs() {
@@ -52,14 +52,32 @@ final class GunHardwareTests: XCTestCase {
     }
 
     /// Player-switch classification relies on distinctive key sets: the
-    /// manual's two layouts overlap on "Y" (1P d-pad down, 2P stick
-    /// press), so shared keys must be excluded from classification.
+    /// two layouts overlap on "Y" (1P d-pad down, 2P stick press) and on
+    /// "6" (aux/hold on both, verified 2026-11-25), so shared keys must
+    /// be excluded from classification.
     func testReaperSharedAndDistinctiveKeys() {
-        XCTAssertEqual(ReaperKeyMap.sharedKeys, ["Y"])
+        XCTAssertEqual(ReaperKeyMap.sharedKeys, ["6", "Y"])
         XCTAssertTrue(ReaperKeyMap.distinctiveSetsAreDisjoint)
         XCTAssertTrue(ReaperKeyMap.player1.distinctiveKeys.contains("KEYCODE_LEFT"))
         XCTAssertTrue(ReaperKeyMap.player1.distinctiveKeys.contains("KEYCODE_RIGHT"))
         XCTAssertFalse(ReaperKeyMap.player2.distinctiveKeys.contains("Y"))
+    }
+
+    /// The usage-based player rule: distinctive keys name the DIP player
+    /// directly, shared keys carry no information.
+    func testPlayerClassificationByUsage() {
+        XCTAssertEqual(ReaperKeyMap.player(forUsage: 0x18), 2) // U = 2P d-pad up
+        XCTAssertEqual(ReaperKeyMap.player(forUsage: 0x1B), 2) // X = 2P d-pad right
+        XCTAssertEqual(ReaperKeyMap.player(forUsage: 0x1F), 2) // 2 = 2P reload
+        XCTAssertEqual(ReaperKeyMap.player(forUsage: 0x17), 1) // T = 1P d-pad up
+        XCTAssertEqual(ReaperKeyMap.player(forUsage: 0x4F), 1) // right arrow = 1P
+        XCTAssertNil(ReaperKeyMap.player(forUsage: 0x1C))      // Y = shared
+        XCTAssertNil(ReaperKeyMap.player(forUsage: 0x23))      // 6 = shared
+        XCTAssertNil(ReaperKeyMap.player(forUsage: 0x29))      // Esc = no layout key
+        XCTAssertEqual(ReaperKeyMap.keyName(forUsage: 0x50), "KEYCODE_LEFT")
+        XCTAssertEqual(ReaperKeyMap.keyName(forUsage: 0x52), "KEYCODE_UP")
+        XCTAssertEqual(ReaperKeyMap.keyName(forUsage: 0x1A), "W")
+        XCTAssertNil(ReaperKeyMap.keyName(forUsage: 0x29))
     }
 
     func testReaperKeyMapsContainAllControls() {
@@ -89,7 +107,7 @@ final class GunHardwareTests: XCTestCase {
 
     func testReaperProfileControlsComplete() {
         let ids = Set(RS3ReaperProfile.controls.map(\.id))
-        XCTAssertEqual(ids, ["slide", "dpad", "trigger", "sideButton", "reloadButton", "magazineButton", "stick", "dipSwitch", "leds"])
+        XCTAssertEqual(ids, ["slide", "dpad", "trigger", "sideButton", "reloadButton", "auxHoldButton", "magazineButton", "stick", "dipSwitch", "leds"])
         // The schematic anchors must name exactly the profiled controls.
         let anchorIDs = Set(ReaperLayoutView.anchors.map(\.controlID))
         XCTAssertEqual(anchorIDs, ids)
@@ -104,6 +122,6 @@ final class GunHardwareTests: XCTestCase {
 
     func testReaperInterfacesMatchManual() {
         XCTAssertEqual(RS3ReaperProfile.interfaces, ["Mouse", "Keyboard", "Joystick"])
-        XCTAssertEqual(RS3ReaperProfile.productIDs, [0x5740, 0x5741])
+        XCTAssertEqual(RS3ReaperProfile.productIDs, [0x5740, 0x5741, 0x5750, 0x5751])
     }
 }

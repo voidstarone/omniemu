@@ -81,17 +81,36 @@ IMPL(MamerGunHIDRoot, Stop)
 // physical gun.
 
 // Resolves the registry slot for a gun: PID 0x5750 is gun 1, PID
-// 0x5751 is gun 2, anything else falls back to next-free-slot. The
-// mapping is by product ID rather than plug order, so replugging or
-// process restarts cannot swap the two guns' virtual devices.
+// 0x5751 is gun 2, anything else falls back to the first free slot.
+// Replugging or process restarts cannot swap the two guns' virtual
+// devices.
+//
+// Firmware variants exist where BOTH guns enumerate with the same PID
+// (two 0x5750 devices seen in the field). A preferred slot already bound
+// to a DIFFERENT location must never be reused: that would funnel both
+// guns' reports into one virtual pair and leave the second gun without
+// any virtual devices.
 uint32_t MamerGunRegistrySlotForLocation(uint64_t locationID, uint32_t productID)
 {
     uint32_t index = (productID == 22352) ? 0 : ((productID == 22353) ? 1 : UINT32_MAX);
+    if (index != UINT32_MAX) {
+        if (gRegistry.locations[index] != 0 && gRegistry.locations[index] != locationID) {
+            // Preferred slot is bound to a different physical gun: take the
+            // other slot if it is free, else fall through to the free-slot
+            // scan below.
+            uint32_t other = (index == 0) ? 1 : 0;
+            index = (gRegistry.locations[other] == 0) ? other : UINT32_MAX;
+        }
+    }
     if (index == UINT32_MAX) {
-        if (gRegistry.nextSlot >= 2) {
+        // First free slot; if both are taken (more guns than slots), reuse
+        // slot 0 rather than invent a third one.
+        index = 0;
+        while (index < 2 && gRegistry.locations[index] != 0 && gRegistry.locations[index] != locationID) {
+            index++;
+        }
+        if (index >= 2) {
             index = 0;
-        } else {
-            index = gRegistry.nextSlot++;
         }
     }
     gRegistry.locations[index] = locationID;

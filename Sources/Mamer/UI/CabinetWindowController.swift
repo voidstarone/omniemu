@@ -212,7 +212,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
               bezel.bounds.width, bezel.bounds.height,
               NSStringFromRect(window.frame))
 
-        gamepad.setExcludedGunPIDs(gunDaemonEnabled)
+        gamepad.setRealGunsExcluded(gunDaemonEnabled)
         gamepad.start()
 
         // AppKit consumes the first Escape in a full-screen Space (it exits
@@ -325,7 +325,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     /// window-normalized and passes through untouched. A gun without a
     /// stored calibration keeps the raw mapping.
     private func calibrated(_ state: CursorState) -> CursorState {
-        guard state.id != 0, let gunCalibration,
+        guard state.id != 0,
               let calibration = calibration(for: state) else {
             return state
         }
@@ -546,6 +546,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func handleGunTrigger(_ cursor: CursorState) {
+        // A running game owns the screen: shots are gameplay, not cabinet
+        // navigation. Without this every in-game trigger press resolves a
+        // grid hit and churns the launch path (and panel/filter controls).
+        if library.activeLaunchers.contains(where: { $0.isRunning }) {
+            return
+        }
         let cursor = calibrated(cursor)
         let point = NSPoint(x: cursor.x * overlay.bounds.width, y: (1 - cursor.y) * overlay.bounds.height)
         // Mouse-mode guns fire twice per press: macOS synthesizes system

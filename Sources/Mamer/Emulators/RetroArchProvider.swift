@@ -23,10 +23,20 @@ final class RetroArchProvider: EmulatorProvider {
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
-        self.launcher = RetroArchLauncher(
+        self.launcher = ProcessGameLauncher(
             executable: config.executable,
-            extraArgs: config.extraArgs,
-            lightgunExtraArgs: config.lightgunExtraArgs
+            label: "RetroArch",
+            buildArguments: { game, lightGuns in
+                var args = config.extraArgs
+                if lightGuns {
+                    args += config.lightgunExtraArgs
+                }
+                if let core = game.launchHints["core"], !core.isEmpty {
+                    args += ["-L", core]
+                }
+                args += [game.mediaURL.path]
+                return args
+            }
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
         self.databaseStore = databaseStore ?? RetroArchDatabaseStore(executable: config.executable, fs: fs)
@@ -129,57 +139,3 @@ final class RetroArchProvider: EmulatorProvider {
     }
 }
 
-/// Spawns RetroArch with the playlist item's core: the core path rides in
-/// `GameDefinition.launchHints`, so the library model stays backend-agnostic.
-@MainActor
-final class RetroArchLauncher: GameLauncher {
-    private let executable: String
-    private let extraArgs: [String]
-    private let lightgunExtraArgs: [String]
-    private let processLauncher: ProcessLaunching
-    var onTermination: (() -> Void)?
-
-    var isRunning: Bool { processLauncher.isRunning }
-    var launchedPID: Int32? { processLauncher.launchedPID }
-
-    init(
-        executable: String,
-        extraArgs: [String] = [],
-        lightgunExtraArgs: [String] = [],
-        processLauncher: ProcessLaunching = ProcessLauncherImpl()
-    ) {
-        self.executable = executable
-        self.extraArgs = extraArgs
-        self.lightgunExtraArgs = lightgunExtraArgs
-        self.processLauncher = processLauncher
-    }
-
-    @discardableResult
-    func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
-        guard !processLauncher.isRunning else { return false }
-        var args = extraArgs
-        if lightGuns {
-            args += lightgunExtraArgs
-        }
-        if let core = game.launchHints["core"], !core.isEmpty {
-            args += ["-L", core]
-        }
-        args += [game.mediaURL.path]
-        let onFailure: @MainActor (Error) -> Void = { [weak self] _ in
-            self?.onTermination?()
-        }
-        return processLauncher.launch(
-            executable: URL(fileURLWithPath: executable),
-            arguments: args,
-            workingDirectory: nil,
-            environment: nil,
-            label: "RetroArch",
-            onTermination: { [weak self] in self?.onTermination?() },
-            onFailure: onFailure
-        )
-    }
-
-    func terminate() {
-        processLauncher.terminate()
-    }
-}

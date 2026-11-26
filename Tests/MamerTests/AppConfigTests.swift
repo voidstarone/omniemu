@@ -123,6 +123,27 @@ final class AppConfigTests: XCTestCase {
         }
     }
 
+    func testGunCalibrationRoundTripsThroughSaveAndLoad() throws {
+        try withTempPaths { fixture in
+            var json = config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
+            json["paths"] = [
+                "supportDirectory": fixture.supportDirectory.absoluteString,
+                "cacheDirectory": fixture.cacheDirectory.absoluteString,
+            ]
+            try writeConfig(json, to: fixture)
+            let calibration: [Int: GunCalibrationConfig] = [
+                1: GunCalibrationConfig(xMin: 196, xMax: 4026, yMin: 436, yMax: 3070),
+                2: GunCalibrationConfig(xMin: 120, xMax: 3990, yMin: 500, yMax: 3000),
+            ]
+            var loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            loaded.gunCalibration = calibration
+            try loaded.save()
+
+            let reloaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            XCTAssertEqual(reloaded.gunCalibration, calibration, "per-gun aim calibration must survive a save/load round trip")
+        }
+    }
+
     func testTildeExecutableIsExpandedAndEntrySurvivesLoad() throws {
         try withTempPaths { fixture in
             try writeConfig(

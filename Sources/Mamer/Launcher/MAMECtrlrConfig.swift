@@ -1,4 +1,5 @@
 import Foundation
+import GunCalibrationLib
 
 /// Writes the MAME controller file that pins each player slot to a
 /// physical controller, layered per system, per game, per controller
@@ -34,11 +35,12 @@ enum MAMECtrlrConfig {
         in mameDirectory: URL,
         system: MAMEMappingConfig = MAMEMappingConfig(),
         games: [String: MAMEGameMapping] = [:],
+        reaperBindings: ReaperBindingConfig = ReaperBindingConfig(),
         fileSystem: FileSystem = DefaultFileSystem()
     ) -> URL? {
         let ctrlrDir = mameDirectory.appendingPathComponent("ctrlr", isDirectory: true)
         let url = ctrlrDir.appendingPathComponent("\(ctrlrName).cfg")
-        let content = Self.contents(system: system, games: games)
+        let content = Self.contents(system: system, games: games, reaperBindings: reaperBindings)
         do {
             try fileSystem.createDirectory(at: ctrlrDir, withIntermediateDirectories: true)
             if let existingData = try? fileSystem.readData(from: url),
@@ -66,19 +68,27 @@ enum MAMECtrlrConfig {
     /// The ctrlr XML. The default system carries every mapped kind's
     /// system-wide assignment; each named system repeats only the kinds
     /// that game overrides, and MAME layers them over the default.
-    static func contents(system: MAMEMappingConfig, games: [String: MAMEGameMapping]) -> String {
+    static func contents(
+        system: MAMEMappingConfig,
+        games: [String: MAMEGameMapping],
+        reaperBindings: ReaperBindingConfig = ReaperBindingConfig()
+    ) -> String {
         var sections: [String] = [systemSection(
             name: "default",
             lightGun: system.lightGun,
             fightPad: system.fightPad,
-            gamepad: system.gamepad
+            gamepad: system.gamepad,
+            gunSticks: system.gunSticks,
+            reaperBindings: reaperBindings
         )]
         for (name, mapping) in games.sorted(by: { $0.key < $1.key }) where !mapping.isEmpty {
             sections.append(systemSection(
                 name: name,
                 lightGun: mapping.lightGun,
                 fightPad: mapping.fightPad,
-                gamepad: mapping.gamepad
+                gamepad: mapping.gamepad,
+                gunSticks: system.gunSticks,
+                reaperBindings: reaperBindings
             ))
         }
         return """
@@ -103,11 +113,13 @@ enum MAMECtrlrConfig {
         name: String,
         lightGun: MAMEDeviceAssignment?,
         fightPad: MAMEDeviceAssignment?,
-        gamepad: MAMEDeviceAssignment?
+        gamepad: MAMEDeviceAssignment?,
+        gunSticks: MAMEDeviceAssignment?,
+        reaperBindings: ReaperBindingConfig
     ) -> String {
         var ports: [String] = []
         if let lightGun {
-            ports += lightGunPorts(assignment: lightGun)
+            ports += lightGunPorts(assignment: lightGun, gunSticks: gunSticks, reaperBindings: reaperBindings)
         }
         if let fightPad {
             ports += stickPorts(assignment: fightPad, player: 1, buttons: 1...6)
@@ -128,20 +140,110 @@ enum MAMECtrlrConfig {
 
     /// Light gun ports: each gun is a MAME lightgun device (registered
     /// by the IOHID provider from the MamerGunHID virtual mice), and the
-    /// device index is the GUNCODE number. GUNCODE_1 defaults to P1 and
-    /// GUNCODE_2 to P2; the explicit binding here keeps the pairing
-    /// pinned to the user's assignment.
-    private static func lightGunPorts(assignment: MAMEDeviceAssignment) -> [String] {
+    /// device index is the GUNCODE number. Aim axes are always bound.
+    /// Every button control adds a port row whose sequence is the
+    /// control's mouse button on the gun's GUNCODE device; key-based
+    /// controls (front barrel, rear barrel) sequence through the gun's
+    /// virtual stick (JOYCODE device) on the button the dext maps the
+    /// key to. The sticks must be pinned by the Detect flow first — nil
+    /// `gunSticks` skips every stick sequence.
+    private static func lightGunPorts(
+        assignment: MAMEDeviceAssignment,
+        gunSticks: MAMEDeviceAssignment?,
+        reaperBindings: ReaperBindingConfig
+    ) -> [String] {
         let p1 = assignment.player1Index
         let p2 = assignment.player2Index
-        return [
-            port(type: "P1_LIGHTGUN_X", sequence: "GUNCODE_\(p1)_X"),
-            port(type: "P1_LIGHTGUN_Y", sequence: "GUNCODE_\(p1)_Y"),
-            port(type: "P1_BUTTON1", sequence: "GUNCODE_\(p1)_BUTTON1"),
-            port(type: "P2_LIGHTGUN_X", sequence: "GUNCODE_\(p2)_X"),
-            port(type: "P2_LIGHTGUN_Y", sequence: "GUNCODE_\(p2)_Y"),
-            port(type: "P2_BUTTON1", sequence: "GUNCODE_\(p2)_BUTTON1"),
-        ]
+
+        // Default mouse button per control when the user captured
+        // nothing: trigger 1, side/pedal 2, magazine 3.
+        func defaultButton(for controlID: String) -> UInt32? {
+            switch controlID {
+            case "trigger": return 1
+            case "sideButton": return 2
+            case "magazineButton": return 3
+            default: return nil
+            }
+        }
+
+        // Default MAME port per button control: trigger BUTTON1, side
+        // button + foot pedal BUTTON2 (Time Crisis names BUTTON2
+        // "Pedal"), magazine BUTTON3, front barrel START (START1 on the
+        // P1 gun, START2 on the P2 gun). The rear barrel defaults to
+        // nothing.
+        func defaultPort(for controlID: String) -> String? {
+            switch controlID {
+            case "trigger": return "BUTTON1"
+            case "sideButton": return "BUTTON2"
+            case "magazineButton": return "BUTTON3"
+            case "reloadButton": return "START"
+            default: return nil
+            }
+        }
+
+        // Catalog token to the MAME port name for one player: paired
+        // tokens get the player's number (START -> P1_START1 /
+        // P2_START2, COIN -> COIN1/COIN2); the rest keep their name.
+        func mamePort(base: String, player: Int) -> String? {
+            switch base {
+            case "BUTTON1", "BUTTON2", "BUTTON3", "SERVICE1", "TILT":
+                return "P\(player)_\(base)"
+            case "START": return "P\(player)_START\(player)"
+            case "COIN": return "P\(player)_COIN\(player)"
+            default: return nil
+            }
+        }
+
+        // Stick button the dext maps a key-based control's key to
+        // (MamerGunRealDevice::decodeKeyboardReport): reload 1/2 -> B4,
+        // aux/hold 6/8 -> B5.
+        func stickButton(for controlID: String) -> Int? {
+            switch controlID {
+            case "reloadButton": return 4
+            case "auxHoldButton": return 5
+            default: return nil
+            }
+        }
+
+        // Port base -> sequence, per player. The effective target is the
+        // user's rebinding, else the control's default port; an
+        // explicitly unbound control ("" token) skips. Duplicate ports
+        // keep their first sequence.
+        var ports: [String] = []
+        let orderedControls = RS3ReaperProfile.controls.map(\.id)
+        for (player, gunIndex) in [(1, p1), (2, p2)] {
+            var sequenceByPort: [String: String] = [:]
+            for controlID in orderedControls {
+                let binding = reaperBindings.binding(for: controlID)
+                let target = binding?.target(forBackend: "mame")
+                let portBase = target ?? defaultPort(for: controlID)
+                guard let portBase, !portBase.isEmpty, sequenceByPort[portBase] == nil else { continue }
+
+                let sequence: String?
+                if binding?.rawInput?.kind == .button {
+                    guard let button = binding?.rawInput?.usage, (1...3).contains(button) else { continue }
+                    sequence = "GUNCODE_\(gunIndex)_BUTTON\(button)"
+                } else if let defaultButton = defaultButton(for: controlID) {
+                    sequence = "GUNCODE_\(gunIndex)_BUTTON\(defaultButton)"
+                } else if let stickButton = stickButton(for: controlID),
+                          let stickIndex = player == 1 ? gunSticks?.player1Index : gunSticks?.player2Index {
+                    sequence = "JOYCODE_\(stickIndex)_BUTTON\(stickButton)"
+                } else {
+                    sequence = nil
+                }
+                guard let sequence else { continue }
+                sequenceByPort[portBase] = sequence
+            }
+
+            ports.append(port(type: "P\(player)_LIGHTGUN_X", sequence: "GUNCODE_\(gunIndex)_X"))
+            ports.append(port(type: "P\(player)_LIGHTGUN_Y", sequence: "GUNCODE_\(gunIndex)_Y"))
+            for base in GunTargetCatalog.mame.map(\.token) {
+                guard let sequence = sequenceByPort[base],
+                      let portName = mamePort(base: base, player: player) else { continue }
+                ports.append(port(type: portName, sequence: sequence))
+            }
+        }
+        return ports
     }
 
     /// Fight stick and gamepad ports: analog stick axes read as switch

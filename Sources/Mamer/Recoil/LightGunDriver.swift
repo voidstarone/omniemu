@@ -91,9 +91,9 @@ protocol LightGunDriver: AnyObject {
     /// already claimed by higher-priority drivers.
     func detect(claimedPaths: Set<String>) -> [GunDeviceDescriptor]
     /// Builds the device for a descriptor this driver produced (or one the
-    /// user pinned to this driver in config). The driver's `baudRate` is
-    /// passed in so the device always speaks at the rate the driver declares.
-    func makeDevice(descriptor: GunDeviceDescriptor, baudRate: Int) -> LightGunDevice
+    /// user pinned to this driver in config). The device speaks at the
+    /// rate the driver declares.
+    func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice
 }
 
 /// Holds all registered drivers and resolves gun descriptors to devices.
@@ -140,7 +140,7 @@ final class LightGunDriverRegistry {
 
     func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice? {
         guard let driver = driver(typeID: descriptor.driverTypeID) else { return nil }
-        return driver.makeDevice(descriptor: descriptor, baudRate: driver.baudRate)
+        return driver.makeDevice(descriptor: descriptor)
     }
 }
 

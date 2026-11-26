@@ -52,76 +52,57 @@ enum ConsoleCatalog {
         byLibretroName.first { $0.1.key == key }?.0
     }
 
+    /// MAME software-list machine names mapped to their libretro thumbnail
+    /// directory names (machine names mirror the libretro directories, so
+    /// the console table stays the single source).
+    private static let mameSoftwareListToLibretro: [(String, String)] = [
+        ("megadriv", "Sega - Mega Drive - Genesis"),
+        ("genesis", "Sega - Mega Drive - Genesis"),
+        ("snes", "Nintendo - Super Nintendo Entertainment System"),
+        ("nes", "Nintendo - Nintendo Entertainment System"),
+        ("gb", "Nintendo - Game Boy"),
+        ("gbc", "Nintendo - Game Boy Color"),
+        ("gba", "Nintendo - Game Boy Advance"),
+        ("n64", "Nintendo - Nintendo 64"),
+        ("pce", "NEC - PC Engine - TurboGrafx 16"),
+        ("pcenginecd", "NEC - PC Engine CD - TurboGrafx-CD"),
+        ("segacd", "Sega - Mega-CD - Sega CD"),
+        ("sms", "Sega - Master System - Mark III"),
+        ("gamegear", "Sega - Game Gear"),
+        ("saturn", "Sega - Saturn"),
+        ("psx", "Sony - PlayStation"),
+        ("ngp", "SNK - Neo Geo Pocket"),
+        ("ngpc", "SNK - Neo Geo Pocket Color"),
+        ("a2600", "Atari - 2600"),
+        ("a5200", "Atari - 5200"),
+        ("a7800", "Atari - 7800"),
+        ("lynx", "Atari - Lynx"),
+    ]
+
+    /// Console for a MAME software-list machine name ("megadriv", "snes").
+    static func console(forMAMESoftwareList machine: String) -> Console? {
+        mameSoftwareListToLibretro
+            .first { $0.0 == machine }
+            .flatMap { console(forLibretroName: $0.1) }
+    }
+
     /// Consoles a configured emulator can produce, regardless of whether any
     /// games are currently scanned. The sidebar lists these with a zero count
     /// so a console that is set up but has no games yet still appears.
     /// RetroArch is playlist-driven and cannot be enumerated up front.
     /// `softwareListMachines` and `hasArcadeDirectories` describe a MAME
-    /// config; other backends ignore them. Console emulators declare their
-    /// console on their provider, so the title lives in one place.
+    /// config; other backends ignore them. Delegates to each backend's
+    /// descriptor in EmulatorProviderFactory, so the per-backend list logic
+    /// lives with the backend identity.
     static func configuredConsoles(
         emulatorID: String,
         softwareListMachines: [String],
         hasArcadeDirectories: Bool
     ) -> [Console] {
-        switch emulatorID {
-        case "pcsx2":
-            return [PCSX2Provider.console]
-        case "duckstation":
-            return [DuckStationProvider.console]
-        case "rpcs3":
-            return [RPCS3Provider.console]
-        case "mame":
-            var consoles: [Console] = []
-            if hasArcadeDirectories {
-                consoles.append(Console(key: "arcade", title: "Arcade"))
-            }
-            for machine in softwareListMachines {
-                let console = console(forMAMESoftwareList: machine)
-                    ?? Console(key: machine, title: prettyMachine(machine))
-                if !consoles.contains(console) {
-                    consoles.append(console)
-                }
-            }
-            return consoles
-        default:
-            return []
-        }
-    }
-
-    /// Same capitalization as `GameDefinition.prettySystem`, inlined so this
-    /// file stays independent of the library model.
-    private static func prettyMachine(_ key: String) -> String {
-        guard !key.isEmpty else { return "Unknown" }
-        let upper = key.prefix(1).uppercased() + key.dropFirst()
-        return upper.replacingOccurrences(of: "_", with: " ")
-    }
-
-    /// Console for a MAME software-list machine name ("megadriv", "snes").
-    /// Machine names mirror their libretro thumbnail directory entries.
-    static func console(forMAMESoftwareList machine: String) -> Console? {
-        switch machine {
-        case "megadriv", "genesis": return console(forLibretroName: "Sega - Mega Drive - Genesis")
-        case "snes": return console(forLibretroName: "Nintendo - Super Nintendo Entertainment System")
-        case "nes": return console(forLibretroName: "Nintendo - Nintendo Entertainment System")
-        case "gb": return console(forLibretroName: "Nintendo - Game Boy")
-        case "gbc": return console(forLibretroName: "Nintendo - Game Boy Color")
-        case "gba": return console(forLibretroName: "Nintendo - Game Boy Advance")
-        case "n64": return console(forLibretroName: "Nintendo - Nintendo 64")
-        case "pce": return console(forLibretroName: "NEC - PC Engine - TurboGrafx 16")
-        case "pcenginecd": return console(forLibretroName: "NEC - PC Engine CD - TurboGrafx-CD")
-        case "segacd": return console(forLibretroName: "Sega - Mega-CD - Sega CD")
-        case "sms": return console(forLibretroName: "Sega - Master System - Mark III")
-        case "gamegear": return console(forLibretroName: "Sega - Game Gear")
-        case "saturn": return console(forLibretroName: "Sega - Saturn")
-        case "psx": return console(forLibretroName: "Sony - PlayStation")
-        case "ngp": return console(forLibretroName: "SNK - Neo Geo Pocket")
-        case "ngpc": return console(forLibretroName: "SNK - Neo Geo Pocket Color")
-        case "a2600": return console(forLibretroName: "Atari - 2600")
-        case "a5200": return console(forLibretroName: "Atari - 5200")
-        case "a7800": return console(forLibretroName: "Atari - 7800")
-        case "lynx": return console(forLibretroName: "Atari - Lynx")
-        default: return nil
-        }
+        EmulatorProviderFactory.configuredConsoles(
+            emulatorID: emulatorID,
+            softwareListMachines: softwareListMachines,
+            hasArcadeDirectories: hasArcadeDirectories
+        )
     }
 }

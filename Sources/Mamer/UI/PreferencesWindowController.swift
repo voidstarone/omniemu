@@ -270,6 +270,8 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         let mameMappings = try PreferencesModel.mameMappingsConfig(
             gunP1Text: controllersTab.gunP1Device,
             gunP2Text: controllersTab.gunP2Device,
+            gunStickP1Text: controllersTab.gunStickP1Device,
+            gunStickP2Text: controllersTab.gunStickP2Device,
             fightP1Text: featuresTab.fightP1Joy,
             fightP2Text: featuresTab.fightP2Joy,
             gamepadP1Text: featuresTab.gamepadP1Joy,
@@ -293,11 +295,13 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             downloadArtwork: featuresTab.downloadArtwork,
             pinSystemCursor: featuresTab.pinSystemCursor,
             gunDaemonEnabled: featuresTab.gunDaemonEnabled,
+            gunCursorEnabled: featuresTab.gunCursorEnabled,
             thumbnailSystems: savedConfig.thumbnailSystems,
             recoil: recoil,
             sindenBorder: sinden,
             gunMAME: nil,
             mameMappings: mameMappings,
+            reaperBindings: controllersTab.reaperBindings,
             paths: paths
         )
     }

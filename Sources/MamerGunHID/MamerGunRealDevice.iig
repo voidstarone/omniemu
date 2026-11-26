@@ -34,6 +34,12 @@ public:
         uint32_t reportLength,
         IOHIDReportType reportType,
         uint32_t reportID) LOCALONLY;
+
+    // Decodes a rid 2 keyboard report into hat + stick button state.
+    void decodeKeyboardReport(const uint8_t * report) LOCALONLY;
+
+    // Sends the merged mouse + stick reports to the virtual pair.
+    void forwardReports(uint64_t timestamp) LOCALONLY;
 };
 
 #endif /* !MamerGunRealDevice_iig */

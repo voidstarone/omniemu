@@ -5,7 +5,9 @@ import GunCalibrationLib
 /// Presents the fullscreen calibration screen on the cabinet display and
 /// runs one gun at a time through the four-bullseye crosshair setting
 /// sequence from the Retro Shooter manual. Gun triggers arrive over raw
-/// HID; each gun is identified by its PID (0x5750 = gun 1, 0x5751 = gun 2).
+/// HID; every physical light gun `GunModel` knows (RetroShooter and RS3
+/// Reaper, any PID) is monitored, and each gun is keyed by its PID, so a
+/// gun that reboots over USB mid-calibration keeps its session.
 @MainActor
 final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, CalibrationOverlayDisplaying {
     private var windowPresented = false
@@ -16,8 +18,6 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     private var sessions: [Int32: CalibrationSession] = [:]
     private var completedPIDs: Set<Int32> = []
     private var activePID: Int32?
-    /// Overlay state painted by the content view.
-    private var state = CalibrationOverlayState()
 
     init() {
         let window = CalibrationWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -41,6 +41,13 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) not supported")
+    }
+
+    /// Stops the HID monitor. The service calls this before releasing the
+    /// overlay, because the monitor's callbacks hold an unretained context.
+    func stop() {
+        monitor.stop()
+        hide()
     }
 
     // MARK: - CalibrationOverlayDisplaying
@@ -174,7 +181,6 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         if let wrongGunLabel {
             state.hint = "\(wrongGunLabel) fired — wait for the other gun to finish."
         }
-        self.state = state
         view.state = state
         NSCursor.hide()
     }
@@ -183,12 +189,6 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         let screens = NSScreen.screens
         guard screens.indices.contains(screenIndex) else { return NSScreen.main?.frame ?? .zero }
         return screens[screenIndex].frame
-    }
-
-    deinit {
-        // The IOHID callbacks hold an unretained context; tear them down on
-        // the main actor before this instance goes away.
-        MainActor.assumeIsolated { monitor.stop() }
     }
 }
 
@@ -261,7 +261,9 @@ final class CalibrationOverlayView: NSView {
 /// Raw HID trigger monitor: reports primary-trigger presses per gun PID.
 /// Runs its own IOHIDManager with device-level input callbacks (manager
 /// callbacks never fire for directly-opened devices, and identical guns
-/// share element cookies, so routing is per device).
+/// share element cookies, so routing is per device). Physical guns are
+/// recognized through `GunModel`, so the monitor follows the same
+/// classification table as the front end.
 @MainActor
 final class GunTriggerMonitor {
     private final class Record {
@@ -269,22 +271,13 @@ final class GunTriggerMonitor {
         let pid: Int32
         let name: String
         var buttons: UInt32 = 0
-        var callbackBox: CallbackBox?
+        /// Owns the device's open/close and callback lifecycle.
+        var session: HIDDeviceSession<GunTriggerMonitor>?
 
         init(device: IOHIDDevice, pid: Int32, name: String) {
             self.device = device
             self.pid = pid
             self.name = name
-        }
-    }
-
-    private final class CallbackBox {
-        weak var monitor: GunTriggerMonitor?
-        let device: IOHIDDevice
-
-        init(monitor: GunTriggerMonitor, device: IOHIDDevice) {
-            self.monitor = monitor
-            self.device = device
         }
     }
 
@@ -317,15 +310,17 @@ final class GunTriggerMonitor {
         manager = mgr
     }
 
+    /// Owners must call `stop()` before releasing the monitor: the HID
+    /// callbacks hold an unretained context and the device sessions must
+    /// be closed while the monitor is still alive.
     func stop() {
         guard let manager else { return }
         IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
         IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
         IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         for record in records {
-            IOHIDDeviceRegisterInputValueCallback(record.device, nil, nil)
-            record.callbackBox = nil
-            IOHIDDeviceClose(record.device, IOOptionBits(kIOHIDOptionsTypeNone))
+            record.session?.close()
+            record.session = nil
         }
         records.removeAll()
         self.manager = nil
@@ -333,31 +328,23 @@ final class GunTriggerMonitor {
 
     private func addDevice(_ device: IOHIDDevice) {
         guard manager != nil else { return }
-        let name = (IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String) ?? ""
-        guard name.contains("Retro Shooter") else { return }
-        let pid = (IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber)?.int32Value ?? 0
+        let pid = IOHIDDeviceInfo.productID(of: device)
+        // Only physical light guns get monitored; keyboards and mice
+        // attached to the gun enumerate as separate devices but their
+        // triggers are not gun triggers.
+        guard GunModel.classify(pid: pid).isPhysicalGun else { return }
         guard !records.contains(where: { $0.device === device }) else { return }
+        let name = IOHIDDeviceInfo.productName(of: device) ?? ""
         let record = Record(device: device, pid: pid, name: name)
-        guard IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else {
+        let session = HIDDeviceSession(device: device, owner: self) { owner, snapshot in
+            owner.handleValue(device: device, snapshot: snapshot)
+        }
+        guard session.open() == kIOReturnSuccess else {
             NSLog("Mamer calibrator: open failed for %@", name)
             return
         }
+        record.session = session
         records.append(record)
-        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        let box = CallbackBox(monitor: self, device: device)
-        record.callbackBox = box
-        IOHIDDeviceRegisterInputValueCallback(device, { ctx, _, _, value in
-            guard let ctx else { return }
-            let box = Unmanaged<CallbackBox>.fromOpaque(ctx).takeUnretainedValue()
-            guard let monitor = box.monitor else { return }
-            let element = IOHIDValueGetElement(value)
-            let usagePage = IOHIDElementGetUsagePage(element)
-            let usage = IOHIDElementGetUsage(element)
-            let intValue = IOHIDValueGetIntegerValue(value)
-            Task { @MainActor in
-                monitor.handleValue(device: box.device, usagePage: usagePage, usage: usage, intValue: intValue)
-            }
-        }, Unmanaged.passUnretained(box).toOpaque())
 
         let label = Self.label(forName: name, pid: pid)
         labels[pid] = label
@@ -368,17 +355,16 @@ final class GunTriggerMonitor {
     private func removeDevice(_ device: IOHIDDevice) {
         guard let index = records.firstIndex(where: { $0.device === device }) else { return }
         let record = records.remove(at: index)
-        IOHIDDeviceRegisterInputValueCallback(record.device, nil, nil)
-        record.callbackBox = nil
-        IOHIDDeviceClose(record.device, IOOptionBits(kIOHIDOptionsTypeNone))
+        record.session?.close()
+        record.session = nil
         NSLog("Mamer calibrator: gun removed %@", record.name)
     }
 
-    private func handleValue(device: IOHIDDevice, usagePage: UInt32, usage: UInt32, intValue: Int) {
+    private func handleValue(device: IOHIDDevice, snapshot: HIDValueSnapshot) {
         guard let record = records.first(where: { $0.device === device }) else { return }
-        guard usagePage == 0x09, usage == 1 else { return }
+        guard snapshot.usagePage == 0x09, snapshot.usage == 1 else { return }
         let bit: UInt32 = 1
-        if intValue != 0 {
+        if snapshot.intValue != 0 {
             if record.buttons & bit == 0 {
                 onTrigger?(record.pid)
             }

@@ -7,6 +7,10 @@ public protocol CalibrationOverlayDisplaying: AnyObject {
     /// Presents the calibration screen on the given display (index into
     /// NSScreen.screens), or hides it for `nil`.
     func present(screenIndex: Int?)
+    /// Tears the overlay down (stop HID monitoring, hide). Called by the
+    /// service before the process exits so the monitor's unretained
+    /// callback contexts are never released while still registered.
+    func stop()
 }
 
 /// Maps Mamer's commands onto the overlay and exits when the Mamer
@@ -63,6 +67,7 @@ public final class CalibrationService {
         watchdog?.invalidate()
         watchdog = nil
         display.present(screenIndex: nil)
+        display.stop()
         exitProcess(0)
     }
 }

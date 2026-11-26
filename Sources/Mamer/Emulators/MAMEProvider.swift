@@ -25,6 +25,7 @@ final class MAMEProvider: EmulatorProvider {
         allowCategoryDownload: Bool = true,
         mameMappings: MAMEMappingConfig? = nil,
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
+        reaperBindings: ReaperBindingConfig? = nil,
         gameMappings: MAMEGameMappingStore = MAMEGameMappingStore()
     ) {
         self.displayName = config.displayName
@@ -32,42 +33,88 @@ final class MAMEProvider: EmulatorProvider {
         self.mediaDirectories = config.mediaDirectories
         self.metadata = MAMEMetadataStore(executable: config.executable, paths: paths, fs: fs)
         self.catver = catver ?? MAMECatverStore(executable: config.executable, paths: paths, fs: fs, allowDownload: allowCategoryDownload)
-        // Arcade rom directories, passed to MAME via -rompath so games found
-        // on any scanned volume launch even if mame.ini points elsewhere.
-        let romPath = config.mediaDirectories
-            .filter { $0.group == nil }
-            .map { (($0.path as NSString).expandingTildeInPath) }
-        // Recoil feedback reads MAME's output network server; enable it when
-        // the recoil system is on. Respect a user-supplied -output value.
-        var extraArgs = config.extraArgs
-        if recoilOutput, !extraArgs.contains("-output") {
-            extraArgs += ["-output", "network"]
-        }
-        // Assets the configured args rely on are ensured before every
-        // spawn: the fallback bezel artwork, and the layered ctrlr file
-        // (system-wide assignments plus per-game overrides) that mapped
-        // launches pass via -ctrlr.
-        let mameDirectory = URL(fileURLWithPath: config.executable).deletingLastPathComponent()
-        let needsFallbackArtwork = extraArgs.contains("-fallback_artwork")
-        let mappingSystem = mameMappings ?? MAMEMappingConfig()
-        let prepareAssets = {
-            if needsFallbackArtwork {
-                FallbackBezelGenerator.ensure(mameDirectory: mameDirectory)
-            }
-            MAMECtrlrConfig.ensure(in: mameDirectory, system: mappingSystem, games: gameMappings.snapshot())
-        }
+        let plan = MAMELaunchPlan.assemble(
+            config: config,
+            recoilOutput: recoilOutput,
+            mameMappings: mameMappings,
+            gameMappings: gameMappings,
+            gunCalibration: gunCalibration,
+            reaperBindings: reaperBindings
+        )
         self.launcher = MAMELauncher(
             executable: config.executable,
-            extraArgs: extraArgs,
+            extraArgs: plan.extraArgs,
             lightgunExtraArgs: config.lightgunExtraArgs,
-            romPath: romPath,
-            prepareForLaunch: prepareAssets,
-            ctrlrApplicable: { game in
-                MAMEMappingResolver.applies(to: game, override: gameMappings.mapping(for: game.shortName))
-            },
-            gunCalibration: gunCalibration
+            romPath: plan.romPath,
+            prepareForLaunch: plan.prepareAssets,
+            ctrlrApplicable: plan.ctrlrApplicable,
+            gunCalibration: plan.gunCalibration
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+    }
+
+    /// Everything a MAME launch depends on, assembled from the config and
+    /// the layered mapping system. Kept out of the provider so init stays a
+    /// wiring step instead of mixing policy (what args mean) with assembly
+    /// (what the provider holds).
+    private struct MAMELaunchPlan {
+        let romPath: [String]
+        let extraArgs: [String]
+        let prepareAssets: () -> Void
+        let ctrlrApplicable: (GameDefinition) -> Bool
+        let gunCalibration: [Int: GunCalibrationConfig]?
+
+        @MainActor
+        static func assemble(
+            config: EmulatorConfig,
+            recoilOutput: Bool,
+            mameMappings: MAMEMappingConfig?,
+            gameMappings: MAMEGameMappingStore,
+            gunCalibration: [Int: GunCalibrationConfig]?,
+            reaperBindings: ReaperBindingConfig?
+        ) -> MAMELaunchPlan {
+            // Arcade rom directories, passed to MAME via -rompath so games
+            // found on any scanned volume launch even if mame.ini points
+            // elsewhere.
+            let romPath = config.mediaDirectories
+                .filter { $0.group == nil }
+                .map { (($0.path as NSString).expandingTildeInPath) }
+            // Recoil feedback reads MAME's output network server; enable it
+            // when the recoil system is on. Respect a user-supplied
+            // -output value.
+            var extraArgs = config.extraArgs
+            if recoilOutput, !extraArgs.contains("-output") {
+                extraArgs += ["-output", "network"]
+            }
+            // Assets the configured args rely on are ensured before every
+            // spawn: the fallback bezel artwork, and the layered ctrlr file
+            // (system-wide assignments plus per-game overrides) that mapped
+            // launches pass via -ctrlr.
+            let mameDirectory = URL(fileURLWithPath: config.executable).deletingLastPathComponent()
+            let needsFallbackArtwork = extraArgs.contains("-fallback_artwork")
+            let mappingSystem = mameMappings ?? MAMEMappingConfig()
+            let prepareAssets = {
+                if needsFallbackArtwork {
+                    FallbackBezelGenerator.ensure(mameDirectory: mameDirectory)
+                }
+                MAMECtrlrConfig.ensure(
+                    in: mameDirectory,
+                    system: mappingSystem,
+                    games: gameMappings.snapshot(),
+                    reaperBindings: reaperBindings ?? ReaperBindingConfig()
+                )
+            }
+            let ctrlrApplicable: (GameDefinition) -> Bool = { game in
+                MAMEMappingResolver.applies(to: game, override: gameMappings.mapping(for: game.shortName))
+            }
+            return MAMELaunchPlan(
+                romPath: romPath,
+                extraArgs: extraArgs,
+                prepareAssets: prepareAssets,
+                ctrlrApplicable: ctrlrApplicable,
+                gunCalibration: gunCalibration
+            )
+        }
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -95,69 +142,86 @@ final class MAMEProvider: EmulatorProvider {
             label: "MAME",
             directoryKind: "rom"
         )
-        var games: [GameDefinition] = []
-
-        for media in scanned {
+        return scanned.map { media in
             // "hotd(1).zip" is a browser re-download of "hotd"; look the real
             // set name up so the entry shows proper metadata.
             let stripped = GameDefinition.duplicateStripped(media.name)
-            if let machine = media.directory.group, let list = software[machine] {
-                let machineHasLightgun = machines[machine]?.lightgun ?? false
-                let console = ConsoleCatalog.console(forMAMESoftwareList: machine)
-                if let meta = list[media.name] ?? stripped.flatMap({ list[$0] }) {
-                    games.append(GameDefinition(
-                        shortName: meta.name,
-                        title: meta.description,
-                        year: meta.year,
-                        publisher: meta.publisher,
-                        systemKey: "mame:\(machine)",
-                        systemTitle: console?.title ?? GameDefinition.prettySystem(machine),
-                        emulatorID: id,
-                        mediaURL: media.url,
-                        consoleKey: console?.key ?? machine,
-                        consoleTitle: console?.title ?? GameDefinition.prettySystem(machine),
-                        isLightGun: machineHasLightgun,
-                        cloneOf: meta.cloneOf,
-                        cloneOfTitle: meta.cloneOf.flatMap { list[$0]?.description }
-                    ))
-                } else {
-                    games.append(.orphan(emulatorID: id, mediaURL: media.url, systemTitle: GameDefinition.prettySystem(machine), displayName: stripped))
-                }
-            } else if let meta = machines[media.name] ?? stripped.flatMap({ machines[$0] }) {
-                let systemKey: String
-                let systemTitle: String
-                if meta.isBios {
-                    systemKey = "mame:bios"
-                    systemTitle = "BIOSes"
-                } else {
-                    systemKey = "mame:\(Self.sourceKey(meta))"
-                    systemTitle = Self.sourceTitle(meta)
-                }
-                games.append(GameDefinition(
-                    shortName: meta.name,
-                    title: meta.description,
-                    year: meta.year,
-                    publisher: meta.manufacturer,
-                    systemKey: systemKey,
-                    systemTitle: systemTitle,
-                    emulatorID: id,
-                    mediaURL: media.url,
-                    consoleKey: "arcade",
-                    consoleTitle: "Arcade",
-                    isLightGun: meta.lightgun,
-                    isBios: meta.isBios,
-                    cloneOf: meta.cloneOf,
-                    cloneOfTitle: meta.cloneOf.flatMap { machines[$0]?.description },
-                    genre: categories[meta.name] ?? meta.category,
-                    controls: meta.controls,
-                    buttons: meta.buttons
-                ))
-            } else {
-                games.append(.orphan(emulatorID: id, mediaURL: media.url, displayName: stripped))
-            }
+            return softwareGame(for: media, strippedName: stripped, machines: machines, software: software)
+                ?? machineGame(for: media, strippedName: stripped, machines: machines, categories: categories)
+                ?? .orphan(emulatorID: id, mediaURL: media.url, displayName: stripped)
         }
+    }
 
-        return games
+    /// Software-list entry: the media sits in a directory with a MAME
+    /// software-list group ("megadriv", "snes"...) and metadata comes from
+    /// `-listsoftware`.
+    private func softwareGame(
+        for media: ScannedMedia,
+        strippedName: String?,
+        machines: [String: MachineMetadata],
+        software: [String: [String: SoftwareMetadata]]
+    ) -> GameDefinition? {
+        guard let machine = media.directory.group, let list = software[machine] else { return nil }
+        let machineHasLightgun = machines[machine]?.lightgun ?? false
+        let console = ConsoleCatalog.console(forMAMESoftwareList: machine)
+        let fallbackTitle = GameDefinition.prettySystem(machine)
+        if let meta = list[media.name] ?? strippedName.flatMap({ list[$0] }) {
+            let title = console?.title ?? fallbackTitle
+            return GameDefinition(
+                shortName: meta.name,
+                title: meta.description,
+                year: meta.year,
+                publisher: meta.publisher,
+                systemKey: "mame:\(machine)",
+                systemTitle: title,
+                emulatorID: id,
+                mediaURL: media.url,
+                consoleKey: console?.key ?? machine,
+                consoleTitle: title,
+                isLightGun: machineHasLightgun,
+                cloneOf: meta.cloneOf,
+                cloneOfTitle: meta.cloneOf.flatMap { list[$0]?.description }
+            )
+        }
+        return .orphan(emulatorID: id, mediaURL: media.url, systemTitle: fallbackTitle, displayName: strippedName)
+    }
+
+    /// Arcade set (or BIOS): metadata comes from `-listxml` machines.
+    private func machineGame(
+        for media: ScannedMedia,
+        strippedName: String?,
+        machines: [String: MachineMetadata],
+        categories: [String: String]
+    ) -> GameDefinition? {
+        guard let meta = machines[media.name] ?? strippedName.flatMap({ machines[$0] }) else { return nil }
+        let systemKey: String
+        let systemTitle: String
+        if meta.isBios {
+            systemKey = "mame:bios"
+            systemTitle = "BIOSes"
+        } else {
+            systemKey = "mame:\(Self.sourceKey(meta))"
+            systemTitle = Self.sourceTitle(meta)
+        }
+        return GameDefinition(
+            shortName: meta.name,
+            title: meta.description,
+            year: meta.year,
+            publisher: meta.manufacturer,
+            systemKey: systemKey,
+            systemTitle: systemTitle,
+            emulatorID: id,
+            mediaURL: media.url,
+            consoleKey: "arcade",
+            consoleTitle: "Arcade",
+            isLightGun: meta.lightgun,
+            isBios: meta.isBios,
+            cloneOf: meta.cloneOf,
+            cloneOfTitle: meta.cloneOf.flatMap { machines[$0]?.description },
+            genre: categories[meta.name] ?? meta.category,
+            controls: meta.controls,
+            buttons: meta.buttons
+        )
     }
 
     private static func sourceKey(_ meta: MachineMetadata) -> String {

@@ -278,7 +278,7 @@ final class GameSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDelega
     // MARK: - Emulator actions
 
     @objc private func addEmulator(_ sender: NSButton) {
-        let backends = EmulatorProviderFactory.backends
+        let backends = EmulatorProviderFactory.backendIDs
         guard !backends.isEmpty else {
             delegate?.sourcesTabPresentAlert(title: "No emulator backends", message: "No backends are registered in EmulatorProviderFactory.", style: .warning)
             return

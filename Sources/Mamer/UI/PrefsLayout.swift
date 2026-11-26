@@ -3,14 +3,14 @@ import AppKit
 /// Small AppKit construction helpers shared by the preferences tab views.
 /// Pure layout glue; each tab owns its controls and behavior.
 enum PrefsLayout {
-    static func makeColumn(identifier: String, title: String, width: CGFloat) -> NSTableColumn {
+    @MainActor static func makeColumn(identifier: String, title: String, width: CGFloat) -> NSTableColumn {
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(identifier))
         column.title = title
         column.width = width
         return column
     }
 
-    static func makeScrollView(for table: NSTableView) -> NSScrollView {
+    @MainActor static func makeScrollView(for table: NSTableView) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.hasVerticalScroller = true
@@ -21,7 +21,7 @@ enum PrefsLayout {
         return scroll
     }
 
-    static func configureField(_ field: NSTextField, placeholder: String = "", delegate: NSTextFieldDelegate) {
+    @MainActor static func configureField(_ field: NSTextField, placeholder: String = "", delegate: NSTextFieldDelegate) {
         field.placeholderString = placeholder
         field.delegate = delegate
         field.font = .systemFont(ofSize: 13)
@@ -30,7 +30,7 @@ enum PrefsLayout {
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
-    static func configureButton(_ button: NSButton, title: String, target: AnyObject, action: Selector) {
+    @MainActor static func configureButton(_ button: NSButton, title: String, target: AnyObject, action: Selector) {
         button.title = title
         button.bezelStyle = .rounded
         button.target = target
@@ -38,14 +38,14 @@ enum PrefsLayout {
         button.translatesAutoresizingMaskIntoConstraints = false
     }
 
-    static func sectionLabel(_ text: String) -> NSTextField {
+    @MainActor static func sectionLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: 12, weight: .semibold)
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
     }
 
-    static func labeledRow(_ title: String, controls: [NSView], labelWidth: CGFloat = 130) -> NSStackView {
+    @MainActor static func labeledRow(_ title: String, controls: [NSView], labelWidth: CGFloat = 130) -> NSStackView {
         let label = NSTextField(labelWithString: title)
         label.alignment = .right
         label.font = .systemFont(ofSize: 12)
@@ -64,7 +64,7 @@ enum PrefsLayout {
         return row
     }
 
-    static func addFullWidth(_ view: NSView, to stack: NSStackView) {
+    @MainActor static func addFullWidth(_ view: NSView, to stack: NSStackView) {
         stack.addArrangedSubview(view)
         view.translatesAutoresizingMaskIntoConstraints = false
         view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true

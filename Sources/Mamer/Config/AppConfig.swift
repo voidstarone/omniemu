@@ -203,6 +203,12 @@ struct AppConfig: Codable, Sendable {
     /// virtual absolute mice and joysticks for emulators and Mamer.
     /// Requires the system extension to be installed and approved.
     var gunDaemonEnabled: Bool = false
+    /// Explicit opt-in for gun-controlled system cursor: lets the gunwarp
+    /// tool warp the cursor to the gun's aim. The watchdog daemon keeps
+    /// the tool alive only while this is on AND a gun is plugged in, so
+    /// the cursor can never be pinned by a stale tool. Needs the gun
+    /// daemon (virtual-HID mode) to be on.
+    var gunCursorEnabled: Bool = false
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
     /// e.g. "mame:megadriv" -> "Sega - Mega Drive - Genesis".
     var thumbnailSystems: [String: String]
@@ -217,6 +223,9 @@ struct AppConfig: Codable, Sendable {
     /// System-wide MAME device assignments per controller type; nil falls
     /// back to the built-in defaults.
     var mameMappings: MAMEMappingConfig?
+    /// RS3 Reaper per-control rebindings (captured raw inputs + MAME
+    /// button ports); nil means every control uses the manual defaults.
+    var reaperBindings: ReaperBindingConfig? = nil
     /// Per-gun on-screen axis bounds captured by the calibration tool,
     /// keyed by gun slot (1/2); nil lets MAME use the virtual devices'
     /// full 0...4095 range for every gun.
@@ -435,7 +444,7 @@ struct AppConfig: Codable, Sendable {
             changed = true
         }
         let legacyGunMAME = (mameMappings == nil) ? cfg.gunMAME : nil
-        let cleaned = AppConfig(emulators: emulators, disabledEmulatorIDs: cfg.disabledEmulatorIDs, setupCompleted: cfg.setupCompleted, cabinetScreenIndex: cfg.cabinetScreenIndex, downloadArtwork: cfg.downloadArtwork, pinSystemCursor: cfg.pinSystemCursor, gunDaemonEnabled: cfg.gunDaemonEnabled, thumbnailSystems: cfg.thumbnailSystems, recoil: recoil, sindenBorder: cfg.sindenBorder, gunMAME: legacyGunMAME, mameMappings: mameMappings, gunCalibration: cfg.gunCalibration, paths: cfg.paths)
+        let cleaned = AppConfig(emulators: emulators, disabledEmulatorIDs: cfg.disabledEmulatorIDs, setupCompleted: cfg.setupCompleted, cabinetScreenIndex: cfg.cabinetScreenIndex, downloadArtwork: cfg.downloadArtwork, pinSystemCursor: cfg.pinSystemCursor, gunDaemonEnabled: cfg.gunDaemonEnabled, gunCursorEnabled: cfg.gunCursorEnabled, thumbnailSystems: cfg.thumbnailSystems, recoil: recoil, sindenBorder: cfg.sindenBorder, gunMAME: legacyGunMAME, mameMappings: mameMappings, reaperBindings: cfg.reaperBindings, gunCalibration: cfg.gunCalibration, paths: cfg.paths)
         return (cleaned, changed)
     }
 
@@ -562,11 +571,14 @@ extension AppConfig {
         case downloadArtwork
         case pinSystemCursor
         case gunDaemonEnabled
+        case gunCursorEnabled
         case thumbnailSystems
         case recoil
         case sindenBorder
         case gunMAME
         case mameMappings
+        case reaperBindings
+        case gunCalibration
         case paths
     }
 
@@ -585,11 +597,14 @@ extension AppConfig {
         downloadArtwork = try container.decodeIfPresent(Bool.self, forKey: .downloadArtwork) ?? true
         pinSystemCursor = try container.decodeIfPresent(Bool.self, forKey: .pinSystemCursor) ?? true
         gunDaemonEnabled = try container.decodeIfPresent(Bool.self, forKey: .gunDaemonEnabled) ?? false
+        gunCursorEnabled = try container.decodeIfPresent(Bool.self, forKey: .gunCursorEnabled) ?? false
         thumbnailSystems = try container.decodeIfPresent([String: String].self, forKey: .thumbnailSystems) ?? [:]
         recoil = try container.decodeIfPresent(Failable<RecoilConfig>.self, forKey: .recoil)?.value
         sindenBorder = try container.decodeIfPresent(Failable<SindenBorderConfig>.self, forKey: .sindenBorder)?.value
         gunMAME = try container.decodeIfPresent(Failable<GunMAMEConfig>.self, forKey: .gunMAME)?.value
         mameMappings = try container.decodeIfPresent(Failable<MAMEMappingConfig>.self, forKey: .mameMappings)?.value
+        reaperBindings = try container.decodeIfPresent(Failable<ReaperBindingConfig>.self, forKey: .reaperBindings)?.value
+        gunCalibration = try container.decodeIfPresent([Int: GunCalibrationConfig].self, forKey: .gunCalibration)
         paths = try container.decodeIfPresent(Failable<AppPaths>.self, forKey: .paths)?.value ?? .defaultPaths()
     }
 
@@ -602,10 +617,13 @@ extension AppConfig {
         try container.encode(downloadArtwork, forKey: .downloadArtwork)
         try container.encode(pinSystemCursor, forKey: .pinSystemCursor)
         try container.encode(gunDaemonEnabled, forKey: .gunDaemonEnabled)
+        try container.encode(gunCursorEnabled, forKey: .gunCursorEnabled)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
         try container.encodeIfPresent(recoil, forKey: .recoil)
         try container.encodeIfPresent(sindenBorder, forKey: .sindenBorder)
         try container.encodeIfPresent(mameMappings, forKey: .mameMappings)
+        try container.encodeIfPresent(reaperBindings, forKey: .reaperBindings)
+        try container.encodeIfPresent(gunCalibration, forKey: .gunCalibration)
         // The legacy key is only written when the layered system is absent,
         // so configs saved by this version never double-store the guns.
         if mameMappings == nil {

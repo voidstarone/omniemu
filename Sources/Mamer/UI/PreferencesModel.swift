@@ -147,13 +147,15 @@ enum PreferencesModel {
     static func mameMappingsConfig(
         gunP1Text: String,
         gunP2Text: String,
+        gunStickP1Text: String,
+        gunStickP2Text: String,
         fightP1Text: String,
         fightP2Text: String,
         gamepadP1Text: String,
         gamepadP2Text: String,
         existing: MAMEMappingConfig?
     ) throws -> MAMEMappingConfig? {
-        let texts = [gunP1Text, gunP2Text, fightP1Text, fightP2Text, gamepadP1Text, gamepadP2Text]
+        let texts = [gunP1Text, gunP2Text, gunStickP1Text, gunStickP2Text, fightP1Text, fightP2Text, gamepadP1Text, gamepadP2Text]
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard texts.contains(where: { !$0.isEmpty }) else { return nil }
 
@@ -176,10 +178,17 @@ enum PreferencesModel {
         if let guns = try pair(texts[0], texts[1], kind: .lightGun, label: "Gun mouse") {
             config.lightGun = guns
         }
-        if let sticks = try pair(texts[2], texts[3], kind: .fightPad, label: "Fight stick") {
+        if let sticks = try pair(texts[2], texts[3], kind: .lightGun, label: "Gun stick") {
+            config.gunSticks = sticks
+        } else {
+            // Both unassigned: clear the stick pinning so the ctrlr file
+            // skips stick sequences again.
+            config.gunSticks = nil
+        }
+        if let sticks = try pair(texts[4], texts[5], kind: .fightPad, label: "Fight stick") {
             config.fightPad = sticks
         }
-        if let pads = try pair(texts[4], texts[5], kind: .gamepad, label: "Gamepad") {
+        if let pads = try pair(texts[6], texts[7], kind: .gamepad, label: "Gamepad") {
             config.gamepad = pads
         }
         return config

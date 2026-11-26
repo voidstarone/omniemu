@@ -1,4 +1,5 @@
 import AppKit
+import GunCalibrationLib
 
 /// The window controller's concern the Controllers tab delegates upward.
 @MainActor
@@ -20,6 +21,10 @@ final class ControllersTabView: NSView {
 
     private let gunP1Popup = NSPopUpButton()
     private let gunP2Popup = NSPopUpButton()
+    /// JOYCODE indices for the virtual gun sticks. Index 0 = unassigned:
+    /// the ctrlr file skips stick sequences until Detect pins them.
+    private let gunStickP1Popup = NSPopUpButton()
+    private let gunStickP2Popup = NSPopUpButton()
     private let detectDevicesButton = NSButton()
     private let deviceStatusLabel = NSTextField(wrappingLabelWithString: "")
     /// Rows describing the guns found by the last scan; rebuilt per scan.
@@ -29,6 +34,21 @@ final class ControllersTabView: NSView {
     /// True while the MamerGunHID system extension claims the real guns,
     /// which changes what the scan reports and how rows are annotated.
     private var dextActive = false
+    /// Per-control rebindings (captured raw inputs + per-backend
+    /// targets); read by the window controller when the draft config is
+    /// built.
+    var reaperBindings = ReaperBindingConfig()
+    /// Live capture session for the rebind flow, plus the control id
+    /// waiting for a press.
+    private var captureSession: RebindCaptureSession?
+    private var capturingControlID: String?
+    /// Per-control rebind rows, kept so actions can find their control.
+    private var rebindRows: [(id: String, popup: NSPopUpButton, button: NSButton)] = []
+    /// Emulator backends the Reaper panel can bind for; the popup picks
+    /// which backend's targets the control rows edit.
+    private let backendPopup = NSPopUpButton()
+    private var backendOptions: [(id: String, label: String)] = []
+    private var selectedBackend = "mame"
 
     /// Number of MAME lightgun device entries shown in each player popup.
     private static let popupRange = 1...6
@@ -52,6 +72,16 @@ final class ControllersTabView: NSView {
         for index in Self.popupRange {
             gunP1Popup.addItem(withTitle: "Lightgun \(index) (GUNCODE_\(index))")
             gunP2Popup.addItem(withTitle: "Lightgun \(index) (GUNCODE_\(index))")
+        }
+
+        for popup in [gunStickP1Popup, gunStickP2Popup] {
+            popup.translatesAutoresizingMaskIntoConstraints = false
+            popup.target = self
+            popup.action = #selector(gunPopupChanged(_:))
+            popup.addItem(withTitle: "Unassigned")
+            for index in Self.popupRange {
+                popup.addItem(withTitle: "Gun stick \(index) (JOYCODE_\(index))")
+            }
         }
 
         let mappingNote = NSTextField(wrappingLabelWithString: "Which MAME lightgun device each player slot uses. GUNCODE_1 is the first lightgun MAME sees (in virtual-HID mode, slot 1 = GUNCODE_1 and slot 2 = GUNCODE_2, deterministic). Swap the two values if the players come out reversed in game.")
@@ -82,9 +112,7 @@ final class ControllersTabView: NSView {
         reaperBox.spacing = 6
         reaperBox.translatesAutoresizingMaskIntoConstraints = false
         reaperBox.isHidden = true
-        let (reaperPanel, reaperConstraints) = buildReaperPanel()
-        reaperBox.addArrangedSubview(reaperPanel)
-        NSLayoutConstraint.activate(reaperConstraints)
+        rebuildReaperPanel()
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -95,6 +123,13 @@ final class ControllersTabView: NSView {
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light gun mapping"), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 gun", controls: [gunP1Popup]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 gun", controls: [gunP2Popup]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 gun stick", controls: [gunStickP1Popup]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 gun stick", controls: [gunStickP2Popup]), to: stack)
+        let stickNote = NSTextField(wrappingLabelWithString: "Gun sticks carry the keyboard buttons (front barrel, rear barrel) and d-pad as joystick buttons and hat. Pin them with Detect devices; until then the ctrlr file leaves stick-driven ports alone.")
+        stickNote.font = .systemFont(ofSize: 11)
+        stickNote.textColor = .secondaryLabelColor
+        stickNote.translatesAutoresizingMaskIntoConstraints = false
+        PrefsLayout.addFullWidth(stickNote, to: stack)
         PrefsLayout.addFullWidth(mappingNote, to: stack)
 
         let separator = NSBox()
@@ -157,7 +192,25 @@ final class ControllersTabView: NSView {
         let mappings = config.mameMappings ?? MAMEMappingConfig()
         selectPopup(gunP1Popup, index: mappings.lightGun.player1Index)
         selectPopup(gunP2Popup, index: mappings.lightGun.player2Index)
+        selectStickPopup(gunStickP1Popup, index: mappings.gunSticks?.player1Index)
+        selectStickPopup(gunStickP2Popup, index: mappings.gunSticks?.player2Index)
         replaceGunRows([gunListPlaceholder()])
+        reaperBindings = config.reaperBindings ?? ReaperBindingConfig()
+        backendOptions = config.availableEmulators()
+            .filter { GunTargetCatalog.options(forBackend: $0.id).isEmpty == false }
+            .map { ($0.id, $0.displayName) }
+        if backendOptions.isEmpty {
+            backendOptions = [("mame", "MAME")]
+        }
+        if !backendOptions.contains(where: { $0.id == selectedBackend }) {
+            selectedBackend = backendOptions[0].id
+        }
+        backendPopup.removeAllItems()
+        backendPopup.addItems(withTitles: backendOptions.map(\.label))
+        if let index = backendOptions.firstIndex(where: { $0.id == selectedBackend }) {
+            backendPopup.selectItem(at: index)
+        }
+        rebuildReaperPanel()
     }
 
     /// Removes every arranged row and installs a fresh set.
@@ -180,10 +233,28 @@ final class ControllersTabView: NSView {
         popup.selectItem(at: clamped - Self.popupRange.lowerBound)
     }
 
+    /// Selects a stick popup item; nil index = "Unassigned" (item 0).
+    private func selectStickPopup(_ popup: NSPopUpButton, index: Int?) {
+        guard let index else {
+            popup.selectItem(at: 0)
+            return
+        }
+        let clamped = Swift.min(Swift.max(index, Self.popupRange.lowerBound), Self.popupRange.upperBound)
+        popup.selectItem(at: clamped - Self.popupRange.lowerBound + 1)
+    }
+
     // MARK: - Values for config building
 
     var gunP1Device: String { String(Self.popupRange.lowerBound + gunP1Popup.indexOfSelectedItem) }
     var gunP2Device: String { String(Self.popupRange.lowerBound + gunP2Popup.indexOfSelectedItem) }
+    /// Empty when the stick popup reads "Unassigned"; otherwise the
+    /// JOYCODE number.
+    var gunStickP1Device: String {
+        gunStickP1Popup.indexOfSelectedItem == 0 ? "" : String(Self.popupRange.lowerBound + gunStickP1Popup.indexOfSelectedItem - 1)
+    }
+    var gunStickP2Device: String {
+        gunStickP2Popup.indexOfSelectedItem == 0 ? "" : String(Self.popupRange.lowerBound + gunStickP2Popup.indexOfSelectedItem - 1)
+    }
 
     // MARK: - Actions
 
@@ -232,6 +303,30 @@ final class ControllersTabView: NSView {
             parts.append("\(mice.count) mice (guns set to \(p1) and \(p2))")
         } else if !lightguns.isEmpty || !mice.isEmpty {
             parts.append("gun devices missing — plug both guns in for gun detection")
+        }
+        // Gun sticks: match joysticks by name ("Mamer Gun N Stick") so
+        // slot N maps to the right JOYCODE. No match means unassigned —
+        // never guess, a fight stick must not fire a gun's START.
+        let sticks = MAMEInputListParser.devices(devices, of: .joystick)
+        let gunSlotPattern = try? NSRegularExpression(pattern: "Gun ([12]) Stick")
+        var stickIndexBySlot: [Int: Int] = [:]
+        for stick in sticks {
+            let name = stick.name as NSString
+            guard let match = gunSlotPattern?.firstMatch(in: stick.name, range: NSRange(location: 0, length: name.length)),
+                  let slotRange = Range(match.range(at: 1), in: stick.name),
+                  let slot = Int(stick.name[slotRange]) else { continue }
+            stickIndexBySlot[slot] = stick.index
+        }
+        if let p1 = stickIndexBySlot[1] {
+            selectStickPopup(gunStickP1Popup, index: p1)
+        }
+        if let p2 = stickIndexBySlot[2] {
+            selectStickPopup(gunStickP2Popup, index: p2)
+        }
+        if stickIndexBySlot.isEmpty, !sticks.isEmpty {
+            parts.append("\(sticks.count) joysticks listed, but no gun sticks matched by name — plug the guns in and re-run Detect")
+        } else if !stickIndexBySlot.isEmpty {
+            parts.append("gun sticks set to \(stickIndexBySlot[1].map(String.init) ?? "—") and \(stickIndexBySlot[2].map(String.init) ?? "—")")
         }
         deviceStatusLabel.stringValue = parts.isEmpty
             ? "MAME saw no guns or mice — plug the controllers in and try again."
@@ -288,7 +383,7 @@ final class ControllersTabView: NSView {
             }
         case .rs3Reaper:
             lines.append("RS3 Reaper gun: absolute mouse + keyboard + joystick interfaces (manual §5.3.5).")
-            lines.append("Its keys identify the DIP player position: arrow keys mean 1P, the 2P key set types letters only (the layouts share \"Y\", which classifies neither).")
+            lines.append("Its keys identify the DIP player position: arrow keys mean 1P, the 2P key set types letters only (the layouts share \"Y\" and \"6\", which classify neither).")
         case .retroShooter:
             lines.append("Retro Shooter gun: absolute mouse + keyboard. D-pad arrows = player 2 gun, letters = player 1 gun.")
         case .unknown:
@@ -312,6 +407,16 @@ final class ControllersTabView: NSView {
     }
 
     // MARK: - Reaper layout panel
+
+    /// Note under the control rows for the selected backend.
+    private var backendNote: String {
+        switch selectedBackend {
+        case "mame":
+            return "Defaults: trigger = BUTTON1, side button + foot pedal = BUTTON2 (the port Time Crisis names \"Pedal\"), magazine = BUTTON3, front barrel = START (START1 on the P1 gun, START2 on the P2 gun). Pick \"—\" to unbind a control — the ctrlr file then leaves that port alone. Key-based controls (front barrel, rear barrel) reach MAME only through the gun stick, so run Detect devices first to pin the stick JOYCODEs."
+        default:
+            return "Targets are saved per system in the config. Per-system config writers (PCSX2, DuckStation, RPCSX2, RetroArch) land one backend at a time — until a backend's writer exists, its targets are stored but not applied."
+        }
+    }
 
     @objc private func reaperToggleClicked(_ sender: NSButton) {
         reaperBox.isHidden = sender.state != .on
@@ -343,11 +448,34 @@ final class ControllersTabView: NSView {
         drawing.heightAnchor.constraint(equalToConstant: 240).isActive = true
         panel.addArrangedSubview(drawing)
 
+        // Backend picker: which system's targets the rows below edit.
+        let backendRow = NSStackView()
+        backendRow.orientation = .horizontal
+        backendRow.alignment = .firstBaseline
+        backendRow.spacing = 8
+        backendRow.translatesAutoresizingMaskIntoConstraints = false
+        let backendLabel = NSTextField(labelWithString: "Bind gun buttons for:")
+        backendLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        backendLabel.translatesAutoresizingMaskIntoConstraints = false
+        backendRow.addArrangedSubview(backendLabel)
+        backendPopup.translatesAutoresizingMaskIntoConstraints = false
+        backendPopup.target = self
+        backendPopup.action = #selector(reaperBackendChanged(_:))
+        backendRow.addArrangedSubview(backendPopup)
+        panel.addArrangedSubview(backendRow)
+
         for control in RS3ReaperProfile.controls {
-            let (row, rowConstraint) = controlRow(for: control)
+            let (row, rowConstraint) = controlRow(for: control, binding: reaperBindings.binding(for: control.id))
             deferred.append(rowConstraint)
             panel.addArrangedSubview(row)
         }
+
+        let portNote = NSTextField(wrappingLabelWithString: backendNote)
+        portNote.font = .systemFont(ofSize: 10)
+        portNote.textColor = .tertiaryLabelColor
+        portNote.translatesAutoresizingMaskIntoConstraints = false
+        deferred.append(portNote.widthAnchor.constraint(equalTo: reaperBox.widthAnchor))
+        panel.addArrangedSubview(portNote)
 
         let gamepadLabel = NSTextField(labelWithString: "Gamepad role (NES-style play)")
         gamepadLabel.font = .systemFont(ofSize: 12, weight: .semibold)
@@ -363,7 +491,7 @@ final class ControllersTabView: NSView {
         return (panel, deferred)
     }
 
-    private func controlRow(for control: GunControl) -> (row: NSView, widthConstraint: NSLayoutConstraint) {
+    private func controlRow(for control: GunControl, binding: ReaperControlBinding?) -> (row: NSView, widthConstraint: NSLayoutConstraint) {
         let row = NSStackView()
         row.orientation = .vertical
         row.alignment = .leading
@@ -383,22 +511,52 @@ final class ControllersTabView: NSView {
         name.widthAnchor.constraint(equalToConstant: 170).isActive = true
         header.addArrangedSubview(name)
 
-        let inputs = NSTextField(labelWithString: control.defaultInputs.joined(separator: "  ·  "))
+        // Default inputs plus the captured raw input when rebound.
+        var inputLines = control.defaultInputs
+        if let raw = binding?.rawInput {
+            inputLines = ["Captured: \(raw.displayName)"] + inputLines
+        }
+        let inputs = NSTextField(labelWithString: inputLines.joined(separator: "  ·  "))
         inputs.font = .systemFont(ofSize: 11)
-        inputs.textColor = .secondaryLabelColor
+        inputs.textColor = binding?.rawInput != nil ? .labelColor : .secondaryLabelColor
         inputs.lineBreakMode = .byWordWrapping
         inputs.maximumNumberOfLines = 0
         inputs.translatesAutoresizingMaskIntoConstraints = false
         header.addArrangedSubview(inputs)
 
-        let ports = NSTextField(labelWithString: control.mamePorts.isEmpty ? "—" : control.mamePorts.joined(separator: ", "))
-        ports.font = .systemFont(ofSize: 11, weight: .medium)
-        ports.textColor = .labelColor
-        ports.translatesAutoresizingMaskIntoConstraints = false
-        ports.widthAnchor.constraint(equalToConstant: 150).isActive = true
-        header.addArrangedSubview(ports)
-
         row.addArrangedSubview(header)
+
+        // Button controls get a backend target popup and a rebind button.
+        if control.kind == .button {
+            let popup = NSPopUpButton()
+            popup.translatesAutoresizingMaskIntoConstraints = false
+            popup.target = self
+            popup.action = #selector(reaperPortChanged(_:))
+            let options = GunTargetCatalog.options(forBackend: selectedBackend)
+            popup.addItem(withTitle: "—")
+            popup.addItems(withTitles: options.map(\.label))
+            let selectedToken = binding?.target(forBackend: selectedBackend)
+                ?? (selectedBackend == "mame" ? ReaperBindingConfig.suggestedMAMEPort(for: control) : nil)
+            if let token = selectedToken,
+               let index = options.firstIndex(where: { $0.token == token }) {
+                popup.selectItem(at: index + 1)
+            }
+            header.addArrangedSubview(popup)
+
+            let rebindButton = NSButton()
+            rebindButton.title = "Rebind…"
+            rebindButton.bezelStyle = .rounded
+            rebindButton.target = self
+            rebindButton.action = #selector(reaperRebindClicked(_:))
+            rebindButton.translatesAutoresizingMaskIntoConstraints = false
+            header.addArrangedSubview(rebindButton)
+
+            if capturingControlID == control.id {
+                rebindButton.title = "Press a gun button…"
+                rebindButton.isEnabled = false
+            }
+            rebindRows.append((id: control.id, popup: popup, button: rebindButton))
+        }
 
         if let note = control.note {
             let noteLabel = NSTextField(wrappingLabelWithString: note)
@@ -408,5 +566,63 @@ final class ControllersTabView: NSView {
             row.addArrangedSubview(noteLabel)
         }
         return (row, widthConstraint)
+    }
+
+    // MARK: - Reaper rebinding
+
+    /// Rebuilds the Reaper panel rows so bindings and capture state show
+    /// up after every change.
+    private func rebuildReaperPanel() {
+        rebindRows.removeAll()
+        for view in reaperBox.arrangedSubviews {
+            reaperBox.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        let (panel, deferredConstraints) = buildReaperPanel()
+        reaperBox.addArrangedSubview(panel)
+        // The panel joins the stack before its width constraints activate:
+        // activating a constraint with no common ancestor raises.
+        NSLayoutConstraint.activate(deferredConstraints)
+    }
+
+    @objc private func reaperBackendChanged(_ sender: NSPopUpButton) {
+        guard sender.indexOfSelectedItem >= 0,
+              sender.indexOfSelectedItem < backendOptions.count else { return }
+        selectedBackend = backendOptions[sender.indexOfSelectedItem].id
+        rebuildReaperPanel()
+    }
+
+    @objc private func reaperPortChanged(_ sender: NSPopUpButton) {
+        guard let row = rebindRows.first(where: { $0.popup === sender }) else { return }
+        let options = GunTargetCatalog.options(forBackend: selectedBackend)
+        let token: String?
+        if sender.indexOfSelectedItem > 0, sender.indexOfSelectedItem - 1 < options.count {
+            token = options[sender.indexOfSelectedItem - 1].token
+        } else {
+            token = nil
+        }
+        reaperBindings.controls[row.id, default: ReaperControlBinding()].setTarget(token, forBackend: selectedBackend)
+        delegate?.controllersTabMarkDirty()
+    }
+
+    @objc private func reaperRebindClicked(_ sender: NSButton) {
+        guard let row = rebindRows.first(where: { $0.button === sender }) else { return }
+        guard captureSession == nil else { return }
+        capturingControlID = row.id
+        rebuildReaperPanel()
+        let session = RebindCaptureSession()
+        captureSession = session
+        session.onCapture = { [weak self] input in
+            guard let self else { return }
+            self.captureSession = nil
+            let controlID = self.capturingControlID
+            self.capturingControlID = nil
+            if let controlID, let input {
+                self.reaperBindings.controls[controlID, default: ReaperControlBinding()].rawInput = input
+                self.delegate?.controllersTabMarkDirty()
+            }
+            self.rebuildReaperPanel()
+        }
+        session.start()
     }
 }

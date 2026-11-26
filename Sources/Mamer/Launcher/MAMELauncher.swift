@@ -1,15 +1,33 @@
 import Foundation
 
-/// Spawns MAME for a rom and reports when the game process exits.
+/// Shims created for a running game, captured by the launcher's argument
+/// builder. A separate object so the closure can own the mutable state
+/// without capturing the launcher during its own initialization.
+final class MAMELaunchShimState: @unchecked Sendable {
+    /// Symlink created for the running game's media file, removed when the
+    /// process exits. Only set when the file name does not match the set name.
+    var activeShim: URL?
+    /// Directory holding the active shim; prepended to the rompath of the
+    /// running game's launch.
+    var activeShimDir: String?
+
+    func clear() {
+        activeShim = nil
+        activeShimDir = nil
+    }
+}
+
+/// Spawns MAME for a rom and reports when the game process exits. All
+/// process wiring lives in `ProcessGameLauncher`; this type contributes the
+/// MAME-specific launch strategy: argument building (rompath, ctrlr, light
+/// gun args), the rom shim, the SDL/calibration environment and shim
+/// cleanup.
 @MainActor
 final class MAMELauncher: GameLauncher {
-    private let executable: String
+    private let launcher: ProcessGameLauncher
     private let extraArgs: [String]
     private let lightgunExtraArgs: [String]
     private let romPath: [String]
-    /// Runs before spawning, for assets the configured args rely on (e.g. the
-    /// generated fallback bezel when `-fallback_artwork` is configured).
-    private let prepareForLaunch: (() -> Void)?
     /// Decides whether a game's launch passes the Mamer ctrlr file. The
     /// provider wires the layered mapping system in: true for games whose
     /// controller kinds participate, or that carry a per-game override.
@@ -18,14 +36,16 @@ final class MAMELauncher: GameLauncher {
     /// provider through env vars, so gun aim covers the screen edge to
     /// edge. Keyed by gun slot.
     private let gunCalibration: [Int: GunCalibrationConfig]?
-    private let processLauncher: ProcessLaunching
-    /// Symlink created for the running game's media file, removed when the
-    /// process exits. Only set when the file name does not match the set name.
-    private var activeShim: URL?
-    var onTermination: (() -> Void)?
+    private let shimState = MAMELaunchShimState()
+    private let fileSystem: FileSystem
 
-    var isRunning: Bool { processLauncher.isRunning }
-    var launchedPID: Int32? { processLauncher.launchedPID }
+    var onTermination: (() -> Void)? {
+        get { launcher.onTermination }
+        set { launcher.onTermination = newValue }
+    }
+
+    var isRunning: Bool { launcher.isRunning }
+    var launchedPID: Int32? { launcher.launchedPID }
 
     init(
         executable: String,
@@ -35,27 +55,82 @@ final class MAMELauncher: GameLauncher {
         prepareForLaunch: (() -> Void)? = nil,
         ctrlrApplicable: @escaping (GameDefinition) -> Bool = { _ in false },
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
-        processLauncher: ProcessLaunching = ProcessLauncherImpl()
+        processLauncher: ProcessLaunching = ProcessLauncherImpl(),
+        fileSystem: FileSystem = DefaultFileSystem()
     ) {
-        self.executable = executable
         self.extraArgs = extraArgs
         self.lightgunExtraArgs = lightgunExtraArgs
         self.romPath = romPath
-        self.prepareForLaunch = prepareForLaunch
         self.ctrlrApplicable = ctrlrApplicable
         self.gunCalibration = gunCalibration
-        self.processLauncher = processLauncher
+        self.fileSystem = fileSystem
+
+        // Build the strategy closures from locals only (the shim state
+        // carries the mutable part), so nothing captures self before the
+        // launcher property is initialized.
+        let args = extraArgs
+        let lightArgs = lightgunExtraArgs
+        let paths = romPath
+        let ctrlr = ctrlrApplicable
+        let shimState = self.shimState
+        let calibration = gunCalibration
+        let fs = fileSystem
+        self.launcher = ProcessGameLauncher(
+            executable: executable,
+            label: "MAME",
+            buildArguments: { game, lightGuns in
+                MAMELauncher.arguments(
+                    game: game,
+                    lightGuns: lightGuns,
+                    shimRomPath: shimState.activeShimDir,
+                    romPath: paths,
+                    extraArgs: args,
+                    lightgunExtraArgs: lightArgs,
+                    ctrlrApplicable: ctrlr
+                )
+            },
+            buildEnvironment: { _, _ in
+                MAMELauncher.environment(gunCalibration: calibration)
+            },
+            prepareForLaunch: prepareForLaunch,
+            cleanup: {
+                MAMELauncher.cleanupShim(shimState, fileSystem: fs)
+            },
+            processLauncher: processLauncher
+        )
     }
 
     /// Argument list for a launch, factored out so tests can cover it
     /// without spawning a process. `shimRomPath` is a directory holding a
     /// symlink named after the set; it is searched before the configured
-    /// rom paths.
+    /// rom paths. When omitted, the shim is created (and remembered for
+    /// cleanup) for this game.
     ///
     /// Games the mapping system applies to get the Mamer ctrlr so each
     /// player's slot binds its own physical controller. A user-supplied
     /// `-ctrlr` in the configured args wins.
     func buildArguments(game: GameDefinition, lightGuns: Bool, shimRomPath: String? = nil) -> [String] {
+        Self.arguments(
+            game: game,
+            lightGuns: lightGuns,
+            shimRomPath: shimRomPath,
+            romPath: romPath,
+            extraArgs: extraArgs,
+            lightgunExtraArgs: lightgunExtraArgs,
+            ctrlrApplicable: ctrlrApplicable
+        )
+    }
+
+    /// Pure argument builder shared by the launch strategy and tests.
+    static func arguments(
+        game: GameDefinition,
+        lightGuns: Bool,
+        shimRomPath: String?,
+        romPath: [String],
+        extraArgs: [String],
+        lightgunExtraArgs: [String],
+        ctrlrApplicable: (GameDefinition) -> Bool
+    ) -> [String] {
         var args: [String] = []
         var paths = romPath
         if let shimRomPath {
@@ -95,38 +170,31 @@ final class MAMELauncher: GameLauncher {
         let fileBase = game.mediaURL.deletingPathExtension().lastPathComponent
         guard fileBase != game.shortName else { return nil }
         guard game.mediaURL.pathExtension.lowercased() == "zip" else { return nil }
-        let fm = FileManager.default
-        guard fm.fileExists(atPath: game.mediaURL.path) else { return nil }
-        let dir = fm.temporaryDirectory.appendingPathComponent("MamerLaunchShims", isDirectory: true)
+        guard fileSystem.fileExists(atPath: game.mediaURL.path) else { return nil }
+        let dir = fileSystem.temporaryDirectory.appendingPathComponent("MamerLaunchShims", isDirectory: true)
         let link = dir.appendingPathComponent("\(game.shortName).zip")
         do {
-            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            if fm.fileExists(atPath: link.path) {
-                try fm.removeItem(at: link)
+            try fileSystem.createDirectory(at: dir, withIntermediateDirectories: true)
+            if fileSystem.fileExists(atPath: link.path) {
+                try fileSystem.removeItem(at: link)
             }
-            try fm.createSymbolicLink(at: link, withDestinationURL: game.mediaURL)
+            try fileSystem.createSymbolicLink(at: link, withDestinationURL: game.mediaURL)
         } catch {
             NSLog("MAMELauncher: failed to create launch shim for %@: %@", game.id, error.localizedDescription)
             return nil
         }
-        activeShim = link
+        shimState.activeShim = link
+        shimState.activeShimDir = dir.path
         return dir.path
     }
 
-    private func cleanupShim() {
-        guard let link = activeShim else { return }
-        try? FileManager.default.removeItem(at: link)
-        activeShim = nil
+    private static func cleanupShim(_ state: MAMELaunchShimState, fileSystem: FileSystem) {
+        guard let link = state.activeShim else { return }
+        try? fileSystem.removeItem(at: link)
+        state.clear()
     }
 
-    @discardableResult
-    func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
-        guard !processLauncher.isRunning else { return false }
-        let exeURL = URL(fileURLWithPath: executable)
-        // Generate any assets the configured arguments reference before MAME
-        // looks them up.
-        prepareForLaunch?()
-        let shimRomPath = makeRomShim(for: game)
+    static func environment(gunCalibration: [Int: GunCalibrationConfig]?) -> [String: String] {
         // SDL3 on macOS keeps the title bar in native Space fullscreen;
         // this hint makes fullscreen a borderless window on the current
         // desktop instead, which MAME renders chrome-free.
@@ -141,28 +209,19 @@ final class MAMELauncher: GameLauncher {
                 env.merge(calibration.environment(slot: slot), uniquingKeysWith: { _, new in new })
             }
         }
-        let onFailure: @MainActor (Error) -> Void = { [weak self] _ in
-            // A failed spawn is a failed launch: restore the owner's state
-            // the same way a normal exit does.
-            self?.cleanupShim()
-            self?.onTermination?()
-        }
-        return processLauncher.launch(
-            executable: exeURL,
-            arguments: buildArguments(game: game, lightGuns: lightGuns, shimRomPath: shimRomPath),
-            workingDirectory: nil,
-            environment: env,
-            label: "MAME",
-            onTermination: { [weak self] in
-                self?.cleanupShim()
-                self?.onTermination?()
-            },
-            onFailure: onFailure
-        )
+        return env
+    }
+
+    @discardableResult
+    func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
+        // Build the shim before delegating: the argument builder reads the
+        // shim directory inside the shared launcher, and the shim must
+        // exist (and be remembered) before it is referenced.
+        _ = makeRomShim(for: game)
+        return launcher.launch(game, lightGuns: lightGuns)
     }
 
     func terminate() {
-        processLauncher.terminate()
+        launcher.terminate()
     }
 }
-

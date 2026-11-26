@@ -53,24 +53,9 @@ final class MediaScannerImpl: MediaScanning {
         var media: [ScannedMedia] = []
 
         for dirConfig in directories {
-            let dirURL = URL(fileURLWithPath: (dirConfig.path as NSString).expandingTildeInPath)
-            let files: [URL]
-            do {
-                files = try fs.contentsOfDirectory(
-                    at: dirURL,
-                    includingPropertiesForKeys: [.isRegularFileKey],
-                    options: [.skipsHiddenFiles]
-                )
-            } catch {
-                let nsError = error as NSError
-                if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError {
-                    NSLog("%@: %@ directory is missing: %@", label, directoryKind, dirURL.path)
-                } else {
-                    NSLog("%@: cannot read %@ directory %@: %@", label, directoryKind, dirURL.path, error.localizedDescription)
-                }
+            guard let files = listDirectory(dirConfig, label: label, kind: directoryKind, resourceKey: .isRegularFileKey) else {
                 continue
             }
-
             for file in files where extensions.contains(file.pathExtension.lowercased()) {
                 media.append(ScannedMedia(directory: dirConfig, url: file))
             }
@@ -87,29 +72,42 @@ final class MediaScannerImpl: MediaScanning {
         var media: [ScannedMedia] = []
 
         for dirConfig in directories {
-            let dirURL = URL(fileURLWithPath: (dirConfig.path as NSString).expandingTildeInPath)
-            let folders: [URL]
-            do {
-                folders = try fs.contentsOfDirectory(
-                    at: dirURL,
-                    includingPropertiesForKeys: [.isDirectoryKey],
-                    options: [.skipsHiddenFiles]
-                )
-            } catch {
-                let nsError = error as NSError
-                if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError {
-                    NSLog("%@: media directory is missing: %@", label, dirURL.path)
-                } else {
-                    NSLog("%@: cannot read media directory %@: %@", label, dirURL.path, error.localizedDescription)
-                }
+            guard let folders = listDirectory(dirConfig, label: label, kind: "media", resourceKey: .isDirectoryKey) else {
                 continue
             }
-
             for folder in folders where isGame(folder) {
                 media.append(ScannedMedia(directory: dirConfig, url: folder))
             }
         }
 
         return media
+    }
+
+    /// Lists one configured directory, logging unreadable/missing ones with
+    /// the caller's labels and returning nil so the scan continues. Shared
+    /// by `scan` and `scanFolders` so enumeration and error handling cannot
+    /// drift apart.
+    private func listDirectory(
+        _ dirConfig: MediaDirectoryConfig,
+        label: String,
+        kind: String,
+        resourceKey: URLResourceKey
+    ) -> [URL]? {
+        let dirURL = URL(fileURLWithPath: (dirConfig.path as NSString).expandingTildeInPath)
+        do {
+            return try fs.contentsOfDirectory(
+                at: dirURL,
+                includingPropertiesForKeys: [resourceKey],
+                options: [.skipsHiddenFiles]
+            )
+        } catch {
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain && nsError.code == NSFileReadNoSuchFileError {
+                NSLog("%@: %@ directory is missing: %@", label, kind, dirURL.path)
+            } else {
+                NSLog("%@: cannot read %@ directory %@: %@", label, kind, dirURL.path, error.localizedDescription)
+            }
+            return nil
+        }
     }
 }

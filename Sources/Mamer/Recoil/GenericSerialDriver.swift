@@ -82,7 +82,7 @@ final class GenericSerialDriver: LightGunDriver {
             }
     }
 
-    func makeDevice(descriptor: GunDeviceDescriptor, baudRate: Int) -> LightGunDevice {
+    func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
         GenericSerialDevice(descriptor: descriptor, baudRate: baudRate, spec: spec)
     }
 }

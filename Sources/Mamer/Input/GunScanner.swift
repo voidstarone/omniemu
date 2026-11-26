@@ -1,5 +1,6 @@
 import Foundation
 import IOKit.hid
+import GunCalibrationLib
 
 /// One light-gun-related device found on the USB bus, with the identity
 /// the Preferences Controllers tab shows. Physical guns and MamerGunHID

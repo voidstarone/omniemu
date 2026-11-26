@@ -21,6 +21,7 @@ final class FeaturesTabView: NSView {
     private let downloadArtworkButton = NSButton()
     private let pinCursorButton = NSButton()
     private let gunDaemonButton = NSButton()
+    private let gunCursorButton = NSButton()
     private let cabinetScreenField = NSTextField()
     private let calibrateGunsButton = NSButton()
     private let calibrateMAMEAimButton = NSButton()
@@ -51,6 +52,7 @@ final class FeaturesTabView: NSView {
         configureCheckbox(downloadArtworkButton, title: "Download missing artwork")
         configureCheckbox(pinCursorButton, title: "Pin system cursor when guns move")
         configureCheckbox(gunDaemonButton, title: "Gun daemon (virtual HID devices)")
+        configureCheckbox(gunCursorButton, title: "Gun controls system cursor")
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -142,6 +144,12 @@ final class FeaturesTabView: NSView {
         gunDaemonNote.textColor = .secondaryLabelColor
         gunDaemonNote.translatesAutoresizingMaskIntoConstraints = false
         PrefsLayout.addFullWidth(gunDaemonNote, to: stack)
+        PrefsLayout.addFullWidth(gunCursorButton, to: stack)
+        let gunCursorNote = NSTextField(wrappingLabelWithString: "Explicit opt-in: lets the gunwarp tool warp the system cursor to the gun's aim. The watchdog daemon kills the tool the moment a gun is unplugged or this is off, so it can never pin the cursor. Needs Gun daemon above.")
+        gunCursorNote.font = .systemFont(ofSize: 11)
+        gunCursorNote.textColor = .secondaryLabelColor
+        gunCursorNote.translatesAutoresizingMaskIntoConstraints = false
+        PrefsLayout.addFullWidth(gunCursorNote, to: stack)
 
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -181,6 +189,7 @@ final class FeaturesTabView: NSView {
         downloadArtworkButton.state = config.downloadArtwork ? .on : .off
         pinCursorButton.state = config.pinSystemCursor ? .on : .off
         gunDaemonButton.state = config.gunDaemonEnabled ? .on : .off
+        gunCursorButton.state = config.gunCursorEnabled ? .on : .off
         cabinetScreenField.stringValue = String(config.cabinetScreenIndex)
         let mappings = config.mameMappings ?? MAMEMappingConfig()
         fightP1JoyField.stringValue = String(mappings.fightPad.player1Index)
@@ -200,6 +209,7 @@ final class FeaturesTabView: NSView {
     var downloadArtwork: Bool { downloadArtworkButton.state == .on }
     var pinSystemCursor: Bool { pinCursorButton.state == .on }
     var gunDaemonEnabled: Bool { gunDaemonButton.state == .on }
+    var gunCursorEnabled: Bool { gunCursorButton.state == .on }
     var cabinetScreen: String { cabinetScreenField.stringValue }
     var fightP1Joy: String { fightP1JoyField.stringValue }
     var fightP2Joy: String { fightP2JoyField.stringValue }
@@ -212,6 +222,9 @@ final class FeaturesTabView: NSView {
         recoilPortField.isEnabled = recoilOn
         let sindenOn = sindenEnabledButton.state == .on
         sindenThicknessField.isEnabled = sindenOn
+        // Cursor control by the gun only makes sense through the virtual
+        // devices the daemon publishes.
+        gunCursorButton.isEnabled = gunDaemonButton.state == .on
     }
 
     @objc private func featureToggled(_ sender: NSButton) {

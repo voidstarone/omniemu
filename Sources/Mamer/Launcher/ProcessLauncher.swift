@@ -59,7 +59,13 @@ final class ProcessLauncherImpl: ProcessLaunching {
         }
         process.terminationHandler = { [weak self] _ in
             Task { @MainActor in
-                self?.process = nil
+                // The process this handler belongs to, not whatever
+                // `self.process` is now: a relaunch can replace the stored
+                // process between the exit and this hop, and the stale
+                // handler must not clear (or report termination for) the
+                // live one.
+                guard let self, self.process === process else { return }
+                self.process = nil
                 onTermination()
             }
         }
@@ -69,7 +75,11 @@ final class ProcessLauncherImpl: ProcessLaunching {
             try process.run()
             return true
         } catch {
-            self.process = nil
+            // run() failed, so no termination will ever arrive; clear only
+            // if the stored process is still this one.
+            if self.process === process {
+                self.process = nil
+            }
             NSLog("Failed to launch %@: %@", label, error.localizedDescription)
             onFailure(error)
             return false

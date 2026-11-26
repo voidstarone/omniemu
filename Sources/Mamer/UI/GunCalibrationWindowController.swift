@@ -108,10 +108,16 @@ final class GunCalibrationWindowController: NSWindowController {
 
     private func handleTrigger(_ cursor: CursorState) {
         guard cursor.id != 0 else { return } // never the system mouse
-        if let gunA = gunACursor, step >= Self.targets.count {
-            // Second pass: only the other gun counts.
-            guard cursor.id != gunA.id else { return }
-        } else if gunACursor == nil {
+        if let gunA = gunACursor {
+            if step < Self.targets.count {
+                // First pass belongs to the gun that started it; a stray
+                // shot from the other gun must not be sampled.
+                guard cursor.id == gunA.id else { return }
+            } else {
+                // Second pass: only the other gun counts.
+                guard cursor.id != gunA.id else { return }
+            }
+        } else {
             gunACursor = cursor
         }
         // The pass's first shot dismisses its player banner.
@@ -155,13 +161,10 @@ final class GunCalibrationWindowController: NSWindowController {
 
     private func finish() {
         guard let gunA = gunACursor else { return }
-        guard let configA = makeConfig(from: Array(samples[0..<Self.targets.count])) else {
-            // Out-of-order samples: restart the whole sequence.
-            step = 0
-            samples.removeAll()
-            gunACursor = nil
-            showTarget()
-            overlay.message = "Samples out of order — starting over. \(overlay.message)"
+        let passA = Array(samples[0..<Self.targets.count])
+        guard let configA = makeConfig(from: passA) else {
+            // Invalid samples: restart the whole sequence.
+            restart(message: failureMessage(for: passA))
             return
         }
         if let gunB = cursors.cursors.first(where: { $0.id != 0 && $0.id != gunA.id }) {
@@ -169,13 +172,10 @@ final class GunCalibrationWindowController: NSWindowController {
                 overlay.message = "Gun slots could not be identified (gun names: \(gunA.name), \(gunB.name)). Press Esc to cancel."
                 return
             }
-            guard let configB = makeConfig(from: Array(samples[Self.targets.count..<Self.targets.count * 2])) else {
-                // Out-of-order samples: restart the whole two-gun sequence.
-                step = 0
-                samples.removeAll()
-                gunACursor = nil
-                showTarget()
-                overlay.message = "Samples out of order — starting over. \(overlay.message)"
+            let passB = Array(samples[Self.targets.count..<Self.targets.count * 2])
+            guard let configB = makeConfig(from: passB) else {
+                // Invalid samples: restart the whole two-gun sequence.
+                restart(message: failureMessage(for: passB))
                 return
             }
             tearDown()
@@ -193,6 +193,29 @@ final class GunCalibrationWindowController: NSWindowController {
         tearDown()
         NSCursor.unhide()
         onFinish([slotA: configA])
+    }
+
+    /// Clears the session and shows the first target again.
+    private func restart(message: String) {
+        step = 0
+        samples.removeAll()
+        gunACursor = nil
+        showTarget()
+        overlay.message = "\(message) \(overlay.message)"
+    }
+
+    /// What to tell the user when a pass's samples fail validation. All four
+    /// samples landing on the same point means the cursor's axes are frozen
+    /// (a stale dext generation holding the gun reports buttons but not
+    /// fresh positions) — replugging is the remedy, not re-aiming.
+    private func failureMessage(for passSamples: [(x: Double, y: Double)]) -> String {
+        let xs = passSamples.map(\.x)
+        let ys = passSamples.map(\.y)
+        if let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max(),
+           maxX - minX < 0.005, maxY - minY < 0.005 {
+            return "Gun position is not tracking (frozen axes) — unplug both guns, plug them back in, then restart calibration."
+        }
+        return "Samples out of order — starting over."
     }
 
     /// Bounds from one pass's four samples, nil when the order is wrong.

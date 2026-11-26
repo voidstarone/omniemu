@@ -14,12 +14,13 @@ import Foundation
 ///
 /// NOTE (possible future work): the manual also defines "ZJ" (switch the
 /// gun to joystick/gamepad mode) and "ZM" (switch back to mouse +
-/// keyboard), plus "ZR" (LED auto control). The Reaper's mode switch is
-/// otherwise manual (hold start + stick right 3 s) and is NOT remembered
-/// across power cycles, so RecoilSession could send ZJ when launching
-/// NES-style games and ZM after — enabling the gun as an NES pad
-/// automatically. Not implemented yet; the gun-mode state is per device,
-/// so a session would need to track and restore it.
+/// keyboard). "ZR" (LED auto control) is implemented as `.ledAuto` and
+/// used by GunSerialController's fire-lights mode. The Reaper's mode
+/// switch is otherwise manual (hold start + stick right 3 s) and is NOT
+/// remembered across power cycles, so RecoilSession could send ZJ when
+/// launching NES-style games and ZM after — enabling the gun as an NES
+/// pad automatically. Not implemented yet; the gun-mode state is per
+/// device, so a session would need to track and restore it.
 enum RS3Command: Equatable, Sendable {
     /// "ZS" — enter external control mode (serial commands take over).
     case enterExternalControl
@@ -33,6 +34,9 @@ enum RS3Command: Equatable, Sendable {
     case slideReturn
     /// "ZZ" — rumble motor rotates once (damage feedback).
     case rumble
+    /// "ZR" — LED auto control: firmware takes the LEDs back and animates
+    /// the fire lights on trigger pulls. Idle LEDs are dark in this mode.
+    case ledAuto
     /// "ZW" — 16:9 screen mode.
     case screen16x9
     /// "ZN" — 4:3 screen mode.
@@ -47,6 +51,7 @@ enum RS3Command: Equatable, Sendable {
         case .slideBack: return Self.ascii("Z0")
         case .slideReturn: return Self.ascii("Z6")
         case .rumble: return Self.ascii("ZZ")
+        case .ledAuto: return Self.ascii("ZR")
         case .screen16x9: return Self.ascii("ZW")
         case .screen4x3: return Self.ascii("ZN")
         }

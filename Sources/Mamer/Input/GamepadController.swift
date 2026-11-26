@@ -33,8 +33,8 @@ final class GamepadController {
 
     /// Excludes the seized real guns (daemon mode) from HID navigation
     /// candidates. Virtual gun devices are always excluded.
-    func setExcludedGunPIDs(_ excludeReal: Bool) {
-        hid.excludeRealGunPIDs = excludeReal
+    func setRealGunsExcluded(_ excluded: Bool) {
+        hid.excludeRealGunPIDs = excluded
     }
 
     func stop() {

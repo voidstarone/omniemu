@@ -42,6 +42,125 @@ final class MAMECtrlrConfigTests: XCTestCase {
         XCTAssertFalse(text.contains("GUNCODE_1_X"))
     }
 
+    /// Reaper rebindings add port rows while the trigger's BUTTON1 row
+    /// always stays. Mouse-button controls drive the GUNCODE device;
+    /// key-based controls (reload) have no GUNCODE token and are skipped.
+    func testContentsBindsReboundReaperButtonPorts() {
+        var bindings = ReaperBindingConfig()
+        bindings.controls["sideButton"] = ReaperControlBinding(targets: ["mame": "BUTTON2"])
+        bindings.controls["magazineButton"] = ReaperControlBinding(targets: ["mame": "BUTTON3"])
+        bindings.controls["reloadButton"] = ReaperControlBinding(targets: ["mame": "START"])
+        let text = MAMECtrlrConfig.contents(
+            system: MAMEMappingConfig(),
+            games: [:],
+            reaperBindings: bindings
+        )
+        XCTAssertTrue(text.contains("P1_BUTTON1"))
+        XCTAssertTrue(text.contains("GUNCODE_1_BUTTON2"))
+        XCTAssertTrue(text.contains("GUNCODE_2_BUTTON3"))
+        // Reload is key-based and no gun stick is pinned: no START row.
+        XCTAssertFalse(text.contains("P1_START1"))
+    }
+
+    /// A captured mouse button can drive any MAME port: binding the
+    /// magazine button (captured as Button 3) to COIN1 emits
+    /// P1_COIN1 ← GUNCODE_1_BUTTON3.
+    func testContentsBindsGunButtonToCoinAndStart() {
+        var bindings = ReaperBindingConfig()
+        bindings.controls["magazineButton"] = ReaperControlBinding(
+            rawInput: RawGunInput(kind: .button, usage: 3),
+            targets: ["mame": "COIN"]
+        )
+        bindings.controls["sideButton"] = ReaperControlBinding(
+            rawInput: RawGunInput(kind: .button, usage: 2),
+            targets: ["mame": "START"]
+        )
+        let text = MAMECtrlrConfig.contents(
+            system: MAMEMappingConfig(),
+            games: [:],
+            reaperBindings: bindings
+        )
+        XCTAssertTrue(text.contains("<port type=\"P1_COIN1\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON3</newseq>"))
+        XCTAssertTrue(text.contains("<port type=\"P1_START1\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON2</newseq>"))
+        XCTAssertTrue(text.contains("<port type=\"P2_START2\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_2_BUTTON2</newseq>"))
+        XCTAssertTrue(text.contains("<port type=\"P2_COIN2\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_2_BUTTON3</newseq>"))
+    }
+
+    /// The pedal works out of the box: with zero rebindings the ctrlr
+    /// binds BUTTON2 (the port Time Crisis names "Pedal") to the gun's
+    /// second button, plus the trigger on BUTTON1.
+    func testContentsBindsPedalByDefault() {
+        let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: [:])
+        XCTAssertTrue(text.contains("<port type=\"P1_BUTTON1\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON1</newseq>"))
+        XCTAssertTrue(text.contains("<port type=\"P1_BUTTON2\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON2</newseq>"))
+        XCTAssertTrue(text.contains("<port type=\"P2_BUTTON2\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_2_BUTTON2</newseq>"))
+        XCTAssertTrue(text.contains("<port type=\"P1_BUTTON3\">"))
+    }
+
+    /// Defaults are not force-binds: explicitly unbinding a control
+    /// (empty target) removes its port row, so a game that uses BUTTON2
+    /// for something else keeps it free.
+    func testContentsRespectsExplicitUnbind() {
+        var bindings = ReaperBindingConfig()
+        bindings.controls["sideButton"] = ReaperControlBinding(targets: ["mame": ""])
+        let text = MAMECtrlrConfig.contents(
+            system: MAMEMappingConfig(),
+            games: [:],
+            reaperBindings: bindings
+        )
+        // The gun's BUTTON2 sequence must be gone (fight-stick rows may
+        // still carry their own JOYCODE BUTTON2 lines).
+        XCTAssertFalse(text.contains("GUNCODE_1_BUTTON2"))
+        XCTAssertTrue(text.contains("GUNCODE_1_BUTTON1"))
+    }
+
+    /// Front barrel (key-based) defaults to START1 through the gun's
+    /// virtual stick, but only once Detect pinned the stick JOYCODEs —
+    /// without the pinning, no stick sequence is emitted.
+    func testFrontBarrelBindsStartThroughGunStick() {
+        var mappings = MAMEMappingConfig()
+        let textWithoutSticks = MAMECtrlrConfig.contents(
+            system: mappings,
+            games: [:],
+            reaperBindings: ReaperBindingConfig()
+        )
+        XCTAssertFalse(textWithoutSticks.contains("START1"))
+
+        mappings.gunSticks = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
+        let text = MAMECtrlrConfig.contents(
+            system: mappings,
+            games: [:],
+            reaperBindings: ReaperBindingConfig()
+        )
+        XCTAssertTrue(text.contains("<port type=\"P1_START1\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">JOYCODE_3_BUTTON4</newseq>"))
+        XCTAssertTrue(text.contains("<port type=\"P2_START2\">"))
+        XCTAssertTrue(text.contains("<newseq type=\"standard\">JOYCODE_4_BUTTON4</newseq>"))
+    }
+
+    /// Targets for other backends never leak into the MAME ctrlr file.
+    func testContentsIgnoresOtherBackendTargets() {
+        var bindings = ReaperBindingConfig()
+        bindings.controls["trigger"] = ReaperControlBinding(
+            rawInput: RawGunInput(kind: .button, usage: 1),
+            targets: ["mame": "BUTTON1", "pcsx2": "Cross"]
+        )
+        let text = MAMECtrlrConfig.contents(
+            system: MAMEMappingConfig(),
+            games: [:],
+            reaperBindings: bindings
+        )
+        XCTAssertTrue(text.contains("GUNCODE_1_BUTTON1"))
+        XCTAssertFalse(text.contains("Cross"))
+    }
+
     func testContentsKeepsKeyboardDefaultsForStickPorts() {
         let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: [:])
         // Player 1 stick and buttons keep MAME's keyboard defaults.
