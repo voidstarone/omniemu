@@ -58,6 +58,8 @@ public final class CalibrationService {
         switch command {
         case .start(let screenIndex):
             display.present(screenIndex: screenIndex)
+        case .dismiss:
+            display.present(screenIndex: nil)
         case .quit:
             shutdown()
         }

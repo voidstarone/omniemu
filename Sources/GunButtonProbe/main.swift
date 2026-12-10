@@ -231,8 +231,12 @@ final class GunButtonProbe: @unchecked Sendable {
             return "Button \(usage)"
         case 0x01 where usage == 0x39:
             return hatName(for: value)
+        case 0x01 where usage >= 0x90 && usage <= 0x93:
+            return ["DPadUp", "DPadDown", "DPadRight", "DPadLeft"][Int(usage - 0x90)]
         case 0x01 where usage == 0x30 || usage == 0x31:
             return nil // aim axes; suppressed, this tool is for buttons
+        case 0x01 where usage == 0x33 || usage == 0x34:
+            return nil // spring-stick deflection axes; not buttons either
         default:
             return String(format: "page 0x%02X usage 0x%02X = %d", usagePage, usage, value)
         }

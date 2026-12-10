@@ -58,6 +58,67 @@ final class DuckStationGameDBTests: XCTestCase {
         XCTAssertEqual(db.genre(serial: nil, title: "Rayman"), "Action - Platform")
     }
 
+    // MARK: - gamedb.yaml serial resolution
+
+    /// Builds a gamedb.yaml-shaped fixture. Real files hold two entries per
+    /// line of interest: a serial key at column zero, then saveName.
+    private func makeGameDBYaml() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mamer-duck-\(UUID().uuidString).yaml")
+        let yaml = """
+        SLUS-00481:
+          name: "Point Blank"
+          saveName: "Point Blank (USA)"
+          controllers:
+            - DigitalController
+            - GunCon
+        SLES-01137:
+          name: "Point Blank"
+          saveName: "Point Blank (Europe) (En,Fr,De)"
+        SCUS-94163:
+          name: "Tekken 3"
+          saveName: "Tekken 3 (USA)"
+        """
+        try yaml.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    @MainActor
+    func testSerialByTitleAndRegion() throws {
+        let url = try makeGameDBYaml()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let db = DuckStationGameDB(candidates: [url])
+        XCTAssertEqual(db.serial(title: "Point Blank", region: "USA"), "SLUS-00481")
+        XCTAssertEqual(db.serial(title: "Point Blank", region: "Europe"), "SLES-01137")
+    }
+
+    @MainActor
+    func testSerialByTitlePrefixWhenRegionUnknown() throws {
+        let url = try makeGameDBYaml()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let db = DuckStationGameDB(candidates: [url])
+        XCTAssertNotNil(db.serial(title: "Tekken 3", region: nil))
+        XCTAssertNil(db.serial(title: "Unknown Game", region: nil))
+        XCTAssertNil(db.serial(title: nil, region: "USA"))
+    }
+
+    @MainActor
+    func testSerialIndexParserSkipsNonSerialKeysAndNestedLines() {
+        var index: [String: String] = [:]
+        DuckStationGameDB.parseSerialIndex(from: """
+        SLUS-00481:
+          name: "Point Blank"
+          saveName: "Point Blank (USA)"
+          metadata:
+            publisher: "Namco"
+        not-a-serial:
+          saveName: "Ignored"
+        """, into: &index)
+        XCTAssertEqual(index, ["point blank (usa)": "SLUS-00481"])
+    }
+
     @MainActor
     func testSerialBeatsTitle() throws {
         let url = try makeDatabase()

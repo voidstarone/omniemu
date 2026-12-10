@@ -1,29 +1,60 @@
 import AppKit
 import IOKit.hid
 import GunCalibrationLib
+import OnGunCalibrationLib
 
-/// Presents the fullscreen calibration screen on the cabinet display and
-/// runs one gun at a time through the four-bullseye crosshair setting
-/// sequence from the Retro Shooter manual. Gun triggers arrive over raw
-/// HID; every physical light gun `GunModel` knows (RetroShooter and RS3
-/// Reaper, any PID) is monitored, and each gun is keyed by its PID, so a
-/// gun that reboots over USB mid-calibration keeps its session.
+/// Presents the fullscreen on-gun calibration screen on the cabinet
+/// display and runs one gun at a time through its family's target
+/// sequence. Gun triggers arrive over raw HID; every physical light gun
+/// `GunModel` knows is monitored, keyed by PID.
+///
+/// The protocol each gun speaks comes from `OnGunCalibrationRegistry`:
+/// the gun samples its own camera when the host reports a shot and stores
+/// its mapping on save. Only families with a backend can be calibrated
+/// here (today: RetroShooter); other guns are reported as unsupported.
+/// Esc, quitting or the backend's timeout abort the run, which leaves the
+/// gun's stored calibration untouched.
 @MainActor
 final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, CalibrationOverlayDisplaying {
+    /// The gun being calibrated.
+    private struct ActiveRun {
+        let pid: Int32
+        let label: String
+        let session: OnGunCalibrationSession
+    }
+
     private var windowPresented = false
     private var screenIndex = 0
     private let monitor = GunTriggerMonitor()
+    private let registry: OnGunCalibrationRegistry
 
-    /// Session per gun PID; survives the gun's post-calibration USB reboot.
-    private var sessions: [Int32: CalibrationSession] = [:]
+    private var seenPIDs: Set<Int32> = []
+    /// Guns whose turn was skipped with the side button in this showing.
+    private var skippedPIDs: Set<Int32> = []
     private var completedPIDs: Set<Int32> = []
-    private var activePID: Int32?
+    private var active: ActiveRun?
+    private var timeout: Task<Void, Never>?
+    /// True while the backend's "saving" screen is up; triggers are ignored.
+    private var saving = false
+    private var failure: String?
+    /// Each gun's raw aim, drawn while no gun is calibrating so the result
+    /// can be checked: after a good calibration the crosshair sits under
+    /// the barrel everywhere on the screen.
+    private var crosshairs: [Int32: (x: Double, y: Double)] = [:]
+    /// Called after the overlay hides (Esc); the standalone CLI exits here.
+    var onDismiss: (() -> Void)?
+    /// True once any gun saved a calibration in this process.
+    var savedAny: Bool { !completedPIDs.isEmpty }
 
-    init() {
+    init(registry: OnGunCalibrationRegistry = .standard()) {
+        self.registry = registry
         let window = CalibrationWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
-        window.level = .normal
+        // A borderless window over the whole screen at screen-saver level,
+        // not native full screen: a full-screen Space outlives orderOut and
+        // a helper that macOS declines to activate stays behind Mamer.
+        window.level = .screenSaver
         window.backgroundColor = .black
-        window.collectionBehavior = [.fullScreenPrimary, .canJoinAllSpaces]
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.acceptsMouseMovedEvents = true
         super.init(window: window)
         window.delegate = self
@@ -32,6 +63,13 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
 
         monitor.onTrigger = { [weak self] pid in
             self?.handleTrigger(pid: pid)
+        }
+        // The gun's side button: cancel a run, skip a turn, or close.
+        monitor.onCancel = { [weak self] pid in
+            self?.handleSideButton(pid: pid)
+        }
+        monitor.onAim = { [weak self] pid, x, y in
+            self?.updateCrosshair(pid: pid, x: x, y: y)
         }
         monitor.onGunSeen = { [weak self] pid, label in
             self?.noteGun(pid: pid, label: label)
@@ -46,6 +84,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     /// Stops the HID monitor. The service calls this before releasing the
     /// overlay, because the monitor's callbacks hold an unretained context.
     func stop() {
+        abortActive(reason: "calibrator stopping")
         monitor.stop()
         hide()
     }
@@ -59,129 +98,271 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         }
         self.screenIndex = screenIndex
         windowPresented = true
-        // Reset for a fresh run; sessions keyed by PID survive across
-        // presentations so a gun that finished is not asked again.
-        activePID = nil
+        failure = nil
+        // Every showing is a fresh round: the helper process outlives the
+        // window, so guns finished last time must be offered again.
+        skippedPIDs = []
+        completedPIDs = []
         updateState()
         window.setFrame(screenFrame(), display: true)
-        window.orderFrontRegardless()
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-        if !window.styleMask.contains(.fullScreen) {
-            window.toggleFullScreen(nil)
+        window.orderFrontRegardless()
+        // Mamer yields activation just after launching the helper; ask
+        // again once that yield has landed so the window gets Esc.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self, self.windowPresented else { return }
+            NSApp.activate()
+            self.window?.makeKeyAndOrderFront(nil)
         }
-        NSApp.activate(ignoringOtherApps: true)
         NSCursor.hide()
     }
 
     private func hide() {
         guard windowPresented else { return }
+        abortActive(reason: "escape")
         windowPresented = false
         NSCursor.unhide()
         window?.orderOut(nil)
-    }
-
-    /// Called when the full-screen Space finishes closing; order the window
-    /// out so the overlay does not linger on the desktop Space.
-    func windowDidExitFullScreen(_ notification: Notification) {
-        if !windowPresented {
-            window?.orderOut(nil)
-        }
+        onDismiss?()
     }
 
     // MARK: - Gun flow
 
     private func noteGun(pid: Int32, label: String) {
-        guard sessions[pid] == nil else { return }
-        sessions[pid] = CalibrationSession()
+        guard seenPIDs.insert(pid).inserted else { return }
         NSLog("Mamer calibrator: gun seen pid=%d label=%@", pid, label)
         updateState()
     }
 
     private func handleTrigger(pid: Int32) {
-        guard windowPresented else { return }
+        guard windowPresented, !saving else { return }
         let label = monitor.label(forPID: pid)
-        if let active = activePID {
-            guard active == pid else {
-                flashWrongGun(pid: pid, label: label)
+        if let active {
+            guard active.pid == pid else {
+                flashWrongGun(label: label)
                 return
             }
-            advance(pid: pid, label: label)
+            recordShot(active)
             return
         }
         guard !completedPIDs.contains(pid) else {
             NSLog("Mamer calibrator: %@ already calibrated, trigger ignored", label)
             return
         }
-        if sessions[pid] == nil {
-            sessions[pid] = CalibrationSession()
+        if let expected = nextPID(), expected != pid {
+            flashWrongGun(label: label)
+            return
         }
-        activePID = pid
-        NSLog("Mamer calibrator: %@ starts calibration", label)
-        advance(pid: pid, label: label)
+        start(pid: pid, label: label)
     }
 
-    /// Counts the shot and advances (or finishes) the gun's session.
-    private func advance(pid: Int32, label: String) {
-        guard var session = sessions[pid] else { return }
-        let completed = session.recordShot()
-        sessions[pid] = session
-        NSLog("Mamer calibrator: %@ shot %d of %d", label, session.shotsRecorded, CalibrationSession.sequence.count)
-        if completed {
-            completedPIDs.insert(pid)
-            activePID = nil
-            NSLog("Mamer calibrator: %@ calibration complete", label)
+    /// Side button, so the cabinet needs no keyboard: during a run it
+    /// cancels that run (nothing saved); on a gun's turn it skips that gun;
+    /// otherwise it closes the screen.
+    private func handleSideButton(pid: Int32) {
+        guard windowPresented, !saving else { return }
+        if let active {
+            guard active.pid == pid else { return }
+            abortActive(reason: "side button")
+            failure = "\(theme(for: pid).title): cancelled — nothing was saved."
+            updateState()
+        } else if nextPID() == pid {
+            skippedPIDs.insert(pid)
+            NSLog("Mamer calibrator: %@ skipped", monitor.label(forPID: pid))
+            updateState()
+        } else {
+            hide()
+        }
+    }
+
+    /// First trigger pull on the centre bullseye: enter calibration on the
+    /// gun and count that pull as the first shot.
+    private func start(pid: Int32, label: String) {
+        let vendorID = monitor.vendorID(forPID: pid)
+        guard let backend = registry.backend(vendorID: vendorID, productID: Int(pid)) else {
+            failure = "\(label): no on-gun calibration for this gun model."
+            NSLog("Mamer calibrator: %@ (%04x:%04x) has no on-gun calibration backend", label, vendorID, pid)
+            updateState()
+            return
+        }
+        let session: OnGunCalibrationSession
+        do {
+            session = try backend.makeSession(vendorID: vendorID, productID: Int(pid))
+            try session.begin()
+        } catch {
+            NSLog("Mamer calibrator: %@ cannot enter %@ calibration: %@", label, backend.name, "\(error)")
+            failure = "\(label): cannot talk to the gun (\(error))."
+            updateState()
+            return
+        }
+        failure = nil
+        let run = ActiveRun(pid: pid, label: label, session: session)
+        active = run
+        armTimeout(run)
+        NSLog("Mamer calibrator: %@ starts %@ calibration", label, backend.name)
+        recordShot(run)
+    }
+
+    private func recordShot(_ run: ActiveRun) {
+        do {
+            try run.session.recordShot()
+        } catch {
+            NSLog("Mamer calibrator: %@ shot not delivered: %@", run.label, "\(error)")
+            abortActive(reason: "send failed")
+            failure = "\(run.label): the gun stopped answering (\(error)). Nothing was saved."
+            updateState()
+            return
+        }
+        NSLog("Mamer calibrator: %@ shot %d of %d", run.label, run.session.shotsRecorded, run.session.targets.count)
+        if run.session.isComplete {
+            finish(run)
         }
         updateState()
     }
 
-    private func flashWrongGun(pid: Int32, label: String) {
-        if let active = activePID {
-            NSLog("Mamer calibrator: %@ fired while %@ is calibrating, ignored", label, monitor.label(forPID: active))
-        }
-        updateState(wrongGunLabel: label)
-        // Clear the hint shortly after.
+    /// Saves after the backend's pause, then keeps the saving screen up.
+    private func finish(_ run: ActiveRun) {
+        saving = true
+        timeout?.cancel()
+        let timing = run.session.timing
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            self?.updateState(wrongGunLabel: nil)
+            try? await Task.sleep(nanoseconds: UInt64(timing.saveDelay * 1_000_000_000))
+            guard let self else { return }
+            do {
+                try run.session.save()
+                NSLog("Mamer calibrator: %@ calibration saved on the gun", run.label)
+            } catch {
+                NSLog("Mamer calibrator: %@ save failed: %@", run.label, "\(error)")
+                self.failure = "\(run.label): saving failed (\(error))."
+            }
+            try? await Task.sleep(nanoseconds: UInt64(timing.savingDisplay * 1_000_000_000))
+            self.saving = false
+            self.completedPIDs.insert(run.pid)
+            self.active = nil
+            self.updateState()
         }
     }
 
-    private func updateState(wrongGunLabel: String? = nil) {
+    private func armTimeout(_ run: ActiveRun) {
+        timeout?.cancel()
+        let seconds = run.session.timing.sessionTimeout
+        timeout = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.active?.pid == run.pid, !self.saving else { return }
+            self.abortActive(reason: "timeout")
+            self.failure = "\(run.label): timed out — nothing was saved. Shoot the bullseye to start again."
+            self.updateState()
+        }
+    }
+
+    /// Discards the active gun's unsaved run; the gun keeps its stored
+    /// calibration.
+    private func abortActive(reason: String) {
+        guard let run = active, !saving else { return }
+        run.session.abort()
+        timeout?.cancel()
+        active = nil
+        NSLog("Mamer calibrator: %@ calibration aborted (%@)", run.label, reason)
+        updateState()
+    }
+
+    private func theme(for pid: Int32) -> PlayerTheme {
+        PlayerTheme.forGun(pid: pid, fallbackTitle: monitor.label(forPID: pid))
+    }
+
+    private func isSupported(_ pid: Int32) -> Bool {
+        registry.backend(vendorID: monitor.vendorID(forPID: pid), productID: Int(pid)) != nil
+    }
+
+    /// Whose turn it is: supported guns not yet calibrated, player 1 first.
+    private func nextPID() -> Int32? {
+        seenPIDs.subtracting(completedPIDs).subtracting(skippedPIDs)
+            .filter(isSupported)
+            .min { (theme(for: $0).player ?? 99, $0) < (theme(for: $1).player ?? 99, $1) }
+    }
+
+    private func updateCrosshair(pid: Int32, x: Double, y: Double) {
+        crosshairs[pid] = (x, y)
+        guard windowPresented, active == nil, let view = window?.contentView as? CalibrationOverlayView else { return }
+        view.crosshairs = crosshairList()
+    }
+
+    private func crosshairList() -> [CalibrationCrosshair] {
+        crosshairs.keys.sorted().map { pid in
+            CalibrationCrosshair(label: theme(for: pid).title, color: theme(for: pid).color,
+                                 x: crosshairs[pid]!.x, y: crosshairs[pid]!.y)
+        }
+    }
+
+    private func flashWrongGun(label: String) {
+        NSLog("Mamer calibrator: %@ fired out of turn, ignored", label)
+        updateState(outOfTurnLabel: label)
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            self?.updateState()
+        }
+    }
+
+    private func updateState(outOfTurnLabel: String? = nil) {
         guard let view = window?.contentView as? CalibrationOverlayView else { return }
         var state = CalibrationOverlayState()
 
-        if let active = activePID {
-            let session = sessions[active] ?? CalibrationSession()
-            state.statusLines = ["\(monitor.label(forPID: active)) — bullseye \(session.shotsRecorded + 1) of \(CalibrationSession.sequence.count)"]
-            if let target = session.currentTarget {
-                state.bullseye = CalibrationSession.position(of: target)
-            }
-            state.statusLines.append("Aim at the bullseye and pull the trigger.")
+        if let active, saving {
+            let theme = theme(for: active.pid)
+            state.theme = theme
+            state.banner = theme.title
+            state.lines = [CalibrationLine("Saving calibration on the gun…", color: theme.color, large: true)]
+        } else if let active, let target = active.session.currentTarget {
+            let theme = theme(for: active.pid)
+            let session = active.session
+            state.theme = theme
+            state.banner = theme.title
+            state.bullseye = (target.x, target.y)
+            state.lines = [
+                CalibrationLine("Bullseye \(session.shotsRecorded + 1) of \(session.targets.count): \(target.name)", color: theme.color, large: true),
+                CalibrationLine("Aim at the bullseye, pull the trigger and hold still for a moment."),
+            ]
+        } else if let next = nextPID() {
+            let theme = theme(for: next)
+            let target = registry.backend(vendorID: monitor.vendorID(forPID: next), productID: Int(next))?.targets.first
+                ?? OnGunCalibrationTarget(name: "centre", x: 0.5, y: 0.5)
+            state.theme = theme
+            state.banner = theme.title
+            state.bullseye = (target.x, target.y)
+            state.lines = [
+                CalibrationLine("\(theme.title): shoot the bullseye to start", color: theme.color, large: true),
+                CalibrationLine("\(theme.title): side button skips your turn", color: theme.color),
+                CalibrationLine("Saving replaces the calibration stored on the gun."),
+                CalibrationLine("The crosshairs show where each gun aims now; after a good calibration they sit under the barrel."),
+            ]
+        } else if !seenPIDs.isEmpty {
+            state.banner = "ALL DONE"
+            state.lines = [
+                CalibrationLine("Done. Check the crosshairs, then press Esc or a side button.", large: true),
+            ]
         } else {
-            let remaining = sessions.keys.filter { !completedPIDs.contains($0) }
-            if remaining.isEmpty, !sessions.isEmpty {
-                state.statusLines = ["Calibration complete — press Esc to return."]
-            } else {
-                state.bullseye = CalibrationSession.position(of: .center)
-                state.statusLines = [
-                    "Shoot the bullseye with the gun you want to calibrate.",
-                    "Press the gun's START button first to enter crosshair setting mode.",
-                ]
-                for pid in sessions.keys.sorted(by: { monitor.label(forPID: $0) < monitor.label(forPID: $1) }) {
-                    let label = monitor.label(forPID: pid)
-                    if completedPIDs.contains(pid) {
-                        state.statusLines.append("\(label): calibrated")
-                    } else {
-                        state.statusLines.append("\(label): waiting")
-                    }
-                }
-            }
+            state.lines = [CalibrationLine("Waiting for a gun…", large: true)]
         }
-        state.statusLines.append("Stand at your normal play distance (max 3.5 m). Avoid direct sunlight on the screen.")
-        if let wrongGunLabel {
-            state.hint = "\(wrongGunLabel) fired — wait for the other gun to finish."
+        // Per-gun status, coloured by player.
+        for pid in seenPIDs.sorted(by: { (theme(for: $0).player ?? 99, $0) < (theme(for: $1).player ?? 99, $1) }) {
+            let theme = theme(for: pid)
+            let status = completedPIDs.contains(pid) ? "calibrated"
+                : skippedPIDs.contains(pid) ? "skipped"
+                : active?.pid == pid ? "calibrating"
+                : isSupported(pid) ? "waiting" : "not supported (other gun models need their own calibration)"
+            state.lines.append(CalibrationLine("\(theme.title): \(status)", color: theme.color))
+        }
+        state.lines.append(CalibrationLine("Stand at your normal play distance (max 3.5 m). Esc closes without saving."))
+        if let failure {
+            state.lines.append(CalibrationLine(failure, color: .systemOrange))
+        }
+        if let outOfTurnLabel, let turn = active?.pid ?? nextPID() {
+            let current = theme(for: turn)
+            state.hint = CalibrationLine("\(outOfTurnLabel.uppercased()): wait — it is \(current.title)'s turn", color: current.color, large: true)
         }
         view.state = state
+        view.crosshairs = active == nil ? crosshairList() : []
         NSCursor.hide()
     }
 
@@ -192,19 +373,48 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     }
 }
 
-/// What the content view paints.
-struct CalibrationOverlayState {
-    /// Normalized bullseye position, top-left origin; nil hides it.
-    var bullseye: (x: Double, y: Double)?
-    var statusLines: [String] = []
-    /// Transient warning shown after a wrong-gun trigger.
-    var hint: String?
+/// One line of text on the calibration screen.
+struct CalibrationLine {
+    let text: String
+    let color: NSColor
+    let large: Bool
+
+    init(_ text: String, color: NSColor = .white, large: Bool = false) {
+        self.text = text
+        self.color = color
+        self.large = large
+    }
 }
 
-/// Fullscreen black canvas with the current bullseye and instructions.
+/// What the content view paints.
+struct CalibrationOverlayState {
+    /// Whose turn it is: colours the border, banner and bullseye.
+    var theme: PlayerTheme?
+    /// Huge title, e.g. "PLAYER 1".
+    var banner: String?
+    /// Normalized bullseye position, top-left origin; nil hides it.
+    var bullseye: (x: Double, y: Double)?
+    var lines: [CalibrationLine] = []
+    /// Transient warning, e.g. a gun firing out of turn.
+    var hint: CalibrationLine?
+}
+
+/// A gun's live aim, normalized, top-left origin.
+struct CalibrationCrosshair {
+    let label: String
+    let color: NSColor
+    let x: Double
+    let y: Double
+}
+
+/// Fullscreen black canvas: player-coloured border and banner, the current
+/// bullseye, live crosshairs and instructions.
 @MainActor
 final class CalibrationOverlayView: NSView {
     var state = CalibrationOverlayState() {
+        didSet { needsDisplay = true }
+    }
+    var crosshairs: [CalibrationCrosshair] = [] {
         didSet { needsDisplay = true }
     }
 
@@ -212,24 +422,56 @@ final class CalibrationOverlayView: NSView {
         NSColor.black.setFill()
         bounds.fill()
 
+        let accent = state.theme?.color ?? .white
+        if state.theme != nil {
+            accent.setStroke()
+            let border = NSBezierPath(rect: bounds.insetBy(dx: 10, dy: 10))
+            border.lineWidth = 20
+            border.stroke()
+        }
+        if let banner = state.banner {
+            drawLine(banner, at: bounds.height - 150, size: 96, bold: true, color: accent)
+        }
         if let bullseye = state.bullseye {
-            drawBullseye(at: NSPoint(x: bullseye.x * bounds.width, y: bullseye.y * bounds.height))
+            drawBullseye(at: point(x: bullseye.x, y: bullseye.y), color: accent)
+        }
+        for crosshair in crosshairs {
+            drawCrosshair(crosshair)
         }
 
-        var y = bounds.height - 60
-        for line in state.statusLines {
-            drawLine(line, at: y, size: 22, bold: false)
-            y -= 32
+        var y = bounds.height * 0.62
+        for line in state.lines {
+            drawLine(line.text, at: y, size: line.large ? 34 : 22, bold: line.large, color: line.color)
+            y -= line.large ? 50 : 32
         }
         if let hint = state.hint {
-            drawLine(hint, at: 40, size: 26, bold: true, color: .systemRed)
+            drawLine(hint.text, at: 60, size: 40, bold: true, color: hint.color)
         }
     }
 
-    private func drawBullseye(at center: NSPoint) {
+    /// Positions are top-left origin; AppKit views are bottom-left.
+    private func point(x: Double, y: Double) -> NSPoint {
+        NSPoint(x: x * bounds.width, y: (1 - y) * bounds.height)
+    }
+
+    private func drawCrosshair(_ crosshair: CalibrationCrosshair) {
+        let center = point(x: crosshair.x, y: crosshair.y)
+        crosshair.color.setStroke()
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: center.x - 30, y: center.y))
+        path.line(to: NSPoint(x: center.x + 30, y: center.y))
+        path.move(to: NSPoint(x: center.x, y: center.y - 30))
+        path.line(to: NSPoint(x: center.x, y: center.y + 30))
+        path.lineWidth = 4
+        path.stroke()
+        let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 20), .foregroundColor: crosshair.color]
+        crosshair.label.draw(at: NSPoint(x: center.x + 34, y: center.y + 6), withAttributes: attributes)
+    }
+
+    private func drawBullseye(at center: NSPoint, color accent: NSColor) {
         let radii: [CGFloat] = [70, 52, 34, 16]
         for (index, radius) in radii.enumerated() {
-            let color: NSColor = index % 2 == 0 ? .white : .black
+            let color: NSColor = index % 2 == 0 ? accent : .black
             color.setFill()
             let circle = NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
             circle.fill()
@@ -284,8 +526,14 @@ final class GunTriggerMonitor {
     private var manager: IOHIDManager?
     private var records: [Record] = []
     private var labels: [Int32: String] = [:]
+    private var vendors: [Int32: Int] = [:]
 
     var onTrigger: ((Int32) -> Void)?
+    /// Button 2 (the gun's side button) pressed.
+    var onCancel: ((Int32) -> Void)?
+    /// The gun's raw aim moved; normalized 0...1, top-left origin.
+    var onAim: ((Int32, Double, Double) -> Void)?
+    private var aim: [Int32: (x: Double, y: Double)] = [:]
     /// Fired when a gun first attaches, so the overlay can prompt for it.
     var onGunSeen: ((Int32, String) -> Void)?
 
@@ -348,6 +596,7 @@ final class GunTriggerMonitor {
 
         let label = Self.label(forName: name, pid: pid)
         labels[pid] = label
+        vendors[pid] = IOHIDDeviceInfo.vendorID(of: device)
         NSLog("Mamer calibrator: gun attached %@ (pid=%d)", name, pid)
         onGunSeen?(pid, label)
     }
@@ -362,11 +611,23 @@ final class GunTriggerMonitor {
 
     private func handleValue(device: IOHIDDevice, snapshot: HIDValueSnapshot) {
         guard let record = records.first(where: { $0.device === device }) else { return }
-        guard snapshot.usagePage == 0x09, snapshot.usage == 1 else { return }
-        let bit: UInt32 = 1
+        if snapshot.usagePage == 0x01, snapshot.usage == 0x30 || snapshot.usage == 0x31,
+           let value = snapshot.normalized {
+            var point = aim[record.pid] ?? (0.5, 0.5)
+            if snapshot.usage == 0x30 { point.x = value } else { point.y = value }
+            aim[record.pid] = point
+            onAim?(record.pid, point.x, point.y)
+            return
+        }
+        guard snapshot.usagePage == 0x09, snapshot.usage == 1 || snapshot.usage == 2 else { return }
+        let bit: UInt32 = 1 << (snapshot.usage - 1)
         if snapshot.intValue != 0 {
             if record.buttons & bit == 0 {
-                onTrigger?(record.pid)
+                if snapshot.usage == 1 {
+                    onTrigger?(record.pid)
+                } else {
+                    onCancel?(record.pid)
+                }
             }
             record.buttons |= bit
         } else {
@@ -374,11 +635,18 @@ final class GunTriggerMonitor {
         }
     }
 
+    func vendorID(forPID pid: Int32) -> Int {
+        vendors[pid] ?? 0
+    }
+
     func label(forPID pid: Int32) -> String {
         labels[pid] ?? "Gun \(pid)"
     }
 
     private static func label(forName name: String, pid: Int32) -> String {
+        if let player = GunModel.productPlayer(pid: pid) {
+            return "Player \(player)"
+        }
         // "3A-3H Retro Shooter 1" -> "Gun 1"; fall back to the PID.
         if let suffix = name.split(separator: " ").last, suffix.allSatisfy(\.isNumber) {
             return "Gun \(suffix)"

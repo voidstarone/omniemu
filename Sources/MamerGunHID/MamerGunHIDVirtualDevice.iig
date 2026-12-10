@@ -17,6 +17,13 @@ public:
     virtual OSDictionary * newDeviceDescription() override;
     virtual OSData * newReportDescriptor() override;
 
+    /// Feature report 2 on a stick/pad carries the slot's aim calibration.
+    virtual kern_return_t setReport(IOMemoryDescriptor * report,
+                                    IOHIDReportType reportType,
+                                    IOOptionBits options,
+                                    uint32_t completionTimeout,
+                                    OSAction * action) override;
+
     /// Called by the user client right after Create(): pins the gun slot
     /// (1 or 2) and device kind before the kernel reads the description.
     bool configure(uint32_t slot, uint32_t kind) LOCALONLY;

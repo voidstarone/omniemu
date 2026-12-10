@@ -44,6 +44,22 @@ enum DiscNaming {
             .joined(separator: " ")
     }
 
+    /// Region tag from the end of a Redump-style name, extension or not:
+    /// "Point Blank (USA).chd" -> "USA", "Point Blank.chd" -> nil.
+    /// A trailing "(Disc N)" tag is skipped, mirroring `prettify`.
+    nonisolated static func region(in raw: String) -> String? {
+        var name = URL(fileURLWithPath: raw).deletingPathExtension().lastPathComponent
+        if let discTag = name.range(of: #"\s*\(Disc \d+\)$"#, options: .regularExpression) {
+            name.removeSubrange(discTag)
+        }
+        guard let regex = try? NSRegularExpression(pattern: regionPattern) else { return nil }
+        let range = NSRange(name.startIndex..., in: name)
+        guard let match = regex.firstMatch(in: name, range: range),
+              match.numberOfRanges > 1,
+              let capture = Range(match.range(at: 1), in: name) else { return nil }
+        return String(name[capture])
+    }
+
     /// Title-cases one space-split token, preserving leading brackets and
     /// words that are already proper ("Disc", "Metal") or all-caps acronyms
     /// ("III", "USA").

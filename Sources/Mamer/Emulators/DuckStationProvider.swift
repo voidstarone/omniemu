@@ -18,6 +18,8 @@ final class DuckStationProvider: EmulatorProvider {
     private let mediaScanner: MediaScanning
     private let metadataReader: DiscMetadataReading
     private let gameDB: DuckStationGameDB
+    private let gunConfigWriter = DuckStationGunConfigWriter()
+    private let fs: FileSystem
 
     private static let discExtensions: Set<String> = ["cue", "chd", "pbp", "iso", "img", "bin"]
 
@@ -30,6 +32,10 @@ final class DuckStationProvider: EmulatorProvider {
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
+        self.fs = fs
+        // Captured as a local: the closure outlives init and the remaining
+        // stored properties are not initialized yet.
+        let writer = gunConfigWriter
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "DuckStation",
@@ -37,6 +43,11 @@ final class DuckStationProvider: EmulatorProvider {
                 config.extraArgs
                     + (lightGuns ? config.lightgunExtraArgs : [])
                     + [game.mediaURL.path]
+            },
+            prepareForLaunch: { game, lightGuns in
+                // DuckStation reads `<serial>.ini` from its gamesettings dir
+                // on boot; the file must exist before the process spawns.
+                writer.write(for: game, lightGuns: lightGuns)
             }
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
@@ -53,9 +64,10 @@ final class DuckStationProvider: EmulatorProvider {
             directories: mediaDirectories,
             extensions: Self.discExtensions,
             label: "DuckStation",
-            directoryKind: "media"
+            directoryKind: "media",
+            includeSubfolders: true
         )
-        scanned = Self.dropCueShadowed(scanned)
+        scanned = CueSheet.droppingTracks(scanned, fs: fs)
 
         return scanned.map { media in
             let serial = serial(for: media)
@@ -78,22 +90,6 @@ final class DuckStationProvider: EmulatorProvider {
         }
     }
 
-    /// Keeps the cue sheet when a directory holds "Game.cue" plus its raw
-    /// track "Game.bin"/"Game.img"; the cue is the launch target and the
-    /// bin would otherwise list as a duplicate game.
-    nonisolated static func dropCueShadowed(_ media: [ScannedMedia]) -> [ScannedMedia] {
-        let cueShadowed: Set<String> = ["bin", "img"]
-        let cueBases = Set(media.compactMap { item -> String? in
-            guard item.url.pathExtension.lowercased() == "cue" else { return nil }
-            return item.url.deletingPathExtension().lastPathComponent.lowercased()
-        })
-        guard !cueBases.isEmpty else { return media }
-        return media.filter { item in
-            guard cueShadowed.contains(item.url.pathExtension.lowercased()) else { return true }
-            return !cueBases.contains(item.url.deletingPathExtension().lastPathComponent.lowercased())
-        }
-    }
-
     private func serial(for media: ScannedMedia) -> String? {
         switch media.url.pathExtension.lowercased() {
         case "iso", "img", "bin":
@@ -103,7 +99,13 @@ final class DuckStationProvider: EmulatorProvider {
         default:
             break
         }
-        return DiscSerial.fromFilename(media.name)
+        if let serial = DiscSerial.fromFilename(media.name) {
+            return serial
+        }
+        // chd/pbp images carry no readable PVD here; DuckStation's own
+        // gamedb.yaml knows every serial, matched by title plus the region
+        // tag in the file name.
+        return gameDB.serial(title: DiscNaming.prettify(media.name), region: DiscNaming.region(in: media.name))
     }
 
     private func title(for media: ScannedMedia) -> String {

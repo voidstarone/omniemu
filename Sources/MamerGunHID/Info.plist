@@ -17,7 +17,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
-	<string>35</string>
+	<string>40</string>
 	<key>IOKitPersonalities</key>
 	<dict>
 		<key>MamerGunRealDevice1</key>
@@ -43,6 +43,13 @@
 			<key>VendorID</key>
 			<integer>1155</integer>
 			<key>VirtualMouseProperties</key>
+			<dict>
+				<key>IOClass</key>
+				<string>AppleUserHIDDevice</string>
+				<key>IOUserClass</key>
+				<string>MamerGunHIDVirtualDevice</string>
+			</dict>
+			<key>VirtualPadProperties</key>
 			<dict>
 				<key>IOClass</key>
 				<string>AppleUserHIDDevice</string>
@@ -86,6 +93,13 @@
 				<key>IOUserClass</key>
 				<string>MamerGunHIDVirtualDevice</string>
 			</dict>
+			<key>VirtualPadProperties</key>
+			<dict>
+				<key>IOClass</key>
+				<string>AppleUserHIDDevice</string>
+				<key>IOUserClass</key>
+				<string>MamerGunHIDVirtualDevice</string>
+			</dict>
 			<key>VirtualStickProperties</key>
 			<dict>
 				<key>IOClass</key>
@@ -116,6 +130,34 @@
 			<integer>24577</integer>
 			<key>VendorID</key>
 			<integer>1155</integer>
+		</dict>
+		<key>MamerGunVirtualSwallow1Pad</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.iokit.IOHIDFamily</string>
+			<key>IOClass</key>
+			<string>AppleUserHIDEventService</string>
+			<key>IOProbeScore</key>
+			<integer>100000</integer>
+			<key>IOPropertyMatch</key>
+			<dict>
+				<key>LocationID</key>
+				<integer>75694097</integer>
+			</dict>
+			<key>IOProviderClass</key>
+			<string>IOHIDInterface</string>
+			<key>IOUserClass</key>
+			<string>MamerGunHIDSwallow</string>
+			<key>IOUserServerName</key>
+			<string>com.tlee.MamerGunHID</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
+			<key>ProductID</key>
+			<integer>654</integer>
+			<key>VendorID</key>
+			<integer>1118</integer>
 		</dict>
 		<key>MamerGunVirtualSwallow1Stick</key>
 		<dict>
@@ -162,6 +204,34 @@
 			<integer>24578</integer>
 			<key>VendorID</key>
 			<integer>1155</integer>
+		</dict>
+		<key>MamerGunVirtualSwallow2Pad</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.iokit.IOHIDFamily</string>
+			<key>IOClass</key>
+			<string>AppleUserHIDEventService</string>
+			<key>IOProbeScore</key>
+			<integer>100000</integer>
+			<key>IOPropertyMatch</key>
+			<dict>
+				<key>LocationID</key>
+				<integer>75694098</integer>
+			</dict>
+			<key>IOProviderClass</key>
+			<string>IOHIDInterface</string>
+			<key>IOUserClass</key>
+			<string>MamerGunHIDSwallow</string>
+			<key>IOUserServerName</key>
+			<string>com.tlee.MamerGunHID</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
+			<key>ProductID</key>
+			<integer>654</integer>
+			<key>VendorID</key>
+			<integer>1118</integer>
 		</dict>
 		<key>MamerGunVirtualSwallow2Stick</key>
 		<dict>

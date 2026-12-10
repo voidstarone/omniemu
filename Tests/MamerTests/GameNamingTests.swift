@@ -17,6 +17,16 @@ final class GameNamingTests: XCTestCase {
 
     // MARK: - Duplicate suffix stripping
 
+    // MARK: - Region tags
+
+    func testRegionWithAndWithoutExtension() {
+        XCTAssertEqual(DiscNaming.region(in: "Point Blank (USA).chd"), "USA")
+        XCTAssertEqual(DiscNaming.region(in: "Point Blank (USA)"), "USA")
+        XCTAssertEqual(DiscNaming.region(in: "Tekken 3 (Europe) (Disc 1).iso"), "Europe")
+        XCTAssertNil(DiscNaming.region(in: "Point Blank.chd"))
+        XCTAssertNil(DiscNaming.region(in: "hotd"))
+    }
+
     func testStripsBrowserDuplicateSuffix() {
         XCTAssertEqual(GameDefinition.duplicateStripped("hotd(1)"), "hotd")
         XCTAssertEqual(GameDefinition.duplicateStripped("hotd (1)"), "hotd")

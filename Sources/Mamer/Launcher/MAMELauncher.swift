@@ -92,7 +92,7 @@ final class MAMELauncher: GameLauncher {
             buildEnvironment: { _, _ in
                 MAMELauncher.environment(gunCalibration: calibration)
             },
-            prepareForLaunch: prepareForLaunch,
+            prepareForLaunch: { _, _ in prepareForLaunch?() },
             cleanup: {
                 MAMELauncher.cleanupShim(shimState, fileSystem: fs)
             },

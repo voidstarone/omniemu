@@ -31,6 +31,13 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     var onScanGuns: ((@escaping ([DetectedGun]) -> Void) -> Void)?
     /// Opens Mamer's aim-calibration overlay; wired by the app delegate.
     var onCalibrateMAMEAim: (@MainActor () -> Void)?
+    /// Runs just before the on-gun calibration screen opens; wired by the
+    /// app delegate to stop serial commands that would fire the guns.
+    var onWillCalibrateGuns: (@MainActor () -> Void)?
+    /// Runs when on-gun calibration saved; wired to aim fine-tuning.
+    var onGunsCalibrated: (@MainActor () -> Void)? {
+        didSet { gunCalibration.onSaved = { [weak self] in self?.onGunsCalibrated?() } }
+    }
 
     private let saveStatusLabel = NSTextField(labelWithString: "")
 
@@ -84,6 +91,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             // Close the prefs window so the fullscreen overlay owns the
             // cabinet screen, then launch the helper.
             self?.window?.orderOut(nil)
+            self?.onWillCalibrateGuns?()
             self?.gunCalibration.start(screenIndex: screenIndex)
         }
         featuresTab.onCalibrateMAMEAim = { [weak self] in

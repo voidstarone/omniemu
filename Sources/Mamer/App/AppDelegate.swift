@@ -23,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var recoil: RecoilService?
     private var recoilStatusItem: NSMenuItem?
     private var gunSerial: GunSerialController?
+    private let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
     private var sindenOverlay: SindenHelperClient?
     private var sindenStatusItem: NSMenuItem?
     private var volumeTracker: LibraryVolumeTracker?
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let config = AppConfig.load()
         self.config = config
+        aimCorrectionSync.sync(config.gunCalibration)
 
         if config.setupCompleted {
             finishLaunching()
@@ -134,6 +136,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launchService = GameLaunchService(library: library)
         launchService.onWillLaunch = { [weak self] game, context in
             guard let self else { return }
+            // The driver forgets aim corrections when its process
+            // restarts; resend so stick/pad aim matches the barrel.
+            self.aimCorrectionSync.sync(self.config.gunCalibration)
             // Light gun games own the gun serial ports (recoil/LEDs); yield
             // the idle player display before the emulator takes over.
             if game.isLightGun {
@@ -372,6 +377,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferencesController?.onCalibrateMAMEAim = { [weak self] in
                 self?.showAimCalibration()
             }
+            preferencesController?.onGunsCalibrated = { [weak self] in
+                // The gun's own calibration leaves a small bias; measure it
+                // with real shots and correct it per gun.
+                self?.showAimCalibration()
+            }
+            preferencesController?.onWillCalibrateGuns = { [weak self] in
+                // The gun samples its camera ~0.1 s after each calibration
+                // shot; a recoil kick from the startup player display
+                // (trigger pulls replay Z1/Z2) would skew the sample. End
+                // that window now: fire-lights mode never recoils.
+                self?.gunSerial?.enterFlashingMode()
+            }
         }
         preferencesController?.show(config: config)
     }
@@ -478,6 +495,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previousConfig = config
         config = newConfig
         cabinetController?.gunCalibration = newConfig.gunCalibration
+        aimCorrectionSync.sync(newConfig.gunCalibration)
         GunCursorFlagStore.sync(enabled: newConfig.gunDaemonEnabled && newConfig.gunCursorEnabled)
 
         let previousRecoil = previousConfig?.recoil ?? RecoilConfig(enabled: false)

@@ -13,8 +13,10 @@ final class ProcessGameLauncher: GameLauncher {
     private let buildArguments: (GameDefinition, Bool) -> [String]
     /// Builds the process environment; nil keeps the inherited one.
     private let buildEnvironment: ((GameDefinition, Bool) -> [String: String])?
-    /// Runs before spawning, for assets the configured args rely on.
-    private let prepareForLaunch: (() -> Void)?
+    /// Runs before spawning, for assets the configured args rely on. The
+    /// game and gun flags let backends write launch-scoped config (for
+    /// example DuckStation's per-game GunCon settings) for this launch.
+    private let prepareForLaunch: ((GameDefinition, Bool) -> Void)?
     /// Runs after the process exits (or the spawn fails), to remove
     /// launch-scoped artifacts.
     private let cleanup: (() -> Void)?
@@ -30,7 +32,7 @@ final class ProcessGameLauncher: GameLauncher {
         label: String,
         buildArguments: @escaping (GameDefinition, Bool) -> [String],
         buildEnvironment: ((GameDefinition, Bool) -> [String: String])? = nil,
-        prepareForLaunch: (() -> Void)? = nil,
+        prepareForLaunch: ((GameDefinition, Bool) -> Void)? = nil,
         cleanup: (() -> Void)? = nil,
         processLauncher: ProcessLaunching = ProcessLauncherImpl()
     ) {
@@ -46,7 +48,7 @@ final class ProcessGameLauncher: GameLauncher {
     @discardableResult
     func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
         guard !processLauncher.isRunning else { return false }
-        prepareForLaunch?()
+        prepareForLaunch?(game, lightGuns)
         let finish: @MainActor () -> Void = { [weak self] in
             self?.cleanup?()
             self?.onTermination?()
@@ -56,12 +58,40 @@ final class ProcessGameLauncher: GameLauncher {
             executable: URL(fileURLWithPath: executable),
             arguments: buildArguments(game, lightGuns),
             workingDirectory: nil,
-            environment: buildEnvironment?(game, lightGuns),
+            environment: Self.gamepadEnvironment(base: buildEnvironment?(game, lightGuns)),
             label: label,
             onTermination: { finish() },
             onFailure: onFailure
         )
     }
+
+    /// Merges the SDL gamecontroller mappings for the virtual gun devices
+    /// into a launch environment, so every SDL-based emulator sees the
+    /// guns as ordinary gamepads. A caller-supplied
+    /// SDL_GAMECONTROLLERCONFIG is kept (ours appended); a nil base
+    /// inherits the process environment.
+    ///
+    /// Also turns off SDL's HIDAPI Xbox 360 driver unless the caller set
+    /// it: the gun pads carry the Xbox 360 VID/PID, and with an
+    /// emulator's MFi option off that driver would claim them and parse
+    /// gun reports as Xbox protocol. Real 360 pads still work through
+    /// SDL's IOKit backend.
+    nonisolated static func gamepadEnvironment(base: [String: String]?) -> [String: String] {
+        var environment = base ?? ProcessInfo.processInfo.environment
+        let mapping = GunGamepadMapping.controllerConfig
+        if let existing = environment["SDL_GAMECONTROLLERCONFIG"], !existing.isEmpty {
+            environment["SDL_GAMECONTROLLERCONFIG"] = existing + "\n" + mapping
+        } else {
+            environment["SDL_GAMECONTROLLERCONFIG"] = mapping
+        }
+        if environment[hidapiXbox360Hint] == nil {
+            environment[hidapiXbox360Hint] = "0"
+        }
+        return environment
+    }
+
+    /// SDL hint (read from the environment) gating the HIDAPI Xbox 360 driver.
+    nonisolated static let hidapiXbox360Hint = "SDL_JOYSTICK_HIDAPI_XBOX_360"
 
     func terminate() {
         processLauncher.terminate()
