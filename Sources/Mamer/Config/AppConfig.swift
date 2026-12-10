@@ -169,6 +169,27 @@ struct GunCalibrationConfig: Codable, Equatable, Sendable {
     var xMax: Double = 4095
     var yMin: Double = 0
     var yMax: Double = 4095
+    /// True when fitted from shots at known targets (`GunAimFit`). Only
+    /// fitted configs go to the MamerGunHID driver: older edge-sampled
+    /// configs clipped at the gun's Y limit and misplace aim.
+    var fitted: Bool = false
+
+    init(xMin: Double = 0, xMax: Double = 4095, yMin: Double = 0, yMax: Double = 4095, fitted: Bool = false) {
+        self.xMin = xMin
+        self.xMax = xMax
+        self.yMin = yMin
+        self.yMax = yMax
+        self.fitted = fitted
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        xMin = try container.decode(Double.self, forKey: .xMin)
+        xMax = try container.decode(Double.self, forKey: .xMax)
+        yMin = try container.decode(Double.self, forKey: .yMin)
+        yMax = try container.decode(Double.self, forKey: .yMax)
+        fitted = try container.decodeIfPresent(Bool.self, forKey: .fitted) ?? false
+    }
 
     /// MAME env vars carrying the bounds into the IOHID lightgun provider,
     /// suffixed with the gun slot so each gun gets its own range.

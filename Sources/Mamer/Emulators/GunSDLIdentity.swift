@@ -1,0 +1,81 @@
+import Foundation
+
+/// How SDL identifies the MamerGunHID virtual devices, in one place so
+/// every emulator config (DuckStation GUID bindings, PCSX2 index
+/// bindings, SDL gamecontroller mappings) stays in step with the dext.
+///
+/// Each gun slot publishes two SDL-visible devices:
+/// - the **stick** ("Mamer Gun N Stick", VID 0x0483, PID 0x6010+N):
+///   addressed by GUID (DuckStation, SDL mappings);
+/// - the **pad** (VID 0x045E, PID 0x028E, product "GamePad-<n>"): the
+///   same reports under the identity SDL treats as a Steam virtual
+///   gamepad, which pins it to player index n-1. Emulators that bind
+///   SDL devices by player index (PCSX2's `SDL-<index>`) need that,
+///   because IOKit enumeration order is random per launch.
+///
+/// Values mirror `MamerGunHIDVirtualDevice::newDeviceDescription` and
+/// `kMamerGunPadFirstGamePadNumber` in MamerGunHIDShared.h.
+enum GunSDLIdentity {
+    /// Gun slots the dext publishes.
+    nonisolated static let slots = 1...2
+
+    /// `GamePad-<n>` number of slot 1's pad; slot N uses this + N - 1.
+    nonisolated static let firstGamePadNumber = 9
+
+    private nonisolated static let stickVendorID = 0x0483
+    private nonisolated static let padVendorID = 0x045E
+    private nonisolated static let padProductID = 0x028E
+    /// IOKit reports 0x0200 for the sticks; the dext pins the same value
+    /// on the pads. SDL embeds it in the GUID verbatim.
+    private nonisolated static let deviceVersion = 0x0200
+    private nonisolated static let manufacturer = "Mamer"
+
+    /// HID product string of a slot's pad.
+    nonisolated static func padProductName(slot: Int) -> String {
+        "GamePad-\(firstGamePadNumber + slot - 1)"
+    }
+
+    /// SDL player index of a slot's pad; PCSX2 binds it as `SDL-<index>`.
+    nonisolated static func padPlayerIndex(slot: Int) -> Int {
+        firstGamePadNumber + slot - 2
+    }
+
+    /// SDL joystick GUID of a slot's stick, byte-for-byte what SDL
+    /// derives on macOS (verified against `SDL_GetJoystickGUID` from
+    /// DuckStation's bundled SDL3).
+    nonisolated static func stickGuid(slot: Int) -> String {
+        guid(vendorID: stickVendorID, productID: 0x6010 + slot, product: "Mamer Gun \(slot) Stick")
+    }
+
+    /// SDL joystick GUID of a slot's pad. Same construction as the stick
+    /// (`SDL_CreateJoystickGUID`); the name CRC keeps the two pads apart
+    /// from each other and from real Xbox 360 controllers.
+    nonisolated static func padGuid(slot: Int) -> String {
+        guid(vendorID: padVendorID, productID: padProductID, product: padProductName(slot: slot))
+    }
+
+    /// `SDL_CreateJoystickGUID` for a USB device: bus, CRC-16 of
+    /// `"<manufacturer> <product>"`, vendor, product, version, as
+    /// little-endian u16 hex with zero padding between fields.
+    private nonisolated static func guid(vendorID: Int, productID: Int, product: String) -> String {
+        let usbBus = 0x03
+        let crc = crc16Buypass("\(manufacturer) \(product)")
+        func le16(_ value: Int) -> String {
+            String(format: "%02x%02x", value & 0xFF, (value >> 8) & 0xFF)
+        }
+        return le16(usbBus) + le16(Int(crc)) + le16(vendorID) + "0000" + le16(productID) + "0000" + le16(deviceVersion) + "0000"
+    }
+
+    /// CRC-16/BUYPASS, the exact algorithm SDL's `SDL_crc16` implements
+    /// (polynomial 0xA001, reflected, init 0). GUIDs embed its result.
+    nonisolated static func crc16Buypass(_ text: String) -> UInt16 {
+        var crc: UInt16 = 0
+        for byte in text.utf8 {
+            crc ^= UInt16(byte)
+            for _ in 0..<8 {
+                crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xA001 : 0)
+            }
+        }
+        return crc
+    }
+}

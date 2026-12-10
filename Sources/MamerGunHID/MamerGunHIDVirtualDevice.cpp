@@ -37,9 +37,15 @@ static const uint8_t kMouseDescriptor[] = {
     0xC0                           // End Collection
 };
 
-// Joystick, report ID 1, 7-byte input report:
-// [01, Xlo, Xhi, Ylo, Yhi, buttons(8), hat(4) | pad(4)], axes 0..4095,
-// hat null state 0xF = centered.
+// Joystick, report ID 1, 11-byte input report:
+// [01, X(2), Y(2), RX(2), RY(2), buttons(8), dpad(4) | pad(4)]
+// X/Y absolute aim 0..4095. RX/RY absolute -4095..4095: center-sprung
+// stick deflection for emulators that only know analog sticks (the dext
+// tracks a spring center that follows the aim, so holding still centers
+// the stick). Buttons 1..8 = mouse B1..B3 + keyboard B4..B7. The d-pad
+// is four BUTTONS with the standard Generic Desktop DPad usages: SDL
+// ignores HID hat switches on these virtual devices, but maps these
+// usages to buttons, so emulators finally see the keyboard d-pad.
 static const uint8_t kJoystickDescriptor[] = {
     0x05, 0x01,                    // Usage Page (Generic Desktop)
     0x09, 0x04,                    // Usage (Joystick)
@@ -51,18 +57,32 @@ static const uint8_t kJoystickDescriptor[] = {
     0x15, 0x00,                    //     Logical Minimum (0)
     0x26, 0xFF, 0x0F,              //     Logical Maximum (4095)
     0x75, 0x10, 0x95, 0x02, 0x81, 0x02,   // X,Y 16-bit Abs
-    0x05, 0x09,                    //     Usage Page (Button)
+    0x09, 0x33, 0x09, 0x34,        //   Rx, Ry (spring deflection)
+    0x16, 0x01, 0xF0,              //     Logical Minimum (-4095)
+    0x26, 0xFF, 0x0F,              //     Logical Maximum (4095)
+    0x75, 0x10, 0x95, 0x02, 0x81, 0x02,   // Rx,Ry 16-bit Abs
+    0x05, 0x09,                    //   Usage Page (Button)
     0x19, 0x01, 0x29, 0x08,        //   Buttons 1..8
     0x15, 0x00, 0x25, 0x01,
     0x75, 0x01, 0x95, 0x08, 0x81, 0x02,   // 8 buttons
-    0x09, 0x39,                    //     Usage (Hat switch)
-    0x15, 0x00, 0x25, 0x07,
-    0x35, 0x00, 0x46, 0x3B, 0x01,  // Physical Min 0 / Max 315
-    0x65, 0x14,                    //     Unit (degrees)
-    0x75, 0x04, 0x95, 0x01, 0x81, 0x42,   // Hat 4-bit, null state (0xF)
-    0x65, 0x00,
+    0x05, 0x01,                    //   Usage Page (Generic Desktop)
+    0x09, 0x90,                    //   Usage (DPadUp)
+    0x09, 0x91,                    //   Usage (DPadDown)
+    0x09, 0x92,                    //   Usage (DPadRight)
+    0x09, 0x93,                    //   Usage (DPadLeft)
+    0x75, 0x01, 0x95, 0x04, 0x81, 0x02,   // 4 dpad buttons
     0x75, 0x04, 0x95, 0x01, 0x81, 0x03,   // 4-bit padding
     0xC0,                          //   End Collection
+    // Feature report 2 (vendor): aim calibration from Mamer,
+    // [02, xMin(2), xMax(2), yMin(2), yMax(2)] little-endian. SDL and
+    // emulators ignore vendor feature items.
+    0x85, 0x02,                    //   Report ID (2)
+    0x06, 0x00, 0xFF,              //   Usage Page (Vendor 0xFF00)
+    0x09, 0x01,                    //   Usage (1)
+    0x15, 0x00,                    //   Logical Minimum (0)
+    0x27, 0xFF, 0xFF, 0x00, 0x00,  //   Logical Maximum (65535)
+    0x75, 0x10, 0x95, 0x04,        //   4 x 16-bit
+    0xB1, 0x02,                    //   Feature (Data,Var,Abs)
     0xC0                           // End Collection
 };
 
@@ -114,14 +134,38 @@ bool MamerGunHIDVirtualDevice::handleStart(IOService * provider)
     return true;
 }
 
+// Appends `value` in decimal to the NUL-terminated `buffer` (DriverKit
+// has no snprintf). Truncates silently if the buffer is too small.
+static void appendDecimal(char * buffer, size_t capacity, uint32_t value)
+{
+    char digits[10];
+    size_t count = 0;
+    do {
+        digits[count++] = (char)('0' + value % 10);
+        value /= 10;
+    } while (value != 0 && count < sizeof(digits));
+    size_t length = strlen(buffer);
+    while (count > 0 && length + 1 < capacity) {
+        buffer[length++] = digits[--count];
+    }
+    buffer[length] = '\0';
+}
+
 OSDictionary * MamerGunHIDVirtualDevice::newDeviceDescription()
 {
     uint32_t slot = ivars->slot;
     bool isMouse = (ivars->kind == MamerGunHIDKindMouse);
-    uint32_t productID = isMouse ? (0x6000 + slot) : (0x6010 + slot);
+    bool isPad = (ivars->kind == MamerGunHIDKindPad);
+    // The pad borrows the Xbox 360 wired VID/PID: SDL only honors the
+    // "GamePad-N" player slot for that identity (see MamerGunHIDShared.h).
+    uint32_t vendorID = isPad ? 0x045E : 0x0483;
+    uint32_t productID = isPad ? 0x028E : (isMouse ? (0x6000 + slot) : (0x6010 + slot));
     // Mouse and joystick of one gun share a LocationID so Mamer's
-    // composite-interface dedupe treats them as one physical gun.
-    uint32_t locationID = 0x04830000 + slot;
+    // composite-interface dedupe treats them as one physical gun. The pad
+    // gets its own (0x0483001N): it is not part of the gun's composite,
+    // and the swallow personality matches it by this exact value so a
+    // real Xbox 360 controller is never swallowed.
+    uint32_t locationID = isPad ? (0x04830010 + slot) : (0x04830000 + slot);
 
     OSDictionary * description = OSDictionary::withCapacity(16);
     if (description == nullptr) {
@@ -132,7 +176,7 @@ OSDictionary * MamerGunHIDVirtualDevice::newDeviceDescription()
     OSString * string = nullptr;
     OSArray * pairs = nullptr;
 
-    number = OSNumber::withNumber((uint64_t)0x0483, 32);
+    number = OSNumber::withNumber((uint64_t)vendorID, 32);
     if (number) description->setObject(kIOHIDVendorIDKey, number);
     OSSafeReleaseNULL(number);
 
@@ -148,19 +192,42 @@ OSDictionary * MamerGunHIDVirtualDevice::newDeviceDescription()
     if (string) description->setObject(kIOHIDManufacturerKey, string);
     OSSafeReleaseNULL(string);
 
-    const char * productName = (slot == 1)
+    // Pad product strings are exactly "GamePad-<n>": SDL parses that
+    // number into the player index (n - 1).
+    char padName[24] = "GamePad-";
+    appendDecimal(padName, sizeof(padName), kMamerGunPadFirstGamePadNumber + slot - 1);
+    const char * productName = isPad ? padName : ((slot == 1)
         ? (isMouse ? "Mamer Gun 1 Mouse" : "Mamer Gun 1 Stick")
-        : (isMouse ? "Mamer Gun 2 Mouse" : "Mamer Gun 2 Stick");
+        : (isMouse ? "Mamer Gun 2 Mouse" : "Mamer Gun 2 Stick"));
     string = OSString::withCString(productName);
     if (string) description->setObject(kIOHIDProductKey, string);
     OSSafeReleaseNULL(string);
 
     const char * serial = (slot == 1)
-        ? (isMouse ? "MamerGun1Mouse" : "MamerGun1Stick")
-        : (isMouse ? "MamerGun2Mouse" : "MamerGun2Stick");
+        ? (isMouse ? "MamerGun1Mouse" : (isPad ? "MamerGun1Pad" : "MamerGun1Stick"))
+        : (isMouse ? "MamerGun2Mouse" : (isPad ? "MamerGun2Pad" : "MamerGun2Stick"));
     string = OSString::withCString(serial);
     if (string) description->setObject(kIOHIDSerialNumberKey, string);
     OSSafeReleaseNULL(string);
+
+    // Pad only: pins the version SDL embeds in its GUID (0x0200, what
+    // IOKit already reports for the sticks). It must stay nonzero: SDL
+    // treats 045E:028E version 0 as Valve's own Steam virtual gamepad
+    // and routes it differently. Mouse/stick keep the implicit value so
+    // their existing GUIDs (DuckStation bindings) do not move.
+    number = OSNumber::withNumber((uint64_t)0x0200, 32);
+    if (number && isPad) description->setObject(kIOHIDVersionNumberKey, number);
+    OSSafeReleaseNULL(number);
+
+    // Pad only: kIOHIDVirtualHIDevice ("HIDVirtualDevice") = true. SDL's
+    // MFi backend asks GameController.framework about every 045E:028E
+    // device, claims it, then drops it (probed with PCSX2's SDL 3.4.20:
+    // pads invisible). SDL skips MFi for devices carrying this flag, and
+    // its HIDAPI Xbox 360 driver then defers too, leaving the pad to the
+    // IOKit backend - the only one that honors the "GamePad-N" slot.
+    if (isPad) {
+        description->setObject("HIDVirtualDevice", kOSBooleanTrue);
+    }
 
     string = OSString::withCString("Virtual");
     if (string) description->setObject(kIOHIDTransportKey, string);
@@ -203,3 +270,43 @@ OSData * MamerGunHIDVirtualDevice::newReportDescriptor()
     }
     return OSData::withBytes(kJoystickDescriptor, sizeof(kJoystickDescriptor));
 }
+
+// Receives Mamer's calibration feature report on a stick or pad and
+// stores it for the slot. Other reports are accepted and ignored.
+kern_return_t MamerGunHIDVirtualDevice::setReport(IOMemoryDescriptor * report,
+                                                  IOHIDReportType reportType,
+                                                  IOOptionBits options,
+                                                  uint32_t completionTimeout,
+                                                  OSAction * action)
+{
+    uint32_t length = 0;
+    if (report != nullptr && reportType == kIOHIDReportTypeFeature &&
+        (options & 0xFF) == kMamerGunCalibrationReportID && ivars->kind != MamerGunHIDKindMouse) {
+        uint64_t reportLength = 0;
+        report->GetLength(&reportLength);
+        IOMemoryMap * map = nullptr;
+        if (reportLength > 0 && report->CreateMapping(0, 0, 0, 0, 0, &map) == kIOReturnSuccess && map != nullptr) {
+            const uint8_t * bytes = reinterpret_cast<const uint8_t *>(map->GetAddress());
+            uint64_t available = map->GetLength();
+            // Accept the payload with or without the leading report ID.
+            uint64_t offset = (available >= 9 && bytes[0] == kMamerGunCalibrationReportID) ? 1 : 0;
+            if (available >= offset + 8) {
+                const uint8_t * p = bytes + offset;
+                MamerGunCalibration calibration;
+                calibration.xMin = (uint16_t)(p[0] | (p[1] << 8));
+                calibration.xMax = (uint16_t)(p[2] | (p[3] << 8));
+                calibration.yMin = (uint16_t)(p[4] | (p[5] << 8));
+                calibration.yMax = (uint16_t)(p[6] | (p[7] << 8));
+                calibration.valid = calibration.xMax > calibration.xMin && calibration.yMax > calibration.yMin;
+                MamerGunCalibrationSet(ivars->slot, calibration);
+                length = (uint32_t)(offset + 8);
+            }
+            OSSafeReleaseNULL(map);
+        }
+    }
+    if (action != nullptr) {
+        CompleteReport(action, kIOReturnSuccess, length);
+    }
+    return kIOReturnSuccess;
+}
+

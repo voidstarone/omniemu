@@ -70,24 +70,24 @@ final class FeaturesTabView: NSView {
         sindenNote.textColor = .secondaryLabelColor
         sindenNote.translatesAutoresizingMaskIntoConstraints = false
 
-        calibrateGunsButton.title = "Calibrate light guns…"
+        calibrateGunsButton.title = "Calibrate RetroShooter guns…"
         calibrateGunsButton.bezelStyle = .rounded
         calibrateGunsButton.target = self
         calibrateGunsButton.action = #selector(calibrateGuns(_:))
         calibrateGunsButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let calibrateNote = NSTextField(wrappingLabelWithString: "Opens the fullscreen Retro Shooter crosshair-setting screen on the cabinet display: press START on a gun, then shoot the four bullseyes. Esc returns.")
+        let calibrateNote = NSTextField(wrappingLabelWithString: "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the cabinet display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving.")
         calibrateNote.font = .systemFont(ofSize: 11)
         calibrateNote.textColor = .secondaryLabelColor
         calibrateNote.translatesAutoresizingMaskIntoConstraints = false
 
-        calibrateMAMEAimButton.title = "Calibrate MAME aim…"
+        calibrateMAMEAimButton.title = "Fine-tune aim…"
         calibrateMAMEAimButton.bezelStyle = .rounded
         calibrateMAMEAimButton.target = self
         calibrateMAMEAimButton.action = #selector(calibrateMAMEAim(_:))
         calibrateMAMEAimButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let calibrateAimNote = NSTextField(wrappingLabelWithString: "Measures where the guns actually point at the screen edges and stores the bounds MAME maps to the screen. Needed because the gun camera sees more than a 16:9 screen: without this, aim stops short of the bottom edge.")
+        let calibrateAimNote = NSTextField(wrappingLabelWithString: "Each player shoots five targets; Mamer measures where the shots land and corrects the rest per gun, in MAME and in emulators that use the gun driver (PCSX2, DuckStation). Runs automatically after on-gun calibration.")
         calibrateAimNote.font = .systemFont(ofSize: 11)
         calibrateAimNote.textColor = .secondaryLabelColor
         calibrateAimNote.translatesAutoresizingMaskIntoConstraints = false

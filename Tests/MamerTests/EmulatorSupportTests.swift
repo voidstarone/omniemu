@@ -35,13 +35,18 @@ final class EmulatorSupportTests: XCTestCase {
             media("/media/Game.img"),
             media("/media/Other.bin"),
         ]
-        let result = DuckStationProvider.dropCueShadowed(scanned)
+        let result = CueSheet.droppingTracks(scanned, fs: FakeFS())
         XCTAssertEqual(result.map(\.url.lastPathComponent), ["Game.cue", "Other.bin"])
     }
 
     func testBinWithoutCueIsKept() {
         let scanned = [media("/media/Game.bin")]
-        XCTAssertEqual(DuckStationProvider.dropCueShadowed(scanned).count, 1)
+        XCTAssertEqual(CueSheet.droppingTracks(scanned, fs: FakeFS()).count, 1)
+    }
+
+    func testCueFileLinesParseQuotedAndBare() {
+        let text = "FILE \"Time Crisis 2 (USA).bin\" BINARY\r\n  TRACK 01 MODE2/2352\nfile track2.bin BINARY\n"
+        XCTAssertEqual(CueSheet.referencedFiles(in: text), ["Time Crisis 2 (USA).bin", "track2.bin"])
     }
 
     // MARK: - RPCS3 game folder detection

@@ -17,12 +17,15 @@ protocol MediaScanning {
     /// Returns files whose extension is in `extensions` (case-insensitive).
     /// Unreadable directories are logged with `label`/`directoryKind` and
     /// skipped. A configured directory that does not exist is treated as
-    /// media that is not installed.
+    /// media that is not installed. `includeSubfolders` also scans one
+    /// level of subfolders (disc images often live in per-game folders,
+    /// e.g. "Time Crisis 2/Time Crisis 2 (USA).cue").
     func scan(
         directories: [MediaDirectoryConfig],
         extensions: Set<String>,
         label: String,
-        directoryKind: String
+        directoryKind: String,
+        includeSubfolders: Bool
     ) -> [ScannedMedia]
 
     /// Returns subdirectories of the configured directories for which
@@ -33,6 +36,18 @@ protocol MediaScanning {
         label: String,
         isGame: (URL) -> Bool
     ) -> [ScannedMedia]
+}
+
+extension MediaScanning {
+    /// Flat scan of the configured directories only.
+    func scan(
+        directories: [MediaDirectoryConfig],
+        extensions: Set<String>,
+        label: String,
+        directoryKind: String
+    ) -> [ScannedMedia] {
+        scan(directories: directories, extensions: extensions, label: label, directoryKind: directoryKind, includeSubfolders: false)
+    }
 }
 
 /// Filesystem-backed media scanner shared by the emulator providers.
@@ -48,13 +63,20 @@ final class MediaScannerImpl: MediaScanning {
         directories: [MediaDirectoryConfig],
         extensions: Set<String>,
         label: String,
-        directoryKind: String
+        directoryKind: String,
+        includeSubfolders: Bool
     ) -> [ScannedMedia] {
         var media: [ScannedMedia] = []
 
         for dirConfig in directories {
-            guard let files = listDirectory(dirConfig, label: label, kind: directoryKind, resourceKey: .isRegularFileKey) else {
+            guard let entries = listDirectory(dirConfig, label: label, kind: directoryKind, resourceKey: .isRegularFileKey) else {
                 continue
+            }
+            var files = entries
+            if includeSubfolders {
+                for entry in entries where isDirectory(entry) {
+                    files += (try? fs.contentsOfDirectory(at: entry, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])) ?? []
+                }
             }
             for file in files where extensions.contains(file.pathExtension.lowercased()) {
                 media.append(ScannedMedia(directory: dirConfig, url: file))
@@ -62,6 +84,11 @@ final class MediaScannerImpl: MediaScanning {
         }
 
         return media
+    }
+
+    private func isDirectory(_ url: URL) -> Bool {
+        var isDir: ObjCBool = false
+        return fs.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
     }
 
     func scanFolders(

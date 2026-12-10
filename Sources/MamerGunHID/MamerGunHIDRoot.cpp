@@ -3,6 +3,7 @@
 #include <DriverKit/DriverKit.h>
 #include <HIDDriverKit/HIDDriverKit.h>
 
+#include "MamerGunHIDShared.h"
 #include "MamerGunHIDRoot.h"
 #include "MamerGunHIDVirtualDevice.h"
 #include "MamerGunHIDSwallow.h"
@@ -10,18 +11,11 @@
 // Process-wide gun registry. The dext is one process, so a plain C++
 // structure shared across all instances is safe; every interface of a
 // physical gun resolves the same slot by USB location ID.
-struct MamerGunSlot
-{
-    MamerGunHIDVirtualDevice * mouse = nullptr;
-    MamerGunHIDVirtualDevice * stick = nullptr;
-    uint32_t slotNumber = 0;
-    uint64_t locationID = 0;
-};
 
 struct MamerGunRegistry
 {
-    // Two gun slots, fixed: slot 1 feeds virtual PIDs 0x6001/0x6011,
-    // slot 2 feeds 0x6002/0x6012.
+    // Two gun slots, fixed: slot 1 feeds virtual PIDs 0x6001/0x6011 and
+    // pad "GamePad-9", slot 2 feeds 0x6002/0x6012 and "GamePad-10".
     MamerGunSlot slots[2] = {};
     uint32_t nextSlot = 0;
     // locationID -> slot index (0-based).
@@ -119,6 +113,30 @@ uint32_t MamerGunRegistrySlotForLocation(uint64_t locationID, uint32_t productID
     return index + 1;
 }
 
+// Aim calibration per slot number. Separate from the slot storage on
+// purpose: slots are cleared on detach, calibration must survive.
+static MamerGunCalibration gCalibration[2];
+
+void MamerGunCalibrationSet(uint32_t slot, const MamerGunCalibration & calibration)
+{
+    if (slot < 1 || slot > 2) {
+        return;
+    }
+    gCalibration[slot - 1] = calibration;
+    os_log(OS_LOG_DEFAULT, "MamerGunHID: slot %u calibration %{public}s x %u..%u y %u..%u", slot,
+        calibration.valid ? "set" : "cleared",
+        (unsigned)calibration.xMin, (unsigned)calibration.xMax,
+        (unsigned)calibration.yMin, (unsigned)calibration.yMax);
+}
+
+MamerGunCalibration MamerGunCalibrationGet(uint32_t slot)
+{
+    if (slot < 1 || slot > 2) {
+        return MamerGunCalibration();
+    }
+    return gCalibration[slot - 1];
+}
+
 // Returns the slot storage for a slot number; the virtual devices are
 // created lazily by the real gun device that first claims the slot.
 MamerGunSlot * MamerGunRegistryPairForSlot(uint32_t slot)
@@ -139,6 +157,7 @@ void MamerGunRegistryReleaseLocation(uint64_t locationID)
             gRegistry.locations[index] = 0;
             gRegistry.slots[index].mouse = nullptr;
             gRegistry.slots[index].stick = nullptr;
+            gRegistry.slots[index].pad = nullptr;
             gRegistry.slots[index].locationID = 0;
             gRegistry.slots[index].slotNumber = 0;
             return;

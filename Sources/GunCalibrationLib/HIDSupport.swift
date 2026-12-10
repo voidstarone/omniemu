@@ -9,6 +9,24 @@ public struct HIDValueSnapshot: Sendable {
     public let usagePage: UInt32
     public let usage: UInt32
     public let intValue: Int
+    /// Element's logical range, so absolute axes can be normalized.
+    public let logicalMin: Int
+    public let logicalMax: Int
+
+    public init(cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int, logicalMin: Int = 0, logicalMax: Int = 0) {
+        self.cookie = cookie
+        self.usagePage = usagePage
+        self.usage = usage
+        self.intValue = intValue
+        self.logicalMin = logicalMin
+        self.logicalMax = logicalMax
+    }
+
+    /// Value mapped onto 0...1 by the logical range; nil without a range.
+    public var normalized: Double? {
+        guard logicalMax > logicalMin else { return nil }
+        return Double(intValue - logicalMin) / Double(logicalMax - logicalMin)
+    }
 }
 
 /// Context box handed to a device's input callback. The C callback cannot
@@ -78,7 +96,9 @@ public final class HIDDeviceSession<Owner: AnyObject> {
                 cookie: IOHIDElementGetCookie(element),
                 usagePage: IOHIDElementGetUsagePage(element),
                 usage: IOHIDElementGetUsage(element),
-                intValue: IOHIDValueGetIntegerValue(value)
+                intValue: IOHIDValueGetIntegerValue(value),
+                logicalMin: IOHIDElementGetLogicalMin(element),
+                logicalMax: IOHIDElementGetLogicalMax(element)
             )
             Task { @MainActor in box.onValue(owner, snapshot) }
         }, Unmanaged.passUnretained(box).toOpaque())

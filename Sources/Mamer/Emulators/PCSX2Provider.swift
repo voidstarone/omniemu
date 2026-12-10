@@ -20,26 +20,51 @@ final class PCSX2Provider: EmulatorProvider {
     private let metadataReader: DiscMetadataReading
     private let gameIndex: GameIndexStore
 
-    private static let discExtensions: Set<String> = ["iso", "chd", "cso", "img", "gz"]
+    private let fs: FileSystem
+
+    /// Every disc image format PCSX2 opens (its own file dialog list);
+    /// cue/bin pairs list once, as the cue.
+    private static let discExtensions: Set<String> = ["iso", "chd", "cso", "zso", "img", "gz", "cue", "bin", "mdf"]
 
     init(
         config: EmulatorConfig,
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
         metadataReader: DiscMetadataReading? = nil,
-        gameIndex: GameIndexStore? = nil
+        gameIndex: GameIndexStore? = nil,
+        gunConfigWriter: PCSX2GunConfigWriter = PCSX2GunConfigWriter(),
+        controllerDBWriter: PCSX2ControllerDBWriter? = nil
     ) {
+        let controllerDBWriter = controllerDBWriter ?? PCSX2ControllerDBWriter(
+            bundledDatabaseURL: PCSX2ControllerDBWriter.bundledDatabaseURL(executable: config.executable)
+        )
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
+        self.fs = fs
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "PCSX2",
             buildArguments: { game, lightGuns in
                 config.extraArgs
                     + (lightGuns ? config.lightgunExtraArgs : [])
-                    + [game.mediaURL.path]
+                    + [Self.launchImage(for: game.mediaURL, fs: fs).path]
+            },
+            buildEnvironment: { _, lightGuns in
+                PCSX2GunConfigWriter.launchEnvironment(
+                    lightGuns: lightGuns,
+                    base: ProcessInfo.processInfo.environment
+                )
+            },
+            prepareForLaunch: { _, _ in
+                // PCSX2 reads its USB ports and controller DB at startup;
+                // both must be current before spawn.
+                gunConfigWriter.install()
+                controllerDBWriter.install()
             }
         )
+        // Also at startup, so PCSX2 opened by hand finds the guns too.
+        gunConfigWriter.install()
+        controllerDBWriter.install()
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
         self.metadataReader = metadataReader ?? DiscMetadataReader()
         self.gameIndex = gameIndex ?? GameIndexStore(candidates: GameIndexStore.standardCandidates(executable: config.executable), fs: fs)
@@ -51,12 +76,14 @@ final class PCSX2Provider: EmulatorProvider {
     }
 
     private func buildGames() -> [GameDefinition] {
-        mediaScanner.scan(
+        let scanned = mediaScanner.scan(
             directories: mediaDirectories,
             extensions: Self.discExtensions,
             label: "PCSX2",
-            directoryKind: "media"
-        ).map { media in
+            directoryKind: "media",
+            includeSubfolders: true
+        )
+        return CueSheet.droppingTracks(scanned, fs: fs).map { media in
             let serial = serial(for: media)
             return GameDefinition(
                 shortName: media.name,
@@ -75,11 +102,22 @@ final class PCSX2Provider: EmulatorProvider {
         }
     }
 
+    /// The file PCSX2 is asked to boot. Its disc loader has no cue
+    /// parser (a .cue fails "Unable to identify the ISO image type"), but
+    /// it boots the raw data track directly, so a cue resolves to its
+    /// first FILE. PS2 discs keep the game data on track 1.
+    nonisolated static func launchImage(for media: URL, fs: FileSystem) -> URL {
+        guard media.pathExtension.lowercased() == "cue" else { return media }
+        return CueSheet.trackURLs(of: media, fs: fs).first ?? media
+    }
+
     private func serial(for media: ScannedMedia) -> String? {
         // chd/cso/gz have no plain ISO9660 layout; only the file name may
-        // carry a serial.
-        if ["iso", "img"].contains(media.url.pathExtension.lowercased()) {
-            if let serial = metadataReader.serial(in: media.url) {
+        // carry a serial. A cue's serial lives in its first (data) track.
+        let ext = media.url.pathExtension.lowercased()
+        let image = ext == "cue" ? CueSheet.trackURLs(of: media.url, fs: fs).first : media.url
+        if let image, ["iso", "img", "bin"].contains(image.pathExtension.lowercased()) {
+            if let serial = metadataReader.serial(in: image) {
                 return serial
             }
         }

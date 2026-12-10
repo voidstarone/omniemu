@@ -70,6 +70,18 @@ targets:
         PRODUCT_MODULE_NAME: GunCalibrationLib
         SWIFT_INSTALL_OBJC_HEADER: NO
 
+  OnGunCalibrationLib:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/OnGunCalibrationLib
+    dependencies:
+      - sdk: IOKit.framework
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: OnGunCalibrationLib
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
   GunWatchdogLib:
     type: library.static
     platform: macOS
@@ -103,6 +115,7 @@ targets:
       - Sources/GunCalibrator
     dependencies:
       - target: GunCalibrationLib
+      - target: OnGunCalibrationLib
     settings:
       base:
         PRODUCT_NAME: gun-calibrator
@@ -173,6 +186,7 @@ targets:
       - target: Mamer
       - target: SindenHelperLib
       - target: GunCalibrationLib
+      - target: OnGunCalibrationLib
       - target: GunWatchdogLib
       - sdk: libsqlite3.tbd
     settings:

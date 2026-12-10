@@ -3,10 +3,13 @@ import SQLite3
 
 /// Serial/title to genre lookups from DuckStation's GameDB (games.db), which
 /// ships inside the app bundle. Read-only SQLite access through the system
-/// libsqlite3; the database file stays owned by DuckStation.
+/// libsqlite3; the database file stays owned by DuckStation. Recent builds
+/// ship no games.db at all, so title-to-serial resolution falls back to the
+/// `gamedb.yaml` DuckStation also bundles.
 @MainActor
 final class DuckStationGameDB {
     private let candidates: [URL]
+    private var yamlSerialBySaveName: [String: String]?
 
     init(candidates: [URL]) {
         self.candidates = candidates
@@ -22,10 +25,106 @@ final class DuckStationGameDB {
             dir.appendingPathComponent("databases/games.db"),
             dir.appendingPathComponent("../Resources/database/games.db"),
             dir.appendingPathComponent("../Resources/databases/games.db"),
+            // Current rolling builds: no SQLite database, a gamedb.yaml next
+            // to the other bundle resources instead.
+            dir.appendingPathComponent("../Resources/gamedb.yaml"),
         ]
         let home = FileManager.default.homeDirectoryForCurrentUser
         candidates.append(home.appendingPathComponent("Library/Application Support/DuckStation/database/games.db"))
         return candidates.map { $0.standardizedFileURL }
+    }
+
+    /// Serial for a disc whose image yields none (chd/pbp), matched against
+    /// DuckStation's own game database. `title` is the prettified display
+    /// name, `region` the region tag from the file name ("USA"), so
+    /// "Point Blank (USA).chd" resolves to the US disc, not the demo or the
+    /// PAL one. Matching is exact on the database's saveName first
+    /// ("Point Blank (USA)"), then prefix ("Point Blank (USA) (En,Fr)").
+    /// Returns nil when the title is ambiguous.
+    func serial(title: String?, region: String?) -> String? {
+        guard let title, !title.isEmpty else { return nil }
+        guard let index = loadYamlSerialIndex() else { return nil }
+        let candidate = region.map { "\(title) (\($0))" } ?? title
+        let folded = Self.fold(candidate)
+        if let serial = index[folded] {
+            return serial
+        }
+        // No region in the file name: "Point Blank" prefix-matches
+        // "Point Blank (USA)" but not "Point Blank 2 (USA)".
+        for (name, serial) in index where name.hasPrefix(folded + " ") {
+            return serial
+        }
+        return nil
+    }
+
+    nonisolated private static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Lazily parses the first readable gamedb.yaml candidate into a
+    /// folded-saveName to serial map. The file is ~5 MB; parsed once per
+    /// provider instance, on first need.
+    private func loadYamlSerialIndex() -> [String: String]? {
+        if let index = yamlSerialBySaveName {
+            return index.isEmpty ? nil : index
+        }
+        var index: [String: String] = [:]
+        for candidate in candidates where candidate.pathExtension.lowercased() == "yaml" {
+            if let text = try? String(contentsOf: candidate, encoding: .utf8) {
+                Self.parseSerialIndex(from: text, into: &index)
+                break
+            }
+        }
+        yamlSerialBySaveName = index
+        return index.isEmpty ? nil : index
+    }
+
+    /// Fills `index` with serials keyed by folded saveName (and name) from
+    /// gamedb.yaml text. Serial keys look like `SLUS-00481:` at column zero;
+    /// entries end at the next such key.
+    nonisolated static func parseSerialIndex(from text: String, into index: inout [String: String]) {
+        var currentSerial: String?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(line)
+            if line.first?.isWhitespace != true {
+                // Any column-zero key opens a new entry; keys that are not
+                // disc serials (unknown metadata blocks) end the current one.
+                currentSerial = Self.serialKey(in: line)
+                continue
+            }
+            guard let serial = currentSerial else { continue }
+            // saveName only: "name" repeats across regions ("Point Blank"
+            // for US, EU and JP discs), saveName carries the region suffix.
+            if let value = Self.quotedValue(in: line, afterField: "saveName") {
+                index[fold(value)] = serial
+            }
+        }
+    }
+
+    /// "SLUS-00481:" at column zero, or nil. Accepts any four-letter disc
+    /// prefix with 3-5 digits (SLUS/SLES/SCES/SLPM/SLPS/PBPX/...).
+    nonisolated private static func serialKey(in line: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasSuffix(":"), trimmed.count >= 10, trimmed.count <= 13 else { return nil }
+        let key = String(trimmed.dropLast())
+        let prefix = key.prefix(4)
+        let rest = key.dropFirst(4)
+        guard prefix.allSatisfy(\.isLetter), prefix.allSatisfy(\.isUppercase),
+              rest.hasPrefix("-") else { return nil }
+        let digits = rest.dropFirst()
+        guard digits.count >= 3, digits.allSatisfy(\.isNumber) else { return nil }
+        return key
+    }
+
+    /// `saveName: "Point Blank (USA)"` -> "Point Blank (USA)", or nil when
+    /// the line does not carry that field.
+    nonisolated private static func quotedValue(in line: String, afterField field: String) -> String? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix(field + ":") else { return nil }
+        let rest = trimmed.dropFirst(field.count + 1).trimmingCharacters(in: .whitespaces)
+        guard rest.count >= 2, rest.hasPrefix("\""), rest.hasSuffix("\"") else { return nil }
+        return String(rest.dropFirst().dropLast())
     }
 
     /// Genre for a disc serial ("SLUS-01234") or display title. Serial match
