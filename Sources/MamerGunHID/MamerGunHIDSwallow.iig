@@ -19,13 +19,13 @@ public:
     virtual kern_return_t Start(IOService * provider) override;
     virtual kern_return_t Stop(IOService * provider) override;
 
-    // Base declares this LOCALONLY, so no `override` keyword here.
+    // Overrides the base LOCALONLY handleReport.
     void handleReport(
         uint64_t timestamp,
         uint8_t * report,
         uint32_t reportLength,
         IOHIDReportType reportType,
-        uint32_t reportID) LOCALONLY;
+        uint32_t reportID) override LOCALONLY;
 };
 
 #endif /* !MamerGunHIDSwallow_iig */

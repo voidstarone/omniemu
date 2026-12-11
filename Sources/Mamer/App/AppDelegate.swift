@@ -283,7 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// listing), runs on a background queue, and completes on whatever
     /// queue the caller provided — the window controller hops to the
     /// main actor before touching the UI.
-    private func detectInputDevices(completion: @escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) {
+    private func detectInputDevices(completion: @escaping @Sendable (Result<[MAMEInputListParser.Device], Error>) -> Void) {
         guard let mame = config?.emulators.first(where: { $0.id == "mame" }) else {
             completion(.failure(NSError(domain: "Mamer", code: 2, userInfo: [NSLocalizedDescriptionKey: "No MAME backend configured."])))
             return

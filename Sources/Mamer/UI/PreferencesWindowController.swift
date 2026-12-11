@@ -26,7 +26,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     /// Runs the MAME input probe in the background and completes on the
     /// main actor. Wired by the app delegate, which owns the MAME
     /// executable and the library used to pick a probe game.
-    var onDetectDevices: ((@escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
+    var onDetectDevices: ((@escaping @Sendable (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
     /// Scans the USB HID bus for gun identity. Wired by the app delegate,
     /// which owns the persisted player classifications and the
     /// virtual-HID mode flag.
@@ -336,7 +336,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     /// Forwards the probe request and delivers the result on the main actor,
     /// whatever queue the app delegate's closure completes on.
-    private func detectDevices(completion: @escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) {
+    private func detectDevices(completion: @escaping @MainActor (Result<[MAMEInputListParser.Device], Error>) -> Void) {
         guard let onDetectDevices else {
             completion(.failure(NSError(domain: "Mamer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Device detection is not available."])))
             return

@@ -118,19 +118,22 @@ struct ProcessRunnerImpl: ProcessRunner {
             throw ProcessRunnerError.launchFailed(executable: request.executable, reason: error.localizedDescription)
         }
 
-        // Drain on the pipe's own queue: a child that fills the pipe buffer
-        // blocks forever on write, so reading must not wait for the exit.
-        // The semaphore makes the drain joinable from this blocking call.
-        let drained = DispatchSemaphore(value: 0)
-        pipe.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty {
-                handle.readabilityHandler = nil
-                drained.signal()
-            } else {
+        // Drain concurrently: a child that fills the pipe buffer blocks
+        // forever on write, so reading must not wait for the exit. A work
+        // item (not a semaphore) makes the drain joinable, because waiting
+        // on a work item donates the caller's QoS to it and so avoids a
+        // priority inversion when the caller runs at a higher QoS.
+        let reader = pipe.fileHandleForReading
+        let drain = DispatchWorkItem(qos: DispatchQoS(qosClass: DispatchQoS.QoSClass(rawValue: qos_class_self()) ?? .default,
+                                                      relativePriority: 0),
+                                     flags: .enforceQoS) {
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
                 sink.write(chunk)
             }
         }
+        DispatchQueue.global().async(execute: drain)
 
         // Deadline: a wedged child must not block the caller forever.
         let child = ChildProcess(process)
@@ -149,8 +152,9 @@ struct ProcessRunnerImpl: ProcessRunner {
         watchdog.cancel()
 
         // End-of-file arrives once every writer closed the pipe.
-        if drained.wait(timeout: .now() + drainGracePeriod) == .timedOut {
-            pipe.fileHandleForReading.readabilityHandler = nil
+        // On timeout the drain keeps reading until the grandchild closes the
+        // pipe; the sink ignores whatever arrives after `finish()`.
+        if drain.wait(timeout: .now() + drainGracePeriod) == .timedOut {
             NSLog("ProcessRunner: output drain of %@ timed out", request.executable)
         }
         let collected = sink.finish()
@@ -198,6 +202,7 @@ private final class OutputSink: @unchecked Sendable {
     private var fileHandle: FileHandle?
     private var buffer = Data()
     private var byteCount = 0
+    private var finished = false
 
     init(destination: ProcessOutputDestination, fs: FileSystem) throws {
         guard case .file(let url) = destination else { return }
@@ -214,6 +219,7 @@ private final class OutputSink: @unchecked Sendable {
 
     func write(_ chunk: Data) {
         lock.withLock {
+            guard !finished else { return }
             byteCount += chunk.count
             if let fileHandle {
                 try? fileHandle.write(contentsOf: chunk)
@@ -226,6 +232,7 @@ private final class OutputSink: @unchecked Sendable {
     /// Closes the file (if any) and returns what was collected.
     func finish() -> (data: Data, byteCount: Int) {
         lock.withLock {
+            finished = true
             try? fileHandle?.close()
             fileHandle = nil
             return (buffer, byteCount)

@@ -23,7 +23,11 @@ import GunCalibrationLib
 ///
 /// All work is best-effort: commands are tried and failures logged, so a
 /// gun without a serial port or with firmware quirks never breaks input.
-final class GunSerialController {
+///
+/// Thread safety: every mutable property is read and written only on
+/// `queue` (a serial queue), and every public entry point hops onto it,
+/// so instances are safe to share across threads.
+final class GunSerialController: @unchecked Sendable {
     private struct OpenPort {
         let path: String
         let serial: SerialPortWriting

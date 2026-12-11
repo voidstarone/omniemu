@@ -27,13 +27,13 @@ public:
     uint32_t pendingSlot() LOCALONLY;
     uint32_t pendingKind() LOCALONLY;
 
-    // Base declares this LOCALONLY, so no `override` keyword here.
+    // Overrides the base LOCALONLY handleReport.
     void handleReport(
         uint64_t timestamp,
         uint8_t * report,
         uint32_t reportLength,
         IOHIDReportType reportType,
-        uint32_t reportID) LOCALONLY;
+        uint32_t reportID) override LOCALONLY;
 
     // Decodes a rid 2 keyboard report into hat + stick button state.
     void decodeKeyboardReport(const uint8_t * report) LOCALONLY;

@@ -53,7 +53,7 @@ final class ControllersTabView: NSView {
 
     /// Runs the MAME input probe and reports the device listing MAME sees.
     /// The window controller parses it and prefills the popups.
-    var onDetectDevices: ((@escaping (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
+    var onDetectDevices: ((@escaping @MainActor (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
     /// Scans the USB HID bus for physical guns and virtual devices. The
     /// window controller supplies the persisted player classifications.
     var onScanGuns: ((@escaping ([DetectedGun]) -> Void) -> Void)?
