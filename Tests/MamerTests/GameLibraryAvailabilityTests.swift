@@ -51,7 +51,7 @@ final class GameLibraryAvailabilityTests: XCTestCase {
         try? fs.createDirectory(at: paths.cacheDirectory, withIntermediateDirectories: true)
         let repository = JSONLibraryRepository(fileURL: paths.legacyLibraryCache, fs: fs)
         if !cached.isEmpty {
-            repository.replaceAll(with: cached)
+            repository.replaceAll(with: cached, scanRevision: GameLibrary.scanRevision)
         }
         let favorites = FavoriteStore(paths: paths, fs: fs)
         let overrides = GameInfoOverridesStore(paths: paths, fs: fs)

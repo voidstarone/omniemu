@@ -14,7 +14,7 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
 
     func testEmptyScanIsStoredAsEmptyNotNil() throws {
         let repository = try SQLiteLibraryRepository()
-        repository.replaceAll(with: [])
+        repository.replaceAll(with: [], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load(), [])
     }
 
@@ -25,14 +25,30 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
             .fixture(shortName: "tc2", title: "Time Crisis 2", emulatorID: "pcsx2", mediaPath: "/Volumes/media/ps2/tc2.iso", serial: "SLUS-20219", consoleKey: "ps2", consoleTitle: "PlayStation 2"),
             game("alpha"),
         ]
-        repository.replaceAll(with: entries)
+        repository.replaceAll(with: entries, scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load(), entries)
+    }
+
+    func testScanRevisionIsStoredWithTheEntries() throws {
+        let repository = try SQLiteLibraryRepository()
+        XCTAssertNil(repository.storedScanRevision())
+        repository.replaceAll(with: [game("a")], scanRevision: 7)
+        XCTAssertEqual(repository.storedScanRevision(), 7)
+    }
+
+    func testImportedLegacyLibraryHasUnknownScanRevision() throws {
+        let fs = FakeFS()
+        let legacy = JSONLibraryRepository(fileURL: URL(fileURLWithPath: "/mamer-tests/Caches/library.json"), fs: fs)
+        legacy.replaceAll(with: [game("opwolf")], scanRevision: GameLibrary.scanRevision)
+        let repository = try SQLiteLibraryRepository()
+        LibraryRepositoryMigration.importLegacy(from: legacy, into: repository, fs: fs)
+        XCTAssertEqual(repository.storedScanRevision(), GameLibrary.unknownScanRevision)
     }
 
     func testReplaceAllDropsPreviousEntries() throws {
         let repository = try SQLiteLibraryRepository()
-        repository.replaceAll(with: [game("old")])
-        repository.replaceAll(with: [game("new")])
+        repository.replaceAll(with: [game("old")], scanRevision: GameLibrary.scanRevision)
+        repository.replaceAll(with: [game("new")], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load()?.map(\.shortName), ["new"])
     }
 
@@ -40,7 +56,7 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("library.sqlite")
-        try SQLiteLibraryRepository(fileURL: url).replaceAll(with: [game("kept")])
+        try SQLiteLibraryRepository(fileURL: url).replaceAll(with: [game("kept")], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(try SQLiteLibraryRepository(fileURL: url).load()?.map(\.shortName), ["kept"])
     }
 
@@ -53,7 +69,7 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
 
         let repository = SQLiteLibraryRepository.openOrRecover(at: url, fs: DefaultFileSystem())
         XCTAssertNil(repository.load())
-        repository.replaceAll(with: [game("fresh")])
+        repository.replaceAll(with: [game("fresh")], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load()?.map(\.shortName), ["fresh"])
         let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
         XCTAssertTrue(names.contains { $0.hasPrefix("library.sqlite.corrupt-") }, "old file kept aside: \(names)")
@@ -67,7 +83,7 @@ final class LibraryRepositoryMigrationTests: XCTestCase {
     func testImportsLegacyJSONOnceAndRemovesIt() throws {
         let fs = FakeFS()
         let legacy = JSONLibraryRepository(fileURL: legacyURL, fs: fs)
-        legacy.replaceAll(with: [.fixture(shortName: "opwolf")])
+        legacy.replaceAll(with: [.fixture(shortName: "opwolf")], scanRevision: GameLibrary.scanRevision)
         let repository = try SQLiteLibraryRepository()
 
         LibraryRepositoryMigration.importLegacy(from: legacy, into: repository, fs: fs)
@@ -79,9 +95,9 @@ final class LibraryRepositoryMigrationTests: XCTestCase {
     func testStoredLibraryWinsOverLegacyJSON() throws {
         let fs = FakeFS()
         let legacy = JSONLibraryRepository(fileURL: legacyURL, fs: fs)
-        legacy.replaceAll(with: [.fixture(shortName: "stale")])
+        legacy.replaceAll(with: [.fixture(shortName: "stale")], scanRevision: GameLibrary.scanRevision)
         let repository = try SQLiteLibraryRepository()
-        repository.replaceAll(with: [.fixture(shortName: "current")])
+        repository.replaceAll(with: [.fixture(shortName: "current")], scanRevision: GameLibrary.scanRevision)
 
         LibraryRepositoryMigration.importLegacy(from: legacy, into: repository, fs: fs)
 

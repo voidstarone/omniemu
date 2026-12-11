@@ -130,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.library.addObserver { [weak self] in
             self?.libraryDidChange()
         }
-        if !services.library.hasStoredLibrary {
+        if services.library.needsLaunchScan {
             services.library.scan()
         }
     }

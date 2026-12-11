@@ -35,15 +35,33 @@ final class GameLibrary {
     private(set) var entries: [GameDefinition] = []
     /// Present exactly while a scan is running.
     private var scanState: LibraryScanState?
+    /// The providers the running scan loads, in order.
+    private var scanProviders: [EmulatorProvider] = []
+    /// Providers asked to rescan while a scan was running; scanned as soon
+    /// as it ends. Nil when no rescan is waiting; empty set means all.
+    private var pendingRescan: Set<String>?
     private var observers = ObserverRegistry<Void>()
     private var scanGeneration = 0
     private var timeoutTask: Task<Void, Never>?
 
     var isScanning: Bool { scanState != nil }
+    /// Revision of the rules providers use to decide what lists and how.
+    /// Bump it when a provider change alters which media become entries
+    /// or what an entry holds (2: MAME device and BIOS roms no longer
+    /// list), so a library stored under the old rules rescans at launch.
+    nonisolated static let scanRevision = 2
+    /// Scan revision for entries whose rules are not known.
+    nonisolated static let unknownScanRevision = 0
+
     /// False until some scan has been stored: launch then has nothing to
-    /// paint and must scan. Once true, launch never walks the media
-    /// directories; only an explicit rescan (or a config change) does.
+    /// paint and must scan.
     private(set) var hasStoredLibrary = false
+    /// The scan revision the stored library was made under.
+    private var storedScanRevision = GameLibrary.unknownScanRevision
+    /// Whether launch must scan: nothing stored, or stored under older
+    /// scan rules. Otherwise launch never walks the media directories;
+    /// only an explicit rescan (or a config change) does.
+    var needsLaunchScan: Bool { !hasStoredLibrary || storedScanRevision != Self.scanRevision }
 
     init(
         providers: [EmulatorProvider],
@@ -101,6 +119,7 @@ final class GameLibrary {
     private func loadStoredEntries() {
         guard let stored = repository.load() else { return }
         hasStoredLibrary = true
+        storedScanRevision = repository.storedScanRevision() ?? Self.unknownScanRevision
         let mounted = fs.mountedVolumeRoots()
         baseEntries = Self.markAvailability(applyFavorites(Self.deduped(stored)), mountedRoots: mounted)
         refreshEntries()
@@ -121,8 +140,20 @@ final class GameLibrary {
 
     // MARK: - Scanning
 
+    /// Rescans every provider.
     func scan() {
-        guard scanState == nil else { return }
+        scan(emulatorIDs: nil)
+    }
+
+    /// Rescans the providers in `emulatorIDs` (every provider when nil);
+    /// the other providers' games are kept as they are. A request while a
+    /// scan runs waits for it to end.
+    func scan(emulatorIDs: Set<String>?) {
+        guard scanState == nil else {
+            pendingRescan = Self.union(pendingRescan, emulatorIDs)
+            return
+        }
+        scanProviders = emulatorIDs.map { ids in providers.filter { ids.contains($0.id) } } ?? providers
         scanGeneration += 1
         let generation = scanGeneration
         scanState = LibraryScanState(generation: generation)
@@ -146,11 +177,11 @@ final class GameLibrary {
 
     private func loadNextProvider() {
         guard let state = scanState else { return }
-        guard !state.isComplete(providerCount: providers.count) else {
+        guard !state.isComplete(providerCount: scanProviders.count) else {
             finishScan()
             return
         }
-        let provider = providers[state.nextProviderIndex]
+        let provider = scanProviders[state.nextProviderIndex]
         let providerID = provider.id
         let generation = state.generation
         provider.loadGames { [weak self] games in
@@ -185,10 +216,26 @@ final class GameLibrary {
         baseEntries = merged.entries
         // Persist base entries only; info overrides are re-applied on
         // load, so editing them never mutates the repository.
-        repository.replaceAll(with: baseEntries)
+        // Entries kept from providers this scan did not refresh are still
+        // as old as before; only a scan that refreshed every provider (or
+        // the first one, which keeps nothing) is wholly current.
+        if unfinished.isEmpty || !hasStoredLibrary {
+            storedScanRevision = Self.scanRevision
+        }
+        repository.replaceAll(with: baseEntries, scanRevision: storedScanRevision)
         hasStoredLibrary = true
         refreshEntries()
         notifyObservers()
+        if let pending = pendingRescan {
+            pendingRescan = nil
+            scan(emulatorIDs: pending.isEmpty ? nil : pending)
+        }
+    }
+
+    /// Merges two rescan requests; nil (everything) wins.
+    private nonisolated static func union(_ pending: Set<String>?, _ request: Set<String>?) -> Set<String> {
+        guard let request, pending != [] else { return [] }
+        return (pending ?? []).union(request)
     }
 
     /// Drops entries whose id was already seen, keeping the first

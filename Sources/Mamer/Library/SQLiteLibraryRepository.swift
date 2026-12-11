@@ -20,6 +20,7 @@ final class SQLiteLibraryRepository: LibraryRepository {
     /// and the next scan refills it (the data is rebuilt from disk).
     private static let schemaVersion: Int32 = 1
     private static let savedAtKey = "saved_at"
+    private static let scanRevisionKey = "scan_revision"
     /// Tells SQLite to copy bound text/blobs (the C macro is not imported).
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
@@ -110,13 +111,23 @@ final class SQLiteLibraryRepository: LibraryRepository {
         }
     }
 
-    func replaceAll(with entries: [GameDefinition]) {
+    func storedScanRevision() -> Int? {
+        do {
+            return try metaValue(for: Self.scanRevisionKey).flatMap(Int.init)
+        } catch {
+            NSLog("GameLibrary: scan revision read failed: %@", String(describing: error))
+            return nil
+        }
+    }
+
+    func replaceAll(with entries: [GameDefinition], scanRevision: Int) {
         do {
             try execute("BEGIN IMMEDIATE")
             do {
                 try execute("DELETE FROM games")
                 try insert(entries)
                 try setMetaValue(ISO8601DateFormatter().string(from: Date()), for: Self.savedAtKey)
+                try setMetaValue(String(scanRevision), for: Self.scanRevisionKey)
                 try execute("COMMIT")
             } catch {
                 try? execute("ROLLBACK")

@@ -37,14 +37,16 @@ final class GameLibraryScanTests: XCTestCase {
     private func makeLibrary(
         providers: [FakeProvider],
         cached: [GameDefinition] = [],
+        cachedRevision: Int = GameLibrary.scanRevision,
+        repository: LibraryRepository? = nil,
         timeout: TimeInterval = GameLibrary.defaultScanTimeout
     ) -> GameLibrary {
         let fs = FakeFS()
         let dir = URL(fileURLWithPath: "/mamer-tests", isDirectory: true)
         let paths = AppPaths(supportDirectory: dir.appendingPathComponent("Support"), cacheDirectory: dir.appendingPathComponent("Caches"))
-        let repository = JSONLibraryRepository(fileURL: paths.legacyLibraryCache, fs: fs)
+        let repository = repository ?? (try! SQLiteLibraryRepository())
         if !cached.isEmpty {
-            repository.replaceAll(with: cached)
+            repository.replaceAll(with: cached, scanRevision: cachedRevision)
         }
         return GameLibrary(
             providers: providers,
@@ -79,6 +81,44 @@ final class GameLibraryScanTests: XCTestCase {
         XCTAssertFalse(library.hasStoredLibrary, "first launch must scan")
         library.scan()
         XCTAssertTrue(library.hasStoredLibrary, "an empty scan still counts as stored")
+    }
+
+    func testCurrentStoredLibraryNeedsNoLaunchScan() {
+        let library = makeLibrary(providers: [FakeProvider(id: "a")], cached: [game("stored", emulator: "a")])
+        XCTAssertFalse(library.needsLaunchScan)
+    }
+
+    func testLibraryStoredUnderOlderScanRulesRescansAtLaunch() {
+        let library = makeLibrary(
+            providers: [FakeProvider(id: "a")],
+            cached: [game("namco51", emulator: "a")],
+            cachedRevision: GameLibrary.scanRevision - 1
+        )
+        XCTAssertEqual(library.entries.map(\.shortName), ["namco51"], "the stale list still paints first")
+        XCTAssertTrue(library.needsLaunchScan)
+        library.scan()
+        XCTAssertFalse(library.needsLaunchScan)
+        XCTAssertEqual(library.entries, [], "the rescan replaces what the old rules listed")
+    }
+
+    func testPartialRescanKeepsAStaleLibraryStale() {
+        let repository = try! SQLiteLibraryRepository()
+        let library = makeLibrary(
+            providers: [FakeProvider(id: "a"), FakeProvider(id: "b")],
+            cached: [game("old", emulator: "b")],
+            cachedRevision: GameLibrary.scanRevision - 1,
+            repository: repository
+        )
+        library.scan(emulatorIDs: ["a"])
+        XCTAssertTrue(library.needsLaunchScan, "provider b's entries were kept, not rescanned")
+        XCTAssertEqual(repository.storedScanRevision(), GameLibrary.scanRevision - 1)
+    }
+
+    func testLegacyStoreWithoutRevisionRescansAtLaunch() {
+        let fs = FakeFS()
+        let legacy = JSONLibraryRepository(fileURL: URL(fileURLWithPath: "/mamer-tests/library.json"), fs: fs)
+        let library = makeLibrary(providers: [FakeProvider(id: "a")], cached: [game("old", emulator: "a")], repository: legacy)
+        XCTAssertTrue(library.needsLaunchScan)
     }
 
     func testDuplicateIDsAcrossProvidersListOnce() {

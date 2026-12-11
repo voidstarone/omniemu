@@ -146,14 +146,28 @@ final class MAMEProvider: EmulatorProvider {
             label: "MAME",
             directoryKind: "rom"
         )
-        return scanned.map { media in
+        return scanned.compactMap { media in
             // "hotd(1).zip" is a browser re-download of "hotd"; look the real
             // set name up so the entry shows proper metadata.
             let stripped = GameDefinition.duplicateStripped(media.name)
-            return softwareGame(for: media, strippedName: stripped, machines: machines, software: software)
-                ?? machineGame(for: media, strippedName: stripped, machines: machines, categories: categories)
+            if let game = softwareGame(for: media, strippedName: stripped, machines: machines, software: software) {
+                return game
+            }
+            let meta = machines[media.name] ?? stripped.flatMap { machines[$0] }
+            guard Self.isPlayable(meta, machinesKnown: !machines.isEmpty) else { return nil }
+            return machineGame(for: media, meta: meta, machines: machines, categories: categories)
                 ?? .orphan(emulatorID: id, mediaURL: media.url, displayName: stripped)
         }
+    }
+
+    /// Whether an arcade rom zip is a game to list. BIOS sets and sets MAME
+    /// will not run are support files, as are zips `-listxml` has no
+    /// machine for: those are device roms (namco51, qsound_hle, ...),
+    /// which MAME lists only as devices. Without a machine list at all
+    /// (the dump failed) every zip lists, so nothing playable vanishes.
+    nonisolated static func isPlayable(_ meta: MachineMetadata?, machinesKnown: Bool) -> Bool {
+        guard let meta else { return !machinesKnown }
+        return !meta.isBios && meta.runnable
     }
 
     /// Software-list entry: the media sits in a directory with a MAME
@@ -190,36 +204,26 @@ final class MAMEProvider: EmulatorProvider {
         return .orphan(emulatorID: id, mediaURL: media.url, systemTitle: fallbackTitle, displayName: strippedName)
     }
 
-    /// Arcade set (or BIOS): metadata comes from `-listxml` machines.
+    /// Arcade set: metadata comes from `-listxml` machines.
     private func machineGame(
         for media: ScannedMedia,
-        strippedName: String?,
+        meta: MachineMetadata?,
         machines: [String: MachineMetadata],
         categories: [String: String]
     ) -> GameDefinition? {
-        guard let meta = machines[media.name] ?? strippedName.flatMap({ machines[$0] }) else { return nil }
-        let systemKey: String
-        let systemTitle: String
-        if meta.isBios {
-            systemKey = "\(id):bios"
-            systemTitle = "BIOSes"
-        } else {
-            systemKey = "\(id):\(Self.sourceKey(meta))"
-            systemTitle = Self.sourceTitle(meta)
-        }
+        guard let meta else { return nil }
         return GameDefinition(
             shortName: meta.name,
             title: meta.description,
             year: meta.year,
             publisher: meta.manufacturer,
-            systemKey: systemKey,
-            systemTitle: systemTitle,
+            systemKey: "\(id):\(Self.sourceKey(meta))",
+            systemTitle: Self.sourceTitle(meta),
             emulatorID: id,
             mediaURL: media.url,
             consoleKey: MAMELauncher.arcadeConsoleKey,
             consoleTitle: "Arcade",
             isLightGun: meta.lightgun,
-            isBios: meta.isBios,
             cloneOf: meta.cloneOf,
             cloneOfTitle: meta.cloneOf.flatMap { machines[$0]?.description },
             genre: categories[meta.name] ?? meta.category,

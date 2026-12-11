@@ -34,7 +34,10 @@ final class JSONLibraryRepository: LibraryRepository {
         }
     }
 
-    func replaceAll(with entries: [GameDefinition]) {
+    /// The JSON format predates scan revisions.
+    func storedScanRevision() -> Int? { nil }
+
+    func replaceAll(with entries: [GameDefinition], scanRevision: Int) {
         do {
             try fs.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(entries)
