@@ -9,7 +9,7 @@ struct LaunchServices {
     /// that a later Preferences save changes are reported as unapplied.
     let launchConfig: AppConfig
     let library: GameLibrary
-    let artwork: ArtworkServices
+    let metadata: MetadataServices
     let launchService: GameLaunchService
     let cursors: MultiCursorController
     /// Retained so the system extension request keeps its delegate.
@@ -78,7 +78,11 @@ struct LaunchServicesFactory {
 
         let stores = makeStores()
         let library = makeLibrary(stores)
-        let artwork = ArtworkServices(config: config)
+        let metadata = MetadataServices(
+            config: config,
+            infoOverrides: stores.infoOverrides,
+            fetchedMetadata: stores.fetchedMetadata
+        )
         let launchService = GameLaunchService(library: library)
 
         let cursors = makeCursors()
@@ -86,12 +90,12 @@ struct LaunchServicesFactory {
         cursors.start()
         let gunSerial = makeGunSerial(feedingFrom: cursors)
 
-        let libraryController = makeLibraryController(library: library, stores: stores, artwork: artwork, launchService: launchService)
+        let libraryController = makeLibraryController(library: library, stores: stores, metadata: metadata, launchService: launchService)
         let mainWindowController = makeMainWindow(libraryController)
         let cabinetController = makeCabinet(
             library: library,
             favorites: stores.favorites,
-            artwork: artwork,
+            metadata: metadata,
             launchService: launchService,
             cursors: cursors,
             mainWindowController: mainWindowController
@@ -110,7 +114,7 @@ struct LaunchServicesFactory {
         return LaunchServices(
             launchConfig: config,
             library: library,
-            artwork: artwork,
+            metadata: metadata,
             launchService: launchService,
             cursors: cursors,
             gunDaemon: gunPipeline.daemon,
@@ -130,6 +134,8 @@ struct LaunchServicesFactory {
     private struct Stores {
         let favorites: FavoriteStore
         let infoOverrides: GameInfoOverridesStore
+        /// Agent results; read by the library, written by the fetchers.
+        let fetchedMetadata: FetchedMetadataStore
         /// Shared between the MAME provider (launch-time ctrlr generation)
         /// and the Get Info panel (editor), so per-game edits reach the
         /// next launch without reloading anything.
@@ -140,7 +146,12 @@ struct LaunchServicesFactory {
         let favorites = FavoriteStore(paths: config.paths)
         let infoOverrides = GameInfoOverridesStore(paths: config.paths)
         let gameMappings = MAMEGameMappingStore(paths: config.paths)
-        return Stores(favorites: favorites, infoOverrides: infoOverrides, gameMappings: gameMappings)
+        return Stores(
+            favorites: favorites,
+            infoOverrides: infoOverrides,
+            fetchedMetadata: FetchedMetadataStore(paths: config.paths),
+            gameMappings: gameMappings
+        )
     }
 
     private func makeLibrary(_ stores: Stores) -> GameLibrary {
@@ -148,6 +159,7 @@ struct LaunchServicesFactory {
             providers: makeProviders(gameMappings: stores.gameMappings),
             favorites: stores.favorites,
             infoOverrides: stores.infoOverrides,
+            fetchedMetadata: stores.fetchedMetadata,
             repository: makeLibraryRepository(),
             configuredConsoles: configuredConsoles()
         )
@@ -256,13 +268,14 @@ struct LaunchServicesFactory {
     private func makeLibraryController(
         library: GameLibrary,
         stores: Stores,
-        artwork: ArtworkServices,
+        metadata: MetadataServices,
         launchService: GameLaunchService
     ) -> LibraryViewController {
         let libraryController = LibraryViewController(
             library: library,
             favorites: stores.favorites,
-            artworkLoader: artwork.loader,
+            artworkLoader: metadata.loader,
+            metadataEditor: metadata,
             gameMappings: stores.gameMappings,
             systemMappings: config.mameMappings ?? MAMEMappingConfig()
         )
@@ -284,7 +297,7 @@ struct LaunchServicesFactory {
     private func makeCabinet(
         library: GameLibrary,
         favorites: FavoriteStore,
-        artwork: ArtworkServices,
+        metadata: MetadataServices,
         launchService: GameLaunchService,
         cursors: MultiCursorController,
         mainWindowController: MainWindowController
@@ -293,7 +306,7 @@ struct LaunchServicesFactory {
         let cabinet = CabinetWindowController(
             library: library,
             favorites: favorites,
-            artworkLoader: artwork.loader,
+            artworkLoader: metadata.loader,
             launchService: launchService,
             cursors: cursors,
             screenIndex: config.cabinetScreenIndex,

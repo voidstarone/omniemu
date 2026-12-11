@@ -30,10 +30,46 @@ struct GameInfoGenreMenu: Equatable {
     }
 }
 
+/// AppKit-free rules behind the Get Info panel's artwork source popup.
+struct GameInfoArtworkMenu: Equatable {
+    struct Option: Equatable {
+        let title: String
+        /// The agent the game is pinned to; nil follows the priority order.
+        let agentID: String?
+    }
+
+    let options: [Option]
+    let selectedIndex: Int
+
+    /// "Automatic" first, then the sources that cover the game in
+    /// priority order. A pin to a source that no longer covers the game
+    /// (switched off, platform removed) shows as "Automatic", which is how
+    /// the fetcher treats it.
+    init(pinnedAgentID: String?, sources: [AgentDescriptor]) {
+        let options = [Option(title: "Automatic (by priority)", agentID: nil)]
+            + sources.map { Option(title: $0.displayName, agentID: $0.id) }
+        self.options = options
+        selectedIndex = pinnedAgentID.flatMap { pin in options.firstIndex { $0.agentID == pin } } ?? 0
+    }
+}
+
 /// AppKit-free copy shown in the Get Info panel.
 enum GameInfoText {
     static func subtitle(for game: GameDefinition) -> String {
         "\(game.systemTitle) · \(game.emulatorID)"
+    }
+
+    /// Empty text clears the "match as" override.
+    static func matchNameOverride(fromText text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// What the info sources say about the game, for the panel's
+    /// description area.
+    static func description(_ info: GameMetadata) -> String {
+        let players = info.players.map { $0 == 1 ? "1 player" : "\($0) players" }
+        return [players, info.summary].compactMap { $0 }.joined(separator: "\n\n")
     }
 
     static func genreHint(for game: GameDefinition) -> String {

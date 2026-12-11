@@ -41,7 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             target: self,
             showPreferences: #selector(showPreferences(_:)),
             toggleSindenMode: #selector(toggleSindenBorder(_:)),
-            rescanLibrary: #selector(rescanLibrary(_:))
+            rescanLibrary: #selector(rescanLibrary(_:)),
+            fetchMetadata: #selector(fetchMetadata(_:))
         ))
 
         let config = AppConfig.load()
@@ -140,9 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func libraryDidChange() {
         guard let services, let config, !services.library.isScanning else { return }
         if config.downloadArtwork, !services.library.entries.isEmpty {
-            let fetcher = services.artwork.fetcher
-            let games = services.library.entries
-            Task { await fetcher.fetchMissing(for: games) }
+            services.metadata.fetchMissing(for: services.library.entries)
         }
         services.volumePrompt.refreshAndPrompt()
     }
@@ -220,7 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recoil.configChanged(from: previousConfig, to: newConfig)
         sinden.configChanged(from: previousConfig, to: newConfig)
         if AppConfigChanges.artworkLookupChanged(previousConfig, newConfig) {
-            services.artwork.rebuildLookup(for: newConfig)
+            services.metadata.rebuildLookup(for: newConfig)
             NSLog("AppConfig.apply: artwork lookup rebuilt; existing grid previews keep the launch-time resolver until restart")
         }
         if LibraryRescanPolicy.shouldRescan(previous: previousConfig, next: newConfig) {
@@ -310,6 +309,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services?.library.scan()
     }
 
+    /// Library menu: asks the metadata sources about every game that is
+    /// still missing artwork or details, including the ones they had
+    /// nothing for earlier. Works with automatic downloads switched off.
+    @objc private func fetchMetadata(_ sender: Any?) {
+        guard let services else { return }
+        services.metadata.fetchMissing(for: services.library.entries, retryingFailures: true)
+    }
+
     // MARK: - Sinden mode
 
     /// Game-menu toggle: flips Sinden mode. Persisted so the choice
@@ -351,10 +358,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// Rescan Library is unavailable before launch finishes and while a
-    /// scan is already running.
+    /// Rescan Library and Fetch Metadata are unavailable before launch
+    /// finishes and while a scan is running.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard menuItem.action == #selector(rescanLibrary(_:)) else { return true }
+        let libraryActions = [#selector(rescanLibrary(_:)), #selector(fetchMetadata(_:))]
+        guard let action = menuItem.action, libraryActions.contains(action) else { return true }
         guard let library = services?.library else { return false }
         return !library.isScanning
     }

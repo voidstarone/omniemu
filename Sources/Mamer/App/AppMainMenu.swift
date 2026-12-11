@@ -23,6 +23,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let showPreferences: Selector
         let toggleSindenMode: Selector
         let rescanLibrary: Selector
+        let fetchMetadata: Selector
     }
 
     private var recoilStatusItem: NSMenuItem?
@@ -86,6 +87,10 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let rescanItem = NSMenuItem(title: "Rescan Library", action: actions.rescanLibrary, keyEquivalent: "r")
         rescanItem.target = actions.target
         libraryMenu.addItem(rescanItem)
+        let fetchItem = NSMenuItem(title: "Fetch Metadata", action: actions.fetchMetadata, keyEquivalent: "m")
+        fetchItem.keyEquivalentModifierMask = [.command, .shift]
+        fetchItem.target = actions.target
+        libraryMenu.addItem(fetchItem)
         return libraryMenu
     }
 

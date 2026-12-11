@@ -1,0 +1,220 @@
+import AppKit
+
+/// The window controller's concern the Metadata Sources tab delegates
+/// upward.
+@MainActor
+protocol MetadataSourcesTabViewDelegate: AnyObject {
+    func metadataSourcesTabMarkDirty()
+}
+
+/// Metadata Sources tab: the artwork and info sources in priority order.
+/// The user reorders them, switches them off and picks the platforms each
+/// one is used for. Lists whatever the injected descriptors name, so a new
+/// source shows up here without touching this view.
+@MainActor
+final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    weak var delegate: MetadataSourcesTabViewDelegate?
+
+    private let descriptors: [AgentDescriptor]
+    private var list: MetadataSourceList
+    private let table = NSTableView()
+    private let moveUpButton = NSButton()
+    private let moveDownButton = NSButton()
+    private let platformsLabel = PrefsLayout.sectionLabel("Platforms")
+    private let platformsGrid = NSStackView()
+    /// Console key per platform checkbox of the selected source.
+    private var platformKeys: [NSButton: String] = [:]
+
+    private enum Column {
+        static let enabled = NSUserInterfaceItemIdentifier("enabled")
+        static let priority = NSUserInterfaceItemIdentifier("priority")
+        static let source = NSUserInterfaceItemIdentifier("source")
+        static let provides = NSUserInterfaceItemIdentifier("provides")
+        static let platforms = NSUserInterfaceItemIdentifier("platforms")
+    }
+
+    private static let platformColumns = 4
+
+    init(descriptors: [AgentDescriptor]) {
+        self.descriptors = descriptors
+        list = MetadataSourceList(descriptors: descriptors, settings: MetadataAgentSettings())
+        super.init(frame: .zero)
+        autoresizingMask = [.width, .height]
+        buildTable()
+
+        PrefsLayout.configureButton(moveUpButton, title: "Move Up", target: self, action: #selector(raisePriority(_:)))
+        PrefsLayout.configureButton(moveDownButton, title: "Move Down", target: self, action: #selector(lowerPriority(_:)))
+        let buttons = NSStackView(views: [moveUpButton, moveDownButton])
+        buttons.orientation = .horizontal
+        buttons.spacing = 8
+
+        let note = NSTextField(wrappingLabelWithString: "Sources are asked from the top down; the first one that has an image for a game wins, and game details take each field from the highest source that has it. Images in your own artwork folders, and choices made in a game's Get Info panel, always come first. Library > Fetch Metadata applies changes to games that are still missing something.")
+        note.font = .systemFont(ofSize: 11)
+        note.textColor = .secondaryLabelColor
+
+        platformsGrid.orientation = .vertical
+        platformsGrid.alignment = .leading
+        platformsGrid.spacing = 6
+
+        let scroll = PrefsLayout.makeScrollView(for: table)
+        scroll.heightAnchor.constraint(equalToConstant: 150).isActive = true
+
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Sources, highest priority first"), to: stack)
+        PrefsLayout.addFullWidth(scroll, to: stack)
+        stack.addArrangedSubview(buttons)
+        PrefsLayout.addFullWidth(note, to: stack)
+        PrefsLayout.addFullWidth(platformsLabel, to: stack)
+        PrefsLayout.addFullWidth(platformsGrid, to: stack)
+
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -16),
+        ])
+        selectionChanged()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) not supported")
+    }
+
+    private func buildTable() {
+        table.delegate = self
+        table.dataSource = self
+        table.usesAlternatingRowBackgroundColors = true
+        table.allowsMultipleSelection = false
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+
+        let enabled = NSTableColumn(identifier: Column.enabled)
+        enabled.title = "On"
+        enabled.width = 30
+        let checkbox = NSButtonCell()
+        checkbox.setButtonType(.switch)
+        checkbox.title = ""
+        enabled.dataCell = checkbox
+        table.addTableColumn(enabled)
+
+        for (identifier, title, width) in [
+            (Column.priority, "#", 24.0), (Column.source, "Source", 260.0),
+            (Column.provides, "Provides", 110.0), (Column.platforms, "Platforms", 440.0),
+        ] {
+            let column = NSTableColumn(identifier: identifier)
+            column.title = title
+            column.width = width
+            column.isEditable = false
+            table.addTableColumn(column)
+        }
+    }
+
+    // MARK: - Loading and values
+
+    func load(config: AppConfig) {
+        list = MetadataSourceList(descriptors: descriptors, settings: config.metadataAgents)
+        table.reloadData()
+        selectionChanged()
+    }
+
+    /// The tab's values as the controls hold them.
+    var draft: MetadataAgentSettings {
+        list.settings
+    }
+
+    // MARK: - Actions
+
+    @objc private func raisePriority(_ sender: NSButton) {
+        moveSelection(by: -1)
+    }
+
+    @objc private func lowerPriority(_ sender: NSButton) {
+        moveSelection(by: 1)
+    }
+
+    private func moveSelection(by offset: Int) {
+        guard let moved = list.move(row: table.selectedRow, by: offset) else { return }
+        table.reloadData()
+        table.selectRowIndexes(IndexSet(integer: moved), byExtendingSelection: false)
+        delegate?.metadataSourcesTabMarkDirty()
+    }
+
+    @objc private func platformToggled(_ sender: NSButton) {
+        guard let key = platformKeys[sender] else { return }
+        let row = table.selectedRow
+        list.setPlatform(key, used: sender.state == .on, row: row)
+        table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
+        delegate?.metadataSourcesTabMarkDirty()
+    }
+
+    /// Updates the move buttons and rebuilds the platform checkboxes for
+    /// the selected source.
+    private func selectionChanged() {
+        let row = table.selectedRow
+        moveUpButton.isEnabled = row > 0
+        moveDownButton.isEnabled = row >= 0 && row < list.rows.count - 1
+
+        platformKeys = [:]
+        for view in platformsGrid.arrangedSubviews {
+            platformsGrid.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        guard list.rows.indices.contains(row) else {
+            platformsLabel.stringValue = "Select a source to choose its platforms"
+            return
+        }
+        let source = list.rows[row]
+        platformsLabel.stringValue = "Use \(source.descriptor.displayName) for"
+        let platforms = source.descriptor.platforms
+        for start in stride(from: 0, to: platforms.count, by: Self.platformColumns) {
+            let buttons = platforms[start..<min(start + Self.platformColumns, platforms.count)].map { platform in
+                let button = NSButton(checkboxWithTitle: platform.title, target: self, action: #selector(platformToggled(_:)))
+                button.state = source.excludedPlatforms.contains(platform.key) ? .off : .on
+                button.widthAnchor.constraint(equalToConstant: 200).isActive = true
+                platformKeys[button] = platform.key
+                return button
+            }
+            let line = NSStackView(views: buttons)
+            line.orientation = .horizontal
+            line.spacing = 8
+            platformsGrid.addArrangedSubview(line)
+        }
+    }
+
+    // MARK: - NSTableViewDataSource / NSTableViewDelegate
+
+    func numberOfRows(in tableView: NSTableView) -> Int {
+        list.rows.count
+    }
+
+    func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
+        guard list.rows.indices.contains(row) else { return nil }
+        let source = list.rows[row]
+        switch tableColumn?.identifier {
+        case Column.enabled: return source.enabled ? NSControl.StateValue.on.rawValue : NSControl.StateValue.off.rawValue
+        case Column.priority: return row + 1
+        case Column.source: return source.descriptor.displayName
+        case Column.provides: return source.descriptor.provides.joined(separator: ", ")
+        case Column.platforms: return source.platformSummary
+        default: return nil
+        }
+    }
+
+    func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
+        guard tableColumn?.identifier == Column.enabled, let state = object as? Int else { return }
+        list.setEnabled(state == NSControl.StateValue.on.rawValue, row: row)
+        delegate?.metadataSourcesTabMarkDirty()
+    }
+
+    func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
+        tableColumn?.identifier == Column.enabled
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        selectionChanged()
+    }
+}

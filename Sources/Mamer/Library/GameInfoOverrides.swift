@@ -10,9 +10,15 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
     /// nil = use detected controllers; an explicit (possibly empty) set
     /// replaces them.
     var controllerKinds: Set<ControllerKind>?
+    /// Take this game's artwork from one agent only; nil follows the
+    /// priority order.
+    var artworkAgentID: String?
+    /// Title, disc serial or MAME set name the agents look the game up
+    /// under instead of its own (Plex's "Fix Match").
+    var matchName: String?
 
     var isEmpty: Bool {
-        year == nil && genre == nil && controllerKinds == nil
+        self == GameInfoOverrides()
     }
 }
 

@@ -18,6 +18,18 @@ struct AppPaths: Codable, Sendable, Equatable {
         supportDirectory.appendingPathComponent("artwork", isDirectory: true)
     }
 
+    /// Images the user chose for single games; they beat every other
+    /// artwork source.
+    var customArtworkDirectory: URL {
+        supportDirectory.appendingPathComponent("artwork-custom", isDirectory: true)
+    }
+
+    /// What the info agents returned per game. Regenerable, so it lives
+    /// with the caches.
+    var fetchedMetadataFile: URL {
+        cacheDirectory.appendingPathComponent("agent-metadata.json")
+    }
+
     /// The game library repository: what the last scan found, so launch
     /// paints the library without walking any media directory.
     var libraryDatabase: URL {

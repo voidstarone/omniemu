@@ -15,6 +15,11 @@ final class ArtworkImageLoader {
         self.limiter = ArtworkLoadLimiter(limit: max(1, maxConcurrentLoads))
     }
 
+    /// Drops the decoded image of a game whose artwork changed on disk.
+    func forget(gameID: String) {
+        cache.removeObject(forKey: gameID as NSString)
+    }
+
     func image(for game: GameDefinition) async -> NSImage? {
         let key = game.id
         if let cached = cache.object(forKey: key as NSString) {

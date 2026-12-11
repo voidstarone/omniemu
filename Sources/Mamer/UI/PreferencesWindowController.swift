@@ -5,7 +5,7 @@ import AppKit
 /// tab owns its controls and reports edits upward, so this controller only
 /// changes when window policy changes.
 @MainActor
-final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate {
+final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate {
     private let onApply: @MainActor (AppConfig) -> Void
     private let onSyncMedia: @MainActor () -> Void
 
@@ -17,6 +17,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private let controllersTab = ControllersTabView()
     private let featuresTab = FeaturesTabView()
     private let cabinetTab: CabinetTabView
+    private let metadataSourcesTab = MetadataSourcesTabView(descriptors: MetadataAgentCatalog.standard().descriptors)
 
     /// Spawns the calibration helper on demand; the helper exits with
     /// Mamer via the notification on terminate.
@@ -98,6 +99,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         controllersTab.delegate = self
         featuresTab.delegate = self
         cabinetTab.delegate = self
+        metadataSourcesTab.delegate = self
         featuresTab.onCalibrateGuns = { [weak self] screenIndex in
             // Close the prefs window so the fullscreen overlay owns the
             // cabinet screen, then launch the helper.
@@ -141,6 +143,11 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         featuresItem.label = "Features"
         featuresItem.view = featuresTab
         tabView.addTabViewItem(featuresItem)
+
+        let metadataItem = NSTabViewItem(identifier: "metadataSources")
+        metadataItem.label = "Metadata Sources"
+        metadataItem.view = metadataSourcesTab
+        tabView.addTabViewItem(metadataItem)
 
         let cabinetItem = NSTabViewItem(identifier: "cabinet")
         cabinetItem.label = "Cabinet"
@@ -218,6 +225,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         controllersTab.load(config: savedConfig)
         featuresTab.load(config: savedConfig)
         cabinetTab.load(config: savedConfig)
+        metadataSourcesTab.load(config: savedConfig)
         setDirty(false)
     }
 
@@ -275,7 +283,8 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
                 directories: directoriesTab.draft,
                 features: featuresTab.draft,
                 controllers: controllersTab.draft,
-                cabinet: cabinetTab.draft
+                cabinet: cabinetTab.draft,
+                metadataSources: metadataSourcesTab.draft
             )
         )
     }
@@ -318,6 +327,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     func controllersTabMarkDirty() { markDirty() }
     func featuresTabMarkDirty() { markDirty() }
     func cabinetTabMarkDirty() { markDirty() }
+    func metadataSourcesTabMarkDirty() { markDirty() }
     func directoriesTabSyncMedia() { onSyncMedia() }
 
     func featuresTabRejectedCalibration(message: String) {

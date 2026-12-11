@@ -108,10 +108,47 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             }
             effectiveLightGun = kinds.contains(.lightGun)
         }
-        return GameDefinition(
+        return replacing(
+            year: overrides.year ?? year,
+            publisher: publisher,
+            genre: overrides.genre ?? genre,
+            isLightGun: effectiveLightGun,
+            controls: effectiveControls,
+            buttons: effectiveButtons,
+            controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride
+        )
+    }
+
+    /// Returns this game with the fields its emulator left empty taken
+    /// from agent metadata. The emulator's own values always win.
+    func filling(from metadata: GameMetadata) -> GameDefinition {
+        guard !metadata.isEmpty else { return self }
+        return replacing(
+            year: year ?? metadata.year,
+            publisher: publisher ?? metadata.publisher,
+            genre: genre ?? metadata.genre,
+            isLightGun: isLightGun,
+            controls: controls,
+            buttons: buttons,
+            controllerKindsOverride: controllerKindsOverride
+        )
+    }
+
+    /// A copy with the layerable fields replaced; identity, media and
+    /// launch data are never layered.
+    private func replacing(
+        year: String?,
+        publisher: String?,
+        genre: String?,
+        isLightGun: Bool,
+        controls: [String],
+        buttons: Int,
+        controllerKindsOverride: Set<ControllerKind>?
+    ) -> GameDefinition {
+        GameDefinition(
             shortName: shortName,
             title: title,
-            year: overrides.year ?? year,
+            year: year,
             publisher: publisher,
             systemKey: systemKey,
             systemTitle: systemTitle,
@@ -121,14 +158,14 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             consoleKey: consoleKey,
             consoleTitle: consoleTitle,
             launchHints: launchHints,
-            isLightGun: effectiveLightGun,
+            isLightGun: isLightGun,
             isBios: isBios,
             cloneOf: cloneOf,
             cloneOfTitle: cloneOfTitle,
-            genre: overrides.genre ?? genre,
-            controls: effectiveControls,
-            buttons: effectiveButtons,
-            controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride,
+            genre: genre,
+            controls: controls,
+            buttons: buttons,
+            controllerKindsOverride: controllerKindsOverride,
             isFavorite: isFavorite,
             available: available
         )

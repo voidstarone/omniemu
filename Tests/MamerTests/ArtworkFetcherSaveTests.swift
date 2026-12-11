@@ -27,7 +27,7 @@ final class ArtworkFetcherSaveTests: XCTestCase {
     func testSaveCreatesNestedDirectoryAndResolverFindsTheFile() async {
         let fs = StrictMemoryFS(requiresParentDirectories: true)
         let resolver = ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)
-        let fetcher = ArtworkFetcher(thumbnailSystems: [:], resolver: resolver, paths: paths, fs: fs)
+        let fetcher = ArtworkFetcher(agents: [], resolver: resolver, paths: paths, fs: fs)
         let retroArchGame = game(emulatorID: "retroarch", shortName: "snes/Super Mario World")
 
         // The miss is cached, as it is during a real scan before download.
@@ -47,7 +47,7 @@ final class ArtworkFetcherSaveTests: XCTestCase {
 
     func testSaveOfFlatShortNameStillLandsInEmulatorDirectory() async {
         let fs = StrictMemoryFS(requiresParentDirectories: true)
-        let fetcher = ArtworkFetcher(thumbnailSystems: [:], resolver: nil, paths: paths, fs: fs)
+        let fetcher = ArtworkFetcher(agents: [], resolver: nil, paths: paths, fs: fs)
 
         let saved = await fetcher.save(Data([1]), for: game(emulatorID: "mame", shortName: "pacman"))
 
@@ -60,7 +60,7 @@ final class ArtworkFetcherSaveTests: XCTestCase {
     func testSaveInvalidatesLookupThatCarriedAParentFallback() async {
         let fs = StrictMemoryFS(requiresParentDirectories: true)
         let resolver = ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)
-        let fetcher = ArtworkFetcher(thumbnailSystems: [:], resolver: resolver, paths: paths, fs: fs)
+        let fetcher = ArtworkFetcher(agents: [], resolver: resolver, paths: paths, fs: fs)
 
         XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "puckman", parentShortName: "pacman"))
 

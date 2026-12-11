@@ -21,6 +21,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// is presented, so its placeholders follow Preferences saves. Defaults
     /// to the value passed at init.
     var systemMappingsProvider: () -> MAMEMappingConfig
+    /// Artwork and metadata actions behind the Get Info panel.
+    private let metadataEditor: GameMetadataEditing
     /// Token for the artwork notification this class registers; removed in
     /// `tearDown()`.
     private var artworkObserver: (any NSObjectProtocol)?
@@ -31,6 +33,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         if infoPanel == nil {
             infoPanel = GameInfoPanelController(
                 overrides: library.infoOverrides,
+                metadataEditor: metadataEditor,
                 gameMappings: gameMappings,
                 systemMappingsProvider: { [weak self] in
                     self?.systemMappingsProvider() ?? MAMEMappingConfig()
@@ -44,10 +47,12 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         library: GameLibrary,
         favorites: FavoriteStore,
         artworkLoader: ArtworkImageLoader,
+        metadataEditor: GameMetadataEditing,
         gameMappings: MAMEGameMappingStore,
         systemMappings: MAMEMappingConfig,
         systemMappingsProvider: (() -> MAMEMappingConfig)? = nil
     ) {
+        self.metadataEditor = metadataEditor
         self.gameMappings = gameMappings
         if let systemMappingsProvider {
             self.systemMappingsProvider = systemMappingsProvider

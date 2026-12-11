@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// Modeless "Get Info" panel for one game, Finder-style: edits write
 /// straight into the overrides store and the library re-layers immediately.
@@ -6,6 +7,7 @@ import AppKit
 @MainActor
 final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let overrides: GameInfoOverridesStore
+    private let metadataEditor: GameMetadataEditing
     /// Per-game MAME device assignments (shared with the MAME provider, so
     /// edits here reach the next launch).
     private let gameMappings: MAMEGameMappingStore
@@ -25,6 +27,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let autoControllersCheckbox = NSButton(checkboxWithTitle: "Use detected controllers", target: nil, action: nil)
     private let detectedLabel = NSTextField(labelWithString: "")
     private var kindCheckboxes: [ControllerKind: NSButton] = [:]
+    private let artworkPopup = NSPopUpButton()
+    private let matchField = NSTextField()
+    private let removeImageButton = NSButton(title: "Remove Image", target: nil, action: nil)
+    private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
     private let mappingStack = NSStackView()
     /// Shows the validation error of the last rejected device pair; hidden
     /// (and so out of the stack's layout) while there is none.
@@ -41,6 +47,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
     private enum FieldID {
         static let year = NSUserInterfaceItemIdentifier("gameInfo.year")
+        static let match = NSUserInterfaceItemIdentifier("gameInfo.match")
         static let mappingPrefix = "gameInfo.mapping."
 
         static func mapping(_ kind: ControllerKind, player: Int) -> NSUserInterfaceItemIdentifier {
@@ -50,21 +57,23 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
     init(
         overrides: GameInfoOverridesStore,
+        metadataEditor: GameMetadataEditing,
         gameMappings: MAMEGameMappingStore,
         systemMappingsProvider: @escaping () -> MAMEMappingConfig
     ) {
         self.overrides = overrides
+        self.metadataEditor = metadataEditor
         self.gameMappings = gameMappings
         self.systemMappings = systemMappingsProvider
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 400, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 440, height: 720),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false
         )
         window.title = "Game Info"
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 400, height: 420)
+        window.minSize = NSSize(width: 440, height: 520)
         super.init(window: window)
         buildContent()
     }
@@ -84,6 +93,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         populateHeader(game)
         populateYearGenre(game, override: override)
         populateControllers(game, override: override)
+        populateArtwork(game, override: override)
         rebuildMappingRows(for: game)
 
         showWindow(nil)
@@ -107,6 +117,25 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         }
         genrePopup.selectItem(at: menu.selectedIndex)
         genreHint.stringValue = GameInfoText.genreHint(for: game)
+    }
+
+    private func populateArtwork(_ game: GameDefinition, override: GameInfoOverrides) {
+        let menu = GameInfoArtworkMenu(
+            pinnedAgentID: override.artworkAgentID,
+            sources: metadataEditor.artworkSources(for: game)
+        )
+        artworkPopup.removeAllItems()
+        for option in menu.options {
+            let item = NSMenuItem(title: option.title, action: nil, keyEquivalent: "")
+            item.representedObject = option.agentID
+            artworkPopup.menu?.addItem(item)
+        }
+        artworkPopup.selectItem(at: menu.selectedIndex)
+        matchField.stringValue = override.matchName ?? ""
+        matchField.placeholderString = game.serial ?? game.title
+        removeImageButton.isEnabled = metadataEditor.hasCustomArtwork(for: game)
+        descriptionLabel.stringValue = GameInfoText.description(metadataEditor.fetchedInfo(for: game))
+        descriptionLabel.isHidden = descriptionLabel.stringValue.isEmpty
     }
 
     private func populateControllers(_ game: GameDefinition, override: GameInfoOverrides) {
@@ -222,6 +251,32 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         detectedLabel.font = .systemFont(ofSize: 11)
         detectedLabel.textColor = .secondaryLabelColor
 
+        artworkPopup.target = self
+        artworkPopup.action = #selector(artworkSourceChanged)
+        artworkPopup.translatesAutoresizingMaskIntoConstraints = false
+        artworkPopup.widthAnchor.constraint(equalToConstant: 260).isActive = true
+
+        matchField.translatesAutoresizingMaskIntoConstraints = false
+        matchField.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        matchField.delegate = self
+        matchField.identifier = FieldID.match
+        textEditHandlers[FieldID.match] = { [weak self] in self?.saveMatchName() }
+
+        let browseButton = NSButton(title: "Browse Images…", target: self, action: #selector(browseImages))
+        let chooseImageButton = NSButton(title: "Choose File…", target: self, action: #selector(chooseImage))
+        removeImageButton.target = self
+        removeImageButton.action = #selector(removeImage)
+        let refreshButton = NSButton(title: "Refresh", target: self, action: #selector(refreshMetadata))
+        let artworkButtons = NSStackView(views: [browseButton, chooseImageButton, removeImageButton, refreshButton])
+        artworkButtons.orientation = .horizontal
+        artworkButtons.spacing = 8
+
+        descriptionLabel.font = .systemFont(ofSize: 11)
+        descriptionLabel.textColor = .secondaryLabelColor
+        descriptionLabel.maximumNumberOfLines = 9
+        descriptionLabel.lineBreakMode = .byTruncatingTail
+        descriptionLabel.preferredMaxLayoutWidth = 400
+
         mappingStack.orientation = .vertical
         mappingStack.alignment = .leading
         mappingStack.spacing = 8
@@ -238,6 +293,12 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [fieldLabel("Year"), yearField],
             [fieldLabel("Genre"), genrePopup],
             [genreHint],
+            [descriptionLabel],
+            [separator()],
+            [fieldLabel("Artwork"), artworkPopup],
+            [fieldLabel("Match as"), matchField],
+            [artworkButtons],
+            [hintLabel("Match as: a title, disc serial or MAME set name to look the game up under.")],
             [separator()],
             [autoControllersCheckbox],
             [detectedLabel],
@@ -338,6 +399,76 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             NSSound.beep()
             showMappingError(error.localizedDescription)
         }
+    }
+
+    /// Pins the game to one artwork source (or back to the priority
+    /// order) and fetches its artwork again under the new choice.
+    @objc private func artworkSourceChanged() {
+        let agentID = artworkPopup.selectedItem?.representedObject as? String
+        save { $0.artworkAgentID = agentID }
+        refreshMetadata()
+    }
+
+    private func saveMatchName() {
+        guard let game else { return }
+        let name = GameInfoText.matchNameOverride(fromText: matchField.stringValue)
+        guard name != overrides.overrides(for: game.id).matchName else { return }
+        save { $0.matchName = name }
+        refreshMetadata()
+    }
+
+    @objc private func refreshMetadata() {
+        guard !isLoading, let game else { return }
+        metadataEditor.refreshMetadata(for: game)
+    }
+
+    /// Shows every image the sources have for the game; the one the user
+    /// clicks becomes the game's artwork.
+    @objc private func browseImages() {
+        guard let game else { return }
+        let chooser = ArtworkChooserController(
+            gameTitle: game.title,
+            options: metadataEditor.artworkOptions(for: game),
+            onChoose: { [weak self] option in self?.use(option.data, for: game) }
+        )
+        window?.beginSheet(NSWindow(contentViewController: chooser))
+    }
+
+    private func use(_ image: Data, for game: GameDefinition) {
+        do {
+            try metadataEditor.setCustomArtwork(image, for: game)
+            removeImageButton.isEnabled = true
+        } catch {
+            NSSound.beep()
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    @objc private func chooseImage() {
+        guard let game, let window else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg]
+        panel.message = "Choose an image for \(game.title)"
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.useImage(at: url, for: game)
+        }
+    }
+
+    private func useImage(at url: URL, for game: GameDefinition) {
+        do {
+            try metadataEditor.setCustomArtwork(from: url, for: game)
+            removeImageButton.isEnabled = true
+        } catch {
+            NSSound.beep()
+            NSAlert(error: error).runModal()
+        }
+    }
+
+    @objc private func removeImage() {
+        guard let game else { return }
+        metadataEditor.removeCustomArtwork(for: game)
+        removeImageButton.isEnabled = false
     }
 
     @objc private func genreChanged() {

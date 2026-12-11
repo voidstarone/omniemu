@@ -41,6 +41,11 @@ enum ConsoleCatalog {
         ("SNK - Neo Geo Pocket Color", Console(key: "ngpc", title: "Neo Geo Pocket Color")),
     ]
 
+    /// Every console the catalog knows, in table order.
+    static var all: [Console] {
+        byLibretroName.map(\.1)
+    }
+
     /// Console for a libretro system directory name, e.g. from a RetroArch
     /// playlist file name or db_name.
     static func console(forLibretroName name: String) -> Console? {

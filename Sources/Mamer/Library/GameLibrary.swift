@@ -15,6 +15,8 @@ final class GameLibrary {
     private let favorites: FavoriteStore
     /// Get Info overrides; applied in memory only, over the scanned metadata.
     let infoOverrides: GameInfoOverridesStore
+    /// What the info agents found; fills fields the emulator left empty.
+    private let fetchedMetadata: FetchedMetadataStore?
     private let repository: LibraryRepository
     private let fs: FileSystem
     /// Consoles the configured emulators can produce, independent of scan
@@ -47,6 +49,7 @@ final class GameLibrary {
         providers: [EmulatorProvider],
         favorites: FavoriteStore,
         infoOverrides: GameInfoOverridesStore,
+        fetchedMetadata: FetchedMetadataStore? = nil,
         repository: LibraryRepository,
         fs: FileSystem = DefaultFileSystem(),
         configuredConsoles: [ConsoleCatalog.Console] = [],
@@ -55,6 +58,7 @@ final class GameLibrary {
         self.providers = providers
         self.favorites = favorites
         self.infoOverrides = infoOverrides
+        self.fetchedMetadata = fetchedMetadata
         self.repository = repository
         self.fs = fs
         self.configuredConsoles = configuredConsoles
@@ -77,11 +81,21 @@ final class GameLibrary {
             self.refreshEntries()
             self.notifyObservers()
         }
+        // So do agent results arriving and the agent priority changing.
+        fetchedMetadata?.addObserver { [weak self] in
+            guard let self else { return }
+            self.refreshEntries()
+            self.notifyObservers()
+        }
     }
 
-    /// Layers the Get Info overrides over the base entries.
+    /// Layers the metadata: the emulator's own values, then agent results
+    /// for what it left empty, then the Get Info overrides on top.
     private func refreshEntries() {
-        entries = baseEntries.map { $0.applying(infoOverrides.overrides(for: $0.id)) }
+        entries = baseEntries.map { game in
+            let filled = fetchedMetadata.map { game.filling(from: $0.metadata(for: game.id)) } ?? game
+            return filled.applying(infoOverrides.overrides(for: game.id))
+        }
     }
 
     private func loadStoredEntries() {

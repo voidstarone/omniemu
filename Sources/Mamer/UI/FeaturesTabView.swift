@@ -51,7 +51,7 @@ final class FeaturesTabView: NSView {
         PrefsLayout.configureField(gamepadP2JoyField, placeholder: "2", delegate: self)
         configureCheckbox(recoilEnabledButton, title: "Enable recoil feedback")
         configureCheckbox(sindenEnabledButton, title: "Enable Sinden border")
-        configureCheckbox(downloadArtworkButton, title: "Download missing artwork")
+        configureCheckbox(downloadArtworkButton, title: "Download missing artwork and metadata")
         configureCheckbox(pinCursorButton, title: "Pin system cursor when guns move")
         configureCheckbox(gunDaemonButton, title: "Gun daemon (virtual HID devices)")
         configureCheckbox(gunCursorButton, title: "Gun controls system cursor")

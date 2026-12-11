@@ -20,12 +20,14 @@ enum AppConfigChanges {
         pathsChanged(previous, next) || !recoilConfigsMatch(recoil(previous), recoil(next))
     }
 
-    /// Inputs of the artwork resolver and fetcher: per-emulator artwork
-    /// folders, data paths and the thumbnail system map.
+    /// Inputs of the artwork resolver and the fetchers: per-emulator
+    /// artwork folders, data paths, the thumbnail system map and the
+    /// metadata sources' settings.
     static func artworkLookupChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {
         pathsChanged(previous, next)
             || artworkDirectories(previous) != artworkDirectories(next)
             || previous.thumbnailSystems != next.thumbnailSystems
+            || previous.metadataAgents != next.metadataAgents
     }
 
     /// Inputs of the artwork image loader the grids hold: folders and paths

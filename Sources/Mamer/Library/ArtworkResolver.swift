@@ -67,6 +67,8 @@ final class ArtworkResolver: @unchecked Sendable {
         // Downloaded artwork is the last-resort source, checked first so a
         // fresh download wins over stale local dirs.
         dirs.insert(paths.downloadedArtworkDirectory.appendingPathComponent(emulatorID).path, at: 0)
+        // An image the user picked for the game beats everything.
+        dirs.insert(paths.customArtworkDirectory.appendingPathComponent(emulatorID).path, at: 0)
 
         for dirPath in dirs {
             let dir = URL(fileURLWithPath: (dirPath as NSString).expandingTildeInPath)

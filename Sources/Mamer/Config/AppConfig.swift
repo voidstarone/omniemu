@@ -258,6 +258,8 @@ struct AppConfig: Codable, Sendable {
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
     /// e.g. "mame:megadriv" -> "Sega - Mega Drive - Genesis".
     var thumbnailSystems: [String: String]
+    /// Priority, on/off state and platforms of the metadata sources.
+    var metadataAgents = MetadataAgentSettings()
     /// Recoil feedback settings; nil means disabled.
     var recoil: RecoilConfig?
     /// Sinden border settings; nil means disabled.
@@ -723,6 +725,7 @@ extension AppConfig {
         case gunCursorEnabled
         case hiddenControlChoiceIDs
         case thumbnailSystems
+        case metadataAgents
         case recoil
         case sindenBorder
         case gunMAME
@@ -750,6 +753,7 @@ extension AppConfig {
         gunCursorEnabled = container.decodeLenient(Bool.self, forKey: .gunCursorEnabled) ?? false
         hiddenControlChoiceIDs = container.decodeLenient([String].self, forKey: .hiddenControlChoiceIDs) ?? []
         thumbnailSystems = container.decodeLenient([String: String].self, forKey: .thumbnailSystems) ?? [:]
+        metadataAgents = container.decodeLenient(MetadataAgentSettings.self, forKey: .metadataAgents) ?? MetadataAgentSettings()
         recoil = container.decodeLenient(RecoilConfig.self, forKey: .recoil)
         sindenBorder = container.decodeLenient(SindenBorderConfig.self, forKey: .sindenBorder)
         gunMAME = container.decodeLenient(GunMAMEConfig.self, forKey: .gunMAME)
@@ -771,6 +775,7 @@ extension AppConfig {
         try container.encode(gunCursorEnabled, forKey: .gunCursorEnabled)
         try container.encode(hiddenControlChoiceIDs, forKey: .hiddenControlChoiceIDs)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
+        try container.encode(metadataAgents, forKey: .metadataAgents)
         try container.encodeIfPresent(recoil, forKey: .recoil)
         try container.encodeIfPresent(sindenBorder, forKey: .sindenBorder)
         try container.encodeIfPresent(mameMappings, forKey: .mameMappings)
