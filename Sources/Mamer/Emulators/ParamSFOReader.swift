@@ -1,15 +1,37 @@
 import Foundation
 
-/// Selected fields from a PS3 PARAM.SFO file: the game title (TITLE) and
-/// the disc serial (TITLE_ID). Enough for RPCS3 folder games to show a real
-/// name instead of the folder serial.
+/// Selected fields from a PS3 PARAM.SFO file: the game title (TITLE), the
+/// disc serial (TITLE_ID) and the content category (CATEGORY). Enough for
+/// RPCS3 folder games to show a real name instead of the folder serial,
+/// and to tell an installed game from an update or game data.
 struct ParamSFOData: Equatable, Sendable {
     var title: String?
     var titleID: String?
+    var category: String?
+
+    init(title: String? = nil, titleID: String? = nil, category: String? = nil) {
+        self.title = title
+        self.titleID = titleID
+        self.category = category
+    }
+
+    /// PARAM.SFO CATEGORY values RPCS3 content uses.
+    enum Category {
+        /// A disc game (PS3_GAME on a disc or a disc dump).
+        static let discGame = "DG"
+        /// A game installed to the hard disk (PSN games).
+        static let hddGame = "HG"
+        /// Disc game data: updates and installed data of disc games.
+        static let gameData = "GD"
+    }
 }
 
 /// Minimal PARAM.SFO parser: header plus key/value index table. Reads only
 /// the UTF-8 entries, ignoring the other data formats.
+///
+/// Each 16-byte index entry is: key offset (u16), data format (u16), data
+/// length (u32), data max length (u32), data offset (u32), all
+/// little-endian; offsets are relative to the key and data tables.
 enum ParamSFOReader {
     static func read(_ data: Data) -> ParamSFOData? {
         let bytes = [UInt8](data)
@@ -30,7 +52,7 @@ enum ParamSFOReader {
             let keyOffset = Int(le16(bytes, at: base))
             let dataFormat = le16(bytes, at: base + 2)
             let dataLength = Int(le32(bytes, at: base + 4))
-            let dataOffset = Int(le32(bytes, at: base + 8))
+            let dataOffset = Int(le32(bytes, at: base + 12))
 
             guard keyTableOffset + keyOffset < bytes.count else { continue }
             let keyStart = keyTableOffset + keyOffset
@@ -42,10 +64,14 @@ enum ParamSFOReader {
             let valueData = bytes[valueStart ..< valueStart + dataLength]
 
             // 0x0204 = UTF-8 string, null-terminated.
-            if dataFormat == 0x0204 {
-                let value = String(decoding: valueData.prefix { $0 != 0 }, as: UTF8.self)
-                if key == "TITLE" { result.title = value.isEmpty ? nil : value }
-                if key == "TITLE_ID" { result.titleID = value.isEmpty ? nil : value }
+            guard dataFormat == 0x0204 else { continue }
+            let value = String(decoding: valueData.prefix { $0 != 0 }, as: UTF8.self)
+            let field = value.isEmpty ? nil : value
+            switch key {
+            case "TITLE": result.title = field
+            case "TITLE_ID": result.titleID = field
+            case "CATEGORY": result.category = field
+            default: break
             }
         }
         return result

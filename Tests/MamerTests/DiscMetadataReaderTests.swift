@@ -25,15 +25,17 @@ final class DiscMetadataReaderTests: XCTestCase {
 
     // MARK: - ISO9660 serial extraction
 
-    private func isoImage(stride: Int) -> Data {
-        // Logical sectors laid out at <lba * stride> (+16 for raw CD stride).
+    /// `dataOffset` defaults to the Mode 1 header size for raw sectors;
+    /// Mode 2 Form 1 adds an 8-byte subheader (24).
+    private func isoImage(stride: Int, dataOffset: Int? = nil) -> Data {
+        // Logical sectors laid out at <lba * stride> + data offset.
         let cnf = Array("BOOT2 = cdrom0:\\SLUS_209.15;1".utf8)
         let sectors: [Data] = stride == 2048 ? Array(repeating: Data(count: 2048), count: 16) : []
         _ = sectors
 
         func sector(_ lba: Int, _ fill: [UInt8]) -> Data {
             var data = [UInt8](repeating: 0, count: stride)
-            let offset = stride == 2352 ? 16 : 0
+            let offset = dataOffset ?? (stride == 2352 ? 16 : 0)
             data.replaceSubrange(offset ..< offset + min(fill.count, stride - offset), with: fill.prefix(stride - offset))
             return Data(data)
         }
@@ -102,6 +104,16 @@ final class DiscMetadataReaderTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-2352.iso")
         defer { try? FileManager.default.removeItem(at: url) }
         write(isoImage(stride: 2352), to: url)
+
+        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+    }
+
+    /// MODE2/2352 bin (Time Crisis 2): user data after a 24-byte header.
+    @MainActor
+    func testReadsSerialFromMode2RawSectorImage() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-mode2.bin")
+        defer { try? FileManager.default.removeItem(at: url) }
+        write(isoImage(stride: 2352, dataOffset: 24), to: url)
 
         XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
     }

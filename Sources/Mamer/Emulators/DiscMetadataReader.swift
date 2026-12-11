@@ -6,7 +6,8 @@ import Foundation
 /// Not tied to an actor: reads block on disk I/O and run off the main actor.
 protocol DiscMetadataReading: Sendable {
     /// Serial from the disc image itself (SYSTEM.CNF inside the ISO9660
-    /// filesystem). Supports raw 2048-byte sectors and 2352-byte CD sectors.
+    /// filesystem). Supports 2048-byte sectors and raw 2352-byte CD
+    /// sectors in Mode 1 and Mode 2 Form 1.
     /// Returns nil for formats without a plain ISO9660 layout (chd, cso, cue).
     func serial(in url: URL) -> String?
     /// Title stored in the PBP header; nil when the file is not a PBP.
@@ -105,10 +106,33 @@ final class DiscMetadataReader: DiscMetadataReading {
 
     // MARK: - ISO9660
 
-    /// Detects the sector stride (2048 or 2352), then walks the root
-    /// directory for SYSTEM.CNF.
+    /// Where each sector's 2048 bytes of user data sit in the image file.
+    private struct SectorLayout {
+        /// Bytes per sector in the file.
+        let stride: Int
+        /// Bytes before the user data in each sector.
+        let dataOffset: Int
+
+        /// Cooked ISO: user data only.
+        static let cooked = SectorLayout(stride: 2048, dataOffset: 0)
+        /// Raw CD, Mode 1: 12 sync + 4 header bytes.
+        static let rawMode1 = SectorLayout(stride: 2352, dataOffset: 16)
+        /// Raw CD, Mode 2 Form 1 (most PlayStation CDs): 12 sync + 4
+        /// header + 8 subheader bytes.
+        static let rawMode2 = SectorLayout(stride: 2352, dataOffset: 24)
+
+        static let all: [SectorLayout] = [.cooked, .rawMode1, .rawMode2]
+
+        func byteOffset(lba: UInt32) -> UInt64 {
+            UInt64(lba) * UInt64(stride) + UInt64(dataOffset)
+        }
+    }
+
+    /// Detects the sector layout, then walks the root directory for
+    /// SYSTEM.CNF.
     private func systemCNFContents(handle: FileHandle) -> String? {
-        guard let (pvdOffset, stride) = pvdOffsetAndStride(handle: handle) else { return nil }
+        guard let layout = sectorLayout(handle: handle) else { return nil }
+        let pvdOffset = layout.byteOffset(lba: 16)
         // Root directory record sits at PVD offset 156: extent LBA (offset 2)
         // and data size (offset 10), both little-endian.
         try? handle.seek(toOffset: UInt64(pvdOffset))
@@ -117,43 +141,40 @@ final class DiscMetadataReader: DiscMetadataReading {
         let rootSize = min(readLE32(pvd, at: 156 + 10), UInt32(Self.maxDirectoryRead))
         guard rootSize > 0 else { return nil }
 
-        let dirData = directoryData(handle: handle, lba: rootLBA, size: Int(rootSize), stride: stride)
+        let dirData = directoryData(handle: handle, lba: rootLBA, size: Int(rootSize), layout: layout)
         guard let record = directoryRecord(named: "SYSTEM.CNF", in: dirData) else { return nil }
 
-        try? handle.seek(toOffset: sectorByteOffset(lba: record.extentLBA, stride: stride))
+        try? handle.seek(toOffset: layout.byteOffset(lba: record.extentLBA))
         let fileSize = min(record.dataSize, UInt32(Self.maxFileRead))
         guard let data = try? handle.read(upToCount: Int(fileSize)) else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
-    private func pvdOffsetAndStride(handle: FileHandle) -> (offset: UInt64, stride: Int)? {
-        for (byteOffset, stride) in [(16 * 2048, 2048), (16 * 2352 + 16, 2352)] {
-            try? handle.seek(toOffset: UInt64(byteOffset))
+    /// The layout whose sector 16 holds the primary volume descriptor.
+    private func sectorLayout(handle: FileHandle) -> SectorLayout? {
+        for layout in SectorLayout.all {
+            try? handle.seek(toOffset: layout.byteOffset(lba: 16))
             guard let sector = try? handle.read(upToCount: 32) else { continue }
             // "CD001" + version byte 1.
             if sector.count >= 7,
                sector[1] == 0x43, sector[2] == 0x44, sector[3] == 0x30, sector[4] == 0x30, sector[5] == 0x31,
                sector[6] == 0x01 {
-                return (UInt64(byteOffset), stride)
+                return layout
             }
         }
         return nil
-    }
-
-    private func sectorByteOffset(lba: UInt32, stride: Int) -> UInt64 {
-        stride == 2352 ? UInt64(lba) * 2352 + 16 : UInt64(lba) * 2048
     }
 
     /// Reads a directory extent one logical sector at a time. A raw
     /// 2352-byte image interleaves sync/header/ECC bytes between the
     /// 2048-byte user areas, so a multi-sector extent is not contiguous in
     /// the file. A short read ends the extent early.
-    private func directoryData(handle: FileHandle, lba: UInt32, size: Int, stride: Int) -> Data {
+    private func directoryData(handle: FileHandle, lba: UInt32, size: Int, layout: SectorLayout) -> Data {
         var data = Data()
         var sector: UInt32 = 0
         while data.count < size {
             let wanted = min(Self.logicalSectorSize, size - data.count)
-            try? handle.seek(toOffset: sectorByteOffset(lba: lba &+ sector, stride: stride))
+            try? handle.seek(toOffset: layout.byteOffset(lba: lba &+ sector))
             guard let chunk = try? handle.read(upToCount: wanted), !chunk.isEmpty else { break }
             data.append(chunk)
             guard chunk.count == wanted else { break }
