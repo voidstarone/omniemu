@@ -37,17 +37,29 @@ struct MetadataAgentCatalog: Sendable {
     /// Keyed lookups first: a set name or disc serial identifies a game
     /// exactly, where title matching (libretro) depends on spelling. The
     /// game's own files last: always there, but icons rather than covers.
+    /// Title-matched info sources (IGDB, LaunchBox) follow the keyed
+    /// ones: IGDB's curated data ahead of LaunchBox's community data.
+    /// `accountAgents` is empty in this build: no source needs a sign-in
+    /// since IGDB moved behind Mamer's own service.
     static func standard(
         thumbnailSystems: [String: String] = [:],
-        http: HTTPClient = URLSessionHTTPClientImpl()
+        http: HTTPClient = URLSessionHTTPClientImpl(),
+        sources: MetadataSourceServices = .unavailable
     ) -> MetadataAgentCatalog {
         MetadataAgentCatalog(agents: [
             SerialCoverAgent(),
-            GameTDBAgent(),
+            GameTDBAgent(database: sources.gameTDB),
             ArcadeDatabaseAgent(http: http),
+            IGDBAgent(client: sources.igdb),
+            LaunchBoxAgent(database: sources.launchBox),
             LibretroThumbnailsAgent(thumbnailSystems: thumbnailSystems),
             GameMediaArtworkAgent(),
         ])
+    }
+
+    /// The agents that need the user to sign in.
+    var accountAgents: [AccountAgent] {
+        agents.compactMap { $0 as? AccountAgent }
     }
 
     /// The agents reading art that ships with the game, whatever the

@@ -42,6 +42,8 @@ struct AgentDescriptor: Equatable, Sendable {
     let provides: [String]
     /// The platforms the source covers.
     let platforms: [ConsoleCatalog.Console]
+    /// What signing in takes; nil for sources open to everyone.
+    var account: AgentAccountRequirement? = nil
 }
 
 extension MetadataAgent {
@@ -51,7 +53,8 @@ extension MetadataAgent {
             id: id,
             displayName: displayName,
             provides: (self is ArtworkAgent ? ["Artwork"] : []) + (self is InfoAgent ? ["Info"] : []),
-            platforms: ConsoleCatalog.all.filter { keys?.contains($0.key) ?? true }
+            platforms: ConsoleCatalog.all.filter { keys?.contains($0.key) ?? true },
+            account: (self as? AccountAgent)?.account
         )
     }
 

@@ -8,14 +8,16 @@ protocol MetadataSourcesTabViewDelegate: AnyObject {
 }
 
 /// Metadata Sources tab: the artwork and info sources in priority order.
-/// The user reorders them, switches them off and picks the platforms each
-/// one is used for. Lists whatever the injected descriptors name, so a new
+/// The user reorders them, switches them off, picks the platforms each
+/// one is used for and signs in to the ones that need an account. Lists whatever the injected descriptors name, so a new
 /// source shows up here without touching this view.
 @MainActor
 final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     weak var delegate: MetadataSourcesTabViewDelegate?
 
     private let descriptors: [AgentDescriptor]
+    private let accounts: MetadataAccounts
+    private let accountView: MetadataAccountView
     private var list: MetadataSourceList
     private let table = NSTableView()
     private let moveUpButton = NSButton()
@@ -35,8 +37,10 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
 
     private static let platformColumns = 4
 
-    init(descriptors: [AgentDescriptor]) {
+    init(descriptors: [AgentDescriptor], accounts: MetadataAccounts) {
         self.descriptors = descriptors
+        self.accounts = accounts
+        accountView = MetadataAccountView(accounts: accounts)
         list = MetadataSourceList(descriptors: descriptors, settings: MetadataAgentSettings())
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
@@ -68,8 +72,14 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         PrefsLayout.addFullWidth(scroll, to: stack)
         stack.addArrangedSubview(buttons)
         PrefsLayout.addFullWidth(note, to: stack)
+        // The account comes before the platforms: a source that needs a
+        // sign-in is of no use until then.
+        PrefsLayout.addFullWidth(accountView, to: stack)
         PrefsLayout.addFullWidth(platformsLabel, to: stack)
         PrefsLayout.addFullWidth(platformsGrid, to: stack)
+        accountView.onChange = { [weak self] in
+            self?.reloadSourceNames()
+        }
 
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -126,6 +136,13 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         list.settings
     }
 
+    /// The source column flags sources still waiting for a sign-in.
+    private func reloadSourceNames() {
+        let column = table.column(withIdentifier: Column.source)
+        guard column >= 0 else { return }
+        table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<list.rows.count), columnIndexes: IndexSet(integer: column))
+    }
+
     // MARK: - Actions
 
     @objc private func raisePriority(_ sender: NSButton) {
@@ -165,9 +182,11 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         }
         guard list.rows.indices.contains(row) else {
             platformsLabel.stringValue = "Select a source to choose its platforms"
+            accountView.show(nil)
             return
         }
         let source = list.rows[row]
+        accountView.show(source.descriptor)
         platformsLabel.stringValue = "Use \(source.descriptor.displayName) for"
         let platforms = source.descriptor.platforms
         for start in stride(from: 0, to: platforms.count, by: Self.platformColumns) {
@@ -197,7 +216,11 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         switch tableColumn?.identifier {
         case Column.enabled: return source.enabled ? NSControl.StateValue.on.rawValue : NSControl.StateValue.off.rawValue
         case Column.priority: return row + 1
-        case Column.source: return source.descriptor.displayName
+        case Column.source:
+            return MetadataAccountPresentation.sourceTitle(
+                source.descriptor,
+                signedIn: accounts.isSignedIn(agentID: source.descriptor.id)
+            )
         case Column.provides: return source.descriptor.provides.joined(separator: ", ")
         case Column.platforms: return source.platformSummary
         default: return nil

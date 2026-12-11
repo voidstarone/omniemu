@@ -216,8 +216,11 @@ final class MetadataAgentTests: XCTestCase {
             disabled: ["gametdb"],
             excludedPlatforms: ["libretro-thumbnails": ["arcade"]]
         )
-        XCTAssertEqual(catalog.enabledIDs(settings), ["libretro-thumbnails", "arcade-database", "serial-covers", "game-media"])
-        XCTAssertEqual(catalog.infoAgents(settings).map(\.id), ["arcade-database"])
+        XCTAssertEqual(
+            catalog.enabledIDs(settings),
+            ["libretro-thumbnails", "arcade-database", "serial-covers", "igdb", "launchbox", "game-media"]
+        )
+        XCTAssertEqual(catalog.infoAgents(settings).map(\.id), ["arcade-database", "igdb", "launchbox"])
 
         let arcade = MetadataFixtures.game()
         let covering = catalog.artworkAgents(settings).filter { $0.supports(arcade) }
@@ -271,18 +274,28 @@ final class MetadataAgentTests: XCTestCase {
     func testSourceListReordersTogglesAndRoundTripsItsSettings() {
         let descriptors = MetadataAgentCatalog.standard(http: StubHTTPClient()).descriptors
         var list = MetadataSourceList(descriptors: descriptors, settings: MetadataAgentSettings())
-        XCTAssertEqual(list.rows.map(\.descriptor.id), ["serial-covers", "gametdb", "arcade-database", "libretro-thumbnails", "game-media"])
+        XCTAssertEqual(
+            list.rows.map(\.descriptor.id),
+            ["serial-covers", "gametdb", "arcade-database", "igdb", "launchbox", "libretro-thumbnails", "game-media"]
+        )
         XCTAssertEqual(list.rows[0].platformSummary, "PlayStation, PlayStation 2")
-        XCTAssertEqual(list.rows[3].platformSummary, "All platforms")
+        XCTAssertEqual(list.rows[5].platformSummary, "All platforms")
+        XCTAssertEqual(list.rows[1].descriptor.provides, ["Artwork", "Info"])
         XCTAssertEqual(list.rows[2].descriptor.provides, ["Artwork", "Info"])
+        XCTAssertEqual(list.rows[3].descriptor.provides, ["Info"])
+        XCTAssertNil(list.rows[3].descriptor.account, "IGDB goes through the Mamer service")
+        XCTAssertNil(list.rows[4].descriptor.account, "LaunchBox is open to everyone")
 
-        XCTAssertEqual(list.move(row: 3, by: -1), 2)
+        XCTAssertEqual(list.move(row: 5, by: -1), 4)
         XCTAssertNil(list.move(row: 0, by: -1))
         list.setEnabled(false, row: 1)
         list.setPlatform("psx", used: false, row: 0)
 
         let settings = list.settings
-        XCTAssertEqual(settings.order, ["serial-covers", "gametdb", "libretro-thumbnails", "arcade-database", "game-media"])
+        XCTAssertEqual(
+            settings.order,
+            ["serial-covers", "gametdb", "arcade-database", "igdb", "libretro-thumbnails", "launchbox", "game-media"]
+        )
         XCTAssertEqual(settings.disabled, ["gametdb"])
         XCTAssertEqual(settings.excludedPlatforms, ["serial-covers": ["psx"]])
         XCTAssertEqual(MetadataSourceList(descriptors: descriptors, settings: settings), list)

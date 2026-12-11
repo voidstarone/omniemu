@@ -110,11 +110,12 @@ final class DuckStationProvider: EmulatorProvider {
         // tag in the file name.
         let serial = disc.serial
             ?? gameDB.serial(title: DiscNaming.prettify(media.name), region: DiscNaming.region(in: media.name))
+        let facts = gameDB.facts(serial: serial, title: title)
         return GameDefinition(
             shortName: media.name,
             title: title,
-            year: nil,
-            publisher: nil,
+            year: facts.year,
+            publisher: facts.publisher,
             systemKey: "\(id):\(Self.console.key)",
             systemTitle: Self.console.title,
             emulatorID: id,
@@ -125,7 +126,7 @@ final class DuckStationProvider: EmulatorProvider {
             // The resolved title, not the file name: a serial-named PBP
             // only carries its real name in the archive header.
             isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title),
-            genre: gameDB.genre(serial: serial, title: title)
+            genre: facts.genre
         )
     }
 

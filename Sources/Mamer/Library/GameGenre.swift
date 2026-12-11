@@ -2,9 +2,10 @@ import Foundation
 
 /// Maps raw emulator category strings onto the coarse genre buckets shown in
 /// the filter UI. Sources are MAME categories ("Fighter / Versus"), libretro
-/// RDB genres ("Action", "Fighting") and DuckStation GameDB genres
-/// ("Role-Playing", "Simulation"). Shared by the desktop sidebar and the
-/// cabinet chip strips.
+/// RDB genres ("Action", "Fighting"), DuckStation GameDB genres
+/// ("Role-Playing", "Simulation"), GameTDB ("Action, First-Person
+/// Shooter"), LaunchBox ("Action; Platform") and IGDB ("Real Time Strategy
+/// (RTS)"). Shared by the desktop sidebar and the cabinet chip strips.
 enum GameGenre {
     /// Bucket priority: specific genres first so "Action - Fighting" lands in
     /// Fighting, and the umbrella Action bucket only catches plain "Action".
@@ -17,15 +18,18 @@ enum GameGenre {
         ("Puzzle", ["puzzle", "drop"]),
         ("Maze", ["maze"]),
         ("Beat 'em Up", ["beat 'em up", "beat em up", "brawler"]),
+        // Its own bucket, ahead of Adventure and Action: "Action, Horror"
+        // is a horror game. Shooters stay shooters ("Horror, Shooter").
+        ("Horror", ["horror"]),
         ("Pinball", ["pinball"]),
         ("Music", ["rhythm", "music"]),
         ("Quiz", ["quiz"]),
         ("Casino", ["casino"]),
-        ("Board", ["board"]),
+        ("Board", ["board", "board game"]),
         ("Billiards", ["billiards"]),
-        ("Adventure", ["adventure"]),
+        ("Adventure", ["adventure", "click", "novel"]),
         ("RPG", ["rpg", "role-playing", "role playing", "role"]),
-        ("Strategy", ["strategy", "tactics", "simulation", "sim"]),
+        ("Strategy", ["strategy", "tactics", "tactical", "simulation", "simulator", "sim"]),
         ("Action", ["action"]),
     ]
 
@@ -41,14 +45,27 @@ enum GameGenre {
     static func bucket(for category: String?) -> String {
         guard let category, !category.isEmpty else { return "Other" }
         // Split on every separator the metadata sources use: MAME "/",
-        // RDB "Action - Fighting", GameDB "Simulation", em/en dashes.
+        // RDB "Action - Fighting", GameDB "Simulation", em/en dashes,
+        // GameTDB and IGDB commas, LaunchBox semicolons. Parenthesized
+        // abbreviations ("(RTS)") go first.
         let segments = category
-            .split(whereSeparator: { "/-–—,&:".contains($0) })
+            .replacingOccurrences(of: #"\([^)]*\)"#, with: " ", options: .regularExpression)
+            .split(whereSeparator: { "/-–—,;&:".contains($0) })
             .map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             .filter { !$0.isEmpty }
-        for entry in buckets where segments.contains(where: entry.keys.contains) {
+        for entry in buckets where segments.contains(where: { matches($0, keys: entry.keys) }) {
             return entry.bucket
         }
         return "Other"
+    }
+
+    /// The segment is a key, or ends in one: "person shooter" (from
+    /// "First-Person Shooter") and "action rpg" name their genre last.
+    /// MAME's "Shooter Scrolling" ends in a style, not a genre, and keeps
+    /// its old bucket.
+    private static func matches(_ segment: String, keys: Set<String>) -> Bool {
+        if keys.contains(segment) { return true }
+        guard let last = segment.split(separator: " ").last, last.count < segment.count else { return false }
+        return keys.contains(String(last))
     }
 }

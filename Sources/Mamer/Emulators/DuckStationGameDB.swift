@@ -1,15 +1,25 @@
 import Foundation
 import SQLite3
 
+/// What DuckStation's game database says about one disc.
+struct DuckStationDiscFacts: Equatable, Sendable {
+    var genre: String?
+    var publisher: String?
+    /// Release year, from the database's release date.
+    var year: String?
+}
+
 /// Serial/title to genre lookups from DuckStation's GameDB (games.db), which
 /// ships inside the app bundle. Read-only SQLite access through the system
 /// libsqlite3; the database file stays owned by DuckStation. Recent builds
-/// ship no games.db at all, so title-to-serial resolution falls back to the
-/// `gamedb.yaml` DuckStation also bundles.
+/// ship no games.db at all, only a `gamedb.yaml`: title-to-serial
+/// resolution and each disc's genre, publisher and release year come from
+/// that file instead.
 @MainActor
 final class DuckStationGameDB {
     private let candidates: [URL]
     private var yamlSerialBySaveName: [String: String]?
+    private var yamlFactsBySerial: [String: DuckStationDiscFacts] = [:]
     /// The games.db connection, opened on first use and kept for every
     /// later lookup (one query per scanned game). `.some(nil)` records
     /// that no candidate was usable, so a missing database is probed once,
@@ -91,6 +101,7 @@ final class DuckStationGameDB {
         for candidate in candidates where candidate.pathExtension.lowercased() == "yaml" {
             if let text = try? String(contentsOf: candidate, encoding: .utf8) {
                 Self.parseSerialIndex(from: text, into: &index)
+                yamlFactsBySerial = Self.parseFacts(from: text)
                 break
             }
         }
@@ -118,6 +129,39 @@ final class DuckStationGameDB {
                 index[fold(value)] = serial
             }
         }
+    }
+
+    /// Each disc's genre, publisher and release year from gamedb.yaml
+    /// text, keyed by serial. The fields sit in the entry's nested
+    /// `metadata:` block (`    genre: "Platformer / Action"`); entries
+    /// with none of them are left out.
+    nonisolated static func parseFacts(from text: String) -> [String: DuckStationDiscFacts] {
+        var facts: [String: DuckStationDiscFacts] = [:]
+        var current: (serial: String, facts: DuckStationDiscFacts)?
+        func finish() {
+            if let current, current.facts != DuckStationDiscFacts() {
+                facts[current.serial] = current.facts
+            }
+        }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(line)
+            if line.first?.isWhitespace != true {
+                finish()
+                current = Self.serialKey(in: line).map { ($0, DuckStationDiscFacts()) }
+                continue
+            }
+            guard current != nil else { continue }
+            if let genre = Self.quotedValue(in: line, afterField: "genre") {
+                // Demo discs are filed under a "** DEMO **" genre.
+                current?.facts.genre = genre.contains("*") || genre.isEmpty ? nil : genre
+            } else if let publisher = Self.quotedValue(in: line, afterField: "publisher") {
+                current?.facts.publisher = publisher.isEmpty ? nil : publisher
+            } else if let date = Self.quotedValue(in: line, afterField: "releaseDate"), date.count >= 4 {
+                current?.facts.year = String(date.prefix(4))
+            }
+        }
+        finish()
+        return facts
     }
 
     /// gamedb.yaml text as a searchable catalog (Get Info's Find Match):
@@ -178,12 +222,27 @@ final class DuckStationGameDB {
 
     /// Genre for a disc serial ("SLUS-01234") or display title. Serial match
     /// wins; title matching is case-insensitive, exact first then prefix
-    /// (GameDB titles carry region suffixes like " (USA)").
+    /// (GameDB titles carry region suffixes like " (USA)"). games.db
+    /// first; gamedb.yaml knows discs by serial only.
     func genre(serial: String?, title: String?) -> String? {
+        facts(serial: serial, title: title).genre
+    }
+
+    /// Everything the database knows about the disc.
+    func facts(serial: String?, title: String?) -> DuckStationDiscFacts {
         let serialValue = serial?.uppercased() ?? ""
         let titleValue = title ?? ""
-        guard !serialValue.isEmpty || !titleValue.isEmpty else { return nil }
-        return connection()?.genre(serial: serialValue, title: titleValue)
+        guard !serialValue.isEmpty || !titleValue.isEmpty else { return DuckStationDiscFacts() }
+        var facts = DuckStationDiscFacts()
+        if !serialValue.isEmpty {
+            // Parses gamedb.yaml on first need; the facts come with it.
+            _ = loadYamlSerialIndex()
+            facts = yamlFactsBySerial[serialValue] ?? DuckStationDiscFacts()
+        }
+        if let sqliteGenre = connection()?.genre(serial: serialValue, title: titleValue) {
+            facts.genre = sqliteGenre
+        }
+        return facts
     }
 
     private func connection() -> GenreConnection? {

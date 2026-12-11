@@ -1,11 +1,25 @@
 import Foundation
 
-/// GameTDB: PlayStation 3 covers by title id, per region.
-struct GameTDBAgent: SerialArtworkAgent {
+/// GameTDB: PlayStation 3 covers by title id, per region, and the
+/// title's facts (genre, publisher, year, synopsis) from GameTDB's
+/// database.
+struct GameTDBAgent: SerialArtworkAgent, InfoAgent {
     let id = "gametdb"
-    let displayName = "GameTDB (PS3 covers)"
+    let displayName = "GameTDB (PS3)"
 
     let consoleKeys: [String]? = ["ps3"]
+    private let database: GameTDBLookup
+
+    /// `database` answers the info lookups; uses that only want cover URLs
+    /// (Find Match) leave it out.
+    init(database: GameTDBLookup = NoGameTDBLookup()) {
+        self.database = database
+    }
+
+    func info(for query: AgentQuery) async -> AgentLookup<GameMetadata> {
+        guard supports(query.game), let serial = query.serial else { return .notFound }
+        return await database.metadata(titleID: serial.replacingOccurrences(of: "-", with: ""))
+    }
 
     func artworkCandidates(for query: AgentQuery) -> [ArtworkCandidate] {
         guard supports(query.game), let serial = query.serial else { return [] }
@@ -37,5 +51,12 @@ struct GameTDBAgent: SerialArtworkAgent {
         ]
         let own = titleID.dropFirst(2).first.flatMap { byLetter[$0] } ?? []
         return own + ["US", "EN", "JA"].filter { !own.contains($0) }
+    }
+}
+
+/// A GameTDB lookup with no database behind it.
+struct NoGameTDBLookup: GameTDBLookup {
+    func metadata(titleID: String) async -> AgentLookup<GameMetadata> {
+        .failed("no GameTDB database configured")
     }
 }

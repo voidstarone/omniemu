@@ -29,7 +29,10 @@ protocol GameMetadataEditing: AnyObject {
 @MainActor
 final class MetadataServices: GameMetadataEditing {
     let loader: ArtworkImageLoader
+    /// Sign-in for the sources that need an account.
+    let accounts: MetadataAccounts
 
+    private let sources: MetadataSourceServices
     private let infoOverrides: GameInfoOverridesStore
     private let fetchedMetadata: FetchedMetadataStore
     private let http: HTTPClient
@@ -54,6 +57,7 @@ final class MetadataServices: GameMetadataEditing {
         infoOverrides: GameInfoOverridesStore,
         fetchedMetadata: FetchedMetadataStore,
         http: HTTPClient? = nil,
+        sources: MetadataSourceServices? = nil,
         fs: FileSystem = DefaultFileSystem()
     ) {
         // The web, plus the games' own files for the agents that read them.
@@ -62,11 +66,25 @@ final class MetadataServices: GameMetadataEditing {
         self.fetchedMetadata = fetchedMetadata
         self.http = http
         self.fs = fs
+        let sources = sources ?? .standard(cacheDirectory: config.paths.cacheDirectory, fs: fs)
+        self.sources = sources
+        accounts = MetadataAccountsImpl(
+            agents: MetadataAgentCatalog.standard(sources: sources).accountAgents,
+            store: sources.credentials
+        )
         let resolver = Self.makeResolver(config, fs: fs)
         let loader = ArtworkImageLoader(resolver: resolver)
         self.loader = loader
         changes = ArtworkChangeBroadcaster(loader: loader, launchResolver: resolver)
-        lookup = Self.makeLookup(config, resolver: resolver, http: http, fs: fs, changes: changes, fetchedMetadata: fetchedMetadata)
+        lookup = Self.makeLookup(
+            config,
+            resolver: resolver,
+            http: http,
+            sources: sources,
+            fs: fs,
+            changes: changes,
+            fetchedMetadata: fetchedMetadata
+        )
     }
 
     /// Rebuilds agents and fetchers for new folders, paths, thumbnail
@@ -77,6 +95,7 @@ final class MetadataServices: GameMetadataEditing {
             config,
             resolver: Self.makeResolver(config, fs: fs),
             http: http,
+            sources: sources,
             fs: fs,
             changes: changes,
             fetchedMetadata: fetchedMetadata
@@ -204,11 +223,12 @@ final class MetadataServices: GameMetadataEditing {
         _ config: AppConfig,
         resolver: ArtworkResolver,
         http: HTTPClient,
+        sources: MetadataSourceServices,
         fs: FileSystem,
         changes: ArtworkChangeBroadcaster,
         fetchedMetadata: FetchedMetadataStore
     ) -> Lookup {
-        let catalog = MetadataAgentCatalog.standard(thumbnailSystems: config.thumbnailSystems, http: http)
+        let catalog = MetadataAgentCatalog.standard(thumbnailSystems: config.thumbnailSystems, http: http, sources: sources)
         let settings = config.metadataAgents
         fetchedMetadata.setAgentPriority(catalog.enabledIDs(settings))
         let artworkAgents = catalog.artworkAgents(settings)

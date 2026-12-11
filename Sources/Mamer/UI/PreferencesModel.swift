@@ -4,6 +4,17 @@ import Foundation
 /// parsing and config mutation here makes the window controller a thin view
 /// layer and lets the behavior be unit tested without a running UI.
 enum PreferencesModel {
+    /// `frame` shrunk to fit `visible` (never below `minimum` unless the
+    /// screen itself is smaller) and moved so all of it is on screen.
+    static func frame(_ frame: NSRect, fittingIn visible: NSRect, minimum: NSSize) -> NSRect {
+        let width = min(max(frame.width, minimum.width), visible.width)
+        let height = min(max(frame.height, minimum.height), visible.height)
+        let x = min(max(frame.minX, visible.minX), visible.maxX - width)
+        // Keep the title bar where it was when the window only shrinks.
+        let y = min(max(frame.maxY - height, visible.minY), visible.maxY - height)
+        return NSRect(x: x, y: y, width: width, height: height)
+    }
+
     struct ValidationError: LocalizedError, Equatable {
         let message: String
 

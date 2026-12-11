@@ -24,6 +24,10 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>MamerServiceURL</key>
+	<string>https://mamer.ratbum.com/api/igdb</string>
+	<key>MamerServiceKey</key>
+	<string>xUvTo26eaUt5Llp7Tn+EJ6A6KZLv3o0MY15pgWqdYzo=</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>

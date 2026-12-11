@@ -17,7 +17,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private let controllersTab = ControllersTabView()
     private let featuresTab = FeaturesTabView()
     private let cabinetTab: CabinetTabView
-    private let metadataSourcesTab = MetadataSourcesTabView(descriptors: MetadataAgentCatalog.standard().descriptors)
+    private let metadataSourcesTab: MetadataSourcesTabView
 
     /// Spawns the calibration helper on demand; the helper exits with
     /// Mamer via the notification on terminate.
@@ -48,11 +48,16 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     init(
         config: AppConfig,
         controlChoices: ControlChoiceCatalog,
+        metadataAccounts: MetadataAccounts,
         onApply: @escaping @MainActor (AppConfig) -> Void,
         onSyncMedia: @escaping @MainActor () -> Void
     ) {
         self.savedConfig = config
         self.cabinetTab = CabinetTabView(catalog: controlChoices)
+        self.metadataSourcesTab = MetadataSourcesTabView(
+            descriptors: MetadataAgentCatalog.standard().descriptors,
+            accounts: metadataAccounts
+        )
         self.onApply = onApply
         self.onSyncMedia = onSyncMedia
 
@@ -63,12 +68,13 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             defer: false
         )
         window.title = "Mamer Preferences"
-        window.minSize = NSSize(width: 860, height: 640)
+        window.minSize = NSSize(width: 860, height: 480)
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self
         buildContent()
         loadFromSavedConfig()
+        fitToScreen()
         window.center()
     }
 
@@ -84,6 +90,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         if PreferencesModel.shouldReloadDraft(windowVisible: window?.isVisible == true, isDirty: isDirty) {
             loadFromSavedConfig()
         }
+        fitToScreen()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -131,7 +138,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
         let directoriesItem = NSTabViewItem(identifier: "directories")
         directoriesItem.label = "Directories"
-        directoriesItem.view = directoriesTab
+        directoriesItem.view = VerticalScrollContainer(content: directoriesTab)
         tabView.addTabViewItem(directoriesItem)
 
         let controllersItem = NSTabViewItem(identifier: "controllers")
@@ -141,17 +148,17 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
         let featuresItem = NSTabViewItem(identifier: "features")
         featuresItem.label = "Features"
-        featuresItem.view = featuresTab
+        featuresItem.view = VerticalScrollContainer(content: featuresTab)
         tabView.addTabViewItem(featuresItem)
 
         let metadataItem = NSTabViewItem(identifier: "metadataSources")
         metadataItem.label = "Metadata Sources"
-        metadataItem.view = metadataSourcesTab
+        metadataItem.view = VerticalScrollContainer(content: metadataSourcesTab)
         tabView.addTabViewItem(metadataItem)
 
         let cabinetItem = NSTabViewItem(identifier: "cabinet")
         cabinetItem.label = "Cabinet"
-        cabinetItem.view = cabinetTab
+        cabinetItem.view = VerticalScrollContainer(content: cabinetTab)
         tabView.addTabViewItem(cabinetItem)
 
         let footer = buildFooter()
@@ -171,6 +178,16 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             footer.heightAnchor.constraint(equalToConstant: 52),
         ])
         window.contentView = container
+    }
+
+    /// Keeps the window within the visible part of its screen (menu bar
+    /// and Dock excluded). Tabs scroll, so a smaller window loses nothing.
+    private func fitToScreen() {
+        guard let window, let screen = window.screen ?? NSScreen.main else { return }
+        let fitted = PreferencesModel.frame(window.frame, fittingIn: screen.visibleFrame, minimum: window.minSize)
+        if fitted != window.frame {
+            window.setFrame(fitted, display: true)
+        }
     }
 
     private func buildFooter() -> NSView {

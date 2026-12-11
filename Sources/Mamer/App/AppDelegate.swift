@@ -130,6 +130,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.library.addObserver { [weak self] in
             self?.libraryDidChange()
         }
+        services.metadata.accounts.addObserver { [weak self] in
+            self?.metadataAccountsDidChange()
+        }
         if services.library.needsLaunchScan {
             services.library.scan()
         }
@@ -144,6 +147,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             services.metadata.fetchMissing(for: services.library.entries)
         }
         services.volumePrompt.refreshAndPrompt()
+    }
+
+    /// A source was signed in to: ask it about the games it has not
+    /// answered for yet.
+    private func metadataAccountsDidChange() {
+        guard let services, let config, config.downloadArtwork, !services.library.entries.isEmpty else { return }
+        services.metadata.fetchMissing(for: services.library.entries, retryingFailures: true)
     }
 
     // MARK: - Preferences
@@ -162,8 +172,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferencesController?.show(config: config)
     }
 
+    /// Sign-in for Preferences opened before the library services exist.
+    private static func standaloneMetadataAccounts(config: AppConfig) -> MetadataAccounts {
+        let sources = MetadataSourceServices.standard(cacheDirectory: config.paths.cacheDirectory)
+        return MetadataAccountsImpl(
+            agents: MetadataAgentCatalog.standard(sources: sources).accountAgents,
+            store: sources.credentials
+        )
+    }
+
     private func makePreferencesController(config: AppConfig) -> PreferencesWindowController {
-        let controller = PreferencesWindowController(config: config, controlChoices: controlChoices, onApply: { [weak self] newConfig in
+        let accounts = services?.metadata.accounts ?? Self.standaloneMetadataAccounts(config: config)
+        let controller = PreferencesWindowController(config: config, controlChoices: controlChoices, metadataAccounts: accounts, onApply: { [weak self] newConfig in
             self?.apply(newConfig)
         }, onSyncMedia: { [weak self] in
             self?.services?.library.scan()
