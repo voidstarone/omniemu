@@ -5,6 +5,24 @@ extension Notification.Name {
     static let artworkDownloaded = Notification.Name("MamerArtworkDownloaded")
 }
 
+/// What one image request came to.
+enum ArtworkDownload: Equatable {
+    case image(Data)
+    /// No such image (or an error page served as HTTP 200): permanent.
+    case absent
+    /// The host could not answer now (offline, rate limited, ...).
+    case transient(String)
+
+    init(_ response: HTTPResponse) {
+        switch response {
+        case .ok(let data) where ImageFormat.detect(data) != nil: self = .image(data)
+        case .ok, .status(404): self = .absent
+        case .status(let code): self = .transient("HTTP \(code)")
+        case .failed(let message): self = .transient(message)
+        }
+    }
+}
+
 /// One game to find artwork for, with the user's per-game choices.
 struct ArtworkRequest: Sendable {
     let game: GameDefinition
@@ -115,30 +133,38 @@ actor ArtworkFetcher {
         // Network errors and failed disk writes leave the game retryable
         // for the next scan.
         var sawTransientFailure = false
-        for agent in selected {
-            for candidate in agent.artworkCandidates(for: query) {
-                switch await http.get(candidate.url) {
-                case .ok(let data) where ImageFormat.detect(data) != nil:
-                    if await save(data, for: game) {
-                        NSLog("Artwork: %@ for game %@ from %@", candidate.kind.rawValue, game.id, agent.id)
-                        return
-                    }
-                    sawTransientFailure = true
-                case .ok, .status(404):
-                    continue // no such image (or an error page served as 200)
-                case .status(let code):
-                    NSLog("Artwork: %@ answered HTTP %d for game %@", agent.id, code, game.id)
-                    sawTransientFailure = true
-                case .failed(let message):
-                    NSLog("Artwork: %@ failed for game %@: %@", agent.id, game.id, message)
-                    sawTransientFailure = true
+        for (agent, candidate) in Self.attempts(for: request, agents: selected, query: query) {
+            switch ArtworkDownload(await http.get(candidate.url)) {
+            case .image(let data):
+                if await save(data, for: game) {
+                    NSLog("Artwork: %@ for game %@ from %@", candidate.kind.rawValue, game.id, agent.id)
+                    return
                 }
+                sawTransientFailure = true
+            case .absent:
+                continue
+            case .transient(let reason):
+                NSLog("Artwork: %@ failed for game %@: %@", agent.id, game.id, reason)
+                sawTransientFailure = true
             }
         }
         if !sawTransientFailure {
             NSLog("Artwork: no source has an image for game %@", game.id)
             failed.insert(game.id)
         }
+    }
+
+    /// Every image URL to try, in order. Normally each agent's own order
+    /// (snaps first, the grid's look); for a matched game, the kinds in
+    /// `ArtworkKind.matchedPriority` across the selected agents.
+    static func attempts(
+        for request: ArtworkRequest,
+        agents: [ArtworkAgent],
+        query: AgentQuery
+    ) -> [(agent: ArtworkAgent, candidate: ArtworkCandidate)] {
+        let pairs = agents.flatMap { agent in agent.artworkCandidates(for: query).map { (agent: agent, candidate: $0) } }
+        guard request.matchName != nil else { return pairs }
+        return ArtworkKind.ordered(pairs, by: ArtworkKind.matchedPriority, kind: \.candidate.kind)
     }
 
     /// Stores a downloaded image and tells the resolver to forget its

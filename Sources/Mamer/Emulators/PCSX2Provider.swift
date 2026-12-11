@@ -113,6 +113,11 @@ final class PCSX2Provider: EmulatorProvider {
         // Resolved before the catalog lookup: a serial-named image only
         // gets its real title (and light-gun match) from the game index.
         let title = title(for: media, serial: disc.serial)
+        // chd/cso images carry no readable filesystem here; PCSX2's own
+        // GameIndex knows every serial, matched by title plus the region
+        // tag in the file name. The serial keys cover art lookups.
+        let serial = disc.serial
+            ?? gameIndex.serial(title: title, region: DiscNaming.region(in: media.name))
         return GameDefinition(
             shortName: media.name,
             title: title,
@@ -122,7 +127,7 @@ final class PCSX2Provider: EmulatorProvider {
             systemTitle: Self.console.title,
             emulatorID: id,
             mediaURL: media.url,
-            serial: disc.serial,
+            serial: serial,
             consoleKey: Self.console.key,
             consoleTitle: Self.console.title,
             isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title)

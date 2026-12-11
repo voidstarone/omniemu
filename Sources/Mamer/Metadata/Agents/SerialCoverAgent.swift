@@ -2,7 +2,7 @@ import Foundation
 
 /// The cover repositories PCSX2 and DuckStation themselves download from:
 /// one box art per disc serial, so a match never depends on title spelling.
-struct SerialCoverAgent: ArtworkAgent {
+struct SerialCoverAgent: SerialArtworkAgent {
     let id = "serial-covers"
     let displayName = "PlayStation Covers (by serial)"
 
@@ -21,5 +21,12 @@ struct SerialCoverAgent: ArtworkAgent {
               let url = URL(string: "https://raw.githubusercontent.com/\(repository)/main/covers/default/\(serial).jpg")
         else { return [] }
         return [ArtworkCandidate(kind: .boxart, url: url)]
+    }
+
+    /// The cover's page on GitHub, for a person to look at.
+    func pageURL(serial: String, consoleKey: String) -> URL? {
+        Self.repositories[consoleKey].flatMap {
+            URL(string: "https://github.com/\($0)/blob/main/covers/default/\(serial).jpg")
+        }
     }
 }

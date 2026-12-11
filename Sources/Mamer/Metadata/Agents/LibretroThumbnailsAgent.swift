@@ -12,7 +12,7 @@ struct LibretroThumbnailsAgent: ArtworkAgent {
     private static let baseURL = "https://raw.githubusercontent.com/libretro-thumbnails"
 
     /// Snaps match the cell look; titles and box art fill in after.
-    private static let folders: [(String, ArtworkKind)] = [
+    static let folders: [(String, ArtworkKind)] = [
         ("Named_Snaps", .snap), ("Named_Titles", .title), ("Named_Boxarts", .boxart),
     ]
 
@@ -31,9 +31,21 @@ struct LibretroThumbnailsAgent: ArtworkAgent {
     }
 
     private static func url(system: String, folder: String, name: String) -> URL? {
-        guard let system = system.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-              let name = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
-        return URL(string: "\(baseURL)/\(system)/master/\(folder)/\(name).png")
+        guard let name = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        return URL(string: "\(baseURL)/\(repositoryName(system: system))/master/\(folder)/\(name).png")
+    }
+
+    /// The image's page on GitHub, for a person to look at.
+    static func pageURL(system: String, folder: String, name: String) -> URL? {
+        guard let name = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        return URL(string: "https://github.com/libretro-thumbnails/\(repositoryName(system: system))/blob/master/\(folder)/\(name).png")
+    }
+
+    /// "Sony - PlayStation 2" -> "Sony_-_PlayStation_2": the system's
+    /// repository on GitHub. The directory names keep libretro's spaces;
+    /// the repositories cannot.
+    static func repositoryName(system: String) -> String {
+        system.replacingOccurrences(of: " ", with: "_")
     }
 
     /// Files are keyed by title with several separator conventions; set
@@ -56,7 +68,8 @@ struct LibretroThumbnailsAgent: ArtworkAgent {
         String(title.map { "&*/:`<>?\\|\"".contains($0) ? "_" : $0 })
     }
 
-    private func systemDirectory(for game: GameDefinition) -> String? {
+    /// The libretro system directory holding the game's images, or nil.
+    func systemDirectory(for game: GameDefinition) -> String? {
         // Exact system, then the emulator-wide entry ("mame:" -> "MAME"),
         // then the console catalog, so RetroArch playlists need no config.
         thumbnailSystems[game.systemKey]

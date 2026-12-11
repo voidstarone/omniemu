@@ -17,6 +17,9 @@ protocol GameMetadataEditing: AnyObject {
     func removeCustomArtwork(for game: GameDefinition)
     /// Asks the agents again, honouring the game's current overrides.
     func refreshMetadata(for game: GameDefinition)
+    /// Searches the sources' catalogs by name for an entry to match the
+    /// game to; each source's answer arrives as it finishes.
+    func searchMatches(_ text: String, for game: GameDefinition) -> AsyncStream<MatchSearchBatch>
 }
 
 /// Composition root of the metadata system: the artwork loader the grids
@@ -42,6 +45,8 @@ final class MetadataServices: GameMetadataEditing {
         let infoFetcher: GameInfoFetcher
         let customArtwork: ArtworkFileStore
         let gallery: ArtworkGallery
+        let matchSearch: MatchSearchCatalog
+        let autoMatcher: AutoMatcher
     }
 
     init(
@@ -76,12 +81,14 @@ final class MetadataServices: GameMetadataEditing {
         )
     }
 
-    /// Starts background downloads of missing artwork and metadata.
+    /// Starts background downloads of missing artwork and metadata, then
+    /// matches the games nobody has matched yet (see `autoMatch`).
     /// `retryingFailures` also asks again about games the sources had
     /// nothing for (or failed on) earlier this session.
     func fetchMissing(for games: [GameDefinition], retryingFailures: Bool = false) {
         let artworkRequests = games.map(artworkRequest)
         let infoRequests = games.filter { !$0.isBios }.map(infoRequest)
+        let unmatched = games.filter { !$0.isBios && infoOverrides.overrides(for: $0.id).matchName == nil }
         let lookup = lookup
         Task {
             if retryingFailures {
@@ -90,6 +97,30 @@ final class MetadataServices: GameMetadataEditing {
             }
             await lookup.artworkFetcher.fetchMissing(for: artworkRequests)
             await lookup.infoFetcher.fetchMissing(for: infoRequests)
+            await autoMatch(unmatched, using: lookup)
+        }
+    }
+
+    /// Matches each game to its best guess that has an image
+    /// (`AutoMatcher`), as Find Match would, then fetches its artwork
+    /// again so the match's highest-priority image (box art first, see
+    /// `ArtworkKind.matchedPriority`) replaces the downloaded one. Games
+    /// the user matched meanwhile are left alone.
+    private func autoMatch(_ games: [GameDefinition], using lookup: Lookup) async {
+        var matched: [String: GameInfoOverrides] = [:]
+        var matchedGames: [GameDefinition] = []
+        for game in games {
+            guard let candidate = await lookup.autoMatcher.match(game) else { continue }
+            let current = infoOverrides.overrides(for: game.id)
+            guard current.matchName == nil else { continue }
+            matched[game.id] = AutoMatchPolicy.applying(candidate, to: current)
+            matchedGames.append(game)
+        }
+        guard !matched.isEmpty else { return }
+        NSLog("Metadata: matched %d games automatically", matched.count)
+        infoOverrides.setAll(matched)
+        for game in matchedGames {
+            refreshMetadata(for: game)
         }
     }
 
@@ -127,6 +158,10 @@ final class MetadataServices: GameMetadataEditing {
     func removeCustomArtwork(for game: GameDefinition) {
         lookup.customArtwork.remove(emulatorID: game.emulatorID, shortName: game.shortName)
         artworkChanged(for: game)
+    }
+
+    func searchMatches(_ text: String, for game: GameDefinition) -> AsyncStream<MatchSearchBatch> {
+        lookup.matchSearch.search(text, for: game)
     }
 
     func refreshMetadata(for game: GameDefinition) {
@@ -175,6 +210,7 @@ final class MetadataServices: GameMetadataEditing {
         let settings = config.metadataAgents
         fetchedMetadata.setAgentPriority(catalog.enabledIDs(settings))
         let artworkAgents = catalog.artworkAgents(settings)
+        let matchSearch = MatchSearchCatalog.standard(config: config, http: http, fs: fs)
         return Lookup(
             artworkAgents: artworkAgents,
             resolver: resolver,
@@ -193,7 +229,12 @@ final class MetadataServices: GameMetadataEditing {
                 deliver: { records in await fetchedMetadata.record(records) }
             ),
             customArtwork: ArtworkFileStore(directory: config.paths.customArtworkDirectory, fs: fs),
-            gallery: ArtworkGallery(agents: artworkAgents, http: http)
+            gallery: ArtworkGallery(agents: artworkAgents, http: http),
+            matchSearch: matchSearch,
+            autoMatcher: AutoMatcher(
+                catalog: matchSearch,
+                checker: MatchImageCheckerImpl(agents: artworkAgents, http: http)
+            )
         )
     }
 }

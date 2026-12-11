@@ -16,6 +16,9 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
     /// Title, disc serial or MAME set name the agents look the game up
     /// under instead of its own (Plex's "Fix Match").
     var matchName: String?
+    /// The entry Find Match chose for `matchName`; nil when the name was
+    /// typed.
+    var matchedEntry: MatchedEntry?
     /// Path of the disc or copy to boot when the library lists several
     /// files as this game; nil boots the default (the first disc).
     var mediaPath: String?
@@ -23,6 +26,14 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
     var isEmpty: Bool {
         self == GameInfoOverrides()
     }
+}
+
+/// A source's entry a game is matched to, as Get Info shows it.
+struct MatchedEntry: Codable, Equatable, Sendable {
+    let title: String
+    let sourceName: String
+    /// The entry's page in the source.
+    let link: URL?
 }
 
 /// Persists per-game info overrides as JSON in Application Support.
@@ -65,6 +76,20 @@ final class GameInfoOverridesStore {
             overrides.removeValue(forKey: gameID)
         } else {
             overrides[gameID] = value
+        }
+        persist()
+        notifyObservers()
+    }
+
+    /// Sets several games' overrides with one save and one notification.
+    func setAll(_ values: [String: GameInfoOverrides]) {
+        guard !values.isEmpty else { return }
+        for (gameID, value) in values {
+            if value.isEmpty {
+                overrides.removeValue(forKey: gameID)
+            } else {
+                overrides[gameID] = value
+            }
         }
         persist()
         notifyObservers()

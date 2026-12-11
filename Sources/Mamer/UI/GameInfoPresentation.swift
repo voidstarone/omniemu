@@ -98,6 +98,11 @@ enum GameInfoText {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// The text Find Match starts with (`TitleSearch.initialQuery`).
+    static func matchSearchQuery(for game: GameDefinition, matchName: String?) -> String {
+        TitleSearch.initialQuery(for: game, matchName: matchName)
+    }
+
     /// What the info sources say about the game, for the panel's
     /// description area.
     static func description(_ info: GameMetadata) -> String {

@@ -57,15 +57,30 @@ extension MetadataAgent {
 }
 
 enum ArtworkKind: String, Sendable {
-    case snap, title, boxart, flyer
+    case snap, title, boxart, poster, flyer
 
     var label: String {
         switch self {
         case .snap: return "Screenshot"
         case .title: return "Title screen"
         case .boxart: return "Box art"
+        case .poster: return "Poster"
         case .flyer: return "Flyer"
         }
+    }
+
+    /// Which image wins once the user has matched a game to an entry:
+    /// the packaging identifies the release best, the screens least.
+    static let matchedPriority: [ArtworkKind] = [.boxart, .poster, .flyer, .title, .snap]
+
+    /// `items` reordered by their kind's place in `priority`; items of
+    /// one kind keep their order (and so their agents' priority). Kinds
+    /// not listed go last.
+    static func ordered<Item>(_ items: [Item], by priority: [ArtworkKind], kind: (Item) -> ArtworkKind) -> [Item] {
+        let rank = { (kind: ArtworkKind) in priority.firstIndex(of: kind) ?? priority.count }
+        return items.enumerated()
+            .sorted { (rank(kind($0.element)), $0.offset) < (rank(kind($1.element)), $1.offset) }
+            .map(\.element)
     }
 }
 

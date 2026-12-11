@@ -33,6 +33,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private var kindCheckboxes: [ControllerKind: NSButton] = [:]
     private let artworkPopup = NSPopUpButton()
     private let matchField = NSTextField()
+    /// "Matched: <entry> · <source> ↗", opening the entry's page; hidden
+    /// when the match was typed rather than chosen.
+    private let matchedLinkButton = NSButton(title: "", target: nil, action: nil)
     private let removeImageButton = NSButton(title: "Remove Image", target: nil, action: nil)
     private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
     private let mappingStack = NSStackView()
@@ -154,6 +157,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         artworkPopup.selectItem(at: menu.selectedIndex)
         matchField.stringValue = override.matchName ?? ""
         matchField.placeholderString = game.serial ?? game.title
+        showMatchedEntry(override.matchName == nil ? nil : override.matchedEntry)
         removeImageButton.isEnabled = metadataEditor.hasCustomArtwork(for: game)
         descriptionLabel.stringValue = GameInfoText.description(metadataEditor.fetchedInfo(for: game))
         descriptionLabel.isHidden = descriptionLabel.stringValue.isEmpty
@@ -284,10 +288,22 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         artworkPopup.widthAnchor.constraint(equalToConstant: 260).isActive = true
 
         matchField.translatesAutoresizingMaskIntoConstraints = false
-        matchField.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        matchField.widthAnchor.constraint(equalToConstant: 170).isActive = true
         matchField.delegate = self
         matchField.identifier = FieldID.match
         textEditHandlers[FieldID.match] = { [weak self] in self?.saveMatchName() }
+
+        matchedLinkButton.isBordered = false
+        matchedLinkButton.target = self
+        matchedLinkButton.action = #selector(openMatchedEntry)
+        matchedLinkButton.lineBreakMode = .byTruncatingMiddle
+        matchedLinkButton.translatesAutoresizingMaskIntoConstraints = false
+        matchedLinkButton.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
+
+        let findMatchButton = NSButton(title: "Find Match…", target: self, action: #selector(findMatch))
+        let matchRow = NSStackView(views: [matchField, findMatchButton])
+        matchRow.orientation = .horizontal
+        matchRow.spacing = 8
 
         let browseButton = NSButton(title: "Browse Images…", target: self, action: #selector(browseImages))
         let chooseImageButton = NSButton(title: "Choose File…", target: self, action: #selector(chooseImage))
@@ -324,9 +340,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [descriptionLabel],
             [separator()],
             [fieldLabel("Artwork"), artworkPopup],
-            [fieldLabel("Match as"), matchField],
+            [fieldLabel("Match as"), matchRow],
+            [NSGridCell.emptyContentView, matchedLinkButton],
             [artworkButtons],
-            [hintLabel("Match as: a title, disc serial or MAME set name to look the game up under.")],
+            [hintLabel("Match as: a title, disc serial or MAME set name. Find Match searches the sources by name.")],
             [separator()],
             [autoControllersCheckbox],
             [detectedLabel],
@@ -442,8 +459,57 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         guard let game else { return }
         let name = GameInfoText.matchNameOverride(fromText: matchField.stringValue)
         guard name != overrides.overrides(for: game.id).matchName else { return }
-        save { $0.matchName = name }
+        // A typed name is not the entry Find Match chose.
+        save {
+            $0.matchName = name
+            $0.matchedEntry = nil
+        }
+        showMatchedEntry(nil)
         refreshMetadata()
+    }
+
+    /// Lets the user search the sources by name; the entry they pick
+    /// becomes the match, with the artwork pinned to the source that
+    /// knows it.
+    @objc private func findMatch() {
+        guard let game else { return }
+        let chooser = MatchSearchController(
+            gameTitle: game.title,
+            initialQuery: GameInfoText.matchSearchQuery(for: game, matchName: overrides.overrides(for: game.id).matchName),
+            search: { [metadataEditor] text in metadataEditor.searchMatches(text, for: game) },
+            onChoose: { [weak self] candidate in self?.use(candidate, for: game) }
+        )
+        window?.beginSheet(NSWindow(contentViewController: chooser))
+    }
+
+    private func use(_ candidate: MatchCandidate, for game: GameDefinition) {
+        guard self.game?.id == game.id else { return }
+        save {
+            $0.matchName = candidate.matchName
+            $0.artworkAgentID = candidate.agentID
+            $0.matchedEntry = candidate.matchedEntry
+        }
+        isLoading = true
+        populateArtwork(game, override: overrides.overrides(for: game.id))
+        isLoading = false
+        refreshMetadata()
+    }
+
+    private func showMatchedEntry(_ entry: MatchedEntry?) {
+        matchedLinkButton.isHidden = entry == nil
+        guard let entry else { return }
+        let text = "Matched: \(entry.title) · \(entry.sourceName)" + (entry.link == nil ? "" : " ↗")
+        matchedLinkButton.attributedTitle = NSAttributedString(string: text, attributes: [
+            .foregroundColor: entry.link == nil ? NSColor.secondaryLabelColor : NSColor.linkColor,
+            .font: NSFont.systemFont(ofSize: 11),
+        ])
+        matchedLinkButton.toolTip = entry.link?.absoluteString
+        matchedLinkButton.isEnabled = entry.link != nil
+    }
+
+    @objc private func openMatchedEntry() {
+        guard let game, let link = overrides.overrides(for: game.id).matchedEntry?.link else { return }
+        NSWorkspace.shared.open(link)
     }
 
     @objc private func refreshMetadata() {

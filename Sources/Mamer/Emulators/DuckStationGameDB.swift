@@ -120,6 +120,37 @@ final class DuckStationGameDB {
         }
     }
 
+    /// gamedb.yaml text as a searchable catalog (Get Info's Find Match):
+    /// each disc under its saveName, which carries the region ("Point
+    /// Blank (USA)"), or its plain name when it has none.
+    nonisolated static func catalogEntries(_ text: String) -> [DiscCatalogEntry] {
+        var entries: [DiscCatalogEntry] = []
+        var current: (serial: String, name: String?, saveName: String?)?
+        func finish() {
+            if let current, let title = current.saveName ?? current.name {
+                entries.append(DiscCatalogEntry(serial: current.serial, title: title))
+            }
+        }
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(line)
+            if line.first?.isWhitespace != true {
+                finish()
+                current = Self.serialKey(in: line).map { ($0, nil, nil) }
+                continue
+            }
+            // Only the entry's own two-space fields; nested blocks such as
+            // metadata carry fields of their own.
+            guard current != nil, line.hasPrefix("  "), !line.hasPrefix("   ") else { continue }
+            if let name = Self.quotedValue(in: line, afterField: "name") {
+                current?.name = name
+            } else if let saveName = Self.quotedValue(in: line, afterField: "saveName") {
+                current?.saveName = saveName
+            }
+        }
+        finish()
+        return entries
+    }
+
     /// "SLUS-00481:" at column zero, or nil. Accepts any four-letter disc
     /// prefix with 3-5 digits (SLUS/SLES/SCES/SLPM/SLPS/PBPX/...).
     nonisolated private static func serialKey(in line: String) -> String? {
