@@ -279,7 +279,7 @@ bool MamerGunRegistryClaimDevice(uint32_t slot, uint32_t kind, const void * owne
     return true;
 }
 
-void MamerGunRegistryInstallDevice(uint32_t slot, uint32_t kind, const void * owner, MamerGunHIDVirtualDevice * device)
+void MamerGunRegistryInstallDevice(uint32_t slot, uint32_t kind, const void * owner, DRIVERKIT_CONSUMED MamerGunHIDVirtualDevice * device)
 {
     {
         MamerGunRegistryGuard guard;

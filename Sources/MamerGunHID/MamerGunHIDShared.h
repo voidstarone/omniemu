@@ -178,7 +178,8 @@ bool MamerGunRegistryClaimDevice(uint32_t slot, uint32_t kind, const void * owne
 
 // Completes a claim. `device` is the +1 reference from Create() (the
 // slot takes it over) or nullptr when creation failed (claim dropped).
-void MamerGunRegistryInstallDevice(uint32_t slot, uint32_t kind, const void * owner, MamerGunHIDVirtualDevice * device);
+// DRIVERKIT_CONSUMED: the reference is always consumed, even on failure.
+void MamerGunRegistryInstallDevice(uint32_t slot, uint32_t kind, const void * owner, DRIVERKIT_CONSUMED MamerGunHIDVirtualDevice * device);
 
 // True when the slot's `kind` device exists or is being created by
 // another instance right now.

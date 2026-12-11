@@ -19,7 +19,11 @@ protocol SindenStatusDisplay: AnyObject {
 final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
     /// The app-level actions the menu items send.
     struct Actions {
-        let target: AnyObject
+        /// Unowned: menu items hold their target weakly, so the caller
+        /// (the app delegate) must outlive the menu anyway. A strong copy
+        /// here would end with `install` and makes the optimizer warn that
+        /// the items' weak targets go nil.
+        unowned let target: AnyObject
         let showPreferences: Selector
         let toggleSindenMode: Selector
         let rescanLibrary: Selector
