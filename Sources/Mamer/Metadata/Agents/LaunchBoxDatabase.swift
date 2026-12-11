@@ -76,6 +76,7 @@ enum LaunchBoxPlatforms {
         "lynx": "Atari Lynx",
         "ngp": "SNK Neo Geo Pocket",
         "ngpc": "SNK Neo Geo Pocket Color",
+        "dos": "MS-DOS",
     ]
 
     static let consoleKeyByPlatform: [String: String] = Dictionary(

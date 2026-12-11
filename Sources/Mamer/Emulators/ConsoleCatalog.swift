@@ -39,6 +39,7 @@ enum ConsoleCatalog {
         ("Atari - Lynx", Console(key: "lynx", title: "Atari Lynx")),
         ("SNK - Neo Geo Pocket", Console(key: "ngp", title: "Neo Geo Pocket")),
         ("SNK - Neo Geo Pocket Color", Console(key: "ngpc", title: "Neo Geo Pocket Color")),
+        ("DOS", Console(key: "dos", title: "MS-DOS")),
     ]
 
     /// Every console the catalog knows, in table order.

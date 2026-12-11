@@ -19,6 +19,8 @@ struct LibrarySearchQuery: Equatable {
         "megadrive": "genesis",
         "tg16": "pce",
         "turbografx": "pce",
+        "msdos": "dos",
+        "dosbox": "dos",
     ]
 
     /// Platform keys that are also ordinary title words ("Arcade",

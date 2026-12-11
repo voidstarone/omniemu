@@ -62,6 +62,7 @@ enum EmulatorProviderFactory {
         (BackendID.duckStation, "DuckStation"),
         (BackendID.rpcs3, "RPCS3"),
         (BackendID.retroArch, "RetroArch"),
+        (BackendID.dosboxStaging, "DOSBox Staging"),
     ]
 
     /// Stable backend ids, sorted for pickers.
@@ -124,6 +125,16 @@ enum EmulatorProviderFactory {
         BackendID.retroArch: BackendBehavior(makeProvider: { config, _ in
             RetroArchProvider(config: config)
         }, configuredConsoles: { _, _ in [] }),
+        BackendID.dosboxStaging: BackendBehavior(makeProvider: { config, deps in
+            DOSBoxStagingProvider(
+                config: config,
+                workspace: DOSGameWorkspaceImpl(directory: DOSGameWorkspaceImpl.defaultDirectory(paths: deps.paths)),
+                catalogs: DOSGameCatalogStore.standard(cacheDirectory: deps.paths.cacheDirectory),
+                identificationCache: DOSIdentificationCacheImpl(cacheDirectory: deps.paths.cacheDirectory),
+                mediaScanner: deps.mediaScanner(for: BackendID.dosboxStaging)
+            )
+        }, configuredConsoles: { _, _ in [DOSBoxStagingProvider.console] },
+        imports: MediaImportRule(extensions: DOSBoxStagingProvider.archiveExtensions, folders: true)),
     ]
 
     @MainActor

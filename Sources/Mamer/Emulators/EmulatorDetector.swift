@@ -11,6 +11,8 @@ import Foundation
 ///   (`[GameList]` Paths/RecursivePaths)
 /// - RPCS3: `~/Library/Application Support/rpcs3/config/games.yml`
 ///   (game folder entries)
+/// - DOSBox Staging: no config file lists game folders; the user adds
+///   them in Preferences.
 enum EmulatorDetector {
     private struct Spec: Sendable {
         let id: String
@@ -76,6 +78,16 @@ enum EmulatorDetector {
             mineDirectories: { fs, home in
                 retroArchDirectories(fs: fs, home: home)
             }
+        ),
+        Spec(
+            id: BackendID.dosboxStaging,
+            displayName: "DOSBox Staging",
+            appName: "DOSBox Staging.app",
+            binaryNames: ["dosbox"],
+            developerDirectory: "dosbox-staging",
+            extraArgs: ["--fullscreen"],
+            lightgunExtraArgs: [],
+            mineDirectories: { _, _ in [] }
         ),
     ]
 

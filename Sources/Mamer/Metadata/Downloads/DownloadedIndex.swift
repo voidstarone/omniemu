@@ -6,6 +6,14 @@ import Foundation
 /// rebuild fails, and a failed rebuild is not retried for `retryDelay`,
 /// so an offline Mac does not try again for every game.
 actor DownloadedIndex<Index: Codable & Sendable> {
+    /// How the cache file is written: JSON for small indexes, a binary
+    /// property list for ones that carry large `Data` tables (JSON would
+    /// spell them in base64, a third larger and slower to read).
+    enum CacheFormat: Sendable {
+        case json
+        case binaryPropertyList
+    }
+
     private struct CacheFile: Codable {
         let built: Date
         let index: Index
@@ -15,6 +23,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
     private let cacheFile: URL
     private let maxAge: TimeInterval
     private let retryDelay: TimeInterval
+    private let format: CacheFormat
     private let fs: FileSystem
     private let now: @Sendable () -> Date
     private let build: @Sendable () async throws -> Index
@@ -30,6 +39,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         cacheFile: URL,
         maxAge: TimeInterval,
         retryDelay: TimeInterval = 3600,
+        format: CacheFormat = .json,
         fs: FileSystem = DefaultFileSystem(),
         now: @escaping @Sendable () -> Date = Date.init,
         build: @escaping @Sendable () async throws -> Index
@@ -38,6 +48,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         self.cacheFile = cacheFile
         self.maxAge = maxAge
         self.retryDelay = retryDelay
+        self.format = format
         self.fs = fs
         self.now = now
         self.build = build
@@ -57,6 +68,16 @@ actor DownloadedIndex<Index: Codable & Sendable> {
             return cached?.index
         }
         return await rebuild() ?? cached?.index
+    }
+
+    /// The copy in memory or on disk, however old, without building: for
+    /// callers that must never wait on the network.
+    func cachedIndex() -> Index? {
+        if !readDisk {
+            readDisk = true
+            cached = readCache()
+        }
+        return cached?.index
     }
 
     private func rebuild() async -> Index? {
@@ -79,13 +100,27 @@ actor DownloadedIndex<Index: Codable & Sendable> {
 
     private func readCache() -> CacheFile? {
         guard let data = try? fs.readData(from: cacheFile) else { return nil }
-        return try? JSONDecoder().decode(CacheFile.self, from: data)
+        switch format {
+        case .json: return try? JSONDecoder().decode(CacheFile.self, from: data)
+        case .binaryPropertyList: return try? PropertyListDecoder().decode(CacheFile.self, from: data)
+        }
     }
 
     private func writeCache(_ file: CacheFile) {
-        guard let data = try? JSONEncoder().encode(file) else { return }
+        guard let data = encoded(file) else { return }
         try? fs.createDirectory(at: cacheFile.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? fs.writeData(data, to: cacheFile, options: .atomic)
+    }
+
+    private func encoded(_ file: CacheFile) -> Data? {
+        switch format {
+        case .json:
+            return try? JSONEncoder().encode(file)
+        case .binaryPropertyList:
+            let encoder = PropertyListEncoder()
+            encoder.outputFormat = .binary
+            return try? encoder.encode(file)
+        }
     }
 }
 

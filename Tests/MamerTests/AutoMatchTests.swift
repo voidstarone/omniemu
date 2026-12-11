@@ -2,8 +2,18 @@ import XCTest
 @testable import mamer
 
 final class AutoMatchTests: XCTestCase {
-    private func candidate(_ title: String, source: String, matchName: String? = nil, detail: String = "") -> MatchCandidate {
-        MatchCandidate(title: title, detail: detail, sourceName: source, matchName: matchName ?? title, agentID: "agent-\(source)")
+    private func candidate(
+        _ title: String,
+        source: String,
+        matchName: String? = nil,
+        detail: String = "",
+        evidence: MatchEvidence = .title
+    ) -> MatchCandidate {
+        MatchCandidate(title: title, detail: detail, sourceName: source, matchName: matchName ?? title, agentID: "agent-\(source)", evidence: evidence)
+    }
+
+    private func dosGame(_ name: String) -> GameDefinition {
+        MetadataFixtures.game(emulatorID: BackendID.dosboxStaging, shortName: name, title: DOSBoxStagingProvider.title(for: name), consoleKey: "dos")
     }
 
     private func found(_ source: String, _ candidates: [MatchCandidate]) -> MatchSearchBatch {
@@ -125,6 +135,79 @@ final class AutoMatchTests: XCTestCase {
         XCTAssertEqual(guesses.map(\.matchName), ["NPUB-30394", "NPEB-00435"])
     }
 
+    // MARK: - Evidence beyond the title
+
+    func testAnEntryTheFilesSingleOutIsAGuessWhateverItsTitle() {
+        let game = dosGame("indyjones")
+        let batches = [
+            found("DOS game catalogs", [candidate("Indiana Jones and the Fate of Atlantis", source: "DOS game catalogs", evidence: .gameFiles)]),
+            found("libretro", []),
+        ]
+        let guesses = AutoMatchPolicy.guesses(batches, query: game.title, game: game, sourceOrder: ["DOS game catalogs", "libretro"])
+        XCTAssertEqual(guesses.map(\.title), ["Indiana Jones and the Fate of Atlantis"])
+    }
+
+    func testASoleResultOnItsTitleAloneIsNoGuess() {
+        // Each source's only answer, and the wrong game both times.
+        let carmageddon = dosGame("DOSBOX_CARMDEMO")
+        let car = [
+            found("DOS game catalogs", [candidate("Car", source: "DOS game catalogs")]),
+            found("libretro", [candidate("Car", source: "libretro")]),
+        ]
+        XCTAssertEqual(AutoMatchPolicy.guesses(car, query: carmageddon.title, game: carmageddon, sourceOrder: []), [])
+
+        // A title search lists what is merely alike: on any platform the
+        // only hit may be another game in the series.
+        let titan = [found("PCSX2", [candidate("Time Crisis", source: "PCSX2", matchName: "SLUS-20219")])]
+        XCTAssertEqual(AutoMatchPolicy.guesses(titan, query: "Time Crisis Project Titan", game: MetadataFixtures.game(), sourceOrder: []), [])
+    }
+
+    func testAFileCandidateOfferedOnItsTitleIsJudgedByItsTitle() {
+        let game = dosGame("DOSBOX_ALONEDARK")
+        let batches = [found("DOS game catalogs", [
+            candidate("Pop-Up", source: "DOS game catalogs", detail: "Matches this game's files"),
+            candidate("Alone", source: "DOS game catalogs"),
+        ])]
+        XCTAssertEqual(AutoMatchPolicy.guesses(batches, query: game.title, game: game, sourceOrder: []), [])
+    }
+
+    func testTheFilesComeBeforeExactAndCloseTitles() {
+        let wolf = dosGame("DOSBOX_WOLF3D")
+        let wolfBatches = [
+            found("libretro", [candidate("Wolf", source: "libretro")]),
+            found("DOS game catalogs", [
+                candidate("Wolfenstein 3D", source: "DOS game catalogs", evidence: .gameFiles),
+                candidate("Wolf", source: "DOS game catalogs"),
+            ]),
+        ]
+        let wolfGuesses = AutoMatchPolicy.guesses(wolfBatches, query: wolf.title, game: wolf, sourceOrder: ["DOS game catalogs", "libretro"])
+        XCTAssertEqual(wolfGuesses.map(\.title), ["Wolfenstein 3D"])
+
+        let doom = MetadataFixtures.game(emulatorID: BackendID.dosboxStaging, shortName: "doom", title: "Doom", consoleKey: "dos")
+        let doomBatches = [
+            found("libretro", [candidate("Doom", source: "libretro"), candidate("DOOM (1993)", source: "libretro")]),
+            found("DOS game catalogs", [candidate("DOOM", source: "DOS game catalogs", evidence: .gameFiles)]),
+        ]
+        let doomGuesses = AutoMatchPolicy.guesses(doomBatches, query: "Doom", game: doom, sourceOrder: ["libretro", "DOS game catalogs"])
+        XCTAssertEqual(doomGuesses.map(\.sourceName), ["DOS game catalogs", "libretro", "libretro"], "unchanged after the files' entry")
+        XCTAssertEqual(doomGuesses.dropFirst().map(\.title), ["Doom", "DOOM (1993)"])
+    }
+
+    func testTheFilesNeverMakeADemoAGuessForAFullGame() {
+        let game = dosGame("lemmings")
+        let batches = [found("DOS game catalogs", [candidate("Lemmings (Demo)", source: "DOS game catalogs", evidence: .gameFiles)])]
+        XCTAssertEqual(AutoMatchPolicy.guesses(batches, query: game.title, game: game, sourceOrder: []), [])
+    }
+
+    func testOneWordThatStartsAnotherIsNotCloseButATypoIs() {
+        for (query, title) in [("Shadow", "Shadowgate"), ("Wolf3d", "Wolf"), ("Alientrilogy", "Alien"), ("Okami", "Okamiden")] {
+            let batches = [found("libretro", [candidate(title, source: "libretro")])]
+            XCTAssertEqual(AutoMatchPolicy.guesses(batches, query: query, game: MetadataFixtures.game(), sourceOrder: []), [], "\(query) / \(title)")
+        }
+        let typo = [found("libretro", [candidate("Colossus (USA)", source: "libretro")])]
+        XCTAssertEqual(AutoMatchPolicy.guesses(typo, query: "Colosus", game: MetadataFixtures.game(), sourceOrder: []).count, 1)
+    }
+
     func testTagsFoldRegionSpellingsAndSerials() {
         XCTAssertEqual(MatchTags.tags(in: "Foo (US, EU) (Disc 1) [NPUB-30394]"), ["usa", "europe", "disc1", "npub30394"])
     }
@@ -162,6 +245,17 @@ final class AutoMatchTests: XCTestCase {
         let pick = await matcher.match(MetadataFixtures.game(title: "The Shoot"))
         XCTAssertEqual(pick?.matchName, "BCUS-98180")
         XCTAssertEqual(checker.checked, ["BCES-01058", "BCUS-98180"])
+    }
+
+    func testMatcherTakesWhatTheFilesSingleOutWhenItHasAnImage() async {
+        let source = FixedSource(displayName: "DOS game catalogs", outcome: .found([
+            candidate("Indiana Jones and the Fate of Atlantis", source: "DOS game catalogs", evidence: .gameFiles),
+        ]))
+        let pinned = await AutoMatcher(catalog: MatchSearchCatalog(sources: [source]), checker: AlwaysFound()).match(dosGame("indyjones"))
+        XCTAssertEqual(pinned?.title, "Indiana Jones and the Fate of Atlantis")
+
+        let imageless = await AutoMatcher(catalog: MatchSearchCatalog(sources: [source]), checker: StubChecker()).match(dosGame("indyjones"))
+        XCTAssertNil(imageless, "a match pins its artwork agent, so one without an image would hide the others' art")
     }
 
     func testMatcherGivesUpWhenNoGuessHasAnImage() async {

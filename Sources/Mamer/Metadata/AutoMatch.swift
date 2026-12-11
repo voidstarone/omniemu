@@ -1,12 +1,20 @@
 import Foundation
 
 /// Orders, without asking, the entries an unmatched game might be matched
-/// to, best guess first. Exact titles (tags, case and punctuation folded
-/// away) come before close ones; within each, the earlier source (an
-/// emulator's own disc database before the libretro image names), then
-/// the entry whose tags agree most with the game's own (its serial,
-/// region, disc number). Demos, betas and the like are never guessed for
-/// a game that is not one. Anything else is left for Get Info's Find Match.
+/// to, best guess first. An entry the game's own files single out
+/// (`MatchEvidence.gameFiles`) comes first whatever its title: the files
+/// say more than a name on disk ("Indyjones"). Then exact titles (tags,
+/// case and punctuation folded away) before close ones; within each, the
+/// earlier source (an emulator's own disc database before the libretro
+/// image names), then the entry whose tags agree most with the game's own
+/// (its serial, region, disc number). Demos, betas and the like are never
+/// guessed for a game that is not one. Anything else is left for Get
+/// Info's Find Match.
+///
+/// Being the search's only result is no evidence on its own: a title
+/// search lists whatever is merely alike, so a sole result is as often
+/// the only near miss ("Carmdemo" finds only "Car", "Alientrilogy" only
+/// "Alien") as the game.
 enum AutoMatchPolicy {
     /// Least `TitleSearch.similarity` for a close title: "Shadow of the
     /// Colosus Ico" and "ICO & Shadow of the Colossus" pass; "Time Crisis"
@@ -27,7 +35,10 @@ enum AutoMatchPolicy {
         for batch in batches {
             guard case .found(let candidates) = batch.outcome else { continue }
             for candidate in candidates {
-                guard let closeness = closeness(of: candidate.title, to: queryWords) else { continue }
+                let closeness = candidate.evidence == .gameFiles
+                    ? filesCloseness
+                    : closeness(of: candidate.title, to: queryWords)
+                guard let closeness else { continue }
                 let tags = MatchTags(candidate: candidate)
                 guard gameTags.isPreRelease || !tags.isPreRelease else { continue }
                 let agreement = gameTags.agreement(with: tags, matchName: candidate.matchName, serial: game.serial)
@@ -47,14 +58,24 @@ enum AutoMatchPolicy {
         return matched
     }
 
+    /// Ranks an entry the game's files single out ahead of every title.
+    private static let filesCloseness = -1
+
     /// 0 for the same title, 1 for a close one, nil otherwise. A close
     /// title has the same numbers ("Time Crisis 3" is another game than
     /// "Time Crisis") and is alike enough (`TitleSearch.similarity`): a
-    /// typo, or a word more or less in a long title.
+    /// typo, or a word more or less in a long title. One word that merely
+    /// starts another is another game ("Shadow" and "Shadowgate", "Okami"
+    /// and "Okamiden", a file name run together like "Wolf3d" and "Wolf"),
+    /// however alike `similarity` finds them.
     private static func closeness(of title: String, to queryWords: [String]) -> Int? {
         let titleWords = TitleSearch.keyWords(title)
         if titleWords == queryWords { return 0 }
         guard TitleSearch.numbers(titleWords) == TitleSearch.numbers(queryWords) else { return nil }
+        if titleWords.count == 1, queryWords.count == 1,
+           titleWords[0].hasPrefix(queryWords[0]) || queryWords[0].hasPrefix(titleWords[0]) {
+            return nil
+        }
         return TitleSearch.similarity(queryWords, titleWords) >= closeTitleOverlap ? 1 : nil
     }
 }

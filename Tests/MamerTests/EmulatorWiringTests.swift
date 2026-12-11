@@ -244,12 +244,13 @@ final class BackendIDTests: XCTestCase {
         XCTAssertEqual(BackendID.duckStation, "duckstation")
         XCTAssertEqual(BackendID.rpcs3, "rpcs3")
         XCTAssertEqual(BackendID.retroArch, "retroarch")
+        XCTAssertEqual(BackendID.dosboxStaging, "dosbox-staging")
     }
 
     func testKnownBackendsAreExactlyTheBackendIDs() {
         XCTAssertEqual(
             EmulatorProviderFactory.knownBackends.map(\.id),
-            [BackendID.mame, BackendID.pcsx2, BackendID.duckStation, BackendID.rpcs3, BackendID.retroArch]
+            [BackendID.mame, BackendID.pcsx2, BackendID.duckStation, BackendID.rpcs3, BackendID.retroArch, BackendID.dosboxStaging]
         )
     }
 
@@ -316,10 +317,12 @@ final class EmulatorDetectorHomeTests: XCTestCase {
         )
         // RetroArch: per-user bundle; its playlist folder is derived from the home.
         addExecutable("/fake/home/Applications/RetroArch.app/Contents/MacOS/RetroArch", to: fs)
+        // DOSBox Staging: system-wide bundle; no config lists game folders.
+        addExecutable("/Applications/DOSBox Staging.app/Contents/MacOS/dosbox", to: fs)
 
         let detected = EmulatorDetector.detect(fs: fs, home: home)
 
-        XCTAssertEqual(detected.map(\.id), [BackendID.pcsx2, BackendID.duckStation, BackendID.retroArch])
+        XCTAssertEqual(detected.map(\.id), [BackendID.pcsx2, BackendID.duckStation, BackendID.retroArch, BackendID.dosboxStaging])
         let byID = Dictionary(uniqueKeysWithValues: detected.map { ($0.id, $0) })
         XCTAssertEqual(byID[BackendID.pcsx2]?.executable, "/fake/home/Developer/pcsx2/pcsx2-qt")
         XCTAssertEqual(byID[BackendID.pcsx2]?.mediaDirectories.map(\.path), ["/games/ps2"])
@@ -329,6 +332,9 @@ final class EmulatorDetectorHomeTests: XCTestCase {
             byID[BackendID.retroArch]?.mediaDirectories.map(\.path),
             ["/fake/home/Library/Application Support/RetroArch/playlists"]
         )
+        XCTAssertEqual(byID[BackendID.dosboxStaging]?.executable, "/Applications/DOSBox Staging.app/Contents/MacOS/dosbox")
+        XCTAssertEqual(byID[BackendID.dosboxStaging]?.mediaDirectories, [])
+        XCTAssertEqual(byID[BackendID.dosboxStaging]?.extraArgs, ["--fullscreen"])
     }
 
     func testBundleInApplicationsBeatsDeveloperDirectory() {

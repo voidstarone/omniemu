@@ -16,11 +16,25 @@ struct MatchCandidate: Equatable, Sendable {
     let agentID: String
     /// The entry's page in the source, so the user can check it.
     var link: URL?
+    /// Why the source offers it: for its name, or because the game's own
+    /// files single it out.
+    var evidence: MatchEvidence = .title
 
     /// What Get Info keeps of the choice, to show and link it later.
     var matchedEntry: MatchedEntry {
         MatchedEntry(title: title, sourceName: sourceName, link: link)
     }
+}
+
+/// What a source offers a candidate on, which decides how far
+/// auto-matching may trust it (`AutoMatchPolicy`).
+enum MatchEvidence: Equatable, Sendable {
+    /// Its name resembles the text searched for; nothing more is known.
+    case title
+    /// The game's own files (names, sizes, checksums) point at this entry
+    /// and at no other nearly as well, whatever the game is called on
+    /// disk ("indyjones.zip" is "Indiana Jones and the Fate of Atlantis").
+    case gameFiles
 }
 
 enum MatchSearchOutcome: Equatable, Sendable {
@@ -52,6 +66,7 @@ struct MatchSearchCatalog: Sendable {
 
     /// The disc databases first (a serial is an exact key): the
     /// emulators' own, then GameTDB's PS3 list, which has PSN titles; then
+    /// the DOS catalogs (libretro's dat, the Total DOS Collection); then
     /// the libretro image names for every platform.
     static func standard(config: AppConfig, http: HTTPClient, fs: FileSystem) -> MatchSearchCatalog {
         let executable = { (id: String) in config.emulators.first { $0.id == id }?.executable }
@@ -89,8 +104,16 @@ struct MatchSearchCatalog: Sendable {
             missingHint: "GameTDB's PS3 title list could not be downloaded.",
             covers: GameTDBAgent()
         ))
+        let thumbnails = LibretroThumbnailsAgent(thumbnailSystems: config.thumbnailSystems)
+        if executable(BackendID.dosboxStaging) != nil {
+            sources.append(DOSDatMatchSource(
+                catalogs: DOSGameCatalogStore.standard(cacheDirectory: config.paths.cacheDirectory, http: http, fs: fs),
+                evidenceReader: DOSGameEvidenceReaderImpl(fs: fs),
+                artworkAgentID: thumbnails.id
+            ))
+        }
         sources.append(LibretroIndexMatchSource(
-            thumbnails: LibretroThumbnailsAgent(thumbnailSystems: config.thumbnailSystems),
+            thumbnails: thumbnails,
             index: LibretroThumbnailIndex(
                 http: http,
                 cacheDirectory: config.paths.cacheDirectory.appendingPathComponent("libretro-index", isDirectory: true),

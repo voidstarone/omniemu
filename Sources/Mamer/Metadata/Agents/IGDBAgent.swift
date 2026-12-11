@@ -17,6 +17,7 @@ struct IGDBAgent: InfoAgent {
         "pce": 86, "pcenginecd": 150,
         "a2600": 59, "a5200": 66, "a7800": 60, "lynx": 61,
         "ngp": 119, "ngpc": 120,
+        "dos": 13,
     ]
 
     var consoleKeys: [String]? {

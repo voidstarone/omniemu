@@ -11,4 +11,5 @@ enum BackendID {
     static let duckStation = "duckstation"
     static let rpcs3 = "rpcs3"
     static let retroArch = "retroarch"
+    static let dosboxStaging = "dosbox-staging"
 }
