@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `npm run dev`. .dev.vars is git-ignored; never commit real values.
+TWITCH_CLIENT_ID="your-twitch-client-id"
+TWITCH_CLIENT_SECRET="your-twitch-client-secret"
+# Leave MAMER_APP_KEY unset (or empty) to skip the app-key check during local dev only.
+MAMER_APP_KEY="local-dev-key"
