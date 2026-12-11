@@ -37,7 +37,10 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         mainMenu.addItem(submenuItem(makeAppMenu(actions)))
         mainMenu.addItem(submenuItem(makeLibraryMenu(actions)))
         mainMenu.addItem(submenuItem(makeGameMenu(actions)))
+        let windowMenu = makeWindowMenu()
+        mainMenu.addItem(submenuItem(windowMenu))
         NSApp.mainMenu = mainMenu
+        NSApp.windowsMenu = windowMenu
     }
 
     func showRecoilStatus(_ text: String) {
@@ -103,6 +106,18 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         gameMenu.addItem(makeRecoilStatusItem())
         gameMenu.addItem(makeSindenStatusItem(actions))
         return gameMenu
+    }
+
+    /// Standard Window menu: ⌘W closes the key window (Get Info,
+    /// Preferences, the library) through the responder chain.
+    private func makeWindowMenu() -> NSMenu {
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        return windowMenu
     }
 
     private func makeRecoilStatusItem() -> NSMenuItem {
