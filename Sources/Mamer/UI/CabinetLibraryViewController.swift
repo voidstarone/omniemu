@@ -62,7 +62,7 @@ final class CabinetLibraryViewController: GameGridViewController {
         let metrics = Self.gridMetrics
         installCollectionView(
             in: gridScrollView,
-            itemSize: NSSize(width: metrics.itemSize.width, height: metrics.itemSize.height),
+            tileStyle: .cabinet,
             sectionInset: NSEdgeInsets(
                 top: metrics.topInset,
                 left: metrics.leftInset,

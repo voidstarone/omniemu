@@ -8,8 +8,8 @@ protocol FeaturesTabViewDelegate: AnyObject {
     func featuresTabRejectedCalibration(message: String)
 }
 
-/// Features tab: recoil, Sinden border, artwork downloads and the cabinet
-/// screen index. Owns its controls; the window controller reads the values
+/// Features tab: recoil, Sinden border, artwork downloads, grid captions
+/// and the cabinet screen index. Owns its controls; the window controller reads the values
 /// back when building the saved config.
 @MainActor
 final class FeaturesTabView: NSView {
@@ -21,6 +21,8 @@ final class FeaturesTabView: NSView {
     private let sindenEnabledButton = NSButton()
     private let sindenThicknessField = NSTextField()
     private let downloadArtworkButton = NSButton()
+    private let showConsoleButton = NSButton()
+    private let showYearButton = NSButton()
     private let pinCursorButton = NSButton()
     private let gunDaemonButton = NSButton()
     private let gunCursorButton = NSButton()
@@ -52,6 +54,8 @@ final class FeaturesTabView: NSView {
         configureCheckbox(recoilEnabledButton, title: "Enable recoil feedback")
         configureCheckbox(sindenEnabledButton, title: "Enable Sinden border")
         configureCheckbox(downloadArtworkButton, title: "Download missing artwork and metadata")
+        configureCheckbox(showConsoleButton, title: "Show console under game titles")
+        configureCheckbox(showYearButton, title: "Show year under game titles")
         configureCheckbox(pinCursorButton, title: "Pin system cursor when guns move")
         configureCheckbox(gunDaemonButton, title: "Gun daemon (virtual HID devices)")
         configureCheckbox(gunCursorButton, title: "Gun controls system cursor")
@@ -132,6 +136,8 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(librarySeparator, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Library"), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
+        PrefsLayout.addFullWidth(showConsoleButton, to: stack)
+        PrefsLayout.addFullWidth(showYearButton, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Cabinet screen", controls: [cabinetScreenField]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("System cursor"), to: stack)
         PrefsLayout.addFullWidth(pinCursorButton, to: stack)
@@ -189,6 +195,8 @@ final class FeaturesTabView: NSView {
         sindenThicknessField.stringValue = String(sinden.borderThickness)
 
         downloadArtworkButton.state = config.downloadArtwork ? .on : .off
+        showConsoleButton.state = config.gameTileCaptions.showConsole ? .on : .off
+        showYearButton.state = config.gameTileCaptions.showYear ? .on : .off
         pinCursorButton.state = config.pinSystemCursor ? .on : .off
         gunDaemonButton.state = config.gunDaemonEnabled ? .on : .off
         gunCursorButton.state = config.gunCursorEnabled ? .on : .off
@@ -216,6 +224,10 @@ final class FeaturesTabView: NSView {
             pinSystemCursor: pinCursorButton.state == .on,
             gunDaemonEnabled: gunDaemonButton.state == .on,
             gunCursorEnabled: gunCursorButton.state == .on,
+            gameTileCaptions: GameTileCaptions(
+                showConsole: showConsoleButton.state == .on,
+                showYear: showYearButton.state == .on
+            ),
             mameMappings: MAMEMappingDraft(pairs: [
                 .fightPad: MAMEMappingDraft.Pair(
                     player1: fightP1JoyField.stringValue,

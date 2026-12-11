@@ -210,6 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         config = newConfig
         services?.cabinetController.gunCalibration = newConfig.gunCalibration
         services?.cabinetController.setControlChoices(controlChoices.visible(hiding: newConfig.hiddenControlChoiceIDs))
+        services?.libraryController.tileCaptions = newConfig.gameTileCaptions
+        services?.cabinetController.setTileCaptions(newConfig.gameTileCaptions)
         aimCorrectionSync.sync(newConfig.gunCalibration)
         GunCursorFlagStore.sync(enabled: newConfig.gunDaemonEnabled && newConfig.gunCursorEnabled)
 

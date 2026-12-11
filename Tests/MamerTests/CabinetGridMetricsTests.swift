@@ -5,16 +5,16 @@ final class CabinetGridMetricsTests: XCTestCase {
     private let metrics = CabinetGridMetrics.cabinet
 
     func testColumnCountHonoursSectionInsets() {
-        // Three 330-wide items with two 14 gaps need 1018; add the 40 of
-        // insets and the row first fits at 1058.
-        XCTAssertEqual(metrics.columnCount(forWidth: 1058), 3)
-        XCTAssertEqual(metrics.columnCount(forWidth: 1057), 2, "insets eat into the row")
+        // Three 280-wide items with two 20 gaps need 880; add the 40 of
+        // insets and the row first fits at 920.
+        XCTAssertEqual(metrics.columnCount(forWidth: 920), 3)
+        XCTAssertEqual(metrics.columnCount(forWidth: 919), 2, "insets eat into the row")
     }
 
     func testTrailingSpacingIsNotCounted() {
-        // Two items need 674 inside the insets: 714 wide.
-        XCTAssertEqual(metrics.columnCount(forWidth: 714), 2)
-        XCTAssertEqual(metrics.columnCount(forWidth: 713), 1)
+        // Two items need 580 inside the insets: 620 wide.
+        XCTAssertEqual(metrics.columnCount(forWidth: 620), 2)
+        XCTAssertEqual(metrics.columnCount(forWidth: 619), 1)
     }
 
     func testNarrowOrDegenerateWidthsYieldOneColumn() {
@@ -24,8 +24,9 @@ final class CabinetGridMetricsTests: XCTestCase {
     }
 
     func testCabinetConstantsMatchTheShippedGrid() {
-        XCTAssertEqual(metrics.itemSize, CGSize(width: 330, height: 286))
-        XCTAssertEqual(metrics.interitemSpacing, 14)
-        XCTAssertEqual(metrics.lineSpacing, 14)
+        XCTAssertEqual(metrics.itemWidth, GameTileStyle.cabinet.width)
+        XCTAssertEqual(metrics.itemWidth, 280)
+        XCTAssertEqual(metrics.interitemSpacing, 20)
+        XCTAssertEqual(metrics.lineSpacing, 20)
     }
 }

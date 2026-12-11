@@ -80,6 +80,8 @@ struct FeaturesDraft: Equatable {
     var pinSystemCursor: Bool
     var gunDaemonEnabled: Bool
     var gunCursorEnabled: Bool
+    /// Console and year lines under grid titles.
+    var gameTileCaptions: GameTileCaptions
     /// Fight stick and gamepad joystick entries.
     var mameMappings: MAMEMappingDraft
 }

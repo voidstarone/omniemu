@@ -4,7 +4,9 @@ import CoreGraphics
 /// derived from them. One source for the values the collection view is
 /// installed with and the d-pad navigation steps by.
 struct CabinetGridMetrics: Equatable {
-    var itemSize: CGSize
+    /// Item width; heights come from `GameTileStyle` and the caption
+    /// settings, which do not affect columns.
+    var itemWidth: CGFloat
     /// Minimum horizontal gap between items.
     var interitemSpacing: CGFloat
     /// Gap between rows.
@@ -16,9 +18,9 @@ struct CabinetGridMetrics: Equatable {
 
     /// The grid the cabinet installs.
     static let cabinet = CabinetGridMetrics(
-        itemSize: CGSize(width: 330, height: 286),
-        interitemSpacing: 14,
-        lineSpacing: 14,
+        itemWidth: GameTileStyle.cabinet.width,
+        interitemSpacing: 20,
+        lineSpacing: 20,
         leftInset: 20,
         rightInset: 20,
         topInset: 12,
@@ -30,7 +32,7 @@ struct CabinetGridMetrics: Equatable {
     /// left after the section insets. Always at least 1.
     func columnCount(forWidth width: CGFloat) -> Int {
         let available = width - leftInset - rightInset
-        let stride = itemSize.width + interitemSpacing
+        let stride = itemWidth + interitemSpacing
         guard stride > 0 else { return 1 }
         return max(1, Int(((available + interitemSpacing) / stride).rounded(.down)))
     }

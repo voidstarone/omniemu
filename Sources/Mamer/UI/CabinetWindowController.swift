@@ -76,6 +76,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// Docked controllers the control-selector panel offers; Settings can
     /// replace them while the cabinet is open.
     private var controlChoices: [ControlChoice]
+    /// Details shown under each grid title; Settings can change them
+    /// while the cabinet is open.
+    private var tileCaptions: GameTileCaptions
     /// Duplicate triggers from one physical press land within this window
     /// and within `triggerCoalesceRadius` points of each other.
     private static let triggerCoalesceWindow: TimeInterval = 0.12
@@ -102,6 +105,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         gunDaemonEnabled: Bool = false,
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
         controlChoices: [ControlChoice] = [],
+        tileCaptions: GameTileCaptions = GameTileCaptions(),
         gamepad: any CabinetGamepad = GamepadController(),
         inputRouter: CabinetInputRouter = CabinetInputRouter(),
         cursorVisibility: any CursorVisibility = CursorVisibilityImpl()
@@ -117,6 +121,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         self.gunDaemonEnabled = gunDaemonEnabled
         self.gunCalibration = gunCalibration
         self.controlChoices = controlChoices
+        self.tileCaptions = tileCaptions
         self.gamepad = gamepad
         self.inputRouter = inputRouter
         self.cursorVisibility = cursorVisibility
@@ -155,6 +160,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         bezel.autoresizingMask = [.width, .height]
 
         libraryVC = CabinetLibraryViewController(library: library, favorites: favorites, artworkLoader: artworkLoader)
+        libraryVC.tileCaptions = tileCaptions
         libraryVC.onSelectionChange = { [weak self] game in
             self?.bezel.marqueeText = game?.title ?? ""
         }
@@ -617,6 +623,11 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// Replaces the docked controllers the control-selector panel offers
     /// (Settings saved a new selection). When the selected choice is
     /// removed, its grid filter is cleared with it.
+    func setTileCaptions(_ captions: GameTileCaptions) {
+        tileCaptions = captions
+        libraryVC?.tileCaptions = captions
+    }
+
     func setControlChoices(_ choices: [ControlChoice]) {
         controlChoices = choices
         guard bezel != nil else { return }

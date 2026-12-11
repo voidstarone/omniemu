@@ -279,6 +279,7 @@ struct LaunchServicesFactory {
             gameMappings: stores.gameMappings,
             systemMappings: config.mameMappings ?? MAMEMappingConfig()
         )
+        libraryController.tileCaptions = config.gameTileCaptions
         libraryController.onLaunch = { [weak launchService] game, lightGuns in
             _ = launchService?.launch(game, lightGuns: lightGuns, context: .desktop)
         }
@@ -314,7 +315,8 @@ struct LaunchServicesFactory {
             manualSindenBorderToggle: { toggleSindenMode() },
             gunDaemonEnabled: config.gunDaemonEnabled,
             gunCalibration: config.gunCalibration,
-            controlChoices: controlChoices.visible(hiding: config.hiddenControlChoiceIDs)
+            controlChoices: controlChoices.visible(hiding: config.hiddenControlChoiceIDs),
+            tileCaptions: config.gameTileCaptions
         )
         // Cabinet mode is the only window on screen, and the memory is
         // left set when Mamer quits from it, so the next launch returns

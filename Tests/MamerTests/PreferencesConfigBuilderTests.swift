@@ -55,6 +55,7 @@ final class PreferencesConfigBuilderTests: XCTestCase {
                 pinSystemCursor: config.pinSystemCursor,
                 gunDaemonEnabled: config.gunDaemonEnabled,
                 gunCursorEnabled: config.gunCursorEnabled,
+                gameTileCaptions: config.gameTileCaptions,
                 mameMappings: MAMEMappingDraft(pairs: [
                     .fightPad: .init(player1: "1", player2: "2"),
                     .gamepad: .init(player1: "1", player2: "2"),

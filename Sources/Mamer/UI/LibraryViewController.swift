@@ -121,10 +121,10 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         // Grid.
         installCollectionView(
             in: scrollView,
-            itemSize: NSSize(width: 264, height: 228),
-            sectionInset: NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16),
-            interitemSpacing: 12,
-            lineSpacing: 12,
+            tileStyle: .desktop,
+            sectionInset: NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20),
+            interitemSpacing: 18,
+            lineSpacing: 22,
             background: NSColor(calibratedWhite: 0.09, alpha: 1)
         )
         root.addSubview(scrollView)

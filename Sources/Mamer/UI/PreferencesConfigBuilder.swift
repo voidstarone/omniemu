@@ -63,6 +63,7 @@ enum PreferencesConfigBuilder {
         config.pinSystemCursor = features.pinSystemCursor
         config.gunDaemonEnabled = features.gunDaemonEnabled
         config.gunCursorEnabled = features.gunCursorEnabled
+        config.gameTileCaptions = features.gameTileCaptions
         config.reaperBindings = controllers.reaperBindings
         config.hiddenControlChoiceIDs = draft.cabinet.hiddenControlChoiceIDs
         config.metadataAgents = draft.metadataSources

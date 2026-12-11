@@ -11,6 +11,17 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     let collectionView = NSCollectionView()
 
     private(set) var visibleGames: [GameDefinition] = []
+    /// Tile sizes for this screen, set when the grid is installed.
+    private(set) var tileStyle = GameTileStyle.desktop
+    /// Which details show under each title. Changing it resizes the
+    /// tiles and redraws the grid, keeping the selection.
+    var tileCaptions = GameTileCaptions() {
+        didSet {
+            guard tileCaptions != oldValue, isViewLoaded else { return }
+            applyTileLayout()
+            setVisibleGames(visibleGames, restoringSelectionOf: selectedGame)
+        }
+    }
     private var libraryObserverToken: UUID?
     private var favoritesObserverToken: UUID?
 
@@ -44,14 +55,15 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     /// view. Subclasses add the scroll view (and any surrounding chrome).
     func installCollectionView(
         in scrollView: NSScrollView,
-        itemSize: NSSize,
+        tileStyle: GameTileStyle,
         sectionInset: NSEdgeInsets,
         interitemSpacing: CGFloat,
         lineSpacing: CGFloat,
         background: NSColor
     ) {
+        self.tileStyle = tileStyle
         let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = itemSize
+        layout.itemSize = tileStyle.itemSize(captions: tileCaptions)
         layout.sectionInset = sectionInset
         layout.minimumInteritemSpacing = interitemSpacing
         layout.minimumLineSpacing = lineSpacing
@@ -65,6 +77,13 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         scrollView.documentView = collectionView
         scrollView.hasVerticalScroller = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+    }
+
+    /// Resizes the grid's items for the current style and captions.
+    private func applyTileLayout() {
+        guard let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
+        layout.itemSize = tileStyle.itemSize(captions: tileCaptions)
+        layout.invalidateLayout()
     }
 
     /// Registers for library/favorites changes and performs the initial load.
@@ -190,7 +209,7 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         let item = collectionView.makeItem(withIdentifier: GameCellView.identifier, for: indexPath)
         guard let cell = item as? GameCellView else { return item }
         let game = visibleGames[indexPath.item]
-        cell.configure(game: game, loader: artworkLoader)
+        cell.configure(game: game, loader: artworkLoader, style: tileStyle, captions: tileCaptions)
         cell.onDoubleClick = handlesMouseClicks ? { [weak self] in
             self?.launch(game)
         } : nil
