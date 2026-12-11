@@ -2,8 +2,8 @@ import Foundation
 
 /// RPCS3 backend: scans directories for PS3 game folders and disc images,
 /// a few folder levels deep, plus the games installed in RPCS3's own
-/// dev_hdd0. Titles come from each game's PARAM.SFO; the serial from the
-/// folder name or the SFO. Drags .pkg files into RPCS3's installer.
+/// dev_hdd0. Titles come from each game's PARAM.SFO, read from inside disc
+/// images too; the serial from the folder name or the SFO. Drags .pkg files into RPCS3's installer.
 @MainActor
 final class RPCS3Provider: PackageInstallingProvider {
     /// The console this backend produces; the filter sidebar and
@@ -22,7 +22,7 @@ final class RPCS3Provider: PackageInstallingProvider {
 
     private let mediaDirectories: [MediaDirectoryConfig]
     private let mediaScanner: MediaScanning
-    private let metadataReader: DiscMetadataReading
+    private let discFiles: DiscFileReading
     private let fs: FileSystem
     /// RPCS3's own storage; nil lists no installed games.
     private let dataDirectory: RPCS3DataDirectory?
@@ -31,7 +31,7 @@ final class RPCS3Provider: PackageInstallingProvider {
         config: EmulatorConfig,
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
-        metadataReader: DiscMetadataReading? = nil,
+        discFiles: DiscFileReading = ISO9660FileReaderImpl(),
         dataDirectory: RPCS3DataDirectory? = .macOSDefault(),
         packageInstaller: PackageInstalling? = nil
     ) {
@@ -54,7 +54,7 @@ final class RPCS3Provider: PackageInstallingProvider {
             }
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
-        self.metadataReader = metadataReader ?? DiscMetadataReader()
+        self.discFiles = discFiles
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -62,7 +62,7 @@ final class RPCS3Provider: PackageInstallingProvider {
             id: id,
             directories: mediaDirectories,
             scanner: mediaScanner,
-            reader: metadataReader,
+            discFiles: discFiles,
             fs: fs,
             installedGames: dataDirectory?.installedGamesDirectory
         )
@@ -76,7 +76,7 @@ final class RPCS3Provider: PackageInstallingProvider {
         let id: String
         let directories: [MediaDirectoryConfig]
         let scanner: MediaScanning
-        let reader: DiscMetadataReading
+        let discFiles: DiscFileReading
         let fs: FileSystem
         let installedGames: URL?
     }
@@ -108,8 +108,10 @@ final class RPCS3Provider: PackageInstallingProvider {
             directoryKind: "media",
             subfolders: subfolders
         ) {
-            let serial = source.reader.serial(in: media.url) ?? DiscSerial.fromFilename(media.name)
-            games.append(game(source: source, media: media, title: DiscNaming.prettify(media.name), serial: serial))
+            let sfo = sfoData(inImage: media.url, discFiles: source.discFiles)
+            let serial = sfo?.titleID.flatMap(DiscSerial.fromBare) ?? DiscSerial.fromFilename(media.name)
+            let title = displayTitle(sfo: sfo) ?? DiscNaming.prettify(media.name)
+            games.append(game(source: source, media: media, title: title, serial: serial))
         }
 
         // Game folders (disc dumps and unpacked installs).
@@ -155,18 +157,20 @@ final class RPCS3Provider: PackageInstallingProvider {
         let serial = DiscSerial.fromBare(media.name)
             ?? sfo?.titleID.flatMap(DiscSerial.fromBare)
             ?? DiscSerial.fromFilename(media.name)
-        let title: String
-        // SFO titles often carry trademark signs ("The Shoot™").
-        let sfoTitle = sfo?.title?
+        let title = displayTitle(sfo: sfo) ?? serial ?? DiscNaming.prettify(media.name)
+        return game(source: source, media: media, title: title, serial: serial)
+    }
+
+    /// The SFO's title made presentable, or nil when it has none. SFO
+    /// titles often carry trademark signs ("The Shoot™").
+    private nonisolated static func displayTitle(sfo: ParamSFOData?) -> String? {
+        guard let title = sfo?.title?
             .replacingOccurrences(of: "™", with: "")
             .replacingOccurrences(of: "®", with: "")
-            .trimmingCharacters(in: .whitespaces)
-        if let sfoTitle, !sfoTitle.isEmpty {
-            title = DiscNaming.prettify(sfoTitle)
-        } else {
-            title = serial ?? DiscNaming.prettify(media.name)
-        }
-        return game(source: source, media: media, title: title, serial: serial)
+            .trimmingCharacters(in: .whitespaces),
+            !title.isEmpty
+        else { return nil }
+        return DiscNaming.prettify(title)
     }
 
     private nonisolated static func game(source: Source, media: ScannedMedia, title: String, serial: String?) -> GameDefinition {
@@ -184,6 +188,16 @@ final class RPCS3Provider: PackageInstallingProvider {
             consoleTitle: Self.console.title,
             isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title)
         )
+    }
+
+    /// A PARAM.SFO is a few kilobytes; anything larger is not one.
+    private nonisolated static let maxSFOSize = 64 * 1024
+
+    /// The PARAM.SFO inside a disc image. Disc images of PSN titles wrap a
+    /// .pkg instead and have none.
+    private nonisolated static func sfoData(inImage url: URL, discFiles: DiscFileReading) -> ParamSFOData? {
+        discFiles.contents(ofFile: "PS3_GAME/PARAM.SFO", inImage: url, maxBytes: maxSFOSize)
+            .flatMap(ParamSFOReader.read)
     }
 
     private nonisolated static func sfoData(in gameFolder: URL, fs: FileSystem) -> ParamSFOData? {

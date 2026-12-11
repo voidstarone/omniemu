@@ -35,7 +35,8 @@ struct MetadataAgentCatalog: Sendable {
     let agents: [MetadataAgent]
 
     /// Keyed lookups first: a set name or disc serial identifies a game
-    /// exactly, where title matching (libretro) depends on spelling.
+    /// exactly, where title matching (libretro) depends on spelling. The
+    /// game's own files last: always there, but icons rather than covers.
     static func standard(
         thumbnailSystems: [String: String] = [:],
         http: HTTPClient = URLSessionHTTPClientImpl()
@@ -45,7 +46,14 @@ struct MetadataAgentCatalog: Sendable {
             GameTDBAgent(),
             ArcadeDatabaseAgent(http: http),
             LibretroThumbnailsAgent(thumbnailSystems: thumbnailSystems),
+            GameMediaArtworkAgent(),
         ])
+    }
+
+    /// The agents reading art that ships with the game, whatever the
+    /// user's settings: Browse Images always offers their images.
+    var includedArtworkAgents: [ArtworkAgent] {
+        agents.compactMap { $0 as? IncludedArtworkAgent }
     }
 
     var descriptors: [AgentDescriptor] {

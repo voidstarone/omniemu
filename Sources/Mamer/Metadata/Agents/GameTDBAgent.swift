@@ -22,12 +22,20 @@ struct GameTDBAgent: SerialArtworkAgent {
         return URL(string: "https://www.gametdb.com/PS3/\(serial.replacingOccurrences(of: "-", with: ""))")
     }
 
-    /// The third letter of a title id is its region ("BLUS", "BCES"); the
-    /// disc's own region first, then the others, since a cover is often
-    /// filed under one region only.
+    /// The third letter of a title id is its region ("BLUS", "BCES",
+    /// "NPHB"); the disc's own region first, then the others, since a
+    /// cover is often filed under one region only. European covers are
+    /// filed by language, so a European title tries the main ones.
     static func regions(forTitleID titleID: String) -> [String] {
-        let byLetter: [Character: String] = ["U": "US", "E": "EN", "J": "JA", "K": "KO"]
-        let own = titleID.dropFirst(2).first.flatMap { byLetter[$0] }
-        return (own.map { [$0] } ?? []) + ["US", "EN", "JA"].filter { $0 != own }
+        let byLetter: [Character: [String]] = [
+            "U": ["US"],
+            "E": ["EN", "FR", "DE", "ES", "IT"],
+            "J": ["JA"],
+            "K": ["KO"],
+            "A": ["ZH"],
+            "H": ["ZH"],
+        ]
+        let own = titleID.dropFirst(2).first.flatMap { byLetter[$0] } ?? []
+        return own + ["US", "EN", "JA"].filter { !own.contains($0) }
     }
 }

@@ -24,6 +24,11 @@ protocol ArtworkAgent: MetadataAgent {
     func artworkCandidates(for query: AgentQuery) -> [ArtworkCandidate]
 }
 
+/// An artwork agent whose images ship with the game itself (a PS3 game's
+/// icon). Browse Images always offers them, whatever the user's source
+/// settings, since they are the game's own and cost no network.
+protocol IncludedArtworkAgent: ArtworkAgent {}
+
 /// An agent that can look up facts about a game.
 protocol InfoAgent: MetadataAgent {
     func info(for query: AgentQuery) async -> AgentLookup<GameMetadata>
@@ -58,6 +63,10 @@ extension MetadataAgent {
 
 enum ArtworkKind: String, Sendable {
     case snap, title, boxart, poster, flyer
+    /// The icon a console shows in its menu (a PS3 game's ICON0).
+    case icon
+    /// A console menu's backdrop for the game (a PS3 game's PIC1).
+    case background
 
     var label: String {
         switch self {
@@ -66,12 +75,14 @@ enum ArtworkKind: String, Sendable {
         case .boxart: return "Box art"
         case .poster: return "Poster"
         case .flyer: return "Flyer"
+        case .icon: return "Icon"
+        case .background: return "Background"
         }
     }
 
     /// Which image wins once the user has matched a game to an entry:
     /// the packaging identifies the release best, the screens least.
-    static let matchedPriority: [ArtworkKind] = [.boxart, .poster, .flyer, .title, .snap]
+    static let matchedPriority: [ArtworkKind] = [.boxart, .poster, .flyer, .title, .snap, .icon, .background]
 
     /// `items` reordered by their kind's place in `priority`; items of
     /// one kind keep their order (and so their agents' priority). Kinds

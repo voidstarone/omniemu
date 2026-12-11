@@ -188,8 +188,7 @@ final class ProviderWiringTests: XCTestCase {
         let rpcs3 = RPCS3Provider(
             config: EmulatorConfig(id: BackendID.rpcs3, displayName: "RPCS3", executable: "/fake/rpcs3"),
             fs: fs,
-            mediaScanner: StubScanner(paths: ["/roms/Some Game.iso"]),
-            metadataReader: StubDiscReader()
+            mediaScanner: StubScanner(paths: ["/roms/Some Game.iso"])
         )
 
         let cases: [(provider: EmulatorProvider, console: ConsoleCatalog.Console, key: String, title: String)] = [

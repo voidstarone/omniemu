@@ -36,7 +36,8 @@ enum MetadataFixtures {
         cloneOf: String? = nil,
         isBios: Bool = false,
         year: String? = nil,
-        genre: String? = nil
+        genre: String? = nil,
+        mediaURL: URL? = nil
     ) -> GameDefinition {
         GameDefinition(
             shortName: shortName,
@@ -46,7 +47,7 @@ enum MetadataFixtures {
             systemKey: "\(emulatorID):\(consoleKey)",
             systemTitle: "Test",
             emulatorID: emulatorID,
-            mediaURL: URL(fileURLWithPath: "/roms/\(shortName).bin"),
+            mediaURL: mediaURL ?? URL(fileURLWithPath: "/roms/\(shortName).bin"),
             serial: serial,
             consoleKey: consoleKey,
             isBios: isBios,
@@ -107,13 +108,39 @@ final class MetadataAgentTests: XCTestCase {
     }
 
     func testGameTDBTriesTheDiscsOwnRegionFirst() {
-        XCTAssertEqual(GameTDBAgent.regions(forTitleID: "BLES00246"), ["EN", "US", "JA"])
+        XCTAssertEqual(GameTDBAgent.regions(forTitleID: "BLES00246"), ["EN", "FR", "DE", "ES", "IT", "US", "JA"])
         XCTAssertEqual(GameTDBAgent.regions(forTitleID: "BCUS98128"), ["US", "EN", "JA"])
+        XCTAssertEqual(GameTDBAgent.regions(forTitleID: "NPHB00123"), ["ZH", "US", "EN", "JA"])
+        XCTAssertEqual(GameTDBAgent.regions(forTitleID: "BCAS20001"), ["ZH", "US", "EN", "JA"])
         let game = MetadataFixtures.game(emulatorID: "rpcs3", consoleKey: "ps3", serial: "BCUS-98128")
         XCTAssertEqual(
             GameTDBAgent().artworkCandidates(for: AgentQuery(game: game)).first?.url.absoluteString,
             "https://art.gametdb.com/ps3/cover/US/BCUS98128.jpg"
         )
+    }
+
+    func testGameMediaAgentReadsTheIconAndBackdropInsideADiscImage() {
+        let game = MetadataFixtures.game(
+            emulatorID: "rpcs3", consoleKey: "ps3", mediaURL: URL(fileURLWithPath: "/Volumes/games/Wet (USA).iso")
+        )
+        let candidates = GameMediaArtworkAgent().artworkCandidates(for: AgentQuery(game: game))
+        XCTAssertEqual(candidates.map(\.kind), [.icon, .background])
+        XCTAssertEqual(candidates.compactMap { DiscFileURL.parse($0.url)?.file }, ["PS3_GAME/ICON0.PNG", "PS3_GAME/PIC1.PNG"])
+        XCTAssertEqual(candidates.compactMap { DiscFileURL.parse($0.url)?.image.path }, Array(repeating: "/Volumes/games/Wet (USA).iso", count: 2))
+    }
+
+    func testGameMediaAgentReadsDiscDumpsAndInstalledGamesFromTheirFolders() {
+        let game = MetadataFixtures.game(
+            emulatorID: "rpcs3", consoleKey: "ps3", mediaURL: URL(fileURLWithPath: "/games/The Shoot", isDirectory: true)
+        )
+        let candidates = GameMediaArtworkAgent().artworkCandidates(for: AgentQuery(game: game))
+        XCTAssertEqual(candidates.map(\.url.path), [
+            "/games/The Shoot/PS3_GAME/ICON0.PNG",
+            "/games/The Shoot/ICON0.PNG",
+            "/games/The Shoot/PS3_GAME/PIC1.PNG",
+            "/games/The Shoot/PIC1.PNG",
+        ])
+        XCTAssertFalse(GameMediaArtworkAgent().supports(MetadataFixtures.game()))
     }
 
     func testArcadeDatabaseAsksForOwnSetBeforeParentPerImageKind() {
@@ -189,7 +216,7 @@ final class MetadataAgentTests: XCTestCase {
             disabled: ["gametdb"],
             excludedPlatforms: ["libretro-thumbnails": ["arcade"]]
         )
-        XCTAssertEqual(catalog.enabledIDs(settings), ["libretro-thumbnails", "arcade-database", "serial-covers"])
+        XCTAssertEqual(catalog.enabledIDs(settings), ["libretro-thumbnails", "arcade-database", "serial-covers", "game-media"])
         XCTAssertEqual(catalog.infoAgents(settings).map(\.id), ["arcade-database"])
 
         let arcade = MetadataFixtures.game()
@@ -244,7 +271,7 @@ final class MetadataAgentTests: XCTestCase {
     func testSourceListReordersTogglesAndRoundTripsItsSettings() {
         let descriptors = MetadataAgentCatalog.standard(http: StubHTTPClient()).descriptors
         var list = MetadataSourceList(descriptors: descriptors, settings: MetadataAgentSettings())
-        XCTAssertEqual(list.rows.map(\.descriptor.id), ["serial-covers", "gametdb", "arcade-database", "libretro-thumbnails"])
+        XCTAssertEqual(list.rows.map(\.descriptor.id), ["serial-covers", "gametdb", "arcade-database", "libretro-thumbnails", "game-media"])
         XCTAssertEqual(list.rows[0].platformSummary, "PlayStation, PlayStation 2")
         XCTAssertEqual(list.rows[3].platformSummary, "All platforms")
         XCTAssertEqual(list.rows[2].descriptor.provides, ["Artwork", "Info"])
@@ -255,7 +282,7 @@ final class MetadataAgentTests: XCTestCase {
         list.setPlatform("psx", used: false, row: 0)
 
         let settings = list.settings
-        XCTAssertEqual(settings.order, ["serial-covers", "gametdb", "libretro-thumbnails", "arcade-database"])
+        XCTAssertEqual(settings.order, ["serial-covers", "gametdb", "libretro-thumbnails", "arcade-database", "game-media"])
         XCTAssertEqual(settings.disabled, ["gametdb"])
         XCTAssertEqual(settings.excludedPlatforms, ["serial-covers": ["psx"]])
         XCTAssertEqual(MetadataSourceList(descriptors: descriptors, settings: settings), list)

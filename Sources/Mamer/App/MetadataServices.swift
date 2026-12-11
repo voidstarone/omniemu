@@ -53,9 +53,11 @@ final class MetadataServices: GameMetadataEditing {
         config: AppConfig,
         infoOverrides: GameInfoOverridesStore,
         fetchedMetadata: FetchedMetadataStore,
-        http: HTTPClient = URLSessionHTTPClientImpl(),
+        http: HTTPClient? = nil,
         fs: FileSystem = DefaultFileSystem()
     ) {
+        // The web, plus the games' own files for the agents that read them.
+        let http = http ?? LocalMediaHTTPClient(fs: fs)
         self.infoOverrides = infoOverrides
         self.fetchedMetadata = fetchedMetadata
         self.http = http
@@ -229,7 +231,7 @@ final class MetadataServices: GameMetadataEditing {
                 deliver: { records in await fetchedMetadata.record(records) }
             ),
             customArtwork: ArtworkFileStore(directory: config.paths.customArtworkDirectory, fs: fs),
-            gallery: ArtworkGallery(agents: artworkAgents, http: http),
+            gallery: ArtworkGallery(agents: artworkAgents, http: http, includedArt: catalog.includedArtworkAgents),
             matchSearch: matchSearch,
             autoMatcher: AutoMatcher(
                 catalog: matchSearch,

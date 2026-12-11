@@ -108,6 +108,24 @@ final class RPCS3ScanTests: XCTestCase {
         XCTAssertTrue(games.allSatisfy { $0.emulatorID == BackendID.rpcs3 && $0.consoleKey == "ps3" })
     }
 
+    func testDiscImagesTakeTitleAndSerialFromTheirParamSFO() async throws {
+        let sfo = ParamSFOBuilder.game(title: "MotorStorm™", titleID: "BCUS98137")
+        try write("MotorStorm (USA) (En,Fr,Es).iso", ISO9660Builder.image(files: ["PS3_GAME/PARAM.SFO": sfo]))
+        // A PSN title wrapped in an image holds a .pkg, no PARAM.SFO: the
+        // file name is all there is.
+        try write("The House of the Dead III [NPEB00849].iso", ISO9660Builder.image(files: ["THE HOUS.PKG": Data([1])]))
+
+        let byFile = Dictionary(uniqueKeysWithValues: await loadGames().map { ($0.mediaURL.lastPathComponent, $0) })
+
+        XCTAssertEqual(byFile["MotorStorm (USA) (En,Fr,Es).iso"]?.title, DiscNaming.prettify("MotorStorm"))
+        XCTAssertEqual(byFile["MotorStorm (USA) (En,Fr,Es).iso"]?.serial, "BCUS-98137")
+        XCTAssertEqual(byFile["The House of the Dead III [NPEB00849].iso"]?.serial, "NPEB-00849")
+        XCTAssertEqual(
+            byFile["The House of the Dead III [NPEB00849].iso"]?.title,
+            DiscNaming.prettify("The House of the Dead III [NPEB00849]")
+        )
+    }
+
     func testInstalledGameFilterKeepsOnlyHardDiskGames() {
         XCTAssertTrue(RPCS3Provider.isInstalledGame(ParamSFOData(category: "HG")))
         XCTAssertFalse(RPCS3Provider.isInstalledGame(ParamSFOData(category: "GD")))

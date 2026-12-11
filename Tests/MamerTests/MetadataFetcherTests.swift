@@ -138,6 +138,34 @@ final class MetadataFetcherTests: XCTestCase {
         XCTAssertEqual(options.map(\.data), [MetadataFixtures.png, MetadataFixtures.jpeg])
     }
 
+    func testGalleryAlwaysOffersTheGamesOwnArtFirstEvenWhenItsSourceIsOff() async throws {
+        let disc = URL(fileURLWithPath: "/games/Wet.iso")
+        let icon = try XCTUnwrap(DiscFileURL.make(image: disc, file: "PS3_GAME/ICON0.PNG"))
+        let http = StubHTTPClient([
+            "https://web/cover": .ok(MetadataFixtures.jpeg),
+            icon.absoluteString: .ok(MetadataFixtures.png),
+        ])
+        let catalog = MetadataAgentCatalog(agents: [
+            FakeArtworkAgent(id: "web", urls: ["https://web/cover"]),
+            GameMediaArtworkAgent(),
+        ])
+        // The user switched the game's own art off as a download source.
+        let settings = MetadataAgentSettings(disabled: ["game-media"])
+        let gallery = ArtworkGallery(
+            agents: catalog.artworkAgents(settings),
+            http: http,
+            includedArt: catalog.includedArtworkAgents
+        )
+        let game = MetadataFixtures.game(emulatorID: "rpcs3", consoleKey: "ps3", mediaURL: disc)
+
+        var options: [ArtworkOption] = []
+        for await option in gallery.options(for: ArtworkRequest(game: game)) {
+            options.append(option)
+        }
+        XCTAssertEqual(options.map(\.kind), [.icon, .snap])
+        XCTAssertEqual(options.map(\.sourceName), ["Game's own art (PS3 icon)", "web"])
+    }
+
     // MARK: - Custom images
 
     func testResolverPrefersTheUsersImageOverADownload() throws {
