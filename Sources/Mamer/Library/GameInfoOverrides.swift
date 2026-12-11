@@ -5,6 +5,13 @@ import Foundation
 /// provides". Overrides are applied in memory over the scanned metadata, so
 /// clearing one restores the original value without a rescan.
 struct GameInfoOverrides: Codable, Equatable, Sendable {
+    /// The title the library shows instead of the game's own (scanned)
+    /// title. Display only: metadata lookups keep using the game's own
+    /// title, or `matchName` when set.
+    var customTitle: String?
+    /// What the library sorts the game by ("Legend of Zelda, The"); nil
+    /// sorts by the displayed title.
+    var sortTitle: String?
     var year: String?
     var genre: String?
     /// nil = use detected controllers; an explicit (possibly empty) set

@@ -110,7 +110,7 @@ final class GameCellView: NSCollectionViewItem {
         gameID = game.id
         apply(style)
 
-        titleLabel.stringValue = game.title
+        titleLabel.stringValue = game.displayTitle
         let subtitle = captions.subtitle(console: game.consoleTitle, year: game.year)
         subtitleLabel.stringValue = subtitle ?? ""
         subtitleLabel.isHidden = subtitle == nil
@@ -123,7 +123,7 @@ final class GameCellView: NSCollectionViewItem {
         subtitleLabel.textColor = dimmed ? .quaternaryLabelColor : .secondaryLabelColor
         posterView.alphaValue = dimmed ? 0.35 : 1
         // A reused cell shows the new game's state at once, not a fade.
-        view.setAccessibilityLabel(game.title)
+        view.setAccessibilityLabel(game.displayTitle)
         setWorkState(workState, animated: false)
 
         artworkLoadTask = Task { [weak self] in

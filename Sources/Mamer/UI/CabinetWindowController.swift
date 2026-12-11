@@ -180,7 +180,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         )
         libraryVC.tileCaptions = tileCaptions
         libraryVC.onSelectionChange = { [weak self] game in
-            self?.bezel.marqueeText = game?.title ?? ""
+            self?.bezel.marqueeText = game?.displayTitle ?? ""
         }
         libraryVC.onLaunch = { [weak self] game, _ in
             // Cabinet launches always run with gun config.
@@ -269,7 +269,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         if let mameDirectory, bezel.bezelImage == nil {
             loadBezelImageIfNeeded(mameDirectory)
         }
-        bezel.marqueeText = libraryVC.selectedGame?.title ?? ""
+        bezel.marqueeText = libraryVC.selectedGame?.displayTitle ?? ""
         onEnter?()
         // Activate first: AppKit ignores a full-screen request from an
         // inactive app (relaunching straight into cabinet mode).
@@ -741,7 +741,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         marqueeRestoreTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             guard !Task.isCancelled else { return }
-            self?.bezel.marqueeText = self?.libraryVC.selectedGame?.title ?? ""
+            self?.bezel.marqueeText = self?.libraryVC.selectedGame?.displayTitle ?? ""
         }
     }
 

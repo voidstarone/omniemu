@@ -59,6 +59,12 @@ struct LibrarySearchQuery: Equatable {
            !platforms.contains(game.emulatorID.lowercased()) {
             return false
         }
-        return text.isEmpty || game.title.localizedCaseInsensitiveContains(text)
+        return text.isEmpty || Self.searchableTitles(of: game).contains { $0.localizedCaseInsensitiveContains(text) }
+    }
+
+    /// The titles a game is found by: the displayed title first, then its
+    /// own title when the user renamed it, so it stays findable under both.
+    static func searchableTitles(of game: GameDefinition) -> [String] {
+        game.customTitle == nil ? [game.title] : [game.displayTitle, game.title]
     }
 }

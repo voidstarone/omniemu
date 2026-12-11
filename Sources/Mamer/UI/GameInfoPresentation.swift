@@ -92,6 +92,20 @@ enum GameInfoText {
         "\(game.systemTitle) · \(game.emulatorID)" + (game.isManual ? " · added by hand" : "")
     }
 
+    /// Empty text, or the game's own title, clears the custom title.
+    static func customTitleOverride(fromText text: String, ownTitle: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed == ownTitle ? nil : trimmed
+    }
+
+    /// Empty text, or the title the game is shown as (what it sorts by
+    /// anyway), clears the sort title, so the sort keeps following the
+    /// title when that changes later.
+    static func sortTitleOverride(fromText text: String, displayTitle: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed == displayTitle ? nil : trimmed
+    }
+
     /// Empty text clears the "match as" override.
     static func matchNameOverride(fromText text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

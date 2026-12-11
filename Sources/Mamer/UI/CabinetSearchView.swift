@@ -270,7 +270,7 @@ private final class CabinetSearchResultView: NSTableCellView {
     }
 
     func show(_ game: GameDefinition) {
-        title.stringValue = game.title
+        title.stringValue = game.displayTitle
         detail.stringValue = [game.consoleTitle, game.year].compactMap { $0 }.joined(separator: " · ")
     }
 }

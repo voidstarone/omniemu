@@ -9,7 +9,7 @@ enum LibraryStatusLine {
         guard let selected else {
             return isScanning ? "Scanning…" : "Select a game"
         }
-        var parts = [selected.title]
+        var parts = [selected.displayTitle]
         if let year = selected.year, !year.isEmpty { parts.append("(\(year))") }
         if let publisher = selected.publisher, !publisher.isEmpty { parts.append(publisher) }
         return parts.joined(separator: "  ")

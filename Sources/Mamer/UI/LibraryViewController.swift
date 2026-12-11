@@ -402,7 +402,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         let wanted = titleID.replacingOccurrences(of: "-", with: "").uppercased()
         return library.entries.first { game in
             game.serial.map { $0.replacingOccurrences(of: "-", with: "").uppercased() } == wanted
-        }?.title
+        }?.displayTitle
     }
 
     private func reportInstalls(_ reports: [GameLibrary.PackageInstallReport], emulatorName: String) {

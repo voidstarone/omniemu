@@ -37,7 +37,7 @@ enum LibraryScanMerger {
         }
         merged = GameGrouping.grouped(merged + kept)
         merged = markAvailability(merged, mountedRoots: mountedRoots)
-        merged.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        merged.sort(by: GameTitleOrder.areInIncreasingOrder)
         return Merged(entries: merged, droppedDuplicates: dropped)
     }
 

@@ -199,7 +199,7 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
             .map { URL(fileURLWithPath: $0).lastPathComponent } ?? "external"
         let alert = NSAlert()
         alert.messageText = "Game volume not connected"
-        alert.informativeText = "“\(game.title)” is on the volume “\(volumeName)”, which is not connected. Connect the volume, then rescan the library."
+        alert.informativeText = "“\(game.displayTitle)” is on the volume “\(volumeName)”, which is not connected. Connect the volume, then rescan the library."
         alert.addButton(withTitle: "OK")
         alert.runModal()
     }

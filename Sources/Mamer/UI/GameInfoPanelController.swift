@@ -29,6 +29,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let fileLabel = NSTextField(labelWithString: "")
     private let showInFinderButton = NSButton(title: "Show in Finder", target: nil, action: nil)
     private var mediaRow: NSGridRow?
+    /// The custom title; its placeholder is the game's own title.
+    private let customTitleField = NSTextField()
+    /// The sort title; its placeholder is what the game sorts as without one.
+    private let sortTitleField = NSTextField()
     private let yearField = NSTextField()
     private let genrePopup = NSPopUpButton()
     private let genreHint = NSTextField(labelWithString: "")
@@ -57,6 +61,8 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     }
 
     private enum FieldID {
+        static let customTitle = NSUserInterfaceItemIdentifier("gameInfo.customTitle")
+        static let sortTitle = NSUserInterfaceItemIdentifier("gameInfo.sortTitle")
         static let year = NSUserInterfaceItemIdentifier("gameInfo.year")
         static let match = NSUserInterfaceItemIdentifier("gameInfo.match")
         static let mappingPrefix = "gameInfo.mapping."
@@ -104,6 +110,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
         let override = overrides.overrides(for: game.id)
         populateHeader(game)
+        populateTitles(game, override: override)
         populateMedia(game, override: override)
         populateYearGenre(game, override: override)
         populateControllers(game, override: override)
@@ -114,8 +121,15 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     }
 
     private func populateHeader(_ game: GameDefinition) {
-        titleLabel.stringValue = game.title
+        titleLabel.stringValue = game.displayTitle
         subtitleLabel.stringValue = GameInfoText.subtitle(for: game)
+    }
+
+    private func populateTitles(_ game: GameDefinition, override: GameInfoOverrides) {
+        customTitleField.stringValue = override.customTitle ?? ""
+        customTitleField.placeholderString = game.title
+        sortTitleField.stringValue = override.sortTitle ?? ""
+        sortTitleField.placeholderString = game.displayTitle
     }
 
     private func populateMedia(_ game: GameDefinition, override: GameInfoOverrides) {
@@ -278,6 +292,19 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         subtitleLabel.font = .systemFont(ofSize: 11)
         subtitleLabel.textColor = .secondaryLabelColor
 
+        configureTitleField(
+            customTitleField,
+            id: FieldID.customTitle,
+            accessibilityLabel: "Title",
+            help: "The title the library shows. Leave empty to use the game's own title."
+        ) { [weak self] in self?.saveCustomTitle() }
+        configureTitleField(
+            sortTitleField,
+            id: FieldID.sortTitle,
+            accessibilityLabel: "Sort title",
+            help: "What the library sorts the game by. Leave empty to sort by its title."
+        ) { [weak self] in self?.saveSortTitle() }
+
         yearField.translatesAutoresizingMaskIntoConstraints = false
         yearField.widthAnchor.constraint(equalToConstant: 100).isActive = true
         yearField.delegate = self
@@ -363,6 +390,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [titleLabel],
             [subtitleLabel],
             [separator()],
+            [fieldLabel("Title"), customTitleField],
+            [fieldLabel("Sort as"), sortTitleField],
+            [separator()],
             [fieldLabel("Load"), mediaPopup],
             [fieldLabel("File"), fileRow],
             [fieldLabel("Year"), yearField],
@@ -410,6 +440,23 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         ])
     }
 
+    private func configureTitleField(
+        _ field: NSTextField,
+        id: NSUserInterfaceItemIdentifier,
+        accessibilityLabel: String,
+        help: String,
+        onEndEditing: @escaping () -> Void
+    ) {
+        field.translatesAutoresizingMaskIntoConstraints = false
+        field.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        field.delegate = self
+        field.identifier = id
+        field.toolTip = help
+        field.setAccessibilityLabel(accessibilityLabel)
+        field.setAccessibilityHelp(help)
+        textEditHandlers[id] = onEndEditing
+    }
+
     private func fieldLabel(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: 13, weight: .medium)
@@ -449,6 +496,37 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ obj: Notification) {
         guard let identifier = (obj.object as? NSTextField)?.identifier else { return }
         textEditHandlers[identifier]?()
+    }
+
+    /// Stores the custom title, then shows the game under it: the header,
+    /// and the sort title's placeholder (what it now sorts as).
+    private func saveCustomTitle() {
+        guard !isLoading, let game else { return }
+        let title = GameInfoText.customTitleOverride(fromText: customTitleField.stringValue, ownTitle: game.title)
+        if title != overrides.overrides(for: game.id).customTitle {
+            save { $0.customTitle = title }
+        }
+        retitle(game)
+    }
+
+    private func saveSortTitle() {
+        guard !isLoading, let game else { return }
+        let sortTitle = GameInfoText.sortTitleOverride(fromText: sortTitleField.stringValue, displayTitle: game.displayTitle)
+        if sortTitle != overrides.overrides(for: game.id).sortTitle {
+            save { $0.sortTitle = sortTitle }
+        }
+        retitle(game)
+    }
+
+    /// Re-reads the stored titles into the presented game and its fields.
+    private func retitle(_ game: GameDefinition) {
+        let override = overrides.overrides(for: game.id)
+        let retitled = game.titled(override.customTitle, sortTitle: override.sortTitle)
+        self.game = retitled
+        isLoading = true
+        defer { isLoading = false }
+        populateHeader(retitled)
+        populateTitles(retitled, override: override)
     }
 
     private func saveYear() {
@@ -505,7 +583,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     @objc private func findMatch() {
         guard let game else { return }
         let chooser = MatchSearchController(
-            gameTitle: game.title,
+            gameTitle: game.displayTitle,
             initialQuery: GameInfoText.matchSearchQuery(for: game, matchName: overrides.overrides(for: game.id).matchName),
             search: { [metadataEditor] text in metadataEditor.searchMatches(text, for: game) },
             onChoose: { [weak self] candidate in self?.use(candidate, for: game) }
@@ -553,7 +631,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     @objc private func browseImages() {
         guard let game else { return }
         let chooser = ArtworkChooserController(
-            gameTitle: game.title,
+            gameTitle: game.displayTitle,
             options: metadataEditor.artworkOptions(for: game),
             onChoose: { [weak self] option in self?.use(option.data, for: game) }
         )
@@ -574,7 +652,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         guard let game, let window else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png, .jpeg]
-        panel.message = "Choose an image for \(game.title)"
+        panel.message = "Choose an image for \(game.displayTitle)"
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.useImage(at: url, for: game)

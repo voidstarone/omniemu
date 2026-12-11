@@ -67,6 +67,24 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     /// Unavailable games stay in the list (from the persisted cache), shown
     /// greyed out and not launchable.
     var available: Bool = true
+    /// The user's Get Info title. Layered in memory from the overrides,
+    /// never persisted with the library: `title` stays the game's own
+    /// title, which the metadata lookups use.
+    private(set) var customTitle: String?
+    /// The user's Get Info sort title; layered like `customTitle`.
+    private(set) var customSortTitle: String?
+
+    /// The title every screen shows: the user's custom title, else the
+    /// game's own.
+    var displayTitle: String { customTitle ?? title }
+
+    /// What the library orders the game by (`GameTitleOrder`): the user's
+    /// sort title, else the displayed title.
+    var sortTitle: String { customSortTitle ?? displayTitle }
+
+    /// True when the user's titles may place the game elsewhere than its
+    /// own title would.
+    var hasCustomTitleOrder: Bool { customTitle != nil || customSortTitle != nil }
 
     /// Globally unique id across emulators. A dragged-in file is keyed by
     /// its path, so it never collides with a scanned copy of the same set.
@@ -170,6 +188,20 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         return "\(hundreds)0s"
     }
 
+    /// This game shown as `customTitle` and sorted as `sortTitle`; nil,
+    /// empty or blank values fall back to the game's own title.
+    func titled(_ customTitle: String?, sortTitle: String?) -> GameDefinition {
+        var copy = self
+        copy.customTitle = Self.nonBlank(customTitle)
+        copy.customSortTitle = Self.nonBlank(sortTitle)
+        return copy
+    }
+
+    private static func nonBlank(_ text: String?) -> String? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
+    }
+
     /// Returns this game with the user's Get Info overrides applied. Nil
     /// override fields keep the emulator metadata values.
     func applying(_ overrides: GameInfoOverrides) -> GameDefinition {
@@ -191,7 +223,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             controls: effectiveControls,
             buttons: effectiveButtons,
             controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride
-        )
+        ).titled(overrides.customTitle ?? customTitle, sortTitle: overrides.sortTitle ?? customSortTitle)
         // Booting last: rebuilding the copy resets the default file.
         guard let path = overrides.mediaPath,
               let choice = mediaChoices.first(where: { $0.url.path == path }) else { return layered }
@@ -213,8 +245,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         )
     }
 
-    /// A copy with the layerable fields replaced; identity, media and
-    /// launch data are never layered.
+    /// A copy with the layerable fields replaced; identity, media,
+    /// launch data and the user's titles are kept.
     private func replacing(
         year: String?,
         publisher: String?,
@@ -250,7 +282,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             isFavorite: isFavorite,
             isManual: isManual,
             available: available
-        )
+        ).titled(customTitle, sortTitle: customSortTitle)
     }
 
     init(

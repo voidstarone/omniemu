@@ -113,12 +113,14 @@ final class GameLibrary {
     }
 
     /// Layers the metadata: the emulator's own values, then agent results
-    /// for what it left empty, then the Get Info overrides on top.
+    /// for what it left empty, then the Get Info overrides on top. Games
+    /// the user retitled move to where their sort title places them; the
+    /// base entries are already in title order.
     private func refreshEntries() {
-        entries = baseEntries.map { game in
+        entries = GameTitleOrder.placingRetitled(baseEntries.map { game in
             let filled = fetchedMetadata.map { game.filling(from: $0.metadata(for: game.id)) } ?? game
             return filled.applying(infoOverrides.overrides(for: game.id))
-        }
+        })
     }
 
     private func loadStoredEntries() {
@@ -126,7 +128,10 @@ final class GameLibrary {
         hasStoredLibrary = true
         storedScanRevision = repository.storedScanRevision() ?? Self.unknownScanRevision
         let mounted = fs.mountedVolumeRoots()
-        baseEntries = Self.markAvailability(applyFavorites(LibraryScanMerger.listed(stored)), mountedRoots: mounted)
+        // A library stored under an older title order is put in order once.
+        baseEntries = GameTitleOrder.sorted(
+            Self.markAvailability(applyFavorites(LibraryScanMerger.listed(stored)), mountedRoots: mounted)
+        )
         refreshEntries()
     }
 
