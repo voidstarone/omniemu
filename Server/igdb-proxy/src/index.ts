@@ -56,6 +56,7 @@ export default {
       ),
       waitUntil: (promise) => ctx.waitUntil(promise),
       logError: (error) => console.error("igdb-proxy: unexpected error", error),
+      basePath: env.BASE_PATH,
     });
     return router.handle(request);
   },

@@ -220,3 +220,36 @@ describe("Router", () => {
     await expectError(await router.handle(search({ title: "x", platformID: 8 })), 502);
   });
 });
+
+describe("Router base path", () => {
+  function routerAt(basePath: string) {
+    const clock = new FakeClock();
+    const fake = new FakeFetch(() => json(SAMPLE));
+    const tokens = new TwitchTokenProviderImpl({ clientID: "cid", clientSecret: "sec" }, new FakeKV(), fake.fetch, clock);
+    return new Router({
+      auth: new AppKeyVerifierImpl(undefined),
+      rateLimiter: new InMemoryRateLimiterImpl(clock),
+      cache: new CacheApiSearchCacheImpl(new FakeCache() as unknown as Cache),
+      searcher: new IgdbClientImpl("cid", tokens, new RequestSpacerImpl(clock), fake.fetch),
+      waitUntil: () => {},
+      basePath,
+    });
+  }
+
+  it("serves the routes under the base path only", async () => {
+    const router = routerAt("/api/igdb");
+    const health = await router.handle(new Request("https://mamer.ratbum.com/api/igdb/v1/health"));
+    expect(health.status).toBe(200);
+    const outside = await router.handle(new Request("https://mamer.ratbum.com/v1/health"));
+    expect(outside.status).toBe(404);
+    const lookalike = await router.handle(new Request("https://mamer.ratbum.com/api/igdbx/v1/health"));
+    expect(lookalike.status).toBe(404);
+  });
+
+  it("normalizes the configured base path", async () => {
+    const { normalizedBasePath } = await import("../src/router");
+    expect(normalizedBasePath("api/igdb/")).toBe("/api/igdb");
+    expect(normalizedBasePath("/")).toBe("");
+    expect(normalizedBasePath(undefined)).toBe("");
+  });
+});

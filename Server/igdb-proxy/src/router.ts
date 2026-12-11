@@ -14,6 +14,11 @@ export interface RouterDependencies {
   waitUntil: (promise: Promise<unknown>) => void;
   /** Receives unexpected errors for logging. */
   logError?: (error: unknown) => void;
+  /**
+   * Path prefix the Worker is mounted under ("/api/igdb" when routed at
+   * mamer.ratbum.com/api/igdb/*). Requests outside it are 404s.
+   */
+  basePath?: string;
 }
 
 interface Route {
@@ -34,8 +39,7 @@ export class Router {
 
   async handle(request: Request): Promise<Response> {
     try {
-      const { pathname } = new URL(request.url);
-      const route = this.routes[pathname];
+      const route = this.routes[this.routePath(new URL(request.url).pathname) ?? ""];
       if (!route) {
         throw new HttpError(404, "not found");
       }
@@ -50,6 +54,14 @@ export class Router {
       this.deps.logError?.(error);
       return errorResponse(new HttpError(500, "internal error"));
     }
+  }
+
+  /** The path below the base path, or undefined when the request is outside it. */
+  private routePath(pathname: string): string | undefined {
+    const base = normalizedBasePath(this.deps.basePath);
+    if (base === "") return pathname;
+    if (pathname !== base && !pathname.startsWith(`${base}/`)) return undefined;
+    return pathname.slice(base.length) || "/";
   }
 
   private async search(request: Request): Promise<Response> {
@@ -71,6 +83,13 @@ export class Router {
     this.deps.waitUntil(this.deps.cache.put(searchRequest, body));
     return rawJSON(body, "MISS");
   }
+}
+
+/** "api/igdb/" -> "/api/igdb"; "" or "/" -> "". */
+export function normalizedBasePath(basePath: string | undefined): string {
+  const trimmed = (basePath ?? "").trim().replace(/\/+$/, "");
+  if (trimmed === "") return "";
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
 function rawJSON(body: string, cacheStatus: "HIT" | "MISS"): Response {

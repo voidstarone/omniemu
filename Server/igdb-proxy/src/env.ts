@@ -14,6 +14,8 @@ export interface Env {
   TWITCH_CLIENT_SECRET?: string;
   /** Shared key the Mamer app sends in `X-Mamer-Key`. Unset = no key required (local dev only). */
   MAMER_APP_KEY?: string;
+  /** Path prefix the Worker is routed under, e.g. "/api/igdb" (a plain var in wrangler.toml). */
+  BASE_PATH?: string;
   /** KV namespace that shares the Twitch app access token across isolates. */
   TOKENS: KVNamespace;
   /** Optional Workers Rate Limiting binding. Falls back to an in-memory limiter when absent. */
