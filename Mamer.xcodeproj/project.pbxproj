@@ -136,6 +136,7 @@
 		4A31677F27D3028BCFA35D92 /* SystemCursorPinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 592E744CCC4F0D3B8646C8B5 /* SystemCursorPinner.swift */; };
 		4A84C21184D19459C0DFDC0E /* EmulatorWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83AA2969172955DE302F9283 /* EmulatorWiringTests.swift */; };
 		4B82C0F1173133FD04134B96 /* PointerAxisTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E6240582818C2C2B80E1D2E /* PointerAxisTests.swift */; };
+		4B942F735714885C2E783AC5 /* Mamer.icon in Resources */ = {isa = PBXBuildFile; fileRef = A9AACFA47960D107F667CF41 /* Mamer.icon */; };
 		4CB7DDB9835BB85D9ADC49FD /* GunDaemonClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE470B8FE430D76564A8CD56 /* GunDaemonClient.swift */; };
 		4D074790A2E56C20D62D36FE /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20EFF84F67AEE399EB9EBE10 /* main.swift */; };
 		4D2DCA3603F54E53543615D8 /* GameTDBAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 499B66A1049E859DFBEC62C4 /* GameTDBAgent.swift */; };
@@ -893,6 +894,7 @@
 		A786E56BFD9D200B32E7770E /* FinderRevealer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderRevealer.swift; sourceTree = "<group>"; };
 		A8668EDE0E88DFFCA4705272 /* DuckStationGameDB.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuckStationGameDB.swift; sourceTree = "<group>"; };
 		A9A4DB5503B6C0C5F46413B5 /* RecoilCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoilCoordinator.swift; sourceTree = "<group>"; };
+		A9AACFA47960D107F667CF41 /* Mamer.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Mamer.icon; sourceTree = "<group>"; };
 		AA0F28F705683204DF7FDFB5 /* CursorOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorOverlayView.swift; sourceTree = "<group>"; };
 		AA3F8C216F4646CB299A1089 /* PCSX2ControllerDBTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCSX2ControllerDBTests.swift; sourceTree = "<group>"; };
 		AB561C5E0ED35B6D8B79B91A /* EmulatorProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorProvider.swift; sourceTree = "<group>"; };
@@ -1331,6 +1333,7 @@
 				AE7C0EEB3DC3364C81AAC819 /* body_normal.png */,
 				2909806B17CF34F7467189E9 /* gun.mtl */,
 				A3FED34E01A08FA5676E4273 /* gun.obj */,
+				A9AACFA47960D107F667CF41 /* Mamer.icon */,
 				10713848FC3E869530606B83 /* screw_albedo.png */,
 				BD989325EA3286B3631AE65D /* screw_normal.png */,
 			);
@@ -2148,6 +2151,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				4B942F735714885C2E783AC5 /* Mamer.icon in Resources */,
 				3EBFB3DE4ABBE5F6A6BF68A8 /* body_albedo.png in Resources */,
 				6C2EF9D26A7B851D56A6FA83 /* body_normal.png in Resources */,
 				2DFB3C0093FAF586C1345735 /* gun.mtl in Resources */,
@@ -3040,7 +3044,7 @@
 		9C28F6257DF7D5B6384C4402 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Mamer;
 				CODE_SIGN_ENTITLEMENTS = Sources/Mamer/Mamer.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
@@ -3343,7 +3347,7 @@
 		E6DF63CDD710498CDC5E619D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = Mamer;
 				CODE_SIGN_ENTITLEMENTS = Sources/Mamer/Mamer.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;

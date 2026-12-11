@@ -43,6 +43,7 @@ targets:
         PRODUCT_MODULE_NAME: mamer
         EXECUTABLE_NAME: mamer
         PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer
+        ASSETCATALOG_COMPILER_APPICON_NAME: Mamer
         INFOPLIST_FILE: Sources/Mamer/Info.plist
         CODE_SIGN_ENTITLEMENTS: Sources/Mamer/Mamer.entitlements
         CODE_SIGN_STYLE: Automatic
