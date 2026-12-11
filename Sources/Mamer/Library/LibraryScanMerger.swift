@@ -1,8 +1,9 @@
 import Foundation
 
 /// The pure rules for turning raw provider output into the library list:
-/// duplicate removal, favorite flags, availability of disconnected volumes,
-/// and merging a fresh scan over the previous entries.
+/// duplicate removal, one listing per game (`GameGrouping`), favorite
+/// flags, availability of disconnected volumes, and merging a fresh scan
+/// over the previous entries.
 enum LibraryScanMerger {
     struct Merged: Equatable {
         let entries: [GameDefinition]
@@ -34,10 +35,16 @@ enum LibraryScanMerger {
             guard let root = LibraryVolumeTracker.volumeRoot(entry.mediaURL.path) else { return false }
             return !mountedRoots.contains(root)
         }
-        merged += kept
+        merged = GameGrouping.grouped(merged + kept)
         merged = markAvailability(merged, mountedRoots: mountedRoots)
         merged.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         return Merged(entries: merged, droppedDuplicates: dropped)
+    }
+
+    /// The stored library as it lists: duplicates dropped and files of
+    /// one game grouped, for caches written before grouping existed.
+    static func listed(_ stored: [GameDefinition]) -> [GameDefinition] {
+        GameGrouping.grouped(deduped(stored))
     }
 
     /// Drops entries whose id was already seen, keeping the first occurrence.

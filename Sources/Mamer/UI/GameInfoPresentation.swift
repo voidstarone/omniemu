@@ -53,10 +53,43 @@ struct GameInfoArtworkMenu: Equatable {
     }
 }
 
+/// AppKit-free rules behind the Get Info panel's "Load" popup: which disc
+/// or copy of a grouped game the launch boots.
+struct GameInfoMediaMenu: Equatable {
+    struct Option: Equatable {
+        let title: String
+        /// The path stored in the override; nil is the default choice.
+        let path: String?
+    }
+
+    let options: [Option]
+    let selectedIndex: Int
+
+    /// One option per file, the default first-disc file marked and stored
+    /// as nil so the override stays empty. A stored path that is no longer
+    /// among the files selects the default, which is what launches then.
+    init(choices: [GameMedia], defaultURL: URL, selectedPath: String?) {
+        let options = choices.map { choice in
+            let isDefault = choice.url == defaultURL
+            return Option(
+                title: choice.label + (isDefault ? " (default)" : ""),
+                path: isDefault ? nil : choice.url.path
+            )
+        }
+        self.options = options
+        selectedIndex = selectedPath.flatMap { path in options.firstIndex { $0.path == path } }
+            ?? options.firstIndex { $0.path == nil }
+            ?? 0
+    }
+
+    /// Only grouped games have anything to choose.
+    var isChoosable: Bool { options.count > 1 }
+}
+
 /// AppKit-free copy shown in the Get Info panel.
 enum GameInfoText {
     static func subtitle(for game: GameDefinition) -> String {
-        "\(game.systemTitle) · \(game.emulatorID)"
+        "\(game.systemTitle) · \(game.emulatorID)" + (game.isManual ? " · added by hand" : "")
     }
 
     /// Empty text clears the "match as" override.

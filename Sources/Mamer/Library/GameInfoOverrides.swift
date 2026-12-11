@@ -16,6 +16,9 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
     /// Title, disc serial or MAME set name the agents look the game up
     /// under instead of its own (Plex's "Fix Match").
     var matchName: String?
+    /// Path of the disc or copy to boot when the library lists several
+    /// files as this game; nil boots the default (the first disc).
+    var mediaPath: String?
 
     var isEmpty: Bool {
         self == GameInfoOverrides()

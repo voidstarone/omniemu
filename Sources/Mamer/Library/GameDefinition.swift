@@ -15,12 +15,22 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     let systemTitle: String
     /// Backend that launches this game.
     let emulatorID: String
-    /// The media file on disk.
-    let mediaURL: URL
+    /// The media file on disk the launch boots.
+    private(set) var mediaURL: URL
     /// Console disc serial (e.g. "SLUS-20915"), when the media or its file
     /// name carries one. Powers light-gun detection and title lookups;
     /// nil for backends and formats that have no serial.
-    let serial: String?
+    private(set) var serial: String?
+    /// The name the launcher hands the emulator (the MAME set name). The
+    /// listing keeps `shortName` as its identity while Get Info may pick
+    /// another copy to boot.
+    private(set) var launchName: String
+    /// The file the listing boots unless Get Info chose another; never
+    /// persisted, it is `mediaURL` before any choice is applied.
+    let defaultMediaURL: URL
+    /// Every disc and copy this one listing stands for, when the library
+    /// grouped several files into it; empty for a single file.
+    let media: [GameMedia]
     /// Console grouping for the filter sidebar, backend-independent so the
     /// same platform groups together across emulators ("ps2", "arcade").
     let consoleKey: String
@@ -50,13 +60,78 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     /// lossy) and the genre/console defaults are not added back.
     let controllerKindsOverride: Set<ControllerKind>?
     var isFavorite: Bool = false
+    /// True when the user dragged this file into the library. It lists on
+    /// its own, never grouped with or deduplicated against other copies.
+    var isManual: Bool = false
     /// False when the media lives on a volume that is not currently mounted.
     /// Unavailable games stay in the list (from the persisted cache), shown
     /// greyed out and not launchable.
     var available: Bool = true
 
-    /// Globally unique id across emulators.
-    var id: String { "\(emulatorID):\(shortName)" }
+    /// Globally unique id across emulators. A dragged-in file is keyed by
+    /// its path, so it never collides with a scanned copy of the same set.
+    var id: String {
+        isManual ? "\(emulatorID):\(shortName)@\(defaultMediaURL.path)" : "\(emulatorID):\(shortName)"
+    }
+
+    /// What Get Info can choose to boot: the grouped discs and copies, or
+    /// just this entry's own file.
+    var mediaChoices: [GameMedia] {
+        media.isEmpty ? [ownMedia] : media
+    }
+
+    /// This entry's own file as a choice.
+    var ownMedia: GameMedia {
+        GameMedia(
+            url: mediaURL,
+            launchName: launchName,
+            serial: serial,
+            title: title,
+            disc: DiscNaming.discNumber(in: mediaURL.lastPathComponent)
+        )
+    }
+
+    /// This listing booting `choice` instead of its default file. The
+    /// identity (id, title, artwork) stays the listing's own.
+    func booting(_ choice: GameMedia) -> GameDefinition {
+        var copy = self
+        copy.mediaURL = choice.url
+        copy.serial = choice.serial
+        copy.launchName = choice.launchName
+        return copy
+    }
+
+    /// One listing standing for `media`, keeping this entry's identity
+    /// and a title without disc marker.
+    func grouping(_ media: [GameMedia], title: String) -> GameDefinition {
+        GameDefinition(
+            shortName: shortName,
+            title: title,
+            year: year,
+            publisher: publisher,
+            systemKey: systemKey,
+            systemTitle: systemTitle,
+            emulatorID: emulatorID,
+            mediaURL: mediaURL,
+            serial: serial,
+            launchName: launchName,
+            media: media.count > 1 ? media : [],
+            consoleKey: consoleKey,
+            consoleTitle: consoleTitle,
+            launchHints: launchHints,
+            isLightGun: isLightGun,
+            isBios: isBios,
+            cloneOf: cloneOf,
+            cloneOfTitle: cloneOfTitle,
+            genre: genre,
+            controls: controls,
+            buttons: buttons,
+            controllerKindsOverride: controllerKindsOverride,
+            isFavorite: isFavorite,
+            isManual: isManual,
+            available: available
+        )
+    }
 
     /// Coarse genre bucket used by the filter facets.
     var genreBucket: String { GameGenre.bucket(for: genre) }
@@ -108,7 +183,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             }
             effectiveLightGun = kinds.contains(.lightGun)
         }
-        return replacing(
+        let layered = replacing(
             year: overrides.year ?? year,
             publisher: publisher,
             genre: overrides.genre ?? genre,
@@ -117,6 +192,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             buttons: effectiveButtons,
             controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride
         )
+        // Booting last: rebuilding the copy resets the default file.
+        guard let path = overrides.mediaPath,
+              let choice = mediaChoices.first(where: { $0.url.path == path }) else { return layered }
+        return layered.booting(choice)
     }
 
     /// Returns this game with the fields its emulator left empty taken
@@ -155,6 +234,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             emulatorID: emulatorID,
             mediaURL: mediaURL,
             serial: serial,
+            launchName: launchName,
+            media: media,
             consoleKey: consoleKey,
             consoleTitle: consoleTitle,
             launchHints: launchHints,
@@ -167,6 +248,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             buttons: buttons,
             controllerKindsOverride: controllerKindsOverride,
             isFavorite: isFavorite,
+            isManual: isManual,
             available: available
         )
     }
@@ -181,6 +263,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         emulatorID: String,
         mediaURL: URL,
         serial: String? = nil,
+        launchName: String? = nil,
+        media: [GameMedia] = [],
         consoleKey: String? = nil,
         consoleTitle: String? = nil,
         launchHints: [String: String] = [:],
@@ -193,6 +277,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         buttons: Int = 0,
         controllerKindsOverride: Set<ControllerKind>? = nil,
         isFavorite: Bool = false,
+        isManual: Bool = false,
         available: Bool = true
     ) {
         self.shortName = shortName
@@ -203,7 +288,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         self.systemTitle = systemTitle
         self.emulatorID = emulatorID
         self.mediaURL = mediaURL
+        self.defaultMediaURL = mediaURL
         self.serial = serial
+        self.launchName = launchName ?? shortName
+        self.media = media
         self.consoleKey = consoleKey ?? systemKey
         self.consoleTitle = consoleTitle ?? systemTitle
         self.launchHints = launchHints
@@ -216,6 +304,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         self.buttons = buttons
         self.controllerKindsOverride = controllerKindsOverride
         self.isFavorite = isFavorite
+        self.isManual = isManual
         self.available = available
     }
 
@@ -223,9 +312,9 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     // empty facet data instead of failing; a scan repopulates the fields.
     private enum CodingKeys: String, CodingKey {
         case shortName, title, year, publisher, systemKey, systemTitle
-        case emulatorID, mediaURL, serial, consoleKey, consoleTitle, launchHints
+        case emulatorID, mediaURL, serial, launchName, media, consoleKey, consoleTitle, launchHints
         case isLightGun, isBios, cloneOf, cloneOfTitle
-        case genre, controls, buttons, controllerKindsOverride, isFavorite, available
+        case genre, controls, buttons, controllerKindsOverride, isFavorite, isManual, available
     }
 
     init(from decoder: Decoder) throws {
@@ -238,7 +327,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         systemTitle = try container.decode(String.self, forKey: .systemTitle)
         emulatorID = try container.decode(String.self, forKey: .emulatorID)
         mediaURL = try container.decode(URL.self, forKey: .mediaURL)
+        defaultMediaURL = mediaURL
         serial = try container.decodeIfPresent(String.self, forKey: .serial)
+        launchName = try container.decodeIfPresent(String.self, forKey: .launchName) ?? shortName
+        media = try container.decodeIfPresent([GameMedia].self, forKey: .media) ?? []
         consoleKey = try container.decodeIfPresent(String.self, forKey: .consoleKey) ?? systemKey
         consoleTitle = try container.decodeIfPresent(String.self, forKey: .consoleTitle) ?? systemTitle
         launchHints = try container.decodeIfPresent([String: String].self, forKey: .launchHints) ?? [:]
@@ -251,6 +343,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         buttons = try container.decodeIfPresent(Int.self, forKey: .buttons) ?? 0
         controllerKindsOverride = try container.decodeIfPresent(Set<ControllerKind>.self, forKey: .controllerKindsOverride)
         isFavorite = try container.decode(Bool.self, forKey: .isFavorite)
+        isManual = try container.decodeIfPresent(Bool.self, forKey: .isManual) ?? false
         available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? true
     }
 
@@ -265,6 +358,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(emulatorID, forKey: .emulatorID)
         try container.encode(mediaURL, forKey: .mediaURL)
         try container.encode(serial, forKey: .serial)
+        try container.encode(launchName, forKey: .launchName)
+        try container.encode(media, forKey: .media)
         try container.encode(consoleKey, forKey: .consoleKey)
         try container.encode(consoleTitle, forKey: .consoleTitle)
         try container.encode(launchHints, forKey: .launchHints)
@@ -277,6 +372,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(buttons, forKey: .buttons)
         try container.encodeIfPresent(controllerKindsOverride, forKey: .controllerKindsOverride)
         try container.encode(isFavorite, forKey: .isFavorite)
+        try container.encode(isManual, forKey: .isManual)
         try container.encode(available, forKey: .available)
     }
 

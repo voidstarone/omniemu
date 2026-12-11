@@ -60,6 +60,31 @@ enum DiscNaming {
         return String(name[capture])
     }
 
+    /// Disc markers in the spellings dumps use: "(Disc 2)", "disc 1",
+    /// "[disc1of2]", "CD2", "(Disc 1 of 3)".
+    private static let discTagPattern =
+        #"(?i)\s*[\(\[]?\b(?:disc|disk|cd)\s*(\d+)(?:\s*of\s*\d+)?[\)\]]?"#
+
+    /// The disc number a file or title names: "Final Fantasy VII (USA)
+    /// (Disc 2).chd" -> 2, "Metal Gear Solid disc 1" -> 1; nil for a
+    /// single-disc game.
+    nonisolated static func discNumber(in raw: String) -> Int? {
+        guard let regex = try? NSRegularExpression(pattern: discTagPattern) else { return nil }
+        let range = NSRange(raw.startIndex..., in: raw)
+        guard let match = regex.firstMatch(in: raw, range: range),
+              let capture = Range(match.range(at: 1), in: raw) else { return nil }
+        return Int(raw[capture])
+    }
+
+    /// The title without its disc marker, so every disc of a set shares
+    /// one name: "Final Fantasy VII (Disc 1)" -> "Final Fantasy VII".
+    nonisolated static func removingDiscTag(_ title: String) -> String {
+        let stripped = title
+            .replacingOccurrences(of: discTagPattern, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return stripped.isEmpty ? title : stripped
+    }
+
     /// Title-cases one space-split token, preserving leading brackets and
     /// words that are already proper ("Disc", "Metal") or all-caps acronyms
     /// ("III", "USA").

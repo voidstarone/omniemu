@@ -21,6 +21,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
     private let titleLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
+    /// Which disc or copy launches, for games the library grouped from
+    /// several files; its grid row is hidden for single-file games.
+    private let mediaPopup = NSPopUpButton()
+    private var mediaRow: NSGridRow?
     private let yearField = NSTextField()
     private let genrePopup = NSPopUpButton()
     private let genreHint = NSTextField(labelWithString: "")
@@ -91,6 +95,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
         let override = overrides.overrides(for: game.id)
         populateHeader(game)
+        populateMedia(game, override: override)
         populateYearGenre(game, override: override)
         populateControllers(game, override: override)
         populateArtwork(game, override: override)
@@ -102,6 +107,22 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private func populateHeader(_ game: GameDefinition) {
         titleLabel.stringValue = game.title
         subtitleLabel.stringValue = GameInfoText.subtitle(for: game)
+    }
+
+    private func populateMedia(_ game: GameDefinition, override: GameInfoOverrides) {
+        let menu = GameInfoMediaMenu(
+            choices: game.mediaChoices,
+            defaultURL: game.defaultMediaURL,
+            selectedPath: override.mediaPath
+        )
+        mediaPopup.removeAllItems()
+        for option in menu.options {
+            let item = NSMenuItem(title: option.title, action: nil, keyEquivalent: "")
+            item.representedObject = option.path
+            mediaPopup.menu?.addItem(item)
+        }
+        mediaPopup.selectItem(at: menu.selectedIndex)
+        mediaRow?.isHidden = !menu.isChoosable
     }
 
     private func populateYearGenre(_ game: GameDefinition, override: GameInfoOverrides) {
@@ -237,6 +258,12 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         yearField.identifier = FieldID.year
         textEditHandlers[FieldID.year] = { [weak self] in self?.saveYear() }
 
+        mediaPopup.target = self
+        mediaPopup.action = #selector(mediaChanged)
+        mediaPopup.translatesAutoresizingMaskIntoConstraints = false
+        mediaPopup.widthAnchor.constraint(equalToConstant: 320).isActive = true
+        (mediaPopup.cell as? NSPopUpButtonCell)?.lineBreakMode = .byTruncatingMiddle
+
         genrePopup.target = self
         genrePopup.action = #selector(genreChanged)
         genrePopup.translatesAutoresizingMaskIntoConstraints = false
@@ -290,6 +317,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [titleLabel],
             [subtitleLabel],
             [separator()],
+            [fieldLabel("Load"), mediaPopup],
             [fieldLabel("Year"), yearField],
             [fieldLabel("Genre"), genrePopup],
             [genreHint],
@@ -323,6 +351,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         grid.rowSpacing = 9
         grid.columnSpacing = 12
         grid.translatesAutoresizingMaskIntoConstraints = false
+        mediaRow = grid.cell(for: mediaPopup)?.row
         contentView.addSubview(grid)
 
         NSLayoutConstraint.activate([
@@ -469,6 +498,13 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         guard let game else { return }
         metadataEditor.removeCustomArtwork(for: game)
         removeImageButton.isEnabled = false
+    }
+
+    /// Boots another disc or copy of the game from now on; the listing,
+    /// its artwork and its settings stay the game's own.
+    @objc private func mediaChanged() {
+        let path = mediaPopup.selectedItem?.representedObject as? String
+        save { $0.mediaPath = path }
     }
 
     @objc private func genreChanged() {

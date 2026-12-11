@@ -146,7 +146,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
         if !paths.isEmpty {
             args += ["-rompath", paths.joined(separator: ";")]
         }
-        args += [game.shortName] + extraArgs
+        args += [game.launchName] + extraArgs
         if lightGuns {
             args += lightgunExtraArgs
         }
@@ -179,16 +179,21 @@ final class MAMELauncher: CoinAcceptingLauncher {
     }
 
     /// MAME resolves a set by zip name in the rompath, so a browser
-    /// duplicate ("hotd(1).zip") never matches the real set name. Expose the
-    /// file through a symlink named after the set, without renaming anything
-    /// the user owns. Returns the shim directory, or nil when not needed.
+    /// duplicate ("hotd(1).zip") never matches the real set name, and a
+    /// zip dragged in from outside the rom directories is not found at all.
+    /// Expose the file through a symlink named after the set, without
+    /// renaming anything the user owns. Returns the shim directory, or nil
+    /// when not needed.
     func makeRomShim(for game: GameDefinition) -> String? {
         let fileBase = game.mediaURL.deletingPathExtension().lastPathComponent
-        guard fileBase != game.shortName else { return nil }
+        let directory = game.mediaURL.deletingLastPathComponent().standardizedFileURL.path
+        // No configured rompath: mame.ini decides, nothing to compare.
+        let onRomPath = romPath.isEmpty || romPath.contains { URL(fileURLWithPath: $0).standardizedFileURL.path == directory }
+        guard fileBase != game.launchName || !onRomPath else { return nil }
         guard game.mediaURL.pathExtension.lowercased() == "zip" else { return nil }
         guard fileSystem.fileExists(atPath: game.mediaURL.path) else { return nil }
         let dir = fileSystem.temporaryDirectory.appendingPathComponent("MamerLaunchShims", isDirectory: true)
-        let link = dir.appendingPathComponent("\(game.shortName).zip")
+        let link = dir.appendingPathComponent("\(game.launchName).zip")
         do {
             try fileSystem.createDirectory(at: dir, withIntermediateDirectories: true)
             if fileSystem.fileExists(atPath: link.path) {

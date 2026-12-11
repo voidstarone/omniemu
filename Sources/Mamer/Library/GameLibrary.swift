@@ -121,7 +121,7 @@ final class GameLibrary {
         hasStoredLibrary = true
         storedScanRevision = repository.storedScanRevision() ?? Self.unknownScanRevision
         let mounted = fs.mountedVolumeRoots()
-        baseEntries = Self.markAvailability(applyFavorites(Self.deduped(stored)), mountedRoots: mounted)
+        baseEntries = Self.markAvailability(applyFavorites(LibraryScanMerger.listed(stored)), mountedRoots: mounted)
         refreshEntries()
     }
 
