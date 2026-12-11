@@ -66,6 +66,7 @@ struct LaunchServicesFactory {
     let watchdog: GunWatchdogService
     let aimCorrectionSync: GunAimCorrectionSyncing
     let controlChoices: ControlChoiceCatalog
+    let cabinetMemory: CabinetModeMemory
     let hooks: Hooks
 
     func make() -> LaunchServices {
@@ -302,7 +303,18 @@ struct LaunchServicesFactory {
             gunCalibration: config.gunCalibration,
             controlChoices: controlChoices.visible(hiding: config.hiddenControlChoiceIDs)
         )
+        // Cabinet mode is the only window on screen, and the memory is
+        // left set when Mamer quits from it, so the next launch returns
+        // straight to the cabinet.
+        let isolation = CabinetWindowIsolation()
+        let memory = cabinetMemory
+        cabinet.onEnter = { [weak cabinet] in
+            memory.wasActive = true
+            isolation.hideAll(except: cabinet?.window)
+        }
         cabinet.onExit = { [weak mainWindowController] in
+            memory.wasActive = false
+            isolation.restore()
             mainWindowController?.window?.makeKeyAndOrderFront(nil)
         }
         return cabinet

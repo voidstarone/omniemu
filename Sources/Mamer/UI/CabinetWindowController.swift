@@ -74,7 +74,15 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// and within `triggerCoalesceRadius` points of each other.
     private static let triggerCoalesceWindow: TimeInterval = 0.12
     private static let triggerCoalesceRadius: CGFloat = 24
+    /// Told as cabinet mode comes up, before its window is shown.
+    var onEnter: (() -> Void)?
+    /// Told when the user leaves cabinet mode. Not told for a suspension.
     var onExit: (() -> Void)?
+    /// Work to run once a suspension's exit transition finishes.
+    private var suspendedWork: (() -> Void)?
+    /// Cabinet mode is out of the way for a while (Preferences is open) and
+    /// comes back with `resume()`.
+    private(set) var isSuspended = false
 
     init(
         library: GameLibrary,
@@ -216,12 +224,15 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         guard let window else { return }
         NSLog("Mamer cabinet enter")
         isExiting = false
+        isSuspended = false
+        suspendedWork = nil
         // Frame the cabinet UI with the same bezel MAME renders in-game.
         // Rendering the 2560x1440 PNG happens off the main thread.
         if let mameDirectory, bezel.bezelImage == nil {
             loadBezelImageIfNeeded(mameDirectory)
         }
         bezel.marqueeText = libraryVC.selectedGame?.title ?? ""
+        onEnter?()
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
         // Move into a dedicated full-screen Space; covers dock and menu bar.
@@ -322,7 +333,30 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// full-screen Space is left.
     private func finishExit() {
         window?.orderOut(nil)
-        onExit?()
+        if let work = suspendedWork {
+            suspendedWork = nil
+            work()
+        } else {
+            onExit?()
+        }
+    }
+
+    // MARK: - Suspension
+
+    /// Leaves cabinet mode without ending it: the other windows stay
+    /// hidden and the saved cabinet state is kept. `work` runs once the
+    /// full-screen Space is left, so a window it shows lands on the desktop.
+    func suspend(then work: @escaping () -> Void) {
+        guard isActive, !isExiting else { return }
+        isSuspended = true
+        suspendedWork = work
+        exit()
+    }
+
+    /// Re-enters cabinet mode after `suspend(then:)`; a no-op otherwise.
+    func resume() {
+        guard isSuspended, !isActive else { return }
+        enter()
     }
 
     // MARK: - NSWindowDelegate

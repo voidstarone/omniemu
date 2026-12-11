@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Docked controllers the cabinet's control selector and the Cabinet
     /// settings tab offer.
     private let controlChoices = ControlChoiceCatalog.standard
+    private let cabinetMemory: CabinetModeMemory = CabinetModeMemoryImpl()
     private lazy var sinden: SindenModeCoordinator = SindenModeCoordinator(status: self.menu)
     private lazy var recoil: RecoilCoordinator = RecoilCoordinator(status: self.menu) { [weak self] armed in
         self?.gunSerialSessionChanged(armed: armed)
@@ -87,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             watchdog: watchdog,
             aimCorrectionSync: aimCorrectionSync,
             controlChoices: controlChoices,
+            cabinetMemory: cabinetMemory,
             hooks: launchHooks()
         ).make()
     }
@@ -105,11 +107,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Shows the library window from the stored library and reports
-    /// disconnected game drives. Media directories are walked only when
-    /// nothing was ever stored; otherwise Library > Rescan Library does it.
+    /// Shows the library window, or cabinet mode when Mamer was quit from
+    /// it, and reports disconnected game drives. Media directories are
+    /// walked only when nothing was ever stored; otherwise Library > Rescan
+    /// Library does it.
     private func presentLibrary(_ services: LaunchServices) {
-        services.mainWindowController.showWindow(nil)
+        if cabinetMemory.wasActive {
+            // Back to where the user left off: the calibration prompt is a
+            // first-entry guard, not something to repeat on every launch.
+            toggleCabinet(skippingCalibration: true)
+        } else {
+            services.mainWindowController.showWindow(nil)
+        }
         NSApp.activate(ignoringOtherApps: true)
 
         // Report game drives that are not connected yet, before the scan
@@ -142,6 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showPreferences(_ sender: Any?) {
         guard let config else { return }
+        // Cabinet mode is the only window on screen while it is up: step
+        // out of it for Preferences and come back when the window closes.
+        if let cabinet = services?.cabinetController, cabinet.isActive {
+            cabinet.suspend { [weak self] in self?.showPreferences(nil) }
+            return
+        }
         if preferencesController == nil {
             preferencesController = makePreferencesController(config: config)
         }
@@ -154,6 +169,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }, onSyncMedia: { [weak self] in
             self?.services?.library.scan()
         })
+        controller.onClose = { [weak self] in
+            self?.services?.cabinetController.resume()
+        }
         controller.onDetectDevices = { [weak self] completion in
             self?.detectInputDevices(completion: completion)
         }
@@ -311,8 +329,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Termination
 
+    /// Closing the last window quits, except when Preferences was the
+    /// only window because cabinet mode stepped aside for it.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        guard let cabinet = services?.cabinetController else { return true }
+        return !cabinet.isActive && !cabinet.isSuspended
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -35,6 +35,8 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     /// Runs just before the on-gun calibration screen opens; wired by the
     /// app delegate to stop serial commands that would fire the guns.
     var onWillCalibrateGuns: (@MainActor () -> Void)?
+    /// Runs once the window has been closed.
+    var onClose: (@MainActor () -> Void)?
     /// Runs when on-gun calibration saved; wired to aim fine-tuning.
     var onGunsCalibrated: (@MainActor () -> Void)? {
         didSet { gunCalibration.onSaved = { [weak self] in self?.onGunsCalibrated?() } }
@@ -413,6 +415,10 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 // MARK: - NSWindowDelegate
 
 extension PreferencesWindowController: NSWindowDelegate {
+    func windowWillClose(_ notification: Notification) {
+        onClose?()
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard isDirty else { return true }
         let alert = NSAlert()
