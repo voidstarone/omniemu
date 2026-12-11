@@ -7,7 +7,7 @@ final class MainWindowController: NSWindowController {
     var onCabinetToggle: (() -> Void)?
 
     init(libraryVC: LibraryViewController) {
-        let window = NSWindow(
+        let window = MainWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
@@ -15,9 +15,13 @@ final class MainWindowController: NSWindowController {
         )
         window.title = "Mamer"
         window.minSize = NSSize(width: 900, height: 620)
+        window.collectionBehavior.insert(.fullScreenPrimary)
         window.center()
         window.contentViewController = libraryVC
         super.init(window: window)
+        window.onEnterFullScreen = { [weak self] in
+            self?.onCabinetToggle?()
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -26,5 +30,21 @@ final class MainWindowController: NSWindowController {
 
     @objc func toggleCabinet(_ sender: Any?) {
         onCabinetToggle?()
+    }
+}
+
+/// The library window. Its full screen is cabinet mode: the full-screen
+/// button, View > Enter Full Screen and Control-Command-F enter the cabinet
+/// instead of stretching the library over the screen.
+@MainActor
+final class MainWindow: NSWindow {
+    var onEnterFullScreen: (() -> Void)?
+
+    override func toggleFullScreen(_ sender: Any?) {
+        guard !styleMask.contains(.fullScreen), let onEnterFullScreen else {
+            super.toggleFullScreen(sender)
+            return
+        }
+        onEnterFullScreen()
     }
 }

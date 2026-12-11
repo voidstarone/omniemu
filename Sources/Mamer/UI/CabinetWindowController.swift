@@ -41,9 +41,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// gamepad navigation candidates.
     private let gunDaemonEnabled: Bool
     private var inputRouter: CabinetInputRouter
-    /// True while this controller holds an `NSCursor.hide()` it has not yet
-    /// balanced, so teardown unhides exactly once however many paths run.
-    private var cursorHidden = false
+    /// The one cursor hide cabinet mode holds; shown again at the top of
+    /// the screen, while a menu is open and on exit.
+    private let cursorVisibility: any CursorVisibility
+    /// A menu from the menu bar is open; the poll timer does not run then.
+    private var menuTracking = false
+    private var menuTrackingObservers: [NSObjectProtocol] = []
     private var cursorChangeToken: UUID?
     private var cursorTriggerToken: UUID?
     private var bezelLoadTask: Task<Void, Never>?
@@ -100,7 +103,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
         controlChoices: [ControlChoice] = [],
         gamepad: any CabinetGamepad = GamepadController(),
-        inputRouter: CabinetInputRouter = CabinetInputRouter()
+        inputRouter: CabinetInputRouter = CabinetInputRouter(),
+        cursorVisibility: any CursorVisibility = CursorVisibilityImpl()
     ) {
         self.library = library
         self.favorites = favorites
@@ -115,6 +119,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         self.controlChoices = controlChoices
         self.gamepad = gamepad
         self.inputRouter = inputRouter
+        self.cursorVisibility = cursorVisibility
 
         let screen = NSScreen.screens.indices.contains(screenIndex) ? NSScreen.screens[screenIndex] : (NSScreen.main ?? NSScreen.screens[0])
         let window = CabinetWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -249,8 +254,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
             window.toggleFullScreen(nil)
         }
         NSApp.activate(ignoringOtherApps: true)
-        NSCursor.hide()
-        cursorHidden = true
+        menuTracking = false
+        observeMenuTracking()
+        updateCursorVisibility()
 
         libraryVC.focusGrid()
         // Presses that happened while no cabinet consumer was polling
@@ -300,13 +306,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         // Idempotent: the full-screen exit transition is async, so a held
         // or repeated Escape must not toggle full-screen again mid-exit.
         guard !isExiting, window?.isVisible == true else { return }
-        isExiting = true
-        NSLog("Mamer cabinet exit: fullscreen=%@", window?.styleMask.contains(.fullScreen) == true ? "yes" : "no")
-        // Leave the filter strip and search behind too: on re-entry A must
-        // launch the highlighted game, not activate a still-focused chip.
-        searchView.dismiss()
-        libraryVC.exitFilterMode()
-        releaseInputResources()
+        beginExit()
         // Leave the full-screen Space before hiding. Ordering out first
         // gets undone by AppKit mid-transition and the window reappears,
         // which forced a second Escape. Hide in windowDidExitFullScreen
@@ -318,14 +318,24 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         }
     }
 
+    /// Marks the exit started and drops the cabinet's UI state and input.
+    /// Shared by `exit()` and a full-screen exit AppKit started on its own.
+    private func beginExit() {
+        isExiting = true
+        NSLog("Mamer cabinet exit: fullscreen=%@", window?.styleMask.contains(.fullScreen) == true ? "yes" : "no")
+        // Leave the filter strip and search behind too: on re-entry A must
+        // launch the highlighted game, not activate a still-focused chip.
+        searchView.dismiss()
+        libraryVC.exitFilterMode()
+        releaseInputResources()
+    }
+
     /// The one teardown path shared by `exit()` and `tearDown()`: drops every
     /// input subscription and balances the cursor hide. Idempotent, so
     /// `tearDown()` after `exit()` (or twice) does not double-unhide.
     private func releaseInputResources() {
-        if cursorHidden {
-            NSCursor.unhide()
-            cursorHidden = false
-        }
+        cursorVisibility.setHidden(false)
+        removeMenuTrackingObservers()
         removeCursorObservers()
         if let escapeMonitor {
             NSEvent.removeMonitor(escapeMonitor)
@@ -370,6 +380,14 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
     // MARK: - NSWindowDelegate
 
+    /// Leaving full screen any other way (the window's full-screen button,
+    /// View > Exit Full Screen, Control-Command-F) leaves cabinet mode too,
+    /// back to the windowed library.
+    @objc func windowWillExitFullScreen(_ notification: Notification) {
+        guard !isExiting else { return }
+        beginExit()
+    }
+
     @objc func windowDidExitFullScreen(_ notification: Notification) {
         if isExiting {
             finishExit()
@@ -388,10 +406,55 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         guard cursorChangeToken == nil, cursorTriggerToken == nil else { return }
         cursorChangeToken = cursors.addChangeObserver { [weak self] in
             self?.overlay?.needsDisplay = true
+            self?.updateCursorVisibility()
         }
         cursorTriggerToken = cursors.addTriggerObserver { [weak self] cursor in
             self?.handleGunTrigger(cursor)
         }
+    }
+
+    /// Hides the cursor over the cabinet, shows it where the user reaches
+    /// for the menu bar or title bar controls, or while a menu is open.
+    /// Absolute-mouse guns re-reveal the OS cursor with every report, so a
+    /// kept hide is reasserted on each call.
+    private func updateCursorVisibility() {
+        guard !isExiting, let window, let screen = window.screen ?? NSScreen.main else { return }
+        let hide = CabinetCursorPolicy.shouldHide(
+            mouse: NSEvent.mouseLocation,
+            screenFrame: screen.frame,
+            revealBand: CabinetCursorPolicy.revealBand,
+            menuTracking: menuTracking
+        )
+        if hide, cursorVisibility.isHidden {
+            cursorVisibility.reassert()
+        } else {
+            cursorVisibility.setHidden(hide)
+        }
+    }
+
+    private func observeMenuTracking() {
+        guard menuTrackingObservers.isEmpty else { return }
+        let center = NotificationCenter.default
+        menuTrackingObservers = [
+            center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.menuTracking = true
+                    self?.updateCursorVisibility()
+                }
+            },
+            center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.menuTracking = false
+                    self?.updateCursorVisibility()
+                }
+            },
+        ]
+    }
+
+    private func removeMenuTrackingObservers() {
+        menuTrackingObservers.forEach(NotificationCenter.default.removeObserver)
+        menuTrackingObservers = []
+        menuTracking = false
     }
 
     private func removeCursorObservers() {
@@ -406,9 +469,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     }
 
     private func pollInput() {
-        // Absolute-mouse guns re-reveal the OS cursor with every report;
-        // re-assert the hide each tick so it stays gone in cabinet mode.
-        NSCursor.hide()
+        updateCursorVisibility()
         cursors.pollTriggers()
         overlay.cursorStates = cursors.cursors.map { calibrated($0) }
         pollGamepad()

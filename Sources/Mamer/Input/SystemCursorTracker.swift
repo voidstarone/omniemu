@@ -47,12 +47,6 @@ final class SystemCursorTracker {
         ]) { [weak self] event in
             guard let self else { return event }
             Task { @MainActor in
-                // Absolute-mouse guns reveal the OS cursor on every report,
-                // undoing the cabinet's NSCursor.hide(); re-assert while the
-                // cabinet window is active.
-                if self.window != nil {
-                    NSCursor.hide()
-                }
                 switch event.type {
                 case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
                     self.updatePosition()
