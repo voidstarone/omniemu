@@ -18,6 +18,12 @@ final class GameNamingTests: XCTestCase {
         XCTAssertNil(DiscNaming.region(in: "hotd"))
     }
 
+    func testShortRegionTagsReadAsRedumpRegions() {
+        XCTAssertEqual(DiscNaming.region(in: "BloodRayne (EU).chd"), "Europe")
+        XCTAssertEqual(DiscNaming.region(in: "God Hand (US).chd"), "USA")
+        XCTAssertEqual(DiscNaming.prettify("Devil May Cry (EU)"), "Devil May Cry")
+    }
+
     func testStripsBrowserDuplicateSuffix() {
         XCTAssertEqual(GameDefinition.duplicateStripped("hotd(1)"), "hotd")
         XCTAssertEqual(GameDefinition.duplicateStripped("hotd (1)"), "hotd")
@@ -47,6 +53,8 @@ final class GameNamingTests: XCTestCase {
 
     func testDiscNamingStripsExtendedRegionTags() {
         XCTAssertEqual(DiscNaming.prettify("Foo (Brazil)"), "Foo")
+        XCTAssertEqual(DiscNaming.prettify("Beyond Good & Evil HD [NPUB30394]"), "Beyond Good & Evil HD")
+        XCTAssertEqual(DiscNaming.prettify("Foo (SLUS-20915) (USA)"), "Foo")
         XCTAssertEqual(DiscNaming.prettify("Foo (Poland) (Disc 1)"), "Foo (Disc 1)")
     }
 

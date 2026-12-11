@@ -14,6 +14,8 @@ final class DiscMetadataReaderTests: XCTestCase {
         XCTAssertEqual(DiscSerial.fromFilename("Foo (SLUS-20915).iso"), "SLUS-20915")
         XCTAssertEqual(DiscSerial.fromFilename("Foo (SCES_123.45) (Disc 1).cue"), "SCES-12345")
         XCTAssertNil(DiscSerial.fromFilename("Foo (USA).iso"))
+        XCTAssertEqual(DiscSerial.fromFilename("Beyond Good & Evil HD [NPUB30394].iso"), "NPUB-30394")
+        XCTAssertNil(DiscSerial.fromFilename("ABCDE12345 Collection.iso"))
     }
 
     func testSerialFromBareFolderName() {

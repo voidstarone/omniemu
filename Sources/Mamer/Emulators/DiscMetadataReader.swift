@@ -16,9 +16,11 @@ protocol DiscMetadataReading: Sendable {
 
 /// One disc serial, e.g. "SLUS-20915".
 enum DiscSerial {
-    /// Serial embedded in a file name: "Foo (SLUS-20915).iso" -> "SLUS-20915".
+    /// Serial embedded in a file name: "Foo (SLUS-20915).iso" -> "SLUS-20915",
+    /// or a bare title id in a tag: "Foo [NPUB30394].iso" -> "NPUB-30394".
     static func fromFilename(_ name: String) -> String? {
         serial(in: name, matching: embeddedPattern, scope: .anywhere)
+            ?? serial(in: name, matching: taggedBarePattern, scope: .anywhere)
     }
 
     /// Serial from a bare string such as a folder name: "BCUS98128" ->
@@ -57,6 +59,9 @@ enum DiscSerial {
     /// Separated spelling inside longer text: "SLUS-20915", "SLUS_209.15".
     /// (Computed: `Regex` is not `Sendable`, so it cannot be a static let.)
     private static var embeddedPattern: SerialPattern { /([A-Z]{4})[_-](\d{3})[._-]?(\d{2})/ }
+    /// Undecorated spelling in brackets or parentheses: "[NPUB30394]".
+    /// Only in a tag: loose in a name, nine characters could be a word.
+    private static var taggedBarePattern: SerialPattern { /[\[(]([A-Z]{4})(\d{3})(\d{2})[\])]/ }
     /// Undecorated spelling: "BCUS98128".
     private static var barePattern: SerialPattern { /([A-Z]{4})(\d{3})(\d{2})/ }
     /// Any spelling, separators optional.
