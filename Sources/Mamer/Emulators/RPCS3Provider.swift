@@ -1,10 +1,11 @@
 import Foundation
 
-/// RPCS3 backend: scans directories for PS3 game folders (the folder name
-/// is the disc serial) and disc images. Titles come from each game's
-/// PARAM.SFO; the serial is always available from the folder name.
+/// RPCS3 backend: scans directories for PS3 game folders and disc images,
+/// a few folder levels deep, plus the games installed in RPCS3's own
+/// dev_hdd0. Titles come from each game's PARAM.SFO; the serial from the
+/// folder name or the SFO. Drags .pkg files into RPCS3's installer.
 @MainActor
-final class RPCS3Provider: EmulatorProvider {
+final class RPCS3Provider: PackageInstallingProvider {
     /// The console this backend produces; the filter sidebar and
     /// `ConsoleCatalog.configuredConsoles` read it, so the title lives here
     /// alone.
@@ -13,21 +14,36 @@ final class RPCS3Provider: EmulatorProvider {
     let id = BackendID.rpcs3
     let displayName: String
     let launcher: GameLauncher
+    let packageInstaller: PackageInstalling
+
+    /// How many folder levels below a media directory games are looked
+    /// for: archives often unpack to "<archive>/<game> (PS3)/<dump>".
+    nonisolated static let scanDepth = 3
 
     private let mediaDirectories: [MediaDirectoryConfig]
     private let mediaScanner: MediaScanning
     private let metadataReader: DiscMetadataReading
     private let fs: FileSystem
+    /// RPCS3's own storage; nil lists no installed games.
+    private let dataDirectory: RPCS3DataDirectory?
 
     init(
         config: EmulatorConfig,
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
-        metadataReader: DiscMetadataReading? = nil
+        metadataReader: DiscMetadataReading? = nil,
+        dataDirectory: RPCS3DataDirectory? = .macOSDefault(),
+        packageInstaller: PackageInstalling? = nil
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
         self.fs = fs
+        self.dataDirectory = dataDirectory
+        self.packageInstaller = packageInstaller ?? RPCS3PackageInstallerImpl(
+            executable: config.executable,
+            dataDirectory: dataDirectory ?? .macOSDefault(),
+            fs: fs
+        )
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "RPCS3",
@@ -42,7 +58,14 @@ final class RPCS3Provider: EmulatorProvider {
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
-        let source = Source(id: id, directories: mediaDirectories, scanner: mediaScanner, reader: metadataReader, fs: fs)
+        let source = Source(
+            id: id,
+            directories: mediaDirectories,
+            scanner: mediaScanner,
+            reader: metadataReader,
+            fs: fs,
+            installedGames: dataDirectory?.installedGamesDirectory
+        )
         // Every step here is disk (often network) I/O: run it off the main
         // actor so the UI stays responsive while the folders are walked.
         BackgroundDiskWork.run({ Self.buildGames(from: source) }, then: completion)
@@ -55,6 +78,7 @@ final class RPCS3Provider: EmulatorProvider {
         let scanner: MediaScanning
         let reader: DiscMetadataReading
         let fs: FileSystem
+        let installedGames: URL?
     }
 
     /// A folder is a game when it holds an EBOOT.BIN in one of the standard
@@ -70,8 +94,10 @@ final class RPCS3Provider: EmulatorProvider {
     }
 
     private nonisolated static func buildGames(from source: Source) -> [GameDefinition] {
-        let id = source.id
         let fs = source.fs
+        // Game folders hold thousands of data files; never walk into one
+        // looking for disc images or further games.
+        let subfolders = SubfolderScan(depth: scanDepth) { isGameFolder($0, fs: fs) }
         var games: [GameDefinition] = []
 
         // Disc images (RPCS3 mounts .iso directly).
@@ -79,56 +105,85 @@ final class RPCS3Provider: EmulatorProvider {
             directories: source.directories,
             extensions: ["iso"],
             label: "RPCS3",
-            directoryKind: "media"
+            directoryKind: "media",
+            subfolders: subfolders
         ) {
             let serial = source.reader.serial(in: media.url) ?? DiscSerial.fromFilename(media.name)
-            games.append(GameDefinition(
-                shortName: media.name,
-                title: DiscNaming.prettify(media.name),
-                year: nil,
-                publisher: nil,
-                systemKey: "\(id):\(Self.console.key)",
-                systemTitle: Self.console.title,
-                emulatorID: id,
-                mediaURL: media.url,
-                serial: serial,
-                consoleKey: Self.console.key,
-                consoleTitle: Self.console.title,
-                isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: media.name)
-            ))
+            games.append(game(source: source, media: media, title: DiscNaming.prettify(media.name), serial: serial))
         }
 
-        // Game folders; the folder name is the serial.
+        // Game folders (disc dumps and unpacked installs).
         for media in source.scanner.scanFolders(
             directories: source.directories,
             label: "RPCS3",
+            subfolders: subfolders,
             isGame: { isGameFolder($0, fs: fs) }
         ) {
-            let serial = DiscSerial.fromBare(media.name)
-            let sfo = sfoData(in: media.url, fs: fs)
-            let title: String
-            if let sfoTitle = sfo?.title, !sfoTitle.isEmpty {
-                title = DiscNaming.prettify(sfoTitle)
-            } else {
-                title = serial ?? DiscNaming.prettify(media.name)
-            }
-            games.append(GameDefinition(
-                shortName: media.name,
-                title: title,
-                year: nil,
-                publisher: nil,
-                systemKey: "\(id):\(Self.console.key)",
-                systemTitle: Self.console.title,
-                emulatorID: id,
-                mediaURL: media.url,
-                serial: serial,
-                consoleKey: Self.console.key,
-                consoleTitle: Self.console.title,
-                isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title)
-            ))
+            games.append(folderGame(source: source, media: media, sfo: sfoData(in: media.url, fs: fs)))
         }
 
+        games += installedGames(from: source)
         return games
+    }
+
+    /// Games installed in RPCS3's dev_hdd0/game. Only whole games (SFO
+    /// category "HG") list; updates and add-on data of disc games ("GD"
+    /// and data without a PARAM.SFO) share that folder but are not games.
+    private nonisolated static func installedGames(from source: Source) -> [GameDefinition] {
+        guard let folder = source.installedGames else { return [] }
+        let fs = source.fs
+        let directory = MediaDirectoryConfig(path: folder.path)
+        let entries = (try? fs.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+        return entries
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { url -> GameDefinition? in
+                guard
+                    isGameFolder(url, fs: fs),
+                    let sfo = sfoData(in: url, fs: fs),
+                    isInstalledGame(sfo)
+                else { return nil }
+                return folderGame(source: source, media: ScannedMedia(directory: directory, url: url), sfo: sfo)
+            }
+    }
+
+    /// Whether an installed title is a game rather than an update or data.
+    nonisolated static func isInstalledGame(_ sfo: ParamSFOData) -> Bool {
+        sfo.category == ParamSFOData.Category.hddGame
+    }
+
+    private nonisolated static func folderGame(source: Source, media: ScannedMedia, sfo: ParamSFOData?) -> GameDefinition {
+        let serial = DiscSerial.fromBare(media.name)
+            ?? sfo?.titleID.flatMap(DiscSerial.fromBare)
+            ?? DiscSerial.fromFilename(media.name)
+        let title: String
+        // SFO titles often carry trademark signs ("The Shoot™").
+        let sfoTitle = sfo?.title?
+            .replacingOccurrences(of: "™", with: "")
+            .replacingOccurrences(of: "®", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        if let sfoTitle, !sfoTitle.isEmpty {
+            title = DiscNaming.prettify(sfoTitle)
+        } else {
+            title = serial ?? DiscNaming.prettify(media.name)
+        }
+        return game(source: source, media: media, title: title, serial: serial)
+    }
+
+    private nonisolated static func game(source: Source, media: ScannedMedia, title: String, serial: String?) -> GameDefinition {
+        GameDefinition(
+            shortName: media.name,
+            title: title,
+            year: nil,
+            publisher: nil,
+            systemKey: "\(source.id):\(Self.console.key)",
+            systemTitle: Self.console.title,
+            emulatorID: source.id,
+            mediaURL: media.url,
+            serial: serial,
+            consoleKey: Self.console.key,
+            consoleTitle: Self.console.title,
+            isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title)
+        )
     }
 
     private nonisolated static func sfoData(in gameFolder: URL, fs: FileSystem) -> ParamSFOData? {

@@ -15,3 +15,10 @@ protocol EmulatorProvider: AnyObject {
     /// main actor.
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void)
 }
+
+/// A backend whose emulator installs packages (PS3 .pkg files) into its
+/// own storage; installed games then list through `loadGames`.
+@MainActor
+protocol PackageInstallingProvider: EmulatorProvider {
+    var packageInstaller: PackageInstalling { get }
+}

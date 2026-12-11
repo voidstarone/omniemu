@@ -101,7 +101,7 @@ final class PCSX2Provider: EmulatorProvider {
             extensions: discExtensions,
             label: "PCSX2",
             directoryKind: "media",
-            includeSubfolders: true
+            subfolders: .oneLevel
         )
         return CueSheet.droppingTracks(scanned, fs: fs).map { media in
             ScannedDisc(media: media, serial: serial(for: media, reader: reader, fs: fs))

@@ -90,7 +90,7 @@ final class DuckStationProvider: EmulatorProvider {
             extensions: discExtensions,
             label: "DuckStation",
             directoryKind: "media",
-            includeSubfolders: true
+            subfolders: .oneLevel
         )
         return CueSheet.droppingTracks(scanned, fs: fs).map { media in
             ScannedDisc(

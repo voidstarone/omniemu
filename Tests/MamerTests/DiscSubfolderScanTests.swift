@@ -20,7 +20,7 @@ final class DiscSubfolderScanTests: XCTestCase {
         let directories = [MediaDirectoryConfig(path: root.path)]
         let extensions: Set<String> = ["cue", "bin", "iso"]
 
-        let deep = scanner.scan(directories: directories, extensions: extensions, label: "t", directoryKind: "media", includeSubfolders: true)
+        let deep = scanner.scan(directories: directories, extensions: extensions, label: "t", directoryKind: "media", subfolders: .oneLevel)
         let games = CueSheet.droppingTracks(deep, fs: fs).map(\.url.lastPathComponent).sorted()
         XCTAssertEqual(games, ["Other.iso", "Time Crisis 2 (USA).cue"])
 

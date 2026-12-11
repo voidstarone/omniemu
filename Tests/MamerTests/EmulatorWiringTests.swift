@@ -50,12 +50,12 @@ private final class StubScanner: MediaScanning {
         extensions: Set<String>,
         label: String,
         directoryKind: String,
-        includeSubfolders: Bool
+        subfolders: SubfolderScan
     ) -> [ScannedMedia] {
         media
     }
 
-    func scanFolders(directories: [MediaDirectoryConfig], label: String, isGame: (URL) -> Bool) -> [ScannedMedia] {
+    func scanFolders(directories: [MediaDirectoryConfig], label: String, subfolders: SubfolderScan, isGame: (URL) -> Bool) -> [ScannedMedia] {
         []
     }
 }
