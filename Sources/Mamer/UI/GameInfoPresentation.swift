@@ -1,0 +1,108 @@
+import Foundation
+
+/// AppKit-free rules behind the Get Info panel's genre popup: which options
+/// it offers for a game's override and which one is selected.
+struct GameInfoGenreMenu: Equatable {
+    struct Option: Equatable {
+        let title: String
+        /// The genre stored in the override; nil is "Auto" (use metadata).
+        let genre: String?
+    }
+
+    let options: [Option]
+    let selectedIndex: Int
+
+    /// "Auto" first, then a "(custom)" entry when the override holds a genre
+    /// outside the known buckets, then every bucket in display order. The
+    /// override's genre is selected; no override selects "Auto".
+    init(overrideGenre: String?, buckets: [String] = GameGenre.allBuckets) {
+        var options = [Option(title: "Auto", genre: nil)]
+        if let custom = overrideGenre, !buckets.contains(custom) {
+            options.append(Option(title: "\(custom) (custom)", genre: custom))
+        }
+        options.append(contentsOf: buckets.map { Option(title: $0, genre: $0) })
+        self.options = options
+        if let overrideGenre, let index = options.firstIndex(where: { $0.genre == overrideGenre }) {
+            selectedIndex = index
+        } else {
+            selectedIndex = 0
+        }
+    }
+}
+
+/// AppKit-free copy shown in the Get Info panel.
+enum GameInfoText {
+    static func subtitle(for game: GameDefinition) -> String {
+        "\(game.systemTitle) · \(game.emulatorID)"
+    }
+
+    static func genreHint(for game: GameDefinition) -> String {
+        "Metadata: \(game.genre ?? "none")"
+    }
+
+    static func detectedControllers(_ kinds: Set<ControllerKind>) -> String {
+        "Detected: " + (
+            kinds.isEmpty
+                ? "none"
+                : kinds.map(\.label).sorted().joined(separator: ", ")
+        )
+    }
+
+    /// Empty text clears the year override.
+    static func yearOverride(fromText text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+/// AppKit-free rules for the Get Info panel's per-game MAME device rows.
+enum GameInfoDeviceMapping {
+    /// The controller kinds that get a device row, in display order. Only
+    /// arcade MAME games participate (software-list consoles carry their
+    /// own machine-specific port tags), and only for the mapped kinds the
+    /// game actually uses.
+    static func kinds(for game: GameDefinition) -> [ControllerKind] {
+        guard game.emulatorID == "mame", game.consoleKey == "arcade" else { return [] }
+        return MAMEMappingResolver.mappedKinds
+            .intersection(game.controllerKinds)
+            .sorted { $0.label < $1.label }
+    }
+
+    /// The assignment one edited row describes: nil when both fields are
+    /// empty (the game inherits the system-wide assignment again). Anything
+    /// else goes through the same pair validation as Preferences and throws
+    /// its `PreferencesModel.ValidationError`.
+    static func assignment(
+        for kind: ControllerKind,
+        player1Text: String,
+        player2Text: String
+    ) throws -> MAMEDeviceAssignment? {
+        let p1 = player1Text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let p2 = player2Text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !(p1.isEmpty && p2.isEmpty) else { return nil }
+
+        // Preferences validates the pair per controller kind; route this
+        // kind's pair through the shared draft.
+        guard kind == .lightGun || kind == .fightPad || kind == .gamepad else { return nil }
+        let draft = MAMEMappingDraft(
+            pairs: [kind: MAMEMappingDraft.Pair(player1: p1, player2: p2)]
+        )
+        let config = try PreferencesModel.mameMappingsConfig(draft: draft, existing: nil)
+        return config?.assignment(for: kind)
+    }
+
+    /// The game's mapping after one row was edited. Throws the shared
+    /// validation error and leaves the stored mapping untouched when the
+    /// pair is invalid.
+    static func updated(
+        _ mapping: MAMEGameMapping?,
+        kind: ControllerKind,
+        player1Text: String,
+        player2Text: String
+    ) throws -> MAMEGameMapping {
+        let edited = try assignment(for: kind, player1Text: player1Text, player2Text: player2Text)
+        var mapping = mapping ?? MAMEGameMapping()
+        mapping.set(edited, for: kind)
+        return mapping
+    }
+}

@@ -38,10 +38,11 @@ struct DetectedGun: Equatable, Sendable {
 /// devices open against the running game session. MultiCursorController
 /// owns the live input pipeline; this scanner only reads properties.
 enum GunScanner {
-    /// Enumerates HID devices whose vendor is RetroShooter's (0x0483) or
-    /// whose PID belongs to a MamerGunHID virtual device. Composite guns
-    /// expose one IOHIDDevice per interface; rows are deduplicated by USB
-    /// location so one physical gun is one row.
+    /// Enumerates the Generic Desktop HID devices and keeps those whose
+    /// product ID `GunModel` classifies (physical guns and MamerGunHID
+    /// virtual devices). There is no vendor check: the PID table alone
+    /// decides. Composite guns expose one IOHIDDevice per interface; rows
+    /// are deduplicated by USB location so one physical gun is one row.
     static func scan(
         players: [Int32: Int] = [:],
         dextActive: Bool = false
@@ -56,16 +57,17 @@ enum GunScanner {
 
         var seenLocations = Set<UInt64>()
         var results: [DetectedGun] = []
-        let devices = deviceSet.sorted { (productID(of: $0), name(of: $0)) < (productID(of: $1), name(of: $1)) }
+        let devices = deviceSet.sorted {
+            (IOHIDDeviceInfo.productID(of: $0), name(of: $0)) < (IOHIDDeviceInfo.productID(of: $1), name(of: $1))
+        }
         for device in devices {
-            let pid = productID(of: device)
+            let pid = IOHIDDeviceInfo.productID(of: device)
             let model = GunModel.classify(pid: pid)
-            // Virtual devices always list; physical rows need a
-            // RetroShooter PID, and unknown HIDs are skipped so keyboards
-            // and mice never pollute the gun list.
+            // Only PIDs GunModel knows list; unknown HIDs are skipped so
+            // keyboards and mice never pollute the gun list.
             if model == .unknown { continue }
             // Composite guns: keep the first interface per USB location.
-            if let location = locationID(of: device) {
+            if let location = IOHIDDeviceInfo.locationID(of: device) {
                 guard seenLocations.insert(location).inserted else { continue }
             }
             results.append(DetectedGun(
@@ -80,20 +82,9 @@ enum GunScanner {
         return results
     }
 
-    private static func productID(of device: IOHIDDevice) -> Int32 {
-        (IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber)?.int32Value ?? 0
-    }
-
+    /// Product name, with the placeholder the Controllers tab shows for an
+    /// unnamed device.
     private static func name(of device: IOHIDDevice) -> String {
-        (IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String) ?? "Unnamed device"
-    }
-
-    /// USB location of the physical device an interface belongs to;
-    /// identical across the interfaces of one composite device.
-    private static func locationID(of device: IOHIDDevice) -> UInt64? {
-        guard let number = IOHIDDeviceGetProperty(device, kIOHIDLocationIDKey as CFString) as? NSNumber else {
-            return nil
-        }
-        return number.uint64Value
+        IOHIDDeviceInfo.productName(of: device) ?? "Unnamed device"
     }
 }

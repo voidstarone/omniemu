@@ -7,6 +7,12 @@
 #include "MamerGunHIDVirtualDevice.h"
 #include "MamerGunRealDevice.h"
 
+// The descriptor bytes below encode the report ID
+// (kMamerGunVirtualInputReportID), the axis range
+// (kMamerGunVirtualAxisMax, 0xFF 0x0F) and the calibration feature
+// report ID (kMamerGunCalibrationReportID) literally; keep them in step
+// with MamerGunHIDShared.h.
+//
 // Absolute mouse, report ID 1, 6-byte input report:
 // [01, buttons(3) | pad(5), Xlo, Xhi, Ylo, Yhi], axes 0..4095.
 static const uint8_t kMouseDescriptor[] = {
@@ -151,6 +157,34 @@ static void appendDecimal(char * buffer, size_t capacity, uint32_t value)
     buffer[length] = '\0';
 }
 
+// Adds a 32-bit number / a string under `key`. The dictionary retains
+// the value, so the creation reference is dropped right away. A failed
+// allocation leaves the key unset, as before.
+static void setNumber(OSDictionary * dictionary, const char * key, uint64_t value)
+{
+    OSNumber * number = OSNumber::withNumber(value, 32);
+    if (number != nullptr) {
+        dictionary->setObject(key, number);
+    }
+    OSSafeReleaseNULL(number);
+}
+
+static void setString(OSDictionary * dictionary, const char * key, const char * value)
+{
+    OSString * string = OSString::withCString(value);
+    if (string != nullptr) {
+        dictionary->setObject(key, string);
+    }
+    OSSafeReleaseNULL(string);
+}
+
+// HID usages published for the virtual devices (Generic Desktop page).
+static constexpr uint64_t kUsagePageGenericDesktop = 1;
+static constexpr uint64_t kUsageMouse = 2;
+static constexpr uint64_t kUsageJoystick = 4;
+// Report interval in microseconds: 125 Hz.
+static constexpr uint64_t kReportIntervalMicroseconds = 8000;
+
 OSDictionary * MamerGunHIDVirtualDevice::newDeviceDescription()
 {
     uint32_t slot = ivars->slot;
@@ -158,39 +192,27 @@ OSDictionary * MamerGunHIDVirtualDevice::newDeviceDescription()
     bool isPad = (ivars->kind == MamerGunHIDKindPad);
     // The pad borrows the Xbox 360 wired VID/PID: SDL only honors the
     // "GamePad-N" player slot for that identity (see MamerGunHIDShared.h).
-    uint32_t vendorID = isPad ? 0x045E : 0x0483;
-    uint32_t productID = isPad ? 0x028E : (isMouse ? (0x6000 + slot) : (0x6010 + slot));
+    uint32_t vendorID = isPad ? kMamerGunPadVendorID : kMamerGunVirtualVendorID;
+    uint32_t productID = isPad ? kMamerGunPadProductID
+        : (isMouse ? (kMamerGunVirtualMouseProductIDBase + slot) : (kMamerGunVirtualStickProductIDBase + slot));
     // Mouse and joystick of one gun share a LocationID so Mamer's
     // composite-interface dedupe treats them as one physical gun. The pad
     // gets its own (0x0483001N): it is not part of the gun's composite,
     // and the swallow personality matches it by this exact value so a
     // real Xbox 360 controller is never swallowed.
-    uint32_t locationID = isPad ? (0x04830010 + slot) : (0x04830000 + slot);
+    uint32_t locationID = isPad ? (kMamerGunPadLocationIDBase + slot) : (kMamerGunVirtualLocationIDBase + slot);
 
     OSDictionary * description = OSDictionary::withCapacity(16);
     if (description == nullptr) {
         return nullptr;
     }
 
-    OSNumber * number = nullptr;
-    OSString * string = nullptr;
-    OSArray * pairs = nullptr;
+    uint64_t primaryUsage = isMouse ? kUsageMouse : kUsageJoystick;
 
-    number = OSNumber::withNumber((uint64_t)vendorID, 32);
-    if (number) description->setObject(kIOHIDVendorIDKey, number);
-    OSSafeReleaseNULL(number);
-
-    number = OSNumber::withNumber((uint64_t)productID, 32);
-    if (number) description->setObject(kIOHIDProductIDKey, number);
-    OSSafeReleaseNULL(number);
-
-    number = OSNumber::withNumber((uint64_t)locationID, 32);
-    if (number) description->setObject(kIOHIDLocationIDKey, number);
-    OSSafeReleaseNULL(number);
-
-    string = OSString::withCString("Mamer");
-    if (string) description->setObject(kIOHIDManufacturerKey, string);
-    OSSafeReleaseNULL(string);
+    setNumber(description, kIOHIDVendorIDKey, vendorID);
+    setNumber(description, kIOHIDProductIDKey, productID);
+    setNumber(description, kIOHIDLocationIDKey, locationID);
+    setString(description, kIOHIDManufacturerKey, "Mamer");
 
     // Pad product strings are exactly "GamePad-<n>": SDL parses that
     // number into the player index (n - 1).
@@ -199,25 +221,21 @@ OSDictionary * MamerGunHIDVirtualDevice::newDeviceDescription()
     const char * productName = isPad ? padName : ((slot == 1)
         ? (isMouse ? "Mamer Gun 1 Mouse" : "Mamer Gun 1 Stick")
         : (isMouse ? "Mamer Gun 2 Mouse" : "Mamer Gun 2 Stick"));
-    string = OSString::withCString(productName);
-    if (string) description->setObject(kIOHIDProductKey, string);
-    OSSafeReleaseNULL(string);
+    setString(description, kIOHIDProductKey, productName);
 
     const char * serial = (slot == 1)
         ? (isMouse ? "MamerGun1Mouse" : (isPad ? "MamerGun1Pad" : "MamerGun1Stick"))
         : (isMouse ? "MamerGun2Mouse" : (isPad ? "MamerGun2Pad" : "MamerGun2Stick"));
-    string = OSString::withCString(serial);
-    if (string) description->setObject(kIOHIDSerialNumberKey, string);
-    OSSafeReleaseNULL(string);
+    setString(description, kIOHIDSerialNumberKey, serial);
 
     // Pad only: pins the version SDL embeds in its GUID (0x0200, what
     // IOKit already reports for the sticks). It must stay nonzero: SDL
     // treats 045E:028E version 0 as Valve's own Steam virtual gamepad
     // and routes it differently. Mouse/stick keep the implicit value so
     // their existing GUIDs (DuckStation bindings) do not move.
-    number = OSNumber::withNumber((uint64_t)0x0200, 32);
-    if (number && isPad) description->setObject(kIOHIDVersionNumberKey, number);
-    OSSafeReleaseNULL(number);
+    if (isPad) {
+        setNumber(description, kIOHIDVersionNumberKey, kMamerGunPadVersionNumber);
+    }
 
     // Pad only: kIOHIDVirtualHIDevice ("HIDVirtualDevice") = true. SDL's
     // MFi backend asks GameController.framework about every 045E:028E
@@ -229,33 +247,27 @@ OSDictionary * MamerGunHIDVirtualDevice::newDeviceDescription()
         description->setObject("HIDVirtualDevice", kOSBooleanTrue);
     }
 
-    string = OSString::withCString("Virtual");
-    if (string) description->setObject(kIOHIDTransportKey, string);
-    OSSafeReleaseNULL(string);
+    setString(description, kIOHIDTransportKey, "Virtual");
+    setNumber(description, kIOHIDPrimaryUsagePageKey, kUsagePageGenericDesktop);
+    setNumber(description, kIOHIDPrimaryUsageKey, primaryUsage);
 
-    number = OSNumber::withNumber((uint64_t)1, 32); // Generic Desktop
-    if (number) description->setObject(kIOHIDPrimaryUsagePageKey, number);
-    OSSafeReleaseNULL(number);
-
-    number = OSNumber::withNumber((uint64_t)(isMouse ? 2 : 4), 32); // Mouse / Joystick
-    if (number) description->setObject(kIOHIDPrimaryUsageKey, number);
-    OSSafeReleaseNULL(number);
-
-    pairs = OSArray::withCapacity(2);
-    if (pairs) {
-        number = OSNumber::withNumber((uint64_t)1, 32);
-        if (number) pairs->setObject(number);
+    OSArray * pairs = OSArray::withCapacity(2);
+    if (pairs != nullptr) {
+        OSNumber * number = OSNumber::withNumber(kUsagePageGenericDesktop, 32);
+        if (number != nullptr) {
+            pairs->setObject(number);
+        }
         OSSafeReleaseNULL(number);
-        number = OSNumber::withNumber((uint64_t)(isMouse ? 2 : 4), 32);
-        if (number) pairs->setObject(number);
+        number = OSNumber::withNumber(primaryUsage, 32);
+        if (number != nullptr) {
+            pairs->setObject(number);
+        }
         OSSafeReleaseNULL(number);
         description->setObject(kIOHIDDeviceUsagePairsKey, pairs);
     }
     OSSafeReleaseNULL(pairs);
 
-    number = OSNumber::withNumber((uint64_t)8000, 32); // 125 Hz
-    if (number) description->setObject(kIOHIDReportIntervalKey, number);
-    OSSafeReleaseNULL(number);
+    setNumber(description, kIOHIDReportIntervalKey, kReportIntervalMicroseconds);
 
     // RegisterService from IOHIDDevice::start, never from handleStart.
     description->setObject("RegisterService", kOSBooleanTrue);
@@ -272,7 +284,9 @@ OSData * MamerGunHIDVirtualDevice::newReportDescriptor()
 }
 
 // Receives Mamer's calibration feature report on a stick or pad and
-// stores it for the slot. Other reports are accepted and ignored.
+// stores it for the slot. Other reports are accepted and ignored: the
+// request always completes with success, and the completed length is 0
+// unless a calibration payload was consumed.
 kern_return_t MamerGunHIDVirtualDevice::setReport(IOMemoryDescriptor * report,
                                                   IOHIDReportType reportType,
                                                   IOOptionBits options,
@@ -283,14 +297,33 @@ kern_return_t MamerGunHIDVirtualDevice::setReport(IOMemoryDescriptor * report,
     if (report != nullptr && reportType == kIOHIDReportTypeFeature &&
         (options & 0xFF) == kMamerGunCalibrationReportID && ivars->kind != MamerGunHIDKindMouse) {
         uint64_t reportLength = 0;
-        report->GetLength(&reportLength);
+        kern_return_t ret = report->GetLength(&reportLength);
+        if (ret != kIOReturnSuccess) {
+            os_log(OS_LOG_DEFAULT, "MamerGunHID: slot %u calibration report GetLength failed (%#x)", ivars->slot, ret);
+            reportLength = 0;
+        }
         IOMemoryMap * map = nullptr;
-        if (reportLength > 0 && report->CreateMapping(0, 0, 0, 0, 0, &map) == kIOReturnSuccess && map != nullptr) {
+        if (reportLength > 0) {
+            ret = report->CreateMapping(0, 0, 0, 0, 0, &map);
+            if (ret != kIOReturnSuccess || map == nullptr) {
+                os_log(OS_LOG_DEFAULT, "MamerGunHID: slot %u calibration report mapping failed (%#x)", ivars->slot, ret);
+            }
+        }
+        if (map != nullptr) {
             const uint8_t * bytes = reinterpret_cast<const uint8_t *>(map->GetAddress());
+            // Never read past the report or the mapping, whichever is
+            // shorter.
             uint64_t available = map->GetLength();
+            if (available > reportLength) {
+                available = reportLength;
+            }
+            if (bytes == nullptr) {
+                available = 0;
+            }
             // Accept the payload with or without the leading report ID.
-            uint64_t offset = (available >= 9 && bytes[0] == kMamerGunCalibrationReportID) ? 1 : 0;
-            if (available >= offset + 8) {
+            uint64_t offset = (available >= kMamerGunCalibrationReportSizeWithID &&
+                bytes[0] == kMamerGunCalibrationReportID) ? 1 : 0;
+            if (available >= offset + kMamerGunCalibrationPayloadSize) {
                 const uint8_t * p = bytes + offset;
                 MamerGunCalibration calibration;
                 calibration.xMin = (uint16_t)(p[0] | (p[1] << 8));
@@ -298,8 +331,13 @@ kern_return_t MamerGunHIDVirtualDevice::setReport(IOMemoryDescriptor * report,
                 calibration.yMin = (uint16_t)(p[4] | (p[5] << 8));
                 calibration.yMax = (uint16_t)(p[6] | (p[7] << 8));
                 calibration.valid = calibration.xMax > calibration.xMin && calibration.yMax > calibration.yMin;
+                // Stored under the registry lock; the mapping is only
+                // read here, on this device's queue.
                 MamerGunCalibrationSet(ivars->slot, calibration);
-                length = (uint32_t)(offset + 8);
+                length = (uint32_t)(offset + kMamerGunCalibrationPayloadSize);
+            } else {
+                os_log(OS_LOG_DEFAULT, "MamerGunHID: slot %u calibration report too short (%llu bytes); ignored",
+                    ivars->slot, available);
             }
             OSSafeReleaseNULL(map);
         }
@@ -309,4 +347,3 @@ kern_return_t MamerGunHIDVirtualDevice::setReport(IOMemoryDescriptor * report,
     }
     return kIOReturnSuccess;
 }
-

@@ -19,39 +19,19 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
 /// Persists per-game info overrides as JSON in Application Support.
 @MainActor
 final class GameInfoOverridesStore {
-    private let fileURL: URL
-    private let fs: FileSystem
-    private var overrides: [String: GameInfoOverrides] = [:]
+    private let file: JSONFileStore<[String: GameInfoOverrides]>
+    private var overrides: [String: GameInfoOverrides]
     private var observers = ObserverRegistry<Void>()
 
     init(paths: AppPaths = .defaultPaths(), fileURL: URL? = nil, fs: FileSystem = DefaultFileSystem()) {
-        self.fileURL = fileURL ?? paths.supportDirectory.appendingPathComponent("game-info.json")
-        self.fs = fs
-        guard fs.fileExists(atPath: self.fileURL.path) else { return }
-        do {
-            let data = try fs.readData(from: self.fileURL)
-            do {
-                overrides = try JSONDecoder().decode([String: GameInfoOverrides].self, from: data)
-                // Drop empty entries so the file never grows with no-ops.
-                let cleaned = overrides.filter { !$0.value.isEmpty }
-                if cleaned.count != overrides.count {
-                    overrides = cleaned
-                    persist()
-                }
-            } catch {
-                NSLog("GameInfoOverridesStore decode failed: %@", error.localizedDescription)
-                quarantineCorruptFile(data: data)
-            }
-        } catch {
-            NSLog("GameInfoOverridesStore read failed: %@", error.localizedDescription)
-            quarantineCorruptFile(data: nil)
-        }
-    }
-
-    /// Copies a corrupt overrides file aside before a later persist can
-    /// overwrite it, so the user's edits remain recoverable.
-    private func quarantineCorruptFile(data: Data?) {
-        CorruptFileQuarantine.quarantine(fileAt: fileURL, data: data, fs: fs)
+        let file = JSONFileStore<[String: GameInfoOverrides]>(
+            fileURL: fileURL ?? paths.supportDirectory.appendingPathComponent("game-info.json"),
+            fs: fs,
+            label: "GameInfoOverridesStore"
+        )
+        self.file = file
+        // Empty entries are dropped so the file never grows with no-ops.
+        overrides = file.load { $0.filter { !$0.value.isEmpty } } ?? [:]
     }
 
     @discardableResult
@@ -82,12 +62,6 @@ final class GameInfoOverridesStore {
     }
 
     private func persist() {
-        do {
-            try fs.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder.pretty.encode(overrides)
-            try fs.writeData(data, to: fileURL, options: .atomic)
-        } catch {
-            NSLog("GameInfoOverridesStore persist failed: %@", error.localizedDescription)
-        }
+        file.save(overrides)
     }
 }

@@ -54,23 +54,32 @@ enum MAMEInputListParser {
 /// `-seconds_to_run 1` stops the run right after startup, where the input
 /// listing already printed.
 enum MAMEInputProbe {
-    enum ProbeError: Error, LocalizedError {
+    enum ProbeError: Error, LocalizedError, Equatable {
         case failedToStart(String)
         case noOutput
+        /// MAME was still running at the deadline and was terminated.
+        case timedOut(TimeInterval)
+        /// MAME exited with a non-zero status (missing rom set, bad option).
+        case failed(status: Int32, output: String)
 
         var errorDescription: String? {
             switch self {
             case .failedToStart(let detail): return "MAME probe failed to start: \(detail)"
             case .noOutput: return "MAME probe produced no output"
+            case .timedOut(let seconds): return "MAME probe did not finish within \(Int(seconds)) seconds"
+            case .failed(let status, let output):
+                let detail = MAMEInputProbe.lastLine(of: output)
+                return "MAME probe exited with status \(status)" + (detail.isEmpty ? "" : ": \(detail)")
             }
         }
     }
 
-    static func run(executable: String, game: String) throws -> String {
-        let pipe = Pipe()
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = [
+    /// `-seconds_to_run 1` ends the run by itself; anything still running
+    /// after this long is wedged.
+    static let defaultTimeout: TimeInterval = 30
+
+    static func arguments(game: String) -> [String] {
+        [
             "-v", "-norc",
             "-seconds_to_run", "1",
             "-video", "none", "-sound", "none",
@@ -80,20 +89,44 @@ enum MAMEInputProbe {
             "-lightgunprovider", "iohid",
             game,
         ]
-        process.standardOutput = pipe
-        process.standardError = pipe
+    }
+
+    /// Blocking; call off the main thread. Throws when MAME cannot start,
+    /// overruns the deadline, exits non-zero or prints nothing — a failed
+    /// run must never be parsed as if it were a device listing.
+    static func run(
+        executable: String,
+        game: String,
+        runner: ProcessRunner = ProcessRunnerImpl(),
+        timeout: TimeInterval = defaultTimeout
+    ) throws -> String {
+        let request = ProcessRequest(
+            executable: executable,
+            arguments: arguments(game: game),
+            output: .capture,
+            mergesStandardError: true,
+            timeout: timeout
+        )
+        let result: ProcessResult
         do {
-            try process.run()
+            result = try runner.run(request)
         } catch {
             throw ProbeError.failedToStart(error.localizedDescription)
         }
-        // Drain before waiting: a child that fills the pipe buffer blocks
-        // forever on write, and waiting first would deadlock.
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard let output = String(data: data, encoding: .utf8), !output.isEmpty else {
+        let output = String(decoding: result.output, as: UTF8.self)
+        guard !result.timedOut else {
+            throw ProbeError.timedOut(timeout)
+        }
+        guard result.terminationStatus == 0 else {
+            throw ProbeError.failed(status: result.terminationStatus, output: output)
+        }
+        guard !output.isEmpty else {
             throw ProbeError.noOutput
         }
         return output
+    }
+
+    private static func lastLine(of output: String) -> String {
+        output.split(whereSeparator: \.isNewline).last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     }
 }

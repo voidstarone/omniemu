@@ -151,4 +151,64 @@ final class ArtworkResolverTests: XCTestCase {
         let resolver = makeResolver(FakeFS())
         XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "doesnotexist"))
     }
+
+    // MARK: - Invalidation
+
+    /// Regression: lookups cache under a key that includes the parent
+    /// fallback, but invalidation removed a key without it, so it never
+    /// matched and new artwork stayed invisible until relaunch.
+    func testInvalidateDropsCachedMissForPlainLookup() {
+        let fs = FakeFS()
+        let resolver = makeResolver(fs)
+        XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "pacman"))
+
+        fs.addFile("/art/pacman.png")
+        XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "pacman"), "the miss stays cached until invalidated")
+        resolver.invalidate(emulatorID: "mame", shortName: "pacman")
+
+        XCTAssertEqual(resolver.url(emulatorID: "mame", shortName: "pacman")?.path, "/art/pacman.png")
+    }
+
+    func testInvalidateDropsCachedMissForLookupWithParent() {
+        let fs = FakeFS()
+        let resolver = makeResolver(fs)
+        XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "puckman", parentShortName: "pacman"))
+
+        fs.addFile("/art/puckman.png")
+        resolver.invalidate(emulatorID: "mame", shortName: "puckman")
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "puckman", parentShortName: "pacman")?.path,
+            "/art/puckman.png"
+        )
+    }
+
+    func testInvalidatingParentRefreshesCloneLookup() {
+        let fs = FakeFS()
+        let resolver = makeResolver(fs)
+        XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "puckman", parentShortName: "pacman"))
+
+        fs.addFile("/art/pacman.png")
+        resolver.invalidate(emulatorID: "mame", shortName: "pacman")
+
+        XCTAssertEqual(
+            resolver.url(emulatorID: "mame", shortName: "puckman", parentShortName: "pacman")?.path,
+            "/art/pacman.png",
+            "a clone falls back to its parent, so new parent artwork must reach it"
+        )
+    }
+
+    func testInvalidateLeavesOtherGamesCached() {
+        let fs = FakeFS()
+        let resolver = makeResolver(fs, artworkDirs: ["mame": ["/art"], "pcsx2": ["/art"]])
+        XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "galaga"))
+        XCTAssertNil(resolver.url(emulatorID: "pcsx2", shortName: "pacman"))
+
+        fs.addFile("/art/galaga.png")
+        fs.addFile("/art/pacman.png")
+        resolver.invalidate(emulatorID: "mame", shortName: "pacman")
+
+        XCTAssertNil(resolver.url(emulatorID: "mame", shortName: "galaga"), "another game's entry is untouched")
+        XCTAssertNil(resolver.url(emulatorID: "pcsx2", shortName: "pacman"), "another emulator's entry is untouched")
+    }
 }

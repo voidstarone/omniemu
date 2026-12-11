@@ -7,39 +7,19 @@ import Foundation
 /// (launch) without reloading.
 @MainActor
 final class MAMEGameMappingStore {
-    private let fileURL: URL
-    private let fs: FileSystem
-    private var mappings: [String: MAMEGameMapping] = [:]
+    private let file: JSONFileStore<[String: MAMEGameMapping]>
+    private var mappings: [String: MAMEGameMapping]
     private var observers = ObserverRegistry<Void>()
 
     init(paths: AppPaths = .defaultPaths(), fileURL: URL? = nil, fs: FileSystem = DefaultFileSystem()) {
-        self.fileURL = fileURL ?? paths.supportDirectory.appendingPathComponent("mame-game-mappings.json")
-        self.fs = fs
-        guard fs.fileExists(atPath: self.fileURL.path) else { return }
-        do {
-            let data = try fs.readData(from: self.fileURL)
-            do {
-                mappings = try JSONDecoder().decode([String: MAMEGameMapping].self, from: data)
-                // Drop empty entries so the file never grows with no-ops.
-                let cleaned = mappings.filter { !$0.value.isEmpty }
-                if cleaned.count != mappings.count {
-                    mappings = cleaned
-                    persist()
-                }
-            } catch {
-                NSLog("MAMEGameMappingStore decode failed: %@", error.localizedDescription)
-                quarantineCorruptFile(data: data)
-            }
-        } catch {
-            NSLog("MAMEGameMappingStore read failed: %@", error.localizedDescription)
-            quarantineCorruptFile(data: nil)
-        }
-    }
-
-    /// Copies a corrupt store aside before a later persist can overwrite
-    /// it, so the user's edits remain recoverable.
-    private func quarantineCorruptFile(data: Data?) {
-        CorruptFileQuarantine.quarantine(fileAt: fileURL, data: data, fs: fs)
+        let file = JSONFileStore<[String: MAMEGameMapping]>(
+            fileURL: fileURL ?? paths.supportDirectory.appendingPathComponent("mame-game-mappings.json"),
+            fs: fs,
+            label: "MAMEGameMappingStore"
+        )
+        self.file = file
+        // Empty entries are dropped so the file never grows with no-ops.
+        mappings = file.load { $0.filter { !$0.value.isEmpty } } ?? [:]
     }
 
     @discardableResult
@@ -71,12 +51,6 @@ final class MAMEGameMappingStore {
     }
 
     private func persist() {
-        do {
-            try fs.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONEncoder.pretty.encode(mappings)
-            try fs.writeData(data, to: fileURL, options: .atomic)
-        } catch {
-            NSLog("MAMEGameMappingStore persist failed: %@", error.localizedDescription)
-        }
+        file.save(mappings)
     }
 }

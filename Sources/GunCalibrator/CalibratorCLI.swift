@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IOKit
 import OnGunCalibrationLib
 
 /// Standalone command line for the on-gun calibration, e.g.
@@ -85,13 +86,17 @@ enum CalibratorCLI {
     private static func retroShooterList() {
         for productID in RetroShooterCalibrationBackend.productIDs.sorted() {
             guard let service = try? RetroShooterUSBLocator.service(productID: productID) else { continue }
+            defer { IOObjectRelease(service) }
             print(String(format: "%04x:%04x  ", RetroShooterCalibrationBackend.vendorID, productID)
                 + RetroShooterUSBLocator.describe(service))
         }
     }
 
     private static func retroShooterProbe(productID: Int) throws {
-        let transport = try RetroShooterUSBTransportImpl(service: RetroShooterUSBLocator.service(productID: productID))
+        let service = try RetroShooterUSBLocator.service(productID: productID)
+        // The transport holds its own reference once it exists.
+        defer { IOObjectRelease(service) }
+        let transport = try RetroShooterUSBTransportImpl(service: service)
         func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined(separator: " ") }
         print("device descriptor:", hex(try transport.getDescriptor(type: 1, index: 0, languageID: 0, length: 18)))
         print("LANGIDs:", hex(try transport.getDescriptor(type: 3, index: 0, languageID: 0, length: 255)))

@@ -61,6 +61,67 @@ final class SetupWizardTests: XCTestCase {
         XCTAssertEqual(updatedAgain.disabledEmulatorIDs, ["pcsx2"])
     }
 
+    // MARK: - SetupSelection.choices
+
+    func testChoicesFollowTheCurrentCheckboxState() {
+        let detected: [(id: String, config: EmulatorConfig?)] = [
+            (id: "mame", config: Optional(emulator("mame"))),
+            (id: "pcsx2", config: Optional(emulator("pcsx2"))),
+            (id: "duckstation", config: nil),
+        ]
+
+        let choices = SetupSelection.choices(detected: detected, unchecked: ["pcsx2"])
+
+        XCTAssertEqual(choices.selected.map(\.id), ["mame"], "an unchecked emulator must not be saved")
+        XCTAssertEqual(choices.disabledIDs, ["pcsx2"], "only detected-and-unchecked backends are disabled")
+    }
+
+    func testChoicesKeepAReCheckedEmulator() {
+        let detected: [(id: String, config: EmulatorConfig?)] = [
+            (id: "mame", config: Optional(emulator("mame"))),
+            (id: "pcsx2", config: Optional(emulator("pcsx2"))),
+        ]
+
+        let choices = SetupSelection.choices(detected: detected, unchecked: [])
+
+        XCTAssertEqual(choices.selected.map(\.id), ["mame", "pcsx2"])
+        XCTAssertEqual(choices.disabledIDs, [])
+    }
+
+    // MARK: - Finishing
+
+    @MainActor
+    func testFailedSaveReportsTheErrorAndDoesNotComplete() {
+        let outcome = WizardOutcome()
+        let wizard = SetupWizardWindowController(
+            config: baseConfig(),
+            fs: WriteFailingFS(),
+            presentSaveFailure: { outcome.reported = $0 },
+            onComplete: { outcome.completed = $0 }
+        )
+
+        wizard.finish()
+
+        XCTAssertNotNil(outcome.reported, "the user must be told the setup was not saved")
+        XCTAssertNil(outcome.completed, "an unsaved setup must not be treated as finished")
+    }
+
+    @MainActor
+    func testSuccessfulSaveCompletesWithSetupMarkedDone() {
+        let outcome = WizardOutcome()
+        let wizard = SetupWizardWindowController(
+            config: baseConfig(),
+            fs: FakeFS(),
+            presentSaveFailure: { outcome.reported = $0 },
+            onComplete: { outcome.completed = $0 }
+        )
+
+        wizard.finish()
+
+        XCTAssertNil(outcome.reported)
+        XCTAssertEqual(outcome.completed?.setupCompleted, true)
+    }
+
     // MARK: - Legacy config decoding
 
     /// Configs written before the wizard existed have no setupCompleted key
@@ -99,4 +160,43 @@ final class SetupWizardTests: XCTestCase {
         func readData(from url: URL) throws -> Data { throw CocoaError(.fileReadNoSuchFile) }
         func writeData(_ data: Data, to url: URL, options: Data.WritingOptions) throws {}
     }
+}
+
+/// What the wizard reported back when Finish ran.
+@MainActor
+private final class WizardOutcome {
+    var completed: AppConfig?
+    var reported: Error?
+}
+
+/// In-memory FileSystem that holds nothing and refuses every write, for the
+/// "config could not be saved" paths.
+private final class WriteFailingFS: FileSystem, @unchecked Sendable {
+    var temporaryDirectory: URL { URL(fileURLWithPath: "/fake-fs/tmp", isDirectory: true) }
+
+    func fileExists(atPath path: String, isDirectory: UnsafeMutablePointer<ObjCBool>?) -> Bool { false }
+
+    func isExecutableFile(atPath path: String) -> Bool { false }
+
+    func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options: FileManager.DirectoryEnumerationOptions) throws -> [URL] {
+        []
+    }
+
+    func createDirectory(at url: URL, withIntermediateDirectories createIntermediates: Bool) throws {}
+
+    func removeItem(at url: URL) throws {}
+
+    func readData(from url: URL) throws -> Data {
+        throw CocoaError(.fileReadNoSuchFile)
+    }
+
+    func writeData(_ data: Data, to url: URL, options: Data.WritingOptions) throws {
+        throw CocoaError(.fileWriteNoPermission)
+    }
+
+    func createSymbolicLink(at url: URL, withDestinationURL destinationURL: URL) throws {
+        throw CocoaError(.fileWriteNoPermission)
+    }
+
+    func mountedVolumeRoots() -> Set<String> { [] }
 }

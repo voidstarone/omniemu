@@ -4,7 +4,7 @@ import AppKit
 /// One instance lives in the main window; a second instance can be hosted
 /// inside the cabinet. Both share the same GameLibrary.
 @MainActor
-final class LibraryViewController: GameGridViewController {
+final class LibraryViewController: GameGridViewController, LibrarySearchFocusing {
     private let sidebar = FilterSidebarView()
     private let scrollView = NSScrollView()
     private let statusLabel = NSTextField(labelWithString: "")
@@ -17,7 +17,13 @@ final class LibraryViewController: GameGridViewController {
     /// Retained while open so the panel survives beyond the menu action.
     private var infoPanel: GameInfoPanelController?
     private let gameMappings: MAMEGameMappingStore
-    private let systemMappings: MAMEMappingConfig
+    /// Supplies the current system-wide MAME assignments each time Get Info
+    /// is presented, so its placeholders follow Preferences saves. Defaults
+    /// to the value passed at init.
+    var systemMappingsProvider: () -> MAMEMappingConfig
+    /// Token for the artwork notification this class registers; removed in
+    /// `tearDown()`.
+    private var artworkObserver: (any NSObjectProtocol)?
 
     /// Opens (or refocuses) the Get Info panel for the selected game.
     @objc func showGameInfo(_ sender: Any?) {
@@ -26,7 +32,9 @@ final class LibraryViewController: GameGridViewController {
             infoPanel = GameInfoPanelController(
                 overrides: library.infoOverrides,
                 gameMappings: gameMappings,
-                systemMappings: systemMappings
+                systemMappingsProvider: { [weak self] in
+                    self?.systemMappingsProvider() ?? MAMEMappingConfig()
+                }
             )
         }
         infoPanel?.present(game: game)
@@ -37,12 +45,38 @@ final class LibraryViewController: GameGridViewController {
         favorites: FavoriteStore,
         artworkLoader: ArtworkImageLoader,
         gameMappings: MAMEGameMappingStore,
-        systemMappings: MAMEMappingConfig
+        systemMappings: MAMEMappingConfig,
+        systemMappingsProvider: (() -> MAMEMappingConfig)? = nil
     ) {
         self.gameMappings = gameMappings
-        self.systemMappings = systemMappings
+        if let systemMappingsProvider {
+            self.systemMappingsProvider = systemMappingsProvider
+        } else {
+            self.systemMappingsProvider = { systemMappings }
+        }
         super.init(library: library, favorites: favorites, artworkLoader: artworkLoader)
-        NotificationCenter.default.addObserver(self, selector: #selector(artworkArrived(_:)), name: .artworkDownloaded, object: nil)
+        artworkObserver = NotificationCenter.default.addObserver(
+            forName: .artworkDownloaded,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            // Only Sendable values cross into the main-actor call.
+            guard let emulator = note.userInfo?["emulator"] as? String,
+                  let name = note.userInfo?["name"] as? String else { return }
+            MainActor.assumeIsolated {
+                self?.artworkArrived(emulator: emulator, name: name)
+            }
+        }
+    }
+
+    /// Removes the artwork observer registered in `init`, then the base
+    /// class's own observers.
+    override func tearDown() {
+        if let artworkObserver {
+            NotificationCenter.default.removeObserver(artworkObserver)
+            self.artworkObserver = nil
+        }
+        super.tearDown()
     }
 
     required init?(coder: NSCoder) {
@@ -149,27 +183,23 @@ final class LibraryViewController: GameGridViewController {
 
     /// Reload only the cell whose artwork arrived; a full reloadData per
     /// downloaded image made the grid flash and drop selection.
-    @objc private func artworkArrived(_ note: Notification) {
-        guard let userInfo = note.userInfo,
-              let emulator = userInfo["emulator"] as? String,
-              let name = userInfo["name"] as? String,
-              let index = visibleGames.firstIndex(where: { $0.emulatorID == emulator && $0.shortName == name }) else {
+    private func artworkArrived(emulator: String, name: String) {
+        guard let index = visibleGames.firstIndex(where: { $0.emulatorID == emulator && $0.shortName == name }) else {
             return
         }
         collectionView.reloadItems(at: [IndexPath(item: index, section: 0)])
     }
 
     override func libraryDidChange() {
-        if library.isScanning && library.entries.isEmpty {
-            overlayLabel.stringValue = "Scanning game library…"
-            overlayLabel.isHidden = false
-        } else if library.entries.isEmpty {
-            overlayLabel.stringValue = "No games found. Add rom directories in config.plist."
-            overlayLabel.isHidden = false
-        } else {
-            // Cached entries stay visible while a background scan runs.
-            overlayLabel.isHidden = true
+        // Cached entries stay visible while a background scan runs.
+        let message = LibraryStatusLine.overlayMessage(
+            isScanning: library.isScanning,
+            isEmpty: library.entries.isEmpty
+        )
+        if let message {
+            overlayLabel.stringValue = message
         }
+        overlayLabel.isHidden = message == nil
         reloadSidebar()
         applyFilter()
     }
@@ -188,27 +218,24 @@ final class LibraryViewController: GameGridViewController {
 
     func applyFilter() {
         let previous = selectedGame
-        var filter = sidebar.filter
-        filter.search = sidebar.searchText
-        setVisibleGames(library.filtered(filter), restoringSelectionOf: previous)
-        countLabel.stringValue = "\(visibleGames.count) games"
-        updateStatus(selected: selectedGame)
+        setVisibleGames(library.filtered(sidebar.currentFilter), restoringSelectionOf: previous)
+        countLabel.stringValue = LibraryStatusLine.countText(visibleGames: visibleGames.count)
+        // Reloading can change or drop the selection without a delegate
+        // callback; go through the one selection hook so the status bar
+        // and `onSelectionChange` stay in step.
+        selectionDidChange()
     }
 
+    /// Renders the status bar, then lets the base class notify
+    /// `onSelectionChange` — the only place that callback fires from.
     override func selectionDidChange() {
-        updateStatus(selected: selectedGame)
+        renderStatus()
+        super.selectionDidChange()
     }
 
-    private func updateStatus(selected: GameDefinition?) {
-        if let selected {
-            var parts = [selected.title]
-            if let year = selected.year, !year.isEmpty { parts.append("(\(year))") }
-            if let pub = selected.publisher, !pub.isEmpty { parts.append(pub) }
-            statusLabel.stringValue = parts.joined(separator: "  ")
-        } else {
-            statusLabel.stringValue = library.isScanning ? "Scanning…" : "Select a game"
-        }
-        onSelectionChange?(selected)
+    /// Pure rendering of the status bar for the current selection.
+    private func renderStatus() {
+        statusLabel.stringValue = LibraryStatusLine.text(selected: selectedGame, isScanning: library.isScanning)
     }
 
     // MARK: - Actions
@@ -217,20 +244,16 @@ final class LibraryViewController: GameGridViewController {
         onCabinetToggle?()
     }
 
-    @objc private func gunModeToggled(_ sender: NSButton) {
-        lightGunMode = sender.state == .on
-    }
-
-    /// True when launches from this view should pass light gun config.
-    private(set) var lightGunMode = false
-
-    override var launchLightGuns: Bool { lightGunMode }
-
     @objc func launchSelectedGame(_ sender: Any?) {
         launchSelected()
     }
 
     @objc func toggleFavorite(_ sender: Any?) {
         toggleFavoriteSelected()
+    }
+
+    /// Library > Search: puts the keyboard in the sidebar's search field.
+    @objc func focusSearch(_ sender: Any?) {
+        sidebar.focusSearch()
     }
 }

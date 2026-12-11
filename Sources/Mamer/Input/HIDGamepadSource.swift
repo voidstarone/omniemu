@@ -20,29 +20,30 @@ import GunCalibrationLib
 final class HIDGamepadSource: GamepadSource {
     private final class DeviceRecord {
         let device: IOHIDDevice
-        var hatElement: IOHIDElement?
-        /// Generic Desktop d-pad usages: up/down/left/right = 0x90...0x93.
-        var dpadElements: [Int: IOHIDElement] = [:]
-        /// Button page (0x09) usages 1...16, keyed by usage number.
-        var buttonElements: [Int: IOHIDElement] = [:]
-        /// True when the device carries absolute pointer axes, marking it as
-        /// a cursor device MultiCursorController tracks. Such devices are
-        /// opened non-exclusively and their primary trigger (usage 1) is
-        /// not a gamepad button.
-        var hasAbsolutePointerAxes = false
+        let name: String
+        /// Which elements are the hat, d-pad and buttons. A device with
+        /// absolute pointer axes is a cursor device: opened
+        /// non-exclusively, and its primary trigger (usage 1) is not a
+        /// gamepad button.
+        let layout: GamepadElementLayout
+        /// Cookies of the routed elements. Cookies are unique per device,
+        /// not globally, so routing is scoped to this record instead of a
+        /// process-wide map (two identical pads share cookie values).
+        let elementCookies: Set<UInt32>
         var hatValue: Int = -1
         var dpadPressed: Set<Int> = []
         var buttons: Set<Int> = []
-        /// Cookies of the elements registered above. Cookies are unique per
-        /// device, not globally, so routing is scoped to this record instead
-        /// of a process-wide map (two identical pads share cookie values).
-        var elementCookies: Set<UInt32> = []
         /// Owns the device's open/close and callback lifecycle.
         var session: HIDDeviceSession<HIDGamepadSource>?
 
-        init(device: IOHIDDevice) {
+        init(device: IOHIDDevice, name: String, layout: GamepadElementLayout, elementCookies: Set<UInt32>) {
             self.device = device
+            self.name = name
+            self.layout = layout
+            self.elementCookies = elementCookies
         }
+
+        var hasHat: Bool { layout.hatIndex != nil }
     }
 
     /// Hat-switch positions per HID spec: 0 up, clockwise to 7 up-left,
@@ -67,7 +68,14 @@ final class HIDGamepadSource: GamepadSource {
         0x057E, // Nintendo
     ]
 
-    private var manager: IOHIDManager?
+    /// Every Generic Desktop device; `addDevice` keeps the ones with a hat
+    /// switch or d-pad. Lazy so the handlers can capture self after full
+    /// initialization.
+    private lazy var monitor = HIDDeviceMonitor(
+        matching: [kIOHIDDeviceUsagePageKey: 0x01],
+        onAttach: { [weak self] device in self?.addDevice(device) },
+        onDetach: { [weak self] device in self?.removeDevice(device) }
+    )
     private var devices: [UInt64: DeviceRecord] = [:]
     /// Skip the seized real guns in daemon mode (they already fail to
     /// open, but the log stays clean).
@@ -79,7 +87,6 @@ final class HIDGamepadSource: GamepadSource {
     /// Set once when a button transitions to pressed; consumed by
     /// `pollButtonPresses`.
     private var armedButtons: Set<Int> = []
-    private(set) var isAttached = false
 
     // MARK: - Lifecycle
 
@@ -87,153 +94,108 @@ final class HIDGamepadSource: GamepadSource {
     /// callbacks hold unretained contexts, and the device sessions must be
     /// closed while the source is still alive.
     func start() {
-        guard manager == nil else { return }
-        let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        let match: [String: Any] = [kIOHIDDeviceUsagePageKey: 0x01]
-        IOHIDManagerSetDeviceMatching(mgr, match as CFDictionary)
-
-        let context = Unmanaged.passUnretained(self).toOpaque()
-
-        IOHIDManagerRegisterDeviceMatchingCallback(mgr, { ctx, _, _, device in
-            guard let ctx else { return }
-            let source = Unmanaged<HIDGamepadSource>.fromOpaque(ctx).takeUnretainedValue()
-            Task { @MainActor in source.addDevice(device) }
-        }, context)
-
-        IOHIDManagerRegisterDeviceRemovalCallback(mgr, { ctx, _, _, device in
-            guard let ctx else { return }
-            let source = Unmanaged<HIDGamepadSource>.fromOpaque(ctx).takeUnretainedValue()
-            Task { @MainActor in source.removeDevice(device) }
-        }, context)
-
-        IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        let openResult = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
-        let matched = (IOHIDManagerCopyDevices(mgr) as? Set<IOHIDDevice>) ?? []
+        guard !monitor.isRunning else { return }
+        // A failed open is only logged: the monitor keeps running.
+        let openResult = monitor.start()
+        let matched = monitor.matchedDevices()
         NSLog("Mamer hid gamepad start: manager open=%#x matched=%d%@", openResult, matched.count,
               matched.map { " [" + (IOHIDDeviceInfo.productName(of: $0) ?? "?") + "]" }.joined())
-        manager = mgr
     }
 
     func stop() {
-        if let manager {
-            // Drop the unretained context before closing so a callback can
-            // never fire against a deallocated source.
-            IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
-            IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
-            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-        }
+        monitor.stop()
         // Devices were opened (and possibly seized) directly, so the manager
         // does not close them for us.
         for record in devices.values {
             closeDevice(record)
         }
-        manager = nil
         devices.removeAll()
         dpad = (0, 0)
         armedButtons.removeAll()
-        isAttached = false
     }
 
     // MARK: - Device attach/detach
 
+    /// Attach pipeline: identity check, element classification, open,
+    /// register. Each step logs its own outcome.
     private func addDevice(_ device: IOHIDDevice) {
-        guard manager != nil else { return }
         let id = IOHIDDeviceInfo.registryID(of: device)
-        guard devices[id] == nil else { return }
-        let pid = IOHIDDeviceInfo.productID(of: device)
-        // Virtual gun devices (MamerGunHID dext) must never be claimed as
-        // navigation pads: seizing the virtual joysticks would starve the
-        // emulators' SDL. Real guns join the exclusion in daemon mode so
-        // their failed open does not spam the log.
-        if GunModel.virtualPIDs.contains(pid) || (excludeRealGunPIDs && GunModel.seizedPIDs.contains(pid)) {
-            return
-        }
+        guard devices[id] == nil, shouldTrack(pid: IOHIDDeviceInfo.productID(of: device)) else { return }
         guard let elements = IOHIDDeviceCopyMatchingElements(device, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] else {
             return
         }
+        guard let record = parseElements(elements, of: device), openSession(for: record) else { return }
+        register(record, id: id)
+    }
 
-        let record = DeviceRecord(device: device)
-        var buttonCandidates: [(usage: Int, element: IOHIDElement)] = []
-        for element in elements {
-            let usagePage = IOHIDElementGetUsagePage(element)
-            let usage = Int(IOHIDElementGetUsage(element))
-            if usagePage == 0x01, usage == 0x39, record.hatElement == nil {
-                record.hatElement = element
-            } else if usagePage == 0x01, (0x90...0x93).contains(usage) {
-                record.dpadElements[usage] = element
-            } else if usagePage == 0x01, (usage == 0x30 || usage == 0x31) {
-                if IOHIDDeviceInfo.isAbsolute(element) {
-                    record.hasAbsolutePointerAxes = true
-                }
-            } else if usagePage == 0x09, (1...16).contains(usage) {
-                buttonCandidates.append((usage, element))
-            }
-        }
-        // The primary trigger of a cursor device fires through
-        // MultiCursorController; counting it here would map one gun pull to
-        // both A (launch selected) and the gun trigger (launch aimed-at
-        // game). Decided after the axis scan so descriptor ordering cannot
-        // matter.
-        for candidate in buttonCandidates where !(record.hasAbsolutePointerAxes && candidate.usage == 1) {
-            record.buttonElements[candidate.usage] = candidate.element
-        }
+    /// Virtual gun devices (MamerGunHID dext) must never be claimed as
+    /// navigation pads: seizing the virtual joysticks would starve the
+    /// emulators' SDL. Real guns join the exclusion in daemon mode so
+    /// their failed open does not spam the log.
+    private func shouldTrack(pid: Int32) -> Bool {
+        !(GunModel.virtualPIDs.contains(pid) || (excludeRealGunPIDs && GunModel.seizedPIDs.contains(pid)))
+    }
 
+    /// Classifies the device's elements and logs the candidate; nil for an
+    /// MFi-managed pad or a device without hat switch or d-pad.
+    private func parseElements(_ elements: [IOHIDElement], of device: IOHIDDevice) -> DeviceRecord? {
+        let descriptions = elements.map { HIDElementDescription($0) }
+        let layout = GamepadElementClassifier.layout(of: descriptions)
         let name = IOHIDDeviceInfo.productName(of: device) ?? "?"
         NSLog("Mamer hid gamepad candidate: %@ vid=%#06x pid=%#06x transport=%@ elements=%d hat=%@ dpad=%d buttons=%d",
               name, IOHIDDeviceInfo.vendorID(of: device), IOHIDDeviceInfo.productID(of: device), IOHIDDeviceInfo.transport(of: device) ?? "?",
-              elements.count, record.hatElement != nil ? "yes" : "no",
-              record.dpadElements.count, record.buttonElements.count)
+              elements.count, layout.hatIndex != nil ? "yes" : "no",
+              layout.dpadIndices.count, layout.buttonIndices.count)
 
         // Pads the Game Controller framework manages deliver no usable
         // button reports to raw HID clients; MFiGamepadSource owns them.
         if Self.mfiManagedVendorIDs.contains(IOHIDDeviceInfo.vendorID(of: device)) {
             NSLog("Mamer hid gamepad skip (MFi-managed): %@", name)
-            return
+            return nil
         }
+        guard layout.isGamepad else { return nil }
+        return DeviceRecord(device: device, name: name, layout: layout,
+                            elementCookies: Set(layout.routedElementIndices.map { descriptions[$0].cookie }))
+    }
 
-        // Only devices with a d-pad or hat switch are gamepads; this keeps
-        // light guns (buttons only) out of gamepad handling.
-        guard record.hatElement != nil || !record.dpadElements.isEmpty else { return }
-
-        // Sony pads in particular are claimed by Apple's Game Controller
-        // framework, so a plain open fails with kIOReturnExclusiveAccess
-        // and no input ever arrives. Seize the device; fall back to a
-        // non-exclusive open for devices that refuse it.
-        // Cursor devices (absolute-pointer guns, primary usage mouse or
-        // pointer) are an exception: MultiCursorController tracks them for
-        // aiming, and a seize would starve its input stream. Both sources
-        // share the device non-exclusively.
-        let primaryUsage = IOHIDDeviceInfo.primaryUsage(of: device)
-        let cursorDevice = record.hasAbsolutePointerAxes && (primaryUsage == 1 || primaryUsage == 2)
+    /// Seizes the device (falling back to a shared open for devices that
+    /// refuse it) unless it is a cursor device, which both sources share;
+    /// see `GamepadElementClassifier.shouldSeize`. False (logged) when no
+    /// open succeeded.
+    private func openSession(for record: DeviceRecord) -> Bool {
+        let device = record.device
         let session = HIDDeviceSession(device: device, owner: self) { owner, snapshot in
             owner.handleValue(device: device, snapshot: snapshot)
         }
+        let shouldSeize = GamepadElementClassifier.shouldSeize(
+            record.layout, primaryUsage: IOHIDDeviceInfo.primaryUsage(of: device))
         var openResult = kIOReturnError
         let seized: Bool
-        if cursorDevice {
-            openResult = session.open()
-            seized = false
-        } else {
+        if shouldSeize {
             openResult = session.open(options: IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
             seized = openResult == kIOReturnSuccess
             if !seized {
                 openResult = session.open()
             }
+        } else {
+            openResult = session.open()
+            seized = false
         }
         guard openResult == kIOReturnSuccess else {
-            NSLog("Mamer hid gamepad open failed (%#x, seize %@): %@", openResult, seized ? "ok" : "failed", name)
-            return
+            // Only the shared open can have failed last: either the seize
+            // was tried and refused first, or it was skipped on purpose.
+            NSLog("Mamer hid gamepad open failed (%#x, seize %@): %@", openResult,
+                  shouldSeize ? "failed" : "skipped for cursor device", record.name)
+            return false
         }
-        NSLog("Mamer hid gamepad open ok (seize=%@): %@", seized ? "yes" : "no", name)
-
+        NSLog("Mamer hid gamepad open ok (seize=%@): %@", seized ? "yes" : "no", record.name)
         record.session = session
-        devices[id] = record
-        if let hat = record.hatElement { record.elementCookies.insert(IOHIDElementGetCookie(hat)) }
-        for element in record.dpadElements.values { record.elementCookies.insert(IOHIDElementGetCookie(element)) }
-        for element in record.buttonElements.values { record.elementCookies.insert(IOHIDElementGetCookie(element)) }
+        return true
+    }
 
-        isAttached = true
-        NSLog("Mamer hid gamepad attached: %@", name)
+    private func register(_ record: DeviceRecord, id: UInt64) {
+        devices[id] = record
+        NSLog("Mamer hid gamepad attached: %@", record.name)
     }
 
     private func removeDevice(_ device: IOHIDDevice) {
@@ -244,7 +206,6 @@ final class HIDGamepadSource: GamepadSource {
               let record = devices.removeValue(forKey: id) else { return }
         closeDevice(record)
         rebuildDpad()
-        isAttached = !devices.isEmpty
         NSLog("Mamer hid gamepad removed: %@", IOHIDDeviceInfo.productName(of: device) ?? "?")
     }
 
@@ -291,7 +252,7 @@ final class HIDGamepadSource: GamepadSource {
         var x = 0
         var y = 0
         for record in devices.values {
-            if record.hatElement != nil {
+            if record.hasHat {
                 switch record.hatValue {
                 case HatPosition.upRight, HatPosition.right, HatPosition.downRight: x += 1
                 case HatPosition.downLeft, HatPosition.left, HatPosition.upLeft: x -= 1

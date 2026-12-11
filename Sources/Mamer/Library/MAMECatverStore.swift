@@ -12,6 +12,7 @@ final class MAMECatverStore {
     private let paths: AppPaths
     private let fs: FileSystem
     private let allowDownload: Bool
+    private let versionResolver: MAMEVersionResolver
     private var categoryCache: [String: String]?
 
     /// Canonical upstream copy, maintained for the current MAME releases.
@@ -21,12 +22,14 @@ final class MAMECatverStore {
         executable: String,
         paths: AppPaths = .defaultPaths(),
         fs: FileSystem = DefaultFileSystem(),
-        allowDownload: Bool = true
+        allowDownload: Bool = true,
+        versionResolver: MAMEVersionResolver = MAMEVersionResolver()
     ) {
         self.executable = executable
         self.paths = paths
         self.fs = fs
         self.allowDownload = allowDownload
+        self.versionResolver = versionResolver
     }
 
     /// Loads setname -> category pairs. Completion runs on the main actor.
@@ -39,12 +42,14 @@ final class MAMECatverStore {
         let fs = fs
         let cacheDir = paths.cacheDirectory
         let allow = allowDownload
+        let versionResolver = versionResolver
         Task.detached(priority: .userInitiated) {
             let result = await Self.loadCategories(
                 executable: exe,
                 cacheDirectory: cacheDir,
                 fs: fs,
-                allowDownload: allow
+                allowDownload: allow,
+                versionResolver: versionResolver
             )
             await MainActor.run {
                 if let result, !result.isEmpty {
@@ -55,17 +60,23 @@ final class MAMECatverStore {
         }
     }
 
-    /// Blocking; call off the main actor.
+    /// Blocking; call off the main actor. The cache is keyed on the MAME
+    /// version (same stamp as the machine cache); when the version cannot
+    /// be determined the cache is skipped in both directions rather than
+    /// shared under a placeholder key.
     nonisolated static func loadCategories(
         executable: String,
         cacheDirectory: URL,
         fs: FileSystem,
         allowDownload: Bool,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        versionResolver: MAMEVersionResolver = MAMEVersionResolver()
     ) async -> [String: String]? {
-        let version = MAMEMetadataStore.mameVersion(executable: executable)
-        let cacheURL = cacheDirectory.appendingPathComponent("catver-\(version).json")
-        if let cached = try? fs.readData(from: cacheURL),
+        let cacheURL = versionResolver.version(executable: executable).map {
+            cacheDirectory.appendingPathComponent("catver-\($0).json")
+        }
+        if let cacheURL,
+           let cached = try? fs.readData(from: cacheURL),
            let dict = try? JSONDecoder().decode([String: String].self, from: cached),
            !dict.isEmpty {
             return dict
@@ -94,8 +105,8 @@ final class MAMECatverStore {
             NSLog("MAMECatverStore: parsed no categories from catver.ini")
             return nil
         }
-        try? fs.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(categories) {
+        if let cacheURL, let data = try? JSONEncoder().encode(categories) {
+            try? fs.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
             try? fs.writeData(data, to: cacheURL, options: .atomic)
         }
         return categories

@@ -22,6 +22,7 @@ targets:
           - Info.plist
     dependencies:
       - target: SindenHelperLib
+      - target: GunIdentity
       - target: GunCalibrationLib
       - target: GunWatchdogLib
       - target: MamerGunHID
@@ -50,6 +51,19 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_HARDENED_RUNTIME: YES
 
+  # Gun hardware identity (vendor/product ids, virtual-device contract).
+  # Dependency-free; every binary that links a library importing it must
+  # also link it (static libraries do not link transitively).
+  GunIdentity:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/GunIdentity
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: GunIdentity
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
   SindenHelperLib:
     type: library.static
     platform: macOS
@@ -65,6 +79,8 @@ targets:
     platform: macOS
     sources:
       - Sources/GunCalibrationLib
+    dependencies:
+      - target: GunIdentity
     settings:
       base:
         PRODUCT_MODULE_NAME: GunCalibrationLib
@@ -76,6 +92,7 @@ targets:
     sources:
       - Sources/OnGunCalibrationLib
     dependencies:
+      - target: GunIdentity
       - sdk: IOKit.framework
     settings:
       base:
@@ -87,6 +104,8 @@ targets:
     platform: macOS
     sources:
       - Sources/GunWatchdogLib
+    dependencies:
+      - target: GunIdentity
     settings:
       base:
         PRODUCT_MODULE_NAME: GunWatchdogLib
@@ -100,6 +119,7 @@ targets:
         excludes:
           - com.tlee.Mamer.gunwatchdog.plist
     dependencies:
+      - target: GunIdentity
       - target: GunWatchdogLib
     settings:
       base:
@@ -114,6 +134,7 @@ targets:
     sources:
       - Sources/GunCalibrator
     dependencies:
+      - target: GunIdentity
       - target: GunCalibrationLib
       - target: OnGunCalibrationLib
     settings:
@@ -128,6 +149,7 @@ targets:
     sources:
       - Sources/GunButtonProbe
     dependencies:
+      - target: GunIdentity
       - target: GunCalibrationLib
     settings:
       base:
@@ -185,6 +207,7 @@ targets:
     dependencies:
       - target: Mamer
       - target: SindenHelperLib
+      - target: GunIdentity
       - target: GunCalibrationLib
       - target: OnGunCalibrationLib
       - target: GunWatchdogLib
@@ -225,6 +248,7 @@ schemes:
         SindenHelperTests: [test]
     run:
       config: Release
+      executable: Mamer
     test:
       config: Debug
       targets:

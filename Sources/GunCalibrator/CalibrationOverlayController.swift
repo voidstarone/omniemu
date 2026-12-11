@@ -31,7 +31,8 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     private var seenPIDs: Set<Int32> = []
     /// Guns whose turn was skipped with the side button in this showing.
     private var skippedPIDs: Set<Int32> = []
-    private var completedPIDs: Set<Int32> = []
+    /// Guns whose calibration was saved in this showing.
+    private var round = OnGunCalibrationRound()
     private var active: ActiveRun?
     private var timeout: Task<Void, Never>?
     /// True while the backend's "saving" screen is up; triggers are ignored.
@@ -43,8 +44,9 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     private var crosshairs: [Int32: (x: Double, y: Double)] = [:]
     /// Called after the overlay hides (Esc); the standalone CLI exits here.
     var onDismiss: (() -> Void)?
-    /// True once any gun saved a calibration in this process.
-    var savedAny: Bool { !completedPIDs.isEmpty }
+    /// True once any gun saved a calibration in the current showing; a
+    /// gun whose save failed does not count.
+    var savedAny: Bool { round.savedAny }
 
     init(registry: OnGunCalibrationRegistry = .standard()) {
         self.registry = registry
@@ -102,7 +104,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         // Every showing is a fresh round: the helper process outlives the
         // window, so guns finished last time must be offered again.
         skippedPIDs = []
-        completedPIDs = []
+        round = OnGunCalibrationRound()
         updateState()
         window.setFrame(screenFrame(), display: true)
         NSApp.activate()
@@ -146,7 +148,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             recordShot(active)
             return
         }
-        guard !completedPIDs.contains(pid) else {
+        guard !round.isCompleted(pid) else {
             NSLog("Mamer calibrator: %@ already calibrated, trigger ignored", label)
             return
         }
@@ -229,16 +231,21 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(timing.saveDelay * 1_000_000_000))
             guard let self else { return }
+            let saved: Bool
             do {
                 try run.session.save()
+                saved = true
                 NSLog("Mamer calibrator: %@ calibration saved on the gun", run.label)
             } catch {
+                saved = false
                 NSLog("Mamer calibrator: %@ save failed: %@", run.label, "\(error)")
-                self.failure = "\(run.label): saving failed (\(error))."
+                self.failure = "\(run.label): saving failed (\(error)). Nothing was saved — shoot the bullseye to try again."
             }
             try? await Task.sleep(nanoseconds: UInt64(timing.savingDisplay * 1_000_000_000))
             self.saving = false
-            self.completedPIDs.insert(run.pid)
+            // Only a successful save counts: a failed gun stays uncalibrated
+            // (its turn comes up again) and never reports a saved round.
+            self.round.runEnded(pid: run.pid, saved: saved)
             self.active = nil
             self.updateState()
         }
@@ -277,7 +284,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
 
     /// Whose turn it is: supported guns not yet calibrated, player 1 first.
     private func nextPID() -> Int32? {
-        seenPIDs.subtracting(completedPIDs).subtracting(skippedPIDs)
+        seenPIDs.subtracting(round.completedPIDs).subtracting(skippedPIDs)
             .filter(isSupported)
             .min { (theme(for: $0).player ?? 99, $0) < (theme(for: $1).player ?? 99, $1) }
     }
@@ -347,7 +354,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         // Per-gun status, coloured by player.
         for pid in seenPIDs.sorted(by: { (theme(for: $0).player ?? 99, $0) < (theme(for: $1).player ?? 99, $1) }) {
             let theme = theme(for: pid)
-            let status = completedPIDs.contains(pid) ? "calibrated"
+            let status = round.isCompleted(pid) ? "calibrated"
                 : skippedPIDs.contains(pid) ? "skipped"
                 : active?.pid == pid ? "calibrating"
                 : isSupported(pid) ? "waiting" : "not supported (other gun models need their own calibration)"
@@ -523,7 +530,15 @@ final class GunTriggerMonitor {
         }
     }
 
-    private var manager: IOHIDManager?
+    /// Every Generic Desktop device; `addDevice` keeps the ones whose PID
+    /// `GunModel` classifies as a physical gun. A failed open is ignored
+    /// and the monitor keeps running. Lazy so the handlers can capture
+    /// self after full initialization.
+    private lazy var hidMonitor = HIDDeviceMonitor(
+        matching: [kIOHIDDeviceUsagePageKey: 0x01],
+        onAttach: { [weak self] device in self?.addDevice(device) },
+        onDetach: { [weak self] device in self?.removeDevice(device) }
+    )
     private var records: [Record] = []
     private var labels: [Int32: String] = [:]
     private var vendors: [Int32: Int] = [:]
@@ -538,48 +553,30 @@ final class GunTriggerMonitor {
     var onGunSeen: ((Int32, String) -> Void)?
 
     func start() {
-        guard manager == nil else { return }
-        let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        IOHIDManagerSetDeviceMatching(mgr, [kIOHIDDeviceUsagePageKey: 0x01] as CFDictionary)
-
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        IOHIDManagerRegisterDeviceMatchingCallback(mgr, { ctx, _, _, device in
-            guard let ctx else { return }
-            let monitor = Unmanaged<GunTriggerMonitor>.fromOpaque(ctx).takeUnretainedValue()
-            Task { @MainActor in monitor.addDevice(device) }
-        }, context)
-        IOHIDManagerRegisterDeviceRemovalCallback(mgr, { ctx, _, _, device in
-            guard let ctx else { return }
-            let monitor = Unmanaged<GunTriggerMonitor>.fromOpaque(ctx).takeUnretainedValue()
-            Task { @MainActor in monitor.removeDevice(device) }
-        }, context)
-        IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
-        manager = mgr
+        hidMonitor.start()
     }
 
     /// Owners must call `stop()` before releasing the monitor: the HID
     /// callbacks hold an unretained context and the device sessions must
     /// be closed while the monitor is still alive.
     func stop() {
-        guard let manager else { return }
-        IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
-        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
-        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        guard hidMonitor.isRunning else { return }
+        hidMonitor.stop()
         for record in records {
             record.session?.close()
             record.session = nil
         }
         records.removeAll()
-        self.manager = nil
     }
 
     private func addDevice(_ device: IOHIDDevice) {
-        guard manager != nil else { return }
         let pid = IOHIDDeviceInfo.productID(of: device)
-        // Only physical light guns get monitored; keyboards and mice
-        // attached to the gun enumerate as separate devices but their
-        // triggers are not gun triggers.
+        // The filter is PID-only: every Generic Desktop interface of a
+        // physical gun (mouse, joystick, keyboard) carries the gun's PID
+        // and is opened, while virtual devices and unrelated keyboards
+        // and mice are skipped. No USB-location dedupe: a composite gun
+        // whose interfaces all report button 1 would raise one trigger
+        // per interface (unverified on hardware).
         guard GunModel.classify(pid: pid).isPhysicalGun else { return }
         guard !records.contains(where: { $0.device === device }) else { return }
         let name = IOHIDDeviceInfo.productName(of: device) ?? ""

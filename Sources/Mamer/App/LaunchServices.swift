@@ -1,0 +1,316 @@
+import AppKit
+import GunCalibrationLib
+import GunWatchdogLib
+
+/// Everything the app builds once setup is complete. Exists only after
+/// launch, so nothing can reach a collaborator before it is built.
+struct LaunchServices {
+    /// The config these services were built from. Settings captured here
+    /// that a later Preferences save changes are reported as unapplied.
+    let launchConfig: AppConfig
+    let library: GameLibrary
+    let artwork: ArtworkServices
+    let launchService: GameLaunchService
+    let cursors: MultiCursorController
+    /// Retained so the system extension request keeps its delegate.
+    let gunDaemon: GunDaemonClient?
+    /// Nil when the virtual-HID pipeline is off (nothing was registered).
+    let gunWatchdogStatus: GunWatchdogStatus?
+    let gunSerial: GunSerialController
+    let libraryController: LibraryViewController
+    let mainWindowController: MainWindowController
+    let cabinetController: CabinetWindowController
+    let gameSession: GameSessionCoordinator
+    let aimCalibration: AimCalibrationFlow
+    let volumePrompt: LibraryVolumePrompt
+
+    /// Never leave an emulator running after Mamer quits. Querying the
+    /// launchers covers both the library window path and cabinet mode.
+    @MainActor
+    func terminateRunningGames() {
+        for launcher in library.activeLaunchers {
+            launcher.terminate()
+        }
+    }
+
+    /// Explicit teardown: controllers must not remove observers from deinit
+    /// because that would require hopping back to the main actor.
+    @MainActor
+    func tearDownControllers() {
+        libraryController.tearDown()
+        cabinetController.tearDown()
+    }
+}
+
+/// Composition root: builds `LaunchServices` from the config in named
+/// steps, in the order their side effects must happen (recoil and the
+/// Sinden helper first, the gun pipeline before the cursors start, windows
+/// last). Showing the windows and the first scan are the caller's next
+/// step.
+@MainActor
+struct LaunchServicesFactory {
+    /// What the services ask of the app once running.
+    struct Hooks {
+        /// The current config (Preferences can replace it after launch).
+        let currentConfig: @MainActor () -> AppConfig?
+        /// Cabinet toggle from the library window and its toolbar.
+        let toggleCabinet: @MainActor () -> Void
+        /// Cabinet-mode Sinden toggle; returns the new state.
+        let toggleSindenMode: @MainActor () -> Bool?
+        let aimCalibration: AimCalibrationFlow.Hooks
+    }
+
+    let config: AppConfig
+    let recoil: RecoilCoordinator
+    let sinden: SindenModeCoordinator
+    let watchdog: GunWatchdogService
+    let aimCorrectionSync: GunAimCorrectionSyncing
+    let hooks: Hooks
+
+    func make() -> LaunchServices {
+        // Recoil feedback is live from app launch.
+        recoil.start(with: config)
+        // Sinden border: light gun games get the tracking border while the
+        // mode is on.
+        sinden.start(with: config)
+
+        let stores = makeStores()
+        let library = makeLibrary(stores)
+        let artwork = ArtworkServices(config: config)
+        let launchService = GameLaunchService(library: library)
+
+        let cursors = makeCursors()
+        let gunPipeline = startGunPipeline()
+        cursors.start()
+        let gunSerial = makeGunSerial(feedingFrom: cursors)
+
+        let libraryController = makeLibraryController(library: library, stores: stores, artwork: artwork, launchService: launchService)
+        let mainWindowController = makeMainWindow(libraryController)
+        let cabinetController = makeCabinet(
+            library: library,
+            favorites: stores.favorites,
+            artwork: artwork,
+            launchService: launchService,
+            cursors: cursors,
+            mainWindowController: mainWindowController
+        )
+
+        let gameSession = GameSessionCoordinator(
+            aimCorrectionSync: aimCorrectionSync,
+            currentConfig: hooks.currentConfig,
+            gunSerial: gunSerial,
+            sinden: sinden,
+            mainWindowController: mainWindowController,
+            cabinetController: cabinetController
+        )
+        gameSession.attach(to: launchService)
+
+        return LaunchServices(
+            launchConfig: config,
+            library: library,
+            artwork: artwork,
+            launchService: launchService,
+            cursors: cursors,
+            gunDaemon: gunPipeline.daemon,
+            gunWatchdogStatus: gunPipeline.watchdogStatus,
+            gunSerial: gunSerial,
+            libraryController: libraryController,
+            mainWindowController: mainWindowController,
+            cabinetController: cabinetController,
+            gameSession: gameSession,
+            aimCalibration: AimCalibrationFlow(cursors: cursors, gunSerial: gunSerial, hooks: hooks.aimCalibration),
+            volumePrompt: makeVolumePrompt(library: library)
+        )
+    }
+
+    // MARK: - Library
+
+    private struct Stores {
+        let favorites: FavoriteStore
+        let infoOverrides: GameInfoOverridesStore
+        /// Shared between the MAME provider (launch-time ctrlr generation)
+        /// and the Get Info panel (editor), so per-game edits reach the
+        /// next launch without reloading anything.
+        let gameMappings: MAMEGameMappingStore
+    }
+
+    private func makeStores() -> Stores {
+        let favorites = FavoriteStore(paths: config.paths)
+        let infoOverrides = GameInfoOverridesStore(paths: config.paths)
+        let gameMappings = MAMEGameMappingStore(paths: config.paths)
+        return Stores(favorites: favorites, infoOverrides: infoOverrides, gameMappings: gameMappings)
+    }
+
+    private func makeLibrary(_ stores: Stores) -> GameLibrary {
+        GameLibrary(
+            providers: makeProviders(gameMappings: stores.gameMappings),
+            favorites: stores.favorites,
+            infoOverrides: stores.infoOverrides,
+            repository: makeLibraryRepository(),
+            configuredConsoles: configuredConsoles()
+        )
+    }
+
+    private func makeLibraryRepository() -> LibraryRepository {
+        let fs = DefaultFileSystem()
+        let repository = SQLiteLibraryRepository.openOrRecover(at: config.paths.libraryDatabase, fs: fs)
+        LibraryRepositoryMigration.importLegacy(
+            from: JSONLibraryRepository(fileURL: config.paths.legacyLibraryCache, fs: fs),
+            into: repository,
+            fs: fs
+        )
+        return repository
+    }
+
+    private func makeProviders(gameMappings: MAMEGameMappingStore) -> [EmulatorProvider] {
+        let recoilOutput = AppConfigChanges.recoil(config).enabled
+        return config.availableEmulators().compactMap {
+            EmulatorProviderFactory.make(
+                config: $0,
+                dependencies: EmulatorProviderFactory.Dependencies(
+                    recoilOutput: recoilOutput,
+                    paths: config.paths,
+                    // catver.ini is metadata (arcade genres), not artwork;
+                    // fetch it even when artwork downloads are off.
+                    allowCategoryDownload: true,
+                    mameMappings: config.mameMappings,
+                    gunCalibration: config.gunCalibration,
+                    gameMappings: gameMappings,
+                    reaperBindings: config.reaperBindings
+                )
+            )
+        }
+    }
+
+    /// Every console a configured emulator can produce, so the sidebar lists
+    /// set-up consoles even before any games scan for them.
+    private func configuredConsoles() -> [ConsoleCatalog.Console] {
+        config.emulators.flatMap { emulator in
+            ConsoleCatalog.configuredConsoles(
+                emulatorID: emulator.id,
+                softwareListMachines: emulator.mediaDirectories.compactMap(\.group),
+                hasArcadeDirectories: emulator.mediaDirectories.contains { $0.group == nil }
+            )
+        }
+    }
+
+    private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
+        let currentConfig = hooks.currentConfig
+        return LibraryVolumePrompt(library: library, paths: config.paths) {
+            currentConfig()?.emulators ?? []
+        }
+    }
+
+    // MARK: - Guns
+
+    private func makeCursors() -> MultiCursorController {
+        MultiCursorController(
+            playerStore: GunPlayerStore(directory: config.paths.supportDirectory),
+            pinSystemCursor: config.pinSystemCursor,
+            ignoreRealGunPIDs: config.gunDaemonEnabled
+        )
+    }
+
+    private struct GunPipeline {
+        let daemon: GunDaemonClient?
+        let watchdogStatus: GunWatchdogStatus?
+    }
+
+    private func startGunPipeline() -> GunPipeline {
+        // Mirror the explicit cursor-control opt-in into the flag file the
+        // gun watchdog daemon watches. The daemon allows the gunwarp cursor
+        // tool only while this is on AND a gun is plugged in.
+        GunCursorFlagStore.sync(enabled: config.gunDaemonEnabled && config.gunCursorEnabled)
+        guard config.gunDaemonEnabled else {
+            return GunPipeline(daemon: nil, watchdogStatus: nil)
+        }
+        // Virtual-HID pipeline: the MamerGunHID extension claims the real
+        // guns and publishes virtual devices in their place.
+        let daemon = GunDaemonClient()
+        daemon.start()
+        // The watchdog daemon kills the scratch gunwarp cursor tool the
+        // moment the opt-in is off or the last gun is unplugged.
+        let watchdogStatus = watchdog.registerIfNeeded()
+        return GunPipeline(daemon: daemon, watchdogStatus: watchdogStatus)
+    }
+
+    /// Idle gun LED display: the side LEDs show the gun's player number, and
+    /// every trigger pull replays the fire command (animation + back to the
+    /// player count). Games and calibration suspend it so their own feedback
+    /// owns the serial ports. Player assignment is product identity
+    /// (0x5750 -> P1), the same rule as the dext slot map.
+    private func makeGunSerial(feedingFrom cursors: MultiCursorController) -> GunSerialController {
+        let gunSerial = GunSerialController(
+            playerForPID: { pid in GunModel.productPlayer(pid: pid) }
+        )
+        cursors.onGunAttached = { gunSerial.gunAttached($0) }
+        cursors.onGunDetached = { gunSerial.gunDetached($0) }
+        cursors.onGunTriggerPressed = { gunSerial.triggerPulled($0) }
+        return gunSerial
+    }
+
+    // MARK: - Windows
+
+    private func makeLibraryController(
+        library: GameLibrary,
+        stores: Stores,
+        artwork: ArtworkServices,
+        launchService: GameLaunchService
+    ) -> LibraryViewController {
+        let libraryController = LibraryViewController(
+            library: library,
+            favorites: stores.favorites,
+            artworkLoader: artwork.loader,
+            gameMappings: stores.gameMappings,
+            systemMappings: config.mameMappings ?? MAMEMappingConfig()
+        )
+        libraryController.onLaunch = { [weak launchService] game, lightGuns in
+            _ = launchService?.launch(game, lightGuns: lightGuns, context: .desktop)
+        }
+        let toggleCabinet = hooks.toggleCabinet
+        libraryController.onCabinetToggle = { toggleCabinet() }
+        return libraryController
+    }
+
+    private func makeMainWindow(_ libraryController: LibraryViewController) -> MainWindowController {
+        let main = MainWindowController(libraryVC: libraryController)
+        let toggleCabinet = hooks.toggleCabinet
+        main.onCabinetToggle = { toggleCabinet() }
+        return main
+    }
+
+    private func makeCabinet(
+        library: GameLibrary,
+        favorites: FavoriteStore,
+        artwork: ArtworkServices,
+        launchService: GameLaunchService,
+        cursors: MultiCursorController,
+        mainWindowController: MainWindowController
+    ) -> CabinetWindowController {
+        let toggleSindenMode = hooks.toggleSindenMode
+        let cabinet = CabinetWindowController(
+            library: library,
+            favorites: favorites,
+            artworkLoader: artwork.loader,
+            launchService: launchService,
+            cursors: cursors,
+            screenIndex: config.cabinetScreenIndex,
+            mameDirectory: mameDirectory(),
+            manualSindenBorderToggle: { toggleSindenMode() },
+            gunDaemonEnabled: config.gunDaemonEnabled,
+            gunCalibration: config.gunCalibration
+        )
+        cabinet.onExit = { [weak mainWindowController] in
+            mainWindowController?.window?.makeKeyAndOrderFront(nil)
+        }
+        return cabinet
+    }
+
+    /// MAME executable directory, when a MAME provider is configured. Used
+    /// for MAME-side assets like the cabinet bezel image.
+    private func mameDirectory() -> URL? {
+        config.availableEmulators()
+            .first { $0.id == "mame" }
+            .map { URL(fileURLWithPath: $0.executable).deletingLastPathComponent() }
+    }
+}

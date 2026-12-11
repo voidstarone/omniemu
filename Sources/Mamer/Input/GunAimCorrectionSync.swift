@@ -1,6 +1,7 @@
 import Foundation
 import IOKit.hid
 import GunCalibrationLib
+import GunIdentity
 
 /// Sends each gun's fitted aim correction (`GunCalibrationConfig` from
 /// `GunAimFit`) to the MamerGunHID driver, which rescales the virtual
@@ -22,12 +23,12 @@ protocol GunAimCorrectionSyncing {
 }
 
 final class GunAimCorrectionSyncImpl: GunAimCorrectionSyncing {
-    nonisolated static let reportID: UInt8 = 2
+    nonisolated static let reportID: UInt8 = VirtualGunIdentity.calibrationFeatureReportID
 
     func sync(_ calibration: [Int: GunCalibrationConfig]?) {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         let matches = GunModel.virtualGunStickPIDs.map { pid in
-            [kIOHIDVendorIDKey: 0x0483, kIOHIDProductIDKey: Int(pid)] as [String: Any]
+            [kIOHIDVendorIDKey: VirtualGunIdentity.vendorID, kIOHIDProductIDKey: Int(pid)] as [String: Any]
         }
         IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
         // Non-exclusive open: SetReport needs an open device, and the
@@ -66,7 +67,8 @@ final class GunAimCorrectionSyncImpl: GunAimCorrectionSyncing {
         if let calibration, calibration.fitted {
             bounds = [calibration.xMin, calibration.xMax, calibration.yMin, calibration.yMax]
         } else {
-            bounds = [0, 4095, 0, 4095]
+            let axisMaximum = Double(VirtualGunIdentity.axisMaximum)
+            bounds = [0, axisMaximum, 0, axisMaximum]
         }
         let values = bounds.map { UInt16(max(0, min(65535, $0.rounded()))) }
         return [reportID] + values.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }

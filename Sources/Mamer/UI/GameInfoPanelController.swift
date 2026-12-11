@@ -10,8 +10,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// edits here reach the next launch).
     private let gameMappings: MAMEGameMappingStore
     /// System-wide assignments shown as placeholders; empty fields inherit
-    /// these.
-    private let systemMappings: MAMEMappingConfig
+    /// these. Read on every `present(game:)` so a Preferences save is
+    /// reflected the next time the panel is shown.
+    private let systemMappings: () -> MAMEMappingConfig
     private var game: GameDefinition?
     /// True while fields are populated from the game; suppresses saves.
     private var isLoading = false
@@ -24,9 +25,13 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let autoControllersCheckbox = NSButton(checkboxWithTitle: "Use detected controllers", target: nil, action: nil)
     private let detectedLabel = NSTextField(labelWithString: "")
     private var kindCheckboxes: [ControllerKind: NSButton] = [:]
-    /// MAME device rows for the presented game, built per controller kind.
-    private var mappingRows: [MappingRow] = []
     private let mappingStack = NSStackView()
+    /// Shows the validation error of the last rejected device pair; hidden
+    /// (and so out of the stack's layout) while there is none.
+    private let mappingErrorLabel = NSTextField(labelWithString: "")
+    /// End-of-editing handlers per text field, keyed by the field's
+    /// identifier, so the delegate callback never inspects field identity.
+    private var textEditHandlers: [NSUserInterfaceItemIdentifier: () -> Void] = [:]
 
     private struct MappingRow {
         let kind: ControllerKind
@@ -34,10 +39,23 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         let player2Field: NSTextField
     }
 
-    init(overrides: GameInfoOverridesStore, gameMappings: MAMEGameMappingStore, systemMappings: MAMEMappingConfig) {
+    private enum FieldID {
+        static let year = NSUserInterfaceItemIdentifier("gameInfo.year")
+        static let mappingPrefix = "gameInfo.mapping."
+
+        static func mapping(_ kind: ControllerKind, player: Int) -> NSUserInterfaceItemIdentifier {
+            NSUserInterfaceItemIdentifier("\(mappingPrefix)\(kind.rawValue).p\(player)")
+        }
+    }
+
+    init(
+        overrides: GameInfoOverridesStore,
+        gameMappings: MAMEGameMappingStore,
+        systemMappingsProvider: @escaping () -> MAMEMappingConfig
+    ) {
         self.overrides = overrides
         self.gameMappings = gameMappings
-        self.systemMappings = systemMappings
+        self.systemMappings = systemMappingsProvider
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 520),
             styleMask: [.titled, .closable, .resizable],
@@ -63,91 +81,99 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         defer { isLoading = false }
 
         let override = overrides.overrides(for: game.id)
+        populateHeader(game)
+        populateYearGenre(game, override: override)
+        populateControllers(game, override: override)
+        rebuildMappingRows(for: game)
 
+        showWindow(nil)
+    }
+
+    private func populateHeader(_ game: GameDefinition) {
         titleLabel.stringValue = game.title
-        subtitleLabel.stringValue = "\(game.systemTitle) · \(game.emulatorID)"
+        subtitleLabel.stringValue = GameInfoText.subtitle(for: game)
+    }
 
+    private func populateYearGenre(_ game: GameDefinition, override: GameInfoOverrides) {
         yearField.stringValue = override.year ?? ""
         yearField.placeholderString = game.year ?? "Unknown"
-        yearField.delegate = self
 
+        let menu = GameInfoGenreMenu(overrideGenre: override.genre)
         genrePopup.removeAllItems()
-        var items = genrePopup.menu?.items ?? []
-        let autoItem = NSMenuItem(title: "Auto", action: nil, keyEquivalent: "")
-        autoItem.representedObject = nil
-        items.append(autoItem)
-        if let custom = override.genre, !GameGenre.allBuckets.contains(custom) {
-            let item = NSMenuItem(title: "\(custom) (custom)", action: nil, keyEquivalent: "")
-            item.representedObject = custom
-            items.append(item)
-        }
-        for bucket in GameGenre.allBuckets {
-            let item = NSMenuItem(title: bucket, action: nil, keyEquivalent: "")
-            item.representedObject = bucket
-            items.append(item)
-        }
-        genrePopup.menu?.removeAllItems()
-        for item in items {
+        for option in menu.options {
+            let item = NSMenuItem(title: option.title, action: nil, keyEquivalent: "")
+            item.representedObject = option.genre
             genrePopup.menu?.addItem(item)
         }
-        if let genre = override.genre,
-           let index = items.firstIndex(where: { ($0.representedObject as? String) == genre }) {
-            genrePopup.selectItem(at: index)
-        } else {
-            genrePopup.selectItem(at: 0)
-        }
-        genreHint.stringValue = "Metadata: \(game.genre ?? "none")"
+        genrePopup.selectItem(at: menu.selectedIndex)
+        genreHint.stringValue = GameInfoText.genreHint(for: game)
+    }
 
+    private func populateControllers(_ game: GameDefinition, override: GameInfoOverrides) {
         let manual = override.controllerKinds != nil
         autoControllersCheckbox.state = manual ? .off : .on
         for (kind, checkbox) in kindCheckboxes {
             checkbox.state = override.controllerKinds?.contains(kind) == true ? .on : .off
             checkbox.isEnabled = manual
         }
-        detectedLabel.stringValue = "Detected: " + (
-            game.controllerKinds.isEmpty
-                ? "none"
-                : game.controllerKinds.map(\.label).sorted().joined(separator: ", ")
-        )
-
-        rebuildMappingRows(for: game)
-
-        showWindow(nil)
+        detectedLabel.stringValue = GameInfoText.detectedControllers(game.controllerKinds)
     }
 
-    /// Rebuilds the MAME device rows for the presented game. Only arcade
-    /// MAME games participate (software-list consoles carry their own
-    /// machine-specific port tags), and only for the mapped kinds the
-    /// game actually uses.
+    /// Rebuilds the MAME device rows for the presented game; which kinds
+    /// get a row is decided by `GameInfoDeviceMapping.kinds(for:)`.
     private func rebuildMappingRows(for game: GameDefinition) {
-        mappingRows = []
+        textEditHandlers = textEditHandlers.filter { !$0.key.rawValue.hasPrefix(FieldID.mappingPrefix) }
+        showMappingError(nil)
         for view in mappingStack.arrangedSubviews {
             mappingStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
-        guard game.emulatorID == "mame", game.consoleKey == "arcade" else { return }
-        let kinds = MAMEMappingResolver.mappedKinds
-            .intersection(game.controllerKinds)
-            .sorted { $0.label < $1.label }
+        let kinds = GameInfoDeviceMapping.kinds(for: game)
         guard !kinds.isEmpty else { return }
 
         mappingStack.addArrangedSubview(separator())
         mappingStack.addArrangedSubview(sectionLabel("MAME devices (empty inherits Preferences)"))
+        let system = systemMappings()
         let override = gameMappings.mapping(for: game.shortName)
         for kind in kinds {
-            let p1 = deviceField()
-            let p2 = deviceField()
-            let system = systemMappings.assignment(for: kind)
-            p1.placeholderString = system.map { String($0.player1Index) }
-            p2.placeholderString = system.map { String($0.player2Index) }
-            let stored = override?.assignment(for: kind)
-            p1.stringValue = stored.map { String($0.player1Index) } ?? ""
-            p2.stringValue = stored.map { String($0.player2Index) } ?? ""
-            let row = MappingRow(kind: kind, player1Field: p1, player2Field: p2)
-            mappingRows.append(row)
+            let row = makeMappingRow(
+                kind: kind,
+                system: system.assignment(for: kind),
+                stored: override?.assignment(for: kind)
+            )
             mappingStack.addArrangedSubview(deviceRow(kind: kind, row: row))
         }
         mappingStack.addArrangedSubview(hintLabel("Player 1 / player 2 device number in MAME's order (lightgun devices and joysticks both start at 1)."))
+        mappingStack.addArrangedSubview(mappingErrorLabel)
+    }
+
+    /// One kind's pair of device fields: the system-wide assignment as
+    /// placeholders, the per-game override as values, and both fields
+    /// registered to save the row when editing ends.
+    private func makeMappingRow(
+        kind: ControllerKind,
+        system: MAMEDeviceAssignment?,
+        stored: MAMEDeviceAssignment?
+    ) -> MappingRow {
+        let p1 = deviceField()
+        let p2 = deviceField()
+        p1.placeholderString = system.map { String($0.player1Index) }
+        p2.placeholderString = system.map { String($0.player2Index) }
+        p1.stringValue = stored.map { String($0.player1Index) } ?? ""
+        p2.stringValue = stored.map { String($0.player2Index) } ?? ""
+        let row = MappingRow(kind: kind, player1Field: p1, player2Field: p2)
+        for (player, field) in [(1, p1), (2, p2)] {
+            let identifier = FieldID.mapping(kind, player: player)
+            field.identifier = identifier
+            textEditHandlers[identifier] = { [weak self] in self?.saveMapping(row) }
+        }
+        return row
+    }
+
+    /// Shows (or, with nil, hides) the device pair validation error.
+    private func showMappingError(_ message: String?) {
+        mappingErrorLabel.stringValue = message ?? ""
+        mappingErrorLabel.isHidden = message == nil
     }
 
     private func sectionLabel(_ text: String) -> NSTextField {
@@ -178,6 +204,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
         yearField.translatesAutoresizingMaskIntoConstraints = false
         yearField.widthAnchor.constraint(equalToConstant: 100).isActive = true
+        yearField.delegate = self
+        yearField.identifier = FieldID.year
+        textEditHandlers[FieldID.year] = { [weak self] in self?.saveYear() }
 
         genrePopup.target = self
         genrePopup.action = #selector(genreChanged)
@@ -197,6 +226,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         mappingStack.alignment = .leading
         mappingStack.spacing = 8
         mappingStack.translatesAutoresizingMaskIntoConstraints = false
+
+        mappingErrorLabel.font = .systemFont(ofSize: 11)
+        mappingErrorLabel.textColor = .systemRed
+        mappingErrorLabel.isHidden = true
 
         var rows: [[NSView]] = [
             [titleLabel],
@@ -274,51 +307,37 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         overrides.set(override, for: game.id)
     }
 
+    /// Runs the handler registered for the field that finished editing.
     func controlTextDidEndEditing(_ obj: Notification) {
-        guard let field = obj.object as? NSTextField else { return }
-        if field === yearField {
-            let text = yearField.stringValue.trimmingCharacters(in: .whitespaces)
-            save { $0.year = text.isEmpty ? nil : text }
-            return
-        }
-        if let row = mappingRows.first(where: { $0.player1Field === field || $0.player2Field === field }) {
-            saveMapping(row)
-        }
+        guard let identifier = (obj.object as? NSTextField)?.identifier else { return }
+        textEditHandlers[identifier]?()
+    }
+
+    private func saveYear() {
+        let year = GameInfoText.yearOverride(fromText: yearField.stringValue)
+        save { $0.year = year }
     }
 
     /// Writes the edited pair into the per-game mapping store. Both empty
-    /// clears the override for that kind; otherwise both must be whole
-    /// numbers (and distinct) or the fields revert to the stored values.
+    /// clears the override for that kind; otherwise the pair must pass the
+    /// same validation as Preferences. An invalid pair is not saved: the
+    /// stored assignment stays in effect, the typed text stays put so it
+    /// can be corrected, and the validation error is shown under the rows.
     private func saveMapping(_ row: MappingRow) {
         guard !isLoading, let game else { return }
-        let p1Text = row.player1Field.stringValue.trimmingCharacters(in: .whitespaces)
-        let p2Text = row.player2Field.stringValue.trimmingCharacters(in: .whitespaces)
-        if p1Text.isEmpty && p2Text.isEmpty {
-            var mapping = gameMappings.mapping(for: game.shortName) ?? MAMEGameMapping()
-            mapping.set(nil, for: row.kind)
+        do {
+            let mapping = try GameInfoDeviceMapping.updated(
+                gameMappings.mapping(for: game.shortName),
+                kind: row.kind,
+                player1Text: row.player1Field.stringValue,
+                player2Text: row.player2Field.stringValue
+            )
             gameMappings.set(mapping, for: game.shortName)
-            return
-        }
-        guard let p1 = Int(p1Text), let p2 = Int(p2Text),
-              p1 != p2,
-              p1 >= MAMEMappingResolver.minimumIndex(for: row.kind),
-              p2 >= MAMEMappingResolver.minimumIndex(for: row.kind) else {
+            showMappingError(nil)
+        } catch {
             NSSound.beep()
-            refreshMappingRow(row)
-            return
+            showMappingError(error.localizedDescription)
         }
-        var mapping = gameMappings.mapping(for: game.shortName) ?? MAMEGameMapping()
-        mapping.set(MAMEDeviceAssignment(player1Index: p1, player2Index: p2), for: row.kind)
-        gameMappings.set(mapping, for: game.shortName)
-    }
-
-    /// Restores one row's fields from the stored override (empty when the
-    /// game inherits the system assignment).
-    private func refreshMappingRow(_ row: MappingRow) {
-        guard let game else { return }
-        let stored = gameMappings.mapping(for: game.shortName)?.assignment(for: row.kind)
-        row.player1Field.stringValue = stored.map { String($0.player1Index) } ?? ""
-        row.player2Field.stringValue = stored.map { String($0.player2Index) } ?? ""
     }
 
     @objc private func genreChanged() {

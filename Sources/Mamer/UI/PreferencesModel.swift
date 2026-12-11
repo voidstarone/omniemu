@@ -99,14 +99,21 @@ enum PreferencesModel {
         return copy
     }
 
-    /// nil means the feature is disabled in the persisted config.
+    /// Disabled keeps the existing settings (gun slots, screen mode, host
+    /// and port) with `enabled` off, so turning recoil off and on again
+    /// loses nothing; the host and port fields are not read. nil — the
+    /// other "disabled" representation — only when there is nothing to keep.
     static func recoilConfig(
         enabled: Bool,
         host: String,
         portText: String,
         existing: RecoilConfig?
     ) throws -> RecoilConfig? {
-        guard enabled else { return nil }
+        guard enabled else {
+            guard var disabled = existing else { return nil }
+            disabled.enabled = false
+            return disabled
+        }
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else {
             throw ValidationError(message: "Recoil host cannot be empty.")
@@ -122,13 +129,19 @@ enum PreferencesModel {
         return config
     }
 
-    /// nil means the feature is disabled in the persisted config.
+    /// Disabled keeps the existing settings (border thickness) with
+    /// `enabled` off; the thickness field is not read. nil only when there
+    /// is nothing to keep.
     static func sindenBorderConfig(
         enabled: Bool,
         thicknessText: String,
         existing: SindenBorderConfig?
     ) throws -> SindenBorderConfig? {
-        guard enabled else { return nil }
+        guard enabled else {
+            guard var disabled = existing else { return nil }
+            disabled.enabled = false
+            return disabled
+        }
         let thicknessText = thicknessText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let thickness = Double(thicknessText), thickness > 0, thickness < 1 else {
             throw ValidationError(message: "Sinden border thickness must be a number greater than 0 and less than 1.")
@@ -139,59 +152,76 @@ enum PreferencesModel {
         return config
     }
 
+    /// Display label of a mapping row in validation messages.
+    private static let gunMouseLabel = "Gun mouse"
+    private static let gunStickLabel = "Gun stick"
+    private static let fightStickLabel = "Fight stick"
+    private static let gamepadLabel = "Gamepad"
+
     /// nil means the user cleared every field: fall back to the built-in
-    /// defaults. A cleared pair keeps its current assignment; one empty
-    /// field of a pair is an error. All device classes start at index 1
-    /// (GUNCODE_1 is the first lightgun device, JOYCODE_1 the first
-    /// joystick).
+    /// defaults. A cleared pair keeps its current assignment (the gun
+    /// sticks instead become unassigned); one empty field of a pair is an
+    /// error. All device classes start at index 1 (GUNCODE_1 is the first
+    /// lightgun device, JOYCODE_1 the first joystick).
     static func mameMappingsConfig(
-        gunP1Text: String,
-        gunP2Text: String,
-        gunStickP1Text: String,
-        gunStickP2Text: String,
-        fightP1Text: String,
-        fightP2Text: String,
-        gamepadP1Text: String,
-        gamepadP2Text: String,
+        draft: MAMEMappingDraft,
         existing: MAMEMappingConfig?
     ) throws -> MAMEMappingConfig? {
-        let texts = [gunP1Text, gunP2Text, gunStickP1Text, gunStickP2Text, fightP1Text, fightP2Text, gamepadP1Text, gamepadP2Text]
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        guard texts.contains(where: { !$0.isEmpty }) else { return nil }
-
-        func pair(_ p1Text: String, _ p2Text: String, kind: ControllerKind, label: String) throws -> MAMEDeviceAssignment? {
-            if p1Text.isEmpty && p2Text.isEmpty { return nil }
-            guard let p1 = Int(p1Text), let p2 = Int(p2Text) else {
-                throw ValidationError(message: "\(label) device indices must be whole numbers (MAME's device order).")
-            }
-            let minimum = MAMEMappingResolver.minimumIndex(for: kind)
-            guard p1 >= minimum, p2 >= minimum else {
-                throw ValidationError(message: "\(label) device indices must be \(minimum) or higher.")
-            }
-            guard p1 != p2 else {
-                throw ValidationError(message: "The two \(label.lowercased()) players need different device indices.")
-            }
-            return MAMEDeviceAssignment(player1Index: p1, player2Index: p2)
-        }
+        guard !draft.isBlank else { return nil }
 
         var config = existing ?? MAMEMappingConfig()
-        if let guns = try pair(texts[0], texts[1], kind: .lightGun, label: "Gun mouse") {
+        if let guns = try deviceAssignment(draft.pair(for: .lightGun), kind: .lightGun, label: gunMouseLabel) {
             config.lightGun = guns
         }
-        if let sticks = try pair(texts[2], texts[3], kind: .lightGun, label: "Gun stick") {
-            config.gunSticks = sticks
-        } else {
-            // Both unassigned: clear the stick pinning so the ctrlr file
-            // skips stick sequences again.
-            config.gunSticks = nil
-        }
-        if let sticks = try pair(texts[4], texts[5], kind: .fightPad, label: "Fight stick") {
+        // Both unassigned: clear the stick pinning so the ctrlr file
+        // skips stick sequences again.
+        config.gunSticks = try deviceAssignment(draft.gunSticks, kind: .lightGun, label: gunStickLabel)
+        if let sticks = try deviceAssignment(draft.pair(for: .fightPad), kind: .fightPad, label: fightStickLabel) {
             config.fightPad = sticks
         }
-        if let pads = try pair(texts[6], texts[7], kind: .gamepad, label: "Gamepad") {
+        if let pads = try deviceAssignment(draft.pair(for: .gamepad), kind: .gamepad, label: gamepadLabel) {
             config.gamepad = pads
         }
         return config
+    }
+
+    /// Validates one player pair; nil when the pair is blank.
+    private static func deviceAssignment(
+        _ pair: MAMEMappingDraft.Pair,
+        kind: ControllerKind,
+        label: String
+    ) throws -> MAMEDeviceAssignment? {
+        let pair = pair.trimmed
+        if pair.player1.isEmpty && pair.player2.isEmpty { return nil }
+        guard let p1 = Int(pair.player1), let p2 = Int(pair.player2) else {
+            throw ValidationError(message: "\(label) device indices must be whole numbers (MAME's device order).")
+        }
+        let minimum = MAMEMappingResolver.minimumIndex(for: kind)
+        guard p1 >= minimum, p2 >= minimum else {
+            throw ValidationError(message: "\(label) device indices must be \(minimum) or higher.")
+        }
+        guard p1 != p2 else {
+            throw ValidationError(message: "The two \(label.lowercased()) players need different device indices.")
+        }
+        return MAMEDeviceAssignment(player1Index: p1, player2Index: p2)
+    }
+
+    /// One line per game source whose executable is unset or unusable.
+    /// `isExecutable` is injected so the rule is testable without files.
+    static func executableIssues(
+        emulators: [EmulatorConfig],
+        isExecutable: (String) -> Bool
+    ) -> [String] {
+        emulators.compactMap { emulator in
+            let path = expandPath(emulator.executable)
+            if path.isEmpty {
+                return "\(emulator.displayName): no executable selected"
+            }
+            guard isExecutable(path) else {
+                return "\(emulator.displayName): \(path) is missing or not executable"
+            }
+            return nil
+        }
     }
 
     static func cabinetScreenIndex(_ text: String) throws -> Int {
@@ -200,6 +230,15 @@ enum PreferencesModel {
             throw ValidationError(message: "Cabinet screen index must be zero or a positive whole number.")
         }
         return index
+    }
+
+    /// Whether showing the Preferences window reloads the draft from the
+    /// saved config. A closed window normally reloads so discarded edits do
+    /// not reappear, but a dirty draft was only hidden (the calibration
+    /// screens order the window out without the save prompt) and must
+    /// survive the round trip.
+    static func shouldReloadDraft(windowVisible: Bool, isDirty: Bool) -> Bool {
+        !windowVisible && !isDirty
     }
 
     private static func normalizedGroup(_ group: String?) -> String? {

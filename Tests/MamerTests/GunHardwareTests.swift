@@ -42,6 +42,13 @@ final class GunHardwareTests: XCTestCase {
         XCTAssertNil(GunModel.virtualSlot(pid: 0x5750))
     }
 
+    func testVirtualGunStickPIDIsTheInverseOfVirtualSlot() {
+        XCTAssertEqual(GunModel.virtualGunStickPID(slot: 1), 0x6011)
+        XCTAssertEqual(GunModel.virtualGunStickPID(slot: 2), 0x6012)
+        XCTAssertNil(GunModel.virtualGunStickPID(slot: 0))
+        XCTAssertNil(GunModel.virtualGunStickPID(slot: 3))
+    }
+
     // MARK: - Reaper key maps
 
     func testReaperKeyMapsArePerPlayer() {

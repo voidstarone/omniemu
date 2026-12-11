@@ -275,6 +275,32 @@ final class LibraryVolumeTrackerTests: XCTestCase {
         XCTAssertEqual(stored[0].uuid, "UUID-1")
     }
 
+    func testRefreshKeepsExistingOrderAndAppendsNewRootsSorted() throws {
+        let fs = FakeFS()
+        fs.addDir("/tmp/support")
+        let seeded = [
+            LibraryVolume(name: "old", rootPath: "/Volumes/zeta", uuid: nil, isNetwork: false, gameCount: 1, biosCount: 0, lastSeen: .distantPast),
+        ]
+        try fs.writeData(JSONEncoder().encode(seeded), to: URL(fileURLWithPath: "/tmp/support/volumes.json"), options: .atomic)
+        let classifier: @Sendable (URL) -> VolumeInspector.Descriptor? = { url in
+            let root = url.pathComponents.prefix(3).joined(separator: "/").replacingOccurrences(of: "//", with: "/")
+            return VolumeInspector.Descriptor(rootPath: root, name: URL(fileURLWithPath: root).lastPathComponent, uuid: nil, isNetwork: false)
+        }
+        let entries = [
+            game("/Volumes/zeta/a.zip"),
+            game("/Volumes/mid/b.zip"),
+            game("/Volumes/alpha/c.zip"),
+        ]
+
+        let tracker = makeTracker(fs)
+        tracker.refresh(from: entries, referencedRoots: ["/Volumes/zeta", "/Volumes/mid", "/Volumes/alpha"], classifier: classifier)
+
+        let stored = try JSONDecoder().decode([LibraryVolume].self, from: fs.data["/tmp/support/volumes.json"]!)
+        XCTAssertEqual(stored.map(\.rootPath), ["/Volumes/zeta", "/Volumes/alpha", "/Volumes/mid"])
+        XCTAssertEqual(stored[0].name, "zeta", "an existing record is updated in place")
+        XCTAssertEqual(stored[0].gameCount, 1)
+    }
+
     // MARK: - VolumeInspector.shouldTrack
 
     func testShouldTrackExternalAndNetworkVolumes() {

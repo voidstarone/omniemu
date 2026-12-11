@@ -3,7 +3,7 @@ import XCTest
 
 @MainActor
 final class PCSX2GunConfigTests: XCTestCase {
-    private var directory: URL!
+    private var fs: FakeFS!
     private var iniURL: URL!
 
     private let original = """
@@ -22,17 +22,22 @@ final class PCSX2GunConfigTests: XCTestCase {
     """
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        iniURL = directory.appendingPathComponent("PCSX2.ini")
+        fs = FakeFS()
+        fs.addDir("/pcsx2/inis")
+        iniURL = URL(fileURLWithPath: "/pcsx2/inis/PCSX2.ini", isDirectory: false)
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+        fs = nil
+        iniURL = nil
+    }
+
+    private func makeWriter() -> PCSX2GunConfigWriter {
+        PCSX2GunConfigWriter(iniURL: iniURL, fileSystem: fs)
     }
 
     private func readIni() throws -> String {
-        try String(contentsOf: iniURL, encoding: .utf8)
+        try XCTUnwrap(fs.string(atPath: iniURL.path))
     }
 
     func testGunConBodyBindsSlotPadByIndex() {
@@ -52,27 +57,27 @@ final class PCSX2GunConfigTests: XCTestCase {
     }
 
     func testInstallSetsBothPortsAndRestoreBringsOriginalsBack() throws {
-        try original.write(to: iniURL, atomically: true, encoding: .utf8)
-        let writer = PCSX2GunConfigWriter(iniURL: iniURL)
+        fs.write(iniURL.path, original)
+        let writer = makeWriter()
 
         writer.install()
         var text = try readIni()
         XCTAssertTrue(text.contains("[USB1]\nType = guncon2\nguncon2_Trigger = SDL-8/FaceSouth"))
         XCTAssertTrue(text.contains("[USB2]\nType = guncon2\nguncon2_Trigger = SDL-9/FaceSouth"))
         XCTAssertTrue(text.contains("[UI]\nTheme = dark"))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: writer.backupURL.path))
+        XCTAssertTrue(fs.fileExists(atPath: writer.backupURL.path))
 
         writer.restore()
         text = try readIni()
         XCTAssertTrue(text.contains("[USB1]\nType = Pad\nPad_subtype = 1\n"))
         XCTAssertTrue(text.contains("[USB2]\nType = None\n"))
         XCTAssertFalse(text.contains("guncon2"))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: writer.backupURL.path))
+        XCTAssertFalse(fs.fileExists(atPath: writer.backupURL.path))
     }
 
     func testRepeatedInstallIsIdempotentAndKeepsTheUserBackup() throws {
-        try original.write(to: iniURL, atomically: true, encoding: .utf8)
-        let writer = PCSX2GunConfigWriter(iniURL: iniURL)
+        fs.write(iniURL.path, original)
+        let writer = makeWriter()
         writer.install()
         let once = try readIni()
         writer.install()
@@ -84,8 +89,8 @@ final class PCSX2GunConfigTests: XCTestCase {
     }
 
     func testMissingIniIsNotCreated() {
-        PCSX2GunConfigWriter(iniURL: iniURL).install()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: iniURL.path))
+        makeWriter().install()
+        XCTAssertFalse(fs.fileExists(atPath: iniURL.path))
     }
 
     func testLaunchEnvironmentHidesNonPadGunDevicesOnlyForGunSessions() {

@@ -58,7 +58,7 @@ public final class HIDCallbackBox {
 @MainActor
 public final class HIDDeviceSession<Owner: AnyObject> {
     public let device: IOHIDDevice
-    private var box: HIDCallbackBox?
+    private let box: HIDCallbackBox
     private(set) var isOpen = false
 
     /// - Parameters:
@@ -84,7 +84,6 @@ public final class HIDDeviceSession<Owner: AnyObject> {
         let result = IOHIDDeviceOpen(device, options)
         guard result == kIOReturnSuccess else { return result }
         IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        guard let box else { return kIOReturnError }
         IOHIDDeviceRegisterInputValueCallback(device, { ctx, _, _, value in
             guard let ctx else { return }
             let box = Unmanaged<HIDCallbackBox>.fromOpaque(ctx).takeUnretainedValue()
@@ -114,6 +113,138 @@ public final class HIDDeviceSession<Owner: AnyObject> {
         IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
         IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
         isOpen = false
+    }
+}
+
+/// Owns one IOHIDManager: create, set matching, register the attach and
+/// detach callbacks, schedule on the main run loop, open — and the mirror
+/// image on `stop()`. Every raw HID client used to paste this sequence;
+/// what differed between them is now explicit:
+///
+/// - `requestsListenAccess`: ask for the Input Monitoring permission
+///   before creating the manager, so macOS prompts on first run.
+/// - `openFailurePolicy`: whether a failed `IOHIDManagerOpen` leaves the
+///   monitor running (matching callbacks may still fire) or abandons it.
+///
+/// The manager is opened without seizing; devices are opened (and
+/// possibly seized) one by one through `HIDDeviceSession`, so closing the
+/// manager never closes them.
+///
+/// The C callbacks carry an unretained pointer to the monitor, so the
+/// owner must call `stop()` before releasing it. Handlers run on the main
+/// actor and should capture their owner weakly.
+@MainActor
+public final class HIDDeviceMonitor {
+    /// What `start()` does when `IOHIDManagerOpen` fails.
+    public enum OpenFailurePolicy: Sendable {
+        /// Keep the manager scheduled and the monitor running; the caller
+        /// only reports the failure.
+        case keepRunning
+        /// Drop the manager again: the monitor is not running afterwards
+        /// and `start()` may be retried.
+        case abandon
+    }
+
+    private let matching: [String: Any]
+    private let requestsListenAccess: Bool
+    private let openFailurePolicy: OpenFailurePolicy
+    private let onAttach: @MainActor (IOHIDDevice) -> Void
+    private let onDetach: @MainActor (IOHIDDevice) -> Void
+    private var manager: IOHIDManager?
+
+    /// - Parameters:
+    ///   - matching: The IOKit matching dictionary, passed through as is.
+    ///   - requestsListenAccess: Request Input Monitoring access first.
+    ///   - openFailurePolicy: See `OpenFailurePolicy`.
+    ///   - onAttach: A matching device appeared (also fired for devices
+    ///     already attached when the monitor starts).
+    ///   - onDetach: A matching device went away.
+    public init(matching: [String: Any],
+                requestsListenAccess: Bool = false,
+                openFailurePolicy: OpenFailurePolicy = .keepRunning,
+                onAttach: @escaping @MainActor (IOHIDDevice) -> Void,
+                onDetach: @escaping @MainActor (IOHIDDevice) -> Void) {
+        self.matching = matching
+        self.requestsListenAccess = requestsListenAccess
+        self.openFailurePolicy = openFailurePolicy
+        self.onAttach = onAttach
+        self.onDetach = onDetach
+    }
+
+    /// True between a `start()` that kept the manager and `stop()`.
+    public var isRunning: Bool { manager != nil }
+
+    /// Starts matching and returns the `IOHIDManagerOpen` result. A
+    /// monitor that is already running is left alone and reports success.
+    @discardableResult
+    public func start() -> IOReturn {
+        guard manager == nil else { return kIOReturnSuccess }
+        if requestsListenAccess {
+            // HID device access is gated by the Input Monitoring privacy
+            // setting (kTCCServiceListenEvent). Without approval the
+            // manager silently matches nothing; requesting makes macOS
+            // show the prompt on first run instead of failing silently.
+            IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+        }
+        let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        IOHIDManagerSetDeviceMatching(mgr, matching as CFDictionary)
+
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        IOHIDManagerRegisterDeviceMatchingCallback(mgr, { ctx, _, _, device in
+            guard let ctx else { return }
+            let monitor = Unmanaged<HIDDeviceMonitor>.fromOpaque(ctx).takeUnretainedValue()
+            Task { @MainActor in monitor.deviceAttached(device) }
+        }, context)
+        IOHIDManagerRegisterDeviceRemovalCallback(mgr, { ctx, _, _, device in
+            guard let ctx else { return }
+            let monitor = Unmanaged<HIDDeviceMonitor>.fromOpaque(ctx).takeUnretainedValue()
+            Task { @MainActor in monitor.deviceDetached(device) }
+        }, context)
+
+        IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        let result = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+        if result != kIOReturnSuccess, openFailurePolicy == .abandon {
+            // Drop the unretained context before letting the manager go,
+            // so no callback can ever reach a released monitor.
+            IOHIDManagerRegisterDeviceMatchingCallback(mgr, nil, nil)
+            IOHIDManagerRegisterDeviceRemovalCallback(mgr, nil, nil)
+            IOHIDManagerUnscheduleFromRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+            return result
+        }
+        manager = mgr
+        return result
+    }
+
+    /// Unregisters the callbacks and closes the manager. Devices opened
+    /// through `HIDDeviceSession` stay open: the owner closes those. Safe
+    /// to call on a monitor that is not running.
+    public func stop() {
+        guard let manager else { return }
+        // Drop the unretained context before closing so a callback can
+        // never fire against a deallocated monitor.
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
+        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        self.manager = nil
+    }
+
+    /// Devices the manager currently matches; empty when not running.
+    public func matchedDevices() -> Set<IOHIDDevice> {
+        guard let manager else { return [] }
+        return (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>) ?? []
+    }
+
+    /// Attach hops that were queued before `stop()` are dropped here, so
+    /// no client opens a device after it stopped.
+    private func deviceAttached(_ device: IOHIDDevice) {
+        guard manager != nil else { return }
+        onAttach(device)
+    }
+
+    /// Detach is forwarded even when stopped: clients look the device up
+    /// in their own registry, which `stop()` already emptied.
+    private func deviceDetached(_ device: IOHIDDevice) {
+        onDetach(device)
     }
 }
 
@@ -164,12 +295,20 @@ public enum IOHIDDeviceInfo {
     /// Absolute vs relative: relative devices (mice, trackpads) report
     /// deltas and their logical minimum is negative (-127...127); absolute
     /// devices (light guns, touchscreens) report positions with a
-    /// non-negative minimum. RetroShooter-style guns use small absolute
-    /// ranges (0...1023), so a pure range check misclassifies them — the
-    /// minimum sign is the reliable discriminator.
+    /// non-negative minimum. An element counts as absolute when its
+    /// minimum is non-negative AND its range exceeds
+    /// `absoluteRangeThreshold`, which RetroShooter-style guns (0...1023)
+    /// clear while small non-negative controls do not.
     public static func isAbsolute(_ element: IOHIDElement) -> Bool {
-        let min = Double(IOHIDElementGetLogicalMin(element))
-        let max = Double(IOHIDElementGetLogicalMax(element))
+        isAbsolute(logicalMin: IOHIDElementGetLogicalMin(element),
+                   logicalMax: IOHIDElementGetLogicalMax(element))
+    }
+
+    /// The same rule on plain numbers, so callers that already hold an
+    /// element's logical range (and tests) need no IOHIDElement.
+    public static func isAbsolute(logicalMin: Int, logicalMax: Int) -> Bool {
+        let min = Double(logicalMin)
+        let max = Double(logicalMax)
         guard max > min, min >= 0 else { return false }
         return (max - min) > Self.absoluteRangeThreshold
     }

@@ -10,7 +10,23 @@ final class ArtworkResolver: @unchecked Sendable {
     private let paths: AppPaths
     private let fs: FileSystem
     private let lock = NSLock()
-    private var cache: [String: URL?] = [:]
+    private var cache: [CacheKey: URL?] = [:]
+
+    /// Carries every query input: a caller that asks with a parent fallback
+    /// must not reuse a nil result cached by a caller that asked without
+    /// one. One type builds the key for both lookup and invalidation, so
+    /// the two can never drift apart.
+    private struct CacheKey: Hashable {
+        let emulatorID: String
+        let shortName: String
+        let parentShortName: String?
+
+        /// True when new artwork for `name` could change this entry's
+        /// result: it is the game itself or the parent it falls back to.
+        func depends(onEmulatorID id: String, shortName name: String) -> Bool {
+            emulatorID == id && (shortName == name || parentShortName == name)
+        }
+    }
 
     /// Standard MAME artwork subdirectories. A configured directory is often
     /// the MAME root or a volume root, with artwork one level below.
@@ -25,10 +41,7 @@ final class ArtworkResolver: @unchecked Sendable {
     }
 
     func url(emulatorID: String, shortName: String, parentShortName: String? = nil) -> URL? {
-        // The key must carry every query input: a caller that asks with a
-        // parent fallback must not reuse a nil result cached by a caller
-        // that asked without one.
-        let key = "\(emulatorID):\(shortName)|\(parentShortName ?? "")"
+        let key = CacheKey(emulatorID: emulatorID, shortName: shortName, parentShortName: parentShortName)
         lock.lock()
         if let cached = cache[key] {
             lock.unlock()
@@ -45,7 +58,7 @@ final class ArtworkResolver: @unchecked Sendable {
 
     func invalidate(emulatorID: String, shortName: String) {
         lock.lock()
-        cache.removeValue(forKey: "\(emulatorID):\(shortName)")
+        cache = cache.filter { !$0.key.depends(onEmulatorID: emulatorID, shortName: shortName) }
         lock.unlock()
     }
 
@@ -57,26 +70,27 @@ final class ArtworkResolver: @unchecked Sendable {
 
         for dirPath in dirs {
             let dir = URL(fileURLWithPath: (dirPath as NSString).expandingTildeInPath)
-            if let url = artwork(in: dir, shortName: shortName) {
+            if let url = artwork(inOrBelow: dir, shortName: shortName) {
                 return url
             }
-            // MAME art directories hold one flat file per set under standard
-            // subfolders; probe them when the directory itself has no match.
-            for sub in Self.mameSubdirectories {
-                if let url = artwork(in: dir.appendingPathComponent(sub), shortName: shortName) {
-                    return url
-                }
-            }
             // Clones rarely ship their own artwork; the parent set usually has it.
-            if let parent = parentShortName, parent != shortName {
-                if let url = artwork(in: dir, shortName: parent) {
-                    return url
-                }
-                for sub in Self.mameSubdirectories {
-                    if let url = artwork(in: dir.appendingPathComponent(sub), shortName: parent) {
-                        return url
-                    }
-                }
+            if let parent = parentShortName, parent != shortName,
+               let url = artwork(inOrBelow: dir, shortName: parent) {
+                return url
+            }
+        }
+        return nil
+    }
+
+    /// Probes `dir` itself, then the standard MAME subfolders: MAME art
+    /// directories hold one flat file per set under them.
+    private func artwork(inOrBelow dir: URL, shortName: String) -> URL? {
+        if let url = artwork(in: dir, shortName: shortName) {
+            return url
+        }
+        for sub in Self.mameSubdirectories {
+            if let url = artwork(in: dir.appendingPathComponent(sub), shortName: shortName) {
+                return url
             }
         }
         return nil

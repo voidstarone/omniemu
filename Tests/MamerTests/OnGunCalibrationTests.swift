@@ -50,15 +50,46 @@ final class RetroShooterCalibrationSessionTests: XCTestCase {
         XCTAssertEqual(targets.map(\.y), [0.5, 0.1, 0.9, 0.1])
     }
 
-    func testAbortMidRunDiscardsAndExtraShotsAreIgnored() throws {
+    func testAbortMidRunDiscardsAndLaterShotsAreRejected() throws {
         let link = RecordingLink()
         let session = RetroShooterCalibrationSession(link: link)
         try session.begin()
         try session.recordShot()
         session.abort()
         session.abort()
-        try session.recordShot()
+        XCTAssertThrowsError(try session.recordShot())
         XCTAssertEqual(link.sent, ["clean", "point1", "abort", "clean"])
+    }
+
+    /// Regression: a shot outside a run was a silent no-op, while save()
+    /// threw for the same misuse; the caller logged a shot that never
+    /// reached the gun.
+    func testShotBeforeBeginThrowsAndSendsNothing() {
+        let link = RecordingLink()
+        let session = RetroShooterCalibrationSession(link: link)
+        XCTAssertThrowsError(try session.recordShot())
+        XCTAssertEqual(session.shotsRecorded, 0)
+        XCTAssertTrue(link.sent.isEmpty)
+    }
+
+    func testFifthShotThrowsAndSendsNothing() throws {
+        let link = RecordingLink()
+        let session = RetroShooterCalibrationSession(link: link)
+        try session.begin()
+        for _ in 0..<4 { try session.recordShot() }
+        XCTAssertThrowsError(try session.recordShot())
+        XCTAssertEqual(session.shotsRecorded, 4)
+        XCTAssertEqual(link.sent, ["clean", "point1", "point2", "point3", "point4"])
+    }
+
+    func testShotAfterSaveThrows() throws {
+        let link = RecordingLink()
+        let session = RetroShooterCalibrationSession(link: link)
+        try session.begin()
+        for _ in 0..<4 { try session.recordShot() }
+        try session.save()
+        XCTAssertThrowsError(try session.recordShot())
+        XCTAssertEqual(link.sent.last, "save")
     }
 
     func testSaveBeforeFourShotsThrowsAndSendsNothing() throws {
@@ -83,6 +114,42 @@ final class RetroShooterCalibrationSessionTests: XCTestCase {
         let link = RecordingLink()
         RetroShooterCalibrationSession(link: link).abort()
         XCTAssertTrue(link.sent.isEmpty)
+    }
+}
+
+final class OnGunCalibrationRoundTests: XCTestCase {
+    func testSuccessfulSaveMarksTheGunCalibrated() {
+        var round = OnGunCalibrationRound()
+        XCTAssertFalse(round.savedAny)
+        round.runEnded(pid: 0x5750, saved: true)
+        XCTAssertTrue(round.isCompleted(0x5750))
+        XCTAssertFalse(round.isCompleted(0x5751))
+        XCTAssertTrue(round.savedAny)
+    }
+
+    /// Regression: a gun whose save() threw was still marked completed,
+    /// so it showed "calibrated" and the helper reported saved=1.
+    func testFailedSaveNeitherCompletesTheGunNorCountsAsSaved() {
+        var round = OnGunCalibrationRound()
+        round.runEnded(pid: 0x5750, saved: false)
+        XCTAssertFalse(round.isCompleted(0x5750))
+        XCTAssertTrue(round.completedPIDs.isEmpty)
+        XCTAssertFalse(round.savedAny)
+    }
+
+    func testFailedGunDoesNotHideAnotherGunsSave() {
+        var round = OnGunCalibrationRound()
+        round.runEnded(pid: 0x5750, saved: false)
+        round.runEnded(pid: 0x5751, saved: true)
+        XCTAssertEqual(round.completedPIDs, [0x5751])
+        XCTAssertTrue(round.savedAny)
+    }
+
+    func testRetryAfterFailedSaveCompletesTheGun() {
+        var round = OnGunCalibrationRound()
+        round.runEnded(pid: 0x5750, saved: false)
+        round.runEnded(pid: 0x5750, saved: true)
+        XCTAssertTrue(round.isCompleted(0x5750))
     }
 }
 

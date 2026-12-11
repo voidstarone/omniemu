@@ -23,70 +23,86 @@ enum EmulatorDetector {
         let developerDirectory: String?
         let extraArgs: [String]
         let lightgunExtraArgs: [String]
-        /// Mines the emulator's config for game directories.
-        let mineDirectories: @Sendable (FileSystem) -> [String]
+        /// Mines the emulator's config for game directories, reading the
+        /// support files under the given home directory.
+        let mineDirectories: @Sendable (FileSystem, URL) -> [String]
     }
 
     private static let specs: [Spec] = [
         Spec(
-            id: "pcsx2",
+            id: BackendID.pcsx2,
             displayName: "PCSX2",
             appName: "PCSX2.app",
             binaryNames: ["PCSX2", "pcsx2-qt", "pcsx2"],
             developerDirectory: "pcsx2",
             extraArgs: ["-fullscreen"],
             lightgunExtraArgs: [],
-            mineDirectories: { fs in
-                pcsx2Directories(fs: fs)
+            mineDirectories: { fs, home in
+                pcsx2Directories(fs: fs, home: home)
             }
         ),
         Spec(
-            id: "duckstation",
+            id: BackendID.duckStation,
             displayName: "DuckStation",
             appName: "DuckStation.app",
             binaryNames: ["DuckStation", "duckstation-qt", "duckstation-nogui"],
             developerDirectory: "duckstation",
             extraArgs: ["-fullscreen"],
             lightgunExtraArgs: [],
-            mineDirectories: { fs in
-                duckStationDirectories(fs: fs)
+            mineDirectories: { fs, home in
+                duckStationDirectories(fs: fs, home: home)
             }
         ),
         Spec(
-            id: "rpcs3",
+            id: BackendID.rpcs3,
             displayName: "RPCS3",
             appName: "rpcs3.app",
             binaryNames: ["rpcs3"],
             developerDirectory: "rpcs3",
             extraArgs: ["--no-gui"],
             lightgunExtraArgs: [],
-            mineDirectories: { fs in
-                rpcs3Directories(fs: fs)
+            mineDirectories: { fs, home in
+                rpcs3Directories(fs: fs, home: home)
             }
         ),
         Spec(
-            id: "retroarch",
+            id: BackendID.retroArch,
             displayName: "RetroArch",
             appName: "RetroArch.app",
             binaryNames: ["RetroArch", "retroarch"],
             developerDirectory: "retroarch",
             extraArgs: ["-f"],
             lightgunExtraArgs: [],
-            mineDirectories: { fs in
-                retroArchDirectories(fs: fs)
+            mineDirectories: { fs, home in
+                retroArchDirectories(fs: fs, home: home)
             }
         ),
     ]
 
-    /// Config entries for every detected emulator, in spec order.
+    /// The current user's home directory, the default root for every
+    /// per-user lookup; detection takes it as a parameter so tests can
+    /// point it at a fake home.
+    static func defaultHome() -> URL {
+        FileManager.default.homeDirectoryForCurrentUser
+    }
+
+    /// Config entries for every detected emulator, in spec order, for the
+    /// current user. (A separate overload rather than a defaulted `home`:
+    /// callers pass `detect` around as a `(FileSystem) -> [EmulatorConfig]`
+    /// function value, which default arguments cannot satisfy.)
     static func detect(fs: FileSystem = DefaultFileSystem()) -> [EmulatorConfig] {
+        detect(fs: fs, home: defaultHome())
+    }
+
+    /// Config entries for every detected emulator under `home`.
+    static func detect(fs: FileSystem, home: URL) -> [EmulatorConfig] {
         specs.compactMap { spec in
-            guard let executable = executable(for: spec, fs: fs) else { return nil }
+            guard let executable = executable(for: spec, fs: fs, home: home) else { return nil }
             return EmulatorConfig(
                 id: spec.id,
                 displayName: spec.displayName,
                 executable: executable,
-                mediaDirectories: uniquePaths(spec.mineDirectories(fs)).map { MediaDirectoryConfig(path: $0) },
+                mediaDirectories: uniquePaths(spec.mineDirectories(fs, home)).map { MediaDirectoryConfig(path: $0) },
                 artworkDirectories: [],
                 extraArgs: spec.extraArgs,
                 lightgunExtraArgs: spec.lightgunExtraArgs
@@ -100,17 +116,21 @@ enum EmulatorDetector {
     /// a Homebrew install. Returns nil when no binary is found. Detection
     /// is generic: no specific version or install layout is hard-coded.
     static func mameConfig(fs: FileSystem = DefaultFileSystem()) -> EmulatorConfig? {
-        for candidate in mameCandidates(fs: fs) where isExecutableFile(candidate.path, fs: fs) {
+        mameConfig(fs: fs, home: defaultHome())
+    }
+
+    /// MAME found under `home` (and the system-wide locations).
+    static func mameConfig(fs: FileSystem, home: URL) -> EmulatorConfig? {
+        for candidate in mameCandidates(fs: fs, home: home) where isExecutableFile(candidate.path, fs: fs) {
             return mameConfig(executable: candidate.path, fs: fs)
         }
         return nil
     }
 
-    private static func mameCandidates(fs: FileSystem) -> [URL] {
-        let home = FileManager.default.homeDirectoryForCurrentUser
+    private static func mameCandidates(fs: FileSystem, home: URL) -> [URL] {
         var urls: [URL] = []
 
-        for root in [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")] {
+        for root in applicationRoots(home: home) {
             guard let contents = try? fs.contentsOfDirectory(
                 at: root,
                 includingPropertiesForKeys: nil,
@@ -137,7 +157,7 @@ enum EmulatorDetector {
     static func mameConfig(executable: String, fs: FileSystem) -> EmulatorConfig {
         let mameDir = URL(fileURLWithPath: executable).deletingLastPathComponent()
         return EmulatorConfig(
-            id: "mame",
+            id: BackendID.mame,
             displayName: "MAME",
             executable: executable,
             mediaDirectories: [MediaDirectoryConfig(path: mameDir.appendingPathComponent("roms").path)],
@@ -147,17 +167,15 @@ enum EmulatorDetector {
         )
     }
 
-    private static func executable(for spec: Spec, fs: FileSystem) -> String? {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        var roots: [URL] = [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]
-        if let developerDirectory = spec.developerDirectory {
-            roots.append(home.appendingPathComponent("Developer/\(developerDirectory)"))
-        }
-        // A developer directory holds the binaries directly; the app folders
-        // hold them under Contents/MacOS.
-        let bundles = roots.filter { $0.lastPathComponent != spec.developerDirectory }
+    /// The folders holding `.app` bundles: system-wide, then per user.
+    private static func applicationRoots(home: URL) -> [URL] {
+        [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")]
+    }
 
-        for root in bundles {
+    private static func executable(for spec: Spec, fs: FileSystem, home: URL) -> String? {
+        // Bundles keep their binaries under Contents/MacOS; a developer
+        // directory (a bare build output) holds them directly.
+        for root in applicationRoots(home: home) {
             let bundle = root.appendingPathComponent(spec.appName)
             for name in spec.binaryNames {
                 let binary = bundle.appendingPathComponent("Contents/MacOS/\(name)")
@@ -167,9 +185,9 @@ enum EmulatorDetector {
             }
         }
         if let developerDirectory = spec.developerDirectory {
-            let dir = home.appendingPathComponent("Developer/\(developerDirectory)")
+            let developerRoot = home.appendingPathComponent("Developer/\(developerDirectory)")
             for name in spec.binaryNames {
-                let binary = dir.appendingPathComponent(name)
+                let binary = developerRoot.appendingPathComponent(name)
                 if isExecutableFile(binary.path, fs: fs) {
                     return binary.path
                 }
@@ -195,8 +213,8 @@ enum EmulatorDetector {
 
     // MARK: - Emulator config mining
 
-    private static func supportFile(_ path: String, fs: FileSystem) -> String? {
-        let url = FileManager.default.homeDirectoryForCurrentUser
+    private static func supportFile(_ path: String, fs: FileSystem, home: URL) -> String? {
+        let url = home
             .appendingPathComponent("Library/Application Support/\(path)")
         guard let data = try? fs.readData(from: url) else { return nil }
         return String(data: data, encoding: .utf8)
@@ -204,26 +222,26 @@ enum EmulatorDetector {
 
     /// PCSX2.ini `[RecentIso]` section: the directories the user's disc
     /// images actually live in.
-    private static func pcsx2Directories(fs: FileSystem) -> [String] {
-        guard let text = supportFile("PCSX2/inis/PCSX2.ini", fs: fs) else { return [] }
+    private static func pcsx2Directories(fs: FileSystem, home: URL) -> [String] {
+        guard let text = supportFile("PCSX2/inis/PCSX2.ini", fs: fs, home: home) else { return [] }
         return PCSX2RecentIsoParser.directoryPaths(text)
     }
 
-    private static func duckStationDirectories(fs: FileSystem) -> [String] {
-        guard let text = supportFile("DuckStation/settings.ini", fs: fs) else { return [] }
+    private static func duckStationDirectories(fs: FileSystem, home: URL) -> [String] {
+        guard let text = supportFile("DuckStation/settings.ini", fs: fs, home: home) else { return [] }
         return DuckStationGameListParser.directoryPaths(text)
     }
 
-    private static func rpcs3Directories(fs: FileSystem) -> [String] {
-        guard let text = supportFile("rpcs3/games.yml", fs: fs) else { return [] }
+    private static func rpcs3Directories(fs: FileSystem, home: URL) -> [String] {
+        guard let text = supportFile("rpcs3/games.yml", fs: fs, home: home) else { return [] }
         return RPCS3GamesYMLParser.libraryDirectories(text)
     }
 
     /// RetroArch playlists live in the standard support directory; no config
     /// file lists them. The path is returned even before it exists so
     /// playlists made later are picked up on the next scan.
-    private static func retroArchDirectories(fs: FileSystem) -> [String] {
-        let url = FileManager.default.homeDirectoryForCurrentUser
+    private static func retroArchDirectories(fs: FileSystem, home: URL) -> [String] {
+        let url = home
             .appendingPathComponent("Library/Application Support/RetroArch/playlists")
         return [url.path]
     }

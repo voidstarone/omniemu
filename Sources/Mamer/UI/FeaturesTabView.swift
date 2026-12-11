@@ -4,6 +4,8 @@ import AppKit
 @MainActor
 protocol FeaturesTabViewDelegate: AnyObject {
     func featuresTabMarkDirty()
+    /// A calibration could not start because a field it needs is invalid.
+    func featuresTabRejectedCalibration(message: String)
 }
 
 /// Features tab: recoil, Sinden border, artwork downloads and the cabinet
@@ -201,20 +203,31 @@ final class FeaturesTabView: NSView {
 
     // MARK: - Values for config building
 
-    var recoilEnabled: Bool { recoilEnabledButton.state == .on }
-    var recoilHost: String { recoilHostField.stringValue }
-    var recoilPort: String { recoilPortField.stringValue }
-    var sindenEnabled: Bool { sindenEnabledButton.state == .on }
-    var sindenThickness: String { sindenThicknessField.stringValue }
-    var downloadArtwork: Bool { downloadArtworkButton.state == .on }
-    var pinSystemCursor: Bool { pinCursorButton.state == .on }
-    var gunDaemonEnabled: Bool { gunDaemonButton.state == .on }
-    var gunCursorEnabled: Bool { gunCursorButton.state == .on }
-    var cabinetScreen: String { cabinetScreenField.stringValue }
-    var fightP1Joy: String { fightP1JoyField.stringValue }
-    var fightP2Joy: String { fightP2JoyField.stringValue }
-    var gamepadP1Joy: String { gamepadP1JoyField.stringValue }
-    var gamepadP2Joy: String { gamepadP2JoyField.stringValue }
+    /// The tab's values as the controls hold them, unvalidated.
+    var draft: FeaturesDraft {
+        FeaturesDraft(
+            recoilEnabled: recoilEnabledButton.state == .on,
+            recoilHost: recoilHostField.stringValue,
+            recoilPort: recoilPortField.stringValue,
+            sindenEnabled: sindenEnabledButton.state == .on,
+            sindenThickness: sindenThicknessField.stringValue,
+            cabinetScreen: cabinetScreenField.stringValue,
+            downloadArtwork: downloadArtworkButton.state == .on,
+            pinSystemCursor: pinCursorButton.state == .on,
+            gunDaemonEnabled: gunDaemonButton.state == .on,
+            gunCursorEnabled: gunCursorButton.state == .on,
+            mameMappings: MAMEMappingDraft(pairs: [
+                .fightPad: MAMEMappingDraft.Pair(
+                    player1: fightP1JoyField.stringValue,
+                    player2: fightP2JoyField.stringValue
+                ),
+                .gamepad: MAMEMappingDraft.Pair(
+                    player1: gamepadP1JoyField.stringValue,
+                    player2: gamepadP2JoyField.stringValue
+                ),
+            ])
+        )
+    }
 
     private func updateFeatureEnabledStates() {
         let recoilOn = recoilEnabledButton.state == .on
@@ -233,8 +246,14 @@ final class FeaturesTabView: NSView {
     }
 
     @objc private func calibrateGuns(_ sender: NSButton) {
-        let screenIndex = Int(cabinetScreenField.stringValue) ?? 0
-        onCalibrateGuns?(screenIndex)
+        // Same rule Apply & Save uses: an invalid index is reported, never
+        // silently replaced by screen 0.
+        do {
+            let screenIndex = try PreferencesModel.cabinetScreenIndex(cabinetScreenField.stringValue)
+            onCalibrateGuns?(screenIndex)
+        } catch {
+            delegate?.featuresTabRejectedCalibration(message: error.localizedDescription)
+        }
     }
 
     @objc private func calibrateMAMEAim(_ sender: NSButton) {

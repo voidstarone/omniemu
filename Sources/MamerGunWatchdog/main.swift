@@ -17,8 +17,9 @@ import GunWatchdogLib
 //     gunwarp process dies, so it cannot pin the system cursor at the
 //     screen edge forever.
 //
-// Note: the daemon executable is named "MamerGunWatchdog" on purpose — the
-// pgrep pattern "gunwarp" must not match the daemon's own path.
+// gunwarp processes are found by executable name (`gunwarp`, `gunwarp2`,
+// `gunwarp3`, ...), never by a substring of their arguments; the rule
+// lives in `GunWatchdogCore.isGunwarpExecutable`.
 //
 // All mutable state lives in globals touched only on the main thread: the
 // IOKit notification port is scheduled on the main run loop and the flag
@@ -122,19 +123,34 @@ private func enforce() {
     }
 }
 
+/// Lists every process as "<pid> <executable>" lines; nil when `ps`
+/// could not be launched (logged, and retried on the next enforcement).
+private func processList() -> String? {
+    let ps = Process()
+    ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+    ps.arguments = GunWatchdogCore.processListArguments
+    let pipe = Pipe()
+    ps.standardOutput = pipe
+    do {
+        try ps.run()
+    } catch {
+        // waitUntilExit on a task that never launched raises an
+        // Objective-C exception, which would take the daemon down.
+        NSLog("MamerGunWatchdog: cannot list processes: %@", error.localizedDescription)
+        return nil
+    }
+    // Read before waiting: a full listing can exceed the pipe buffer, and
+    // ps would then block on write while we block on its exit.
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    ps.waitUntilExit()
+    return String(decoding: data, as: UTF8.self)
+}
+
 /// SIGTERMs every gunwarp process and SIGKILLs survivors half a second
 /// later. The daemon's own PID is excluded defensively.
 private func killGunwarps(gunsPresent: Bool) {
-    let pgrep = Process()
-    pgrep.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-    pgrep.arguments = ["-f", "gunwarp"]
-    let pgrepPipe = Pipe()
-    pgrep.standardOutput = pgrepPipe
-    try? pgrep.run()
-    pgrep.waitUntilExit()
-    let pgrepData = pgrepPipe.fileHandleForReading.readDataToEndOfFile()
-    let pids = GunWatchdogCore.parsePIDs(String(decoding: pgrepData, as: UTF8.self))
-        .filter { $0 != getpid() }
+    guard let listing = processList() else { return }
+    let pids = GunWatchdogCore.gunwarpPIDs(processList: listing, excluding: getpid())
     for pid in pids {
         kill(pid, SIGTERM)
         NSLog("MamerGunWatchdog: killing gunwarp pid %d (guns present: %d, cursor control: %d)",
@@ -200,7 +216,6 @@ private func start() {
     // the callback. Avoids depending on the exact spelling of the USB
     // property keys in the matching dictionary.
     let matching: [String: Any] = [kIOProviderClassKey: "IOUSBHostDevice"]
-    let iterator: io_iterator_t = 0
     let status = IOServiceAddMatchingNotification(
         notificationPort,
         kIOMatchedNotification,
@@ -210,10 +225,13 @@ private func start() {
         &matchNotification
     )
     if status == KERN_SUCCESS {
-        // Drain the initial iterator: devices that attached before the
-        // daemon started arrive here, so the first enforcement sees the
-        // true gun census.
-        matchCallback(nil, iterator)
+        // Drain the iterator the registration returned: devices that
+        // attached before the daemon started arrive here, so the first
+        // enforcement sees the true gun census — and IOKit only arms the
+        // notification once its iterator has been emptied.
+        matchCallback(nil, matchNotification)
+    } else {
+        NSLog("MamerGunWatchdog: gun attach notification failed (%#x)", status)
     }
     seeding = false
 

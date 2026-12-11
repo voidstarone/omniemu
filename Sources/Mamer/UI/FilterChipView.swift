@@ -144,10 +144,11 @@ final class FilterChipStripView: NSView {
     private var onActivate: ((CabinetFilterChip.Action) -> Void)?
     /// Full width of the chip row; drives the page-scroll clamp.
     private var documentWidth: CGFloat = 0
-    /// Coalesces the double activation one press of a mouse-mode gun
-    /// produces (OS click plus cursor trigger).
-    private var lastPageScrollTime: TimeInterval = -.infinity
-    private static let pageScrollCoalesceWindow: TimeInterval = 0.12
+    /// Decides which chevron activations page the strip. The default
+    /// coalesces the double activation one press of a mouse-mode gun
+    /// produces (OS click plus cursor trigger); an owner whose input path
+    /// already delivers one activation per press can inject `.none`.
+    var pageScrollCoalescer: FilterPageScrollCoalescer = .mouseModeGunPress
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -221,14 +222,11 @@ final class FilterChipStripView: NSView {
         scrollView.contentView.scrollToVisible(chips[index].frame.insetBy(dx: -8, dy: 0))
     }
 
-    /// Pages the chip row one viewport toward `direction` (-1 left, +1 right).
-    /// Coalesces activations landing within one press's lifetime: a
-    /// mouse-mode gun delivers an OS click and a cursor trigger for the same
-    /// shot, and both would page the strip twice.
+    /// Pages the chip row one viewport toward `direction` (-1 left, +1 right),
+    /// unless `pageScrollCoalescer` drops the activation as the duplicate of
+    /// a press it already accepted.
     func pageScroll(direction: Int) {
-        let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastPageScrollTime > Self.pageScrollCoalesceWindow else { return }
-        lastPageScrollTime = now
+        guard pageScrollCoalescer.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
         let clipWidth = scrollView.contentView.bounds.width
         let maxX = max(0, documentWidth - clipWidth)
         guard maxX > 0 else { return }

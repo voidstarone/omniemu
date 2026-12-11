@@ -53,12 +53,13 @@ struct MAMEMappingConfig: Codable, Equatable, Sendable {
     /// The system-wide assignment for a mapped controller kind; nil for
     /// kinds outside the mapping system (keyboard, wheel, ...).
     func assignment(for kind: ControllerKind) -> MAMEDeviceAssignment? {
-        switch kind {
-        case .lightGun: return lightGun
-        case .fightPad: return fightPad
-        case .gamepad: return gamepad
-        default: return nil
-        }
+        Self.slots[kind].map { self[keyPath: $0] }
+    }
+
+    /// The one place that says which controller kind lives in which stored
+    /// property; `MAMEMappingResolver.mappedKinds` is derived from it.
+    static var slots: [ControllerKind: WritableKeyPath<MAMEMappingConfig, MAMEDeviceAssignment>] {
+        [.lightGun: \.lightGun, .fightPad: \.fightPad, .gamepad: \.gamepad]
     }
 }
 
@@ -71,26 +72,24 @@ struct MAMEGameMapping: Codable, Equatable, Sendable {
     var gamepad: MAMEDeviceAssignment?
 
     var isEmpty: Bool {
-        lightGun == nil && fightPad == nil && gamepad == nil
+        Self.slots.values.allSatisfy { self[keyPath: $0] == nil }
     }
 
     func assignment(for kind: ControllerKind) -> MAMEDeviceAssignment? {
-        switch kind {
-        case .lightGun: return lightGun
-        case .fightPad: return fightPad
-        case .gamepad: return gamepad
-        default: return nil
-        }
+        guard let slot = Self.slots[kind] else { return nil }
+        return self[keyPath: slot]
     }
 
-    /// Replaces the assignment for one kind; nil clears it.
+    /// Replaces the assignment for one kind; nil clears it. Kinds outside
+    /// the mapping system are ignored.
     mutating func set(_ assignment: MAMEDeviceAssignment?, for kind: ControllerKind) {
-        switch kind {
-        case .lightGun: lightGun = assignment
-        case .fightPad: fightPad = assignment
-        case .gamepad: gamepad = assignment
-        default: return
-        }
+        guard let slot = Self.slots[kind] else { return }
+        self[keyPath: slot] = assignment
+    }
+
+    /// Mirrors `MAMEMappingConfig.slots` for the optional per-game rows.
+    static var slots: [ControllerKind: WritableKeyPath<MAMEGameMapping, MAMEDeviceAssignment?>] {
+        [.lightGun: \.lightGun, .fightPad: \.fightPad, .gamepad: \.gamepad]
     }
 }
 
@@ -98,8 +97,11 @@ struct MAMEGameMapping: Codable, Equatable, Sendable {
 /// override wins over the system-wide row, and the ctrlr file only
 /// applies to games whose controller kinds participate.
 enum MAMEMappingResolver {
-    /// Controller kinds that participate in the MAME mapping system.
-    static let mappedKinds: Set<ControllerKind> = [.lightGun, .fightPad, .gamepad]
+    /// Controller kinds that participate in the MAME mapping system,
+    /// derived from the system-wide mapping's keyed slots.
+    static var mappedKinds: Set<ControllerKind> {
+        Set(MAMEMappingConfig.slots.keys)
+    }
 
     /// The effective assignment for one game and controller kind.
     static func resolve(
@@ -117,10 +119,12 @@ enum MAMEMappingResolver {
         return !game.controllerKinds.isDisjoint(with: mappedKinds)
     }
 
-    /// Lowest legal MAME device index per controller kind. Lightguns and
-    /// joysticks both start at 1 (GUNCODE_1 / JOYCODE_1 are the first
-    /// devices of their class — lightgun devices carry no merged system
-    /// pointer the way MOUSECODE did).
+    /// Lowest legal MAME device index for a controller kind. Every mapped
+    /// class numbers from 1 (GUNCODE_1 / JOYCODE_1 are the first devices
+    /// of their class — lightgun devices carry no merged system pointer
+    /// the way MOUSECODE did), so no kind has a different base today and
+    /// the result does not depend on `kind`; callers go through here so a
+    /// kind that needs another base has one place to change.
     static func minimumIndex(for kind: ControllerKind) -> Int {
         1
     }

@@ -28,12 +28,15 @@ final class GunPlayerClassifier {
         playerByPID = store?.load() ?? playerByPID
     }
 
-    /// Classifies one keyboard usage from a gun and persists the result.
+    /// Classifies one keyboard usage from a gun and persists the result
+    /// when it changes the gun's player: every distinctive key press lands
+    /// here, and only the first one after a switch flip is news.
     /// Returns the assigned player (1 or 2), nil when the usage carries
     /// no information (a shared key like Y or 6).
     @discardableResult
     func classify(keyboardUsage: UInt32, pid: Int32, name: String) -> Int? {
         guard let player = ReaperKeyMap.player(forUsage: keyboardUsage) else { return nil }
+        guard playerByPID[pid] != player else { return player }
         playerByPID[pid] = player
         store?.save(playerByPID)
         NSLog("Mamer gun switch: %@ -> P%d (usage=0x%02x)", name, player, keyboardUsage)

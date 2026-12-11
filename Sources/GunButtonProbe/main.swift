@@ -21,10 +21,23 @@ import GunCalibrationLib
 
 @MainActor
 final class GunButtonProbe: @unchecked Sendable {
-    /// All state is MainActor-confined; @unchecked Sendable only lets
-    /// nonisolated closures hold the reference and hop back to the main
-    /// actor before touching anything.
-    private var manager: IOHIDManager?
+    // All state is MainActor-confined; @unchecked Sendable only lets
+    // nonisolated closures hold the reference and hop back to the main
+    // actor before touching anything.
+
+    /// Matches by vendor, not usage page: one vendor match catches every
+    /// interface of the composite guns (mouse, keyboard, joystick) plus
+    /// the MamerGunHID virtual devices, which reuse vendor 0x0483.
+    /// addDevice then filters to known gun PIDs so real keyboards and
+    /// mice never join the probe. Lazy so the handlers can capture self
+    /// after full initialization.
+    private lazy var monitor = HIDDeviceMonitor(
+        matching: [kIOHIDVendorIDKey: 0x0483],
+        requestsListenAccess: true,
+        openFailurePolicy: .abandon,
+        onAttach: { [weak self] device in self?.addDevice(device) },
+        onDetach: { [weak self] device in self?.removeDevice(device) }
+    )
     private var sessions: [HIDDeviceSession<GunButtonProbe>] = []
 
     private static let clock = Date.FormatStyle()
@@ -33,49 +46,20 @@ final class GunButtonProbe: @unchecked Sendable {
         .second(.twoDigits)
         .secondFraction(.fractional(3))
 
+    /// Starts matching; false (with a hint printed) when the HID manager
+    /// cannot open, typically for lack of Input Monitoring permission.
     func start() -> Bool {
-        // HID device access is gated by the Input Monitoring privacy
-        // setting; requesting here makes macOS show the prompt on first
-        // run instead of failing silently.
-        IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
-        let mgr = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-
-        // Match by vendor, not usage page: one vendor match catches
-        // every interface of the composite guns (mouse, keyboard,
-        // joystick) plus the MamerGunHID virtual devices, which reuse
-        // vendor 0x0483. addDevice then filters to known gun PIDs so
-        // real keyboards and mice never join the probe.
-        let match: [String: Any] = [kIOHIDVendorIDKey: 0x0483]
-        IOHIDManagerSetDeviceMatching(mgr, match as CFDictionary)
-
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        IOHIDManagerRegisterDeviceMatchingCallback(mgr, { ctx, _, _, device in
-            guard let ctx else { return }
-            let probe = Unmanaged<GunButtonProbe>.fromOpaque(ctx).takeUnretainedValue()
-            Task { @MainActor in probe.addDevice(device) }
-        }, context)
-        IOHIDManagerRegisterDeviceRemovalCallback(mgr, { ctx, _, _, device in
-            guard let ctx else { return }
-            let probe = Unmanaged<GunButtonProbe>.fromOpaque(ctx).takeUnretainedValue()
-            Task { @MainActor in probe.removeDevice(device) }
-        }, context)
-
-        IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
-        let openResult = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
+        let openResult = monitor.start()
         if openResult != kIOReturnSuccess {
             print(String(format: "HID manager open failed (%#x). Grant this terminal Input Monitoring permission, then try again.", openResult))
             return false
         }
-        manager = mgr
         return true
     }
 
     func stop() {
-        guard let manager else { return }
-        IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
-        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
-        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-        self.manager = nil
+        guard monitor.isRunning else { return }
+        monitor.stop()
         for session in sessions {
             session.close()
         }
@@ -145,7 +129,8 @@ final class GunButtonProbe: @unchecked Sendable {
     /// hop in the readability handler.
     func handleCommand(_ line: String) {
         let parts = line.split(separator: " ").map(String.init)
-        switch parts[0].lowercased() {
+        // An empty line splits into no parts; it means "list".
+        switch (parts.first ?? "").lowercased() {
         case "q", "quit", "exit":
             stopAndExit()
         case "l", "list", "":
@@ -184,13 +169,12 @@ final class GunButtonProbe: @unchecked Sendable {
     // MARK: - Device attach/detach
 
     private func addDevice(_ device: IOHIDDevice) {
-        guard manager != nil else { return }
         guard !sessions.contains(where: { $0.device === device }) else { return }
         let pid = IOHIDDeviceInfo.productID(of: device)
         guard GunModel.classify(pid: pid) != .unknown else { return }
 
         let label = deviceLabel(for: device)
-        let session = HIDDeviceSession(device: device, owner: self) { [weak self] probe, snapshot in
+        let session = HIDDeviceSession(device: device, owner: self) { probe, snapshot in
             guard let decoded = Self.decode(
                 usagePage: snapshot.usagePage,
                 usage: snapshot.usage,
@@ -219,18 +203,24 @@ final class GunButtonProbe: @unchecked Sendable {
     /// Decodes one input-value event into a human name, or nil when the
     /// event carries no button information (axis movement, releases).
     static func decode(usagePage: UInt32, usage: UInt32, value: Int) -> String? {
-        // Releases double the log without adding identification value.
-        guard value != 0 else { return nil }
-        // The guns carry a phantom element whose usage reads 0xFFFFFFFF;
-        // it fires around every key press and names nothing.
-        guard usage != 0xFFFFFFFF else { return nil }
+        // Keys, buttons and hat directions: the decoder shared with the
+        // app's rebind capture, so both name the same presses.
+        if let press = GunButtonInputDecoder.decodePress(usagePage: usagePage, usage: usage, value: value) {
+            switch press {
+            case .key(let usage):
+                return "Key \(keyName(for: usage))"
+            case .button(let number):
+                return "Button \(number)"
+            case .hat(let position):
+                return hatName(for: position)
+            }
+        }
+        // Everything else the probe still names. Releases double the log
+        // without adding identification value.
+        guard value != 0, usage != GunButtonInputDecoder.phantomUsage else { return nil }
         switch usagePage {
-        case 0x07:
-            return "Key \(keyName(for: usage))"
-        case 0x09:
-            return "Button \(usage)"
         case 0x01 where usage == 0x39:
-            return hatName(for: value)
+            return nil // hat back in its neutral position
         case 0x01 where usage >= 0x90 && usage <= 0x93:
             return ["DPadUp", "DPadDown", "DPadRight", "DPadLeft"][Int(usage - 0x90)]
         case 0x01 where usage == 0x30 || usage == 0x31:
@@ -302,13 +292,11 @@ final class GunButtonProbe: @unchecked Sendable {
         }
     }
 
-    /// Hat-switch value to direction; value 0 = north, rotating clockwise.
-    private static func hatName(for value: Int) -> String? {
+    /// Hat position (0...7) to direction; 0 = north, rotating clockwise.
+    private static func hatName(for position: UInt32) -> String {
         let directions = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
-        guard value >= 0, value < directions.count else {
-            return value == 15 ? nil : "Hat \(value)"
-        }
-        return "Hat \(directions[value])"
+        guard directions.indices.contains(Int(position)) else { return "Hat \(position)" }
+        return "Hat \(directions[Int(position)])"
     }
 
     /// Stable per-interface label shown on each event line.

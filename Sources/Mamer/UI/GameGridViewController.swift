@@ -77,8 +77,10 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     func libraryDidChange() {}
     func favoritesDidChange() {}
 
-    /// Removes observers before release. Call from the owner on the main
-    /// actor; `deinit` must not hop onto the main actor to do this.
+    /// Removes the observers this class registered before release. Call
+    /// from the owner on the main actor; `deinit` must not hop onto the main
+    /// actor to do this. A subclass that registers its own observers
+    /// overrides this, removes them, and calls super.
     func tearDown() {
         if let libraryObserverToken {
             library.removeObserver(libraryObserverToken)
@@ -88,7 +90,6 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
             favorites.removeObserver(favoritesObserverToken)
             self.favoritesObserverToken = nil
         }
-        NotificationCenter.default.removeObserver(self)
     }
 
     /// Replaces the visible games, reloads the grid, and restores the previous
@@ -116,6 +117,12 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     func launchSelected() {
         guard let game = selectedGame else { return }
         NSLog("Mamer launchSelected: %@ (%@)", game.title, game.shortName)
+        launch(game)
+    }
+
+    /// The one launch path (menu/Return, cabinet select, double click):
+    /// unavailable games explain themselves instead of launching.
+    private func launch(_ game: GameDefinition) {
         guard game.available else {
             presentVolumeUnavailable(game)
             return
@@ -177,12 +184,7 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         let game = visibleGames[indexPath.item]
         cell.configure(game: game, loader: artworkLoader)
         cell.onDoubleClick = { [weak self] in
-            guard let self else { return }
-            guard game.available else {
-                self.presentVolumeUnavailable(game)
-                return
-            }
-            self.onLaunch?(game, self.launchLightGuns)
+            self?.launch(game)
         }
         return cell
     }

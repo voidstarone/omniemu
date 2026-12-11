@@ -1,14 +1,22 @@
 import Foundation
+import GunIdentity
 
 /// Light gun hardware models Mamer can identify by USB product id. The
-/// classification table lives in one place so the input pipeline, the
+/// classification derives from one descriptor table (`descriptors`), built
+/// on the `GunIdentity` module's product ids, so the input pipeline, the
 /// device scanner and the Preferences Controllers tab never disagree
 /// about which gun a device is.
 public enum GunModel: String, Equatable, Sendable {
-    /// "3A-3H Retro Shooter" guns (VID 0x0483, PIDs 0x5750/0x5751):
-    /// composite absolute mouse + keyboard + silent joystick.
+    /// Older "3A-3H Retro Shooter" guns: composite absolute mouse +
+    /// keyboard + silent joystick. UNREACHABLE today: no product id is
+    /// known for this hardware, so the descriptor table has no entry for
+    /// it, `retroShooterPIDs` is empty and `classify` never returns it
+    /// (0x5750/0x5751, once attributed to it, are Reapers). The case
+    /// stays because the Controllers tab still switches over it; give it
+    /// a descriptor if a distinct product id is ever identified.
     case retroShooter
-    /// Retro Shooter RS3 Reaper (VID 0x0483, PIDs 0x5740/0x5741):
+    /// Retro Shooter RS3 Reaper (VID 0x0483; PIDs 0x5750/0x5751 on the
+    /// cabinet's guns, 0x5740/0x5741 in the manual):
     /// composite absolute mouse + keyboard + joystick; only mouse +
     /// keyboard stream by default, the joystick collection activates
     /// through the gun's own mode switch.
@@ -24,31 +32,81 @@ public enum GunModel: String, Equatable, Sendable {
     /// Any other device; shown in listings but carries no profile.
     case unknown
 
-    /// Physical RetroShooter gun product ids (VID 0x0483). Verified
+    /// Every device Mamer identifies, one row each. `classify`, the PID
+    /// sets, `virtualSlot`, `virtualGunStickPID` and `productPlayer` all
+    /// derive from this table: supporting a new product id means adding a
+    /// row (and, for a new kind of gun, a case with its `displayName`).
+    ///
+    /// Product ids come from `GunIdentity`: the RS3 Reaper rows are
+    /// `PhysicalGunIdentity.rs3ReaperProductIDs` (verified cabinet PIDs
+    /// plus the manual's numbering), the virtual rows one mouse and one
+    /// stick per `VirtualGunIdentity.slots`. The virtual pad (Xbox 360
+    /// identity) is deliberately absent: it has never been classified.
+    public static let descriptors: [GunDescriptor] = {
+        let reapers = PhysicalGunIdentity.rs3ReaperProductIDs.sorted().map { productID in
+            GunDescriptor(
+                vendorID: PhysicalGunIdentity.vendorID,
+                productID: Int32(productID),
+                model: .rs3Reaper,
+                player: PhysicalGunIdentity.reaperPlayer(forProductID: productID),
+                isVirtual: false
+            )
+        }
+        let virtuals = VirtualGunIdentity.slots.flatMap { slot -> [GunDescriptor] in
+            let devices: [(model: GunModel, productID: Int?)] = [
+                (.virtualGunMouse, VirtualGunIdentity.mouseProductID(slot: slot)),
+                (.virtualGunStick, VirtualGunIdentity.stickProductID(slot: slot)),
+            ]
+            return devices.compactMap { device in
+                device.productID.map { productID in
+                    GunDescriptor(
+                        vendorID: VirtualGunIdentity.vendorID,
+                        productID: Int32(productID),
+                        model: device.model,
+                        player: slot,
+                        isVirtual: true
+                    )
+                }
+            }
+        }
+        return reapers + virtuals
+    }()
+
+    /// The table keyed by product id. Product ids are unique across rows
+    /// (a duplicate is a programming error and traps at first use).
+    private static let descriptorsByPID: [Int32: GunDescriptor] = Dictionary(
+        uniqueKeysWithValues: descriptors.map { ($0.productID, $0) }
+    )
+
+    private static func productIDs(of model: GunModel) -> Set<Int32> {
+        Set(descriptors.filter { $0.model == model }.map(\.productID))
+    }
+
+    /// Product ids of the older "3A-3H" hardware: EMPTY, because no
+    /// distinct product id is known for it (see `retroShooter`). Verified
     /// 2026-11-25: the guns on the cabinet enumerate as 0x5750/0x5751 and
     /// send the RS3 Reaper key layout, so those PIDs belong to the Reaper
-    /// set below. No distinct PID set is known for the older "3A-3H"
-    /// hardware; the case stays for compatibility.
-    public static let retroShooterPIDs: Set<Int32> = []
+    /// set below.
+    public static let retroShooterPIDs: Set<Int32> = productIDs(of: .retroShooter)
     /// RS3 Reaper PIDs: 0x5740/0x5741 from the manual, plus the cabinet's
     /// guns (0x5750/0x5751), which behave as Reapers (Reaper 2P key set
     /// verified with the gun-buttons probe).
-    public static let rs3ReaperPIDs: Set<Int32> = [0x5740, 0x5741, 0x5750, 0x5751]
-    public static let virtualGunMousePIDs: Set<Int32> = [0x6001, 0x6002]
-    public static let virtualGunStickPIDs: Set<Int32> = [0x6011, 0x6012]
-    /// Every virtual device the MamerGunHID dext publishes.
+    public static let rs3ReaperPIDs: Set<Int32> = productIDs(of: .rs3Reaper)
+    public static let virtualGunMousePIDs: Set<Int32> = productIDs(of: .virtualGunMouse)
+    public static let virtualGunStickPIDs: Set<Int32> = productIDs(of: .virtualGunStick)
+    /// Every virtual mouse and stick the MamerGunHID dext publishes.
     public static let virtualPIDs: Set<Int32> = virtualGunMousePIDs.union(virtualGunStickPIDs)
 
-    /// Physical guns the MamerGunHID system extension claims (and hides
-    /// from the system event stream) in virtual-HID mode.
+    /// Physical guns Mamer treats as claimed (and hidden from the system
+    /// event stream) by the MamerGunHID system extension in virtual-HID
+    /// mode. Wider than what the dext really matches: see the open
+    /// question on `PhysicalGunIdentity.rs3ReaperProductIDs`.
     public static let seizedPIDs: Set<Int32> = retroShooterPIDs.union(rs3ReaperPIDs)
 
+    /// Model of a product id; `.unknown` when no descriptor names it. The
+    /// vendor id is not consulted (callers pre-filter by vendor).
     public static func classify(pid: Int32) -> GunModel {
-        if retroShooterPIDs.contains(pid) { return .retroShooter }
-        if rs3ReaperPIDs.contains(pid) { return .rs3Reaper }
-        if virtualGunMousePIDs.contains(pid) { return .virtualGunMouse }
-        if virtualGunStickPIDs.contains(pid) { return .virtualGunStick }
-        return .unknown
+        descriptorsByPID[pid]?.model ?? .unknown
     }
 
     public var displayName: String {
@@ -62,7 +120,9 @@ public enum GunModel: String, Equatable, Sendable {
     }
 
     /// Physical light guns, as opposed to the virtual devices the dext
-    /// publishes in their place.
+    /// publishes in their place. Stated per case rather than derived from
+    /// the table so `.retroShooter`, which has no descriptor, still
+    /// counts as a physical gun.
     public var isPhysicalGun: Bool {
         self == .retroShooter || self == .rs3Reaper
     }
@@ -71,13 +131,15 @@ public enum GunModel: String, Equatable, Sendable {
     /// nil for physical devices. Slot assignment is deterministic by PID,
     /// so it survives replugs.
     public static func virtualSlot(pid: Int32) -> Int? {
-        if virtualGunMousePIDs.contains(pid) {
-            return pid == virtualGunMousePIDs.min() ? 1 : 2
-        }
-        if virtualGunStickPIDs.contains(pid) {
-            return pid == virtualGunStickPIDs.min() ? 1 : 2
-        }
-        return nil
+        guard let descriptor = descriptorsByPID[pid], descriptor.isVirtual else { return nil }
+        return descriptor.player
+    }
+
+    /// Product id of a gun slot's virtual joystick (slot 1 = 0x6011,
+    /// slot 2 = 0x6012); nil for a slot the dext does not publish. The
+    /// inverse of `virtualSlot(pid:)`: both read the same table rows.
+    public static func virtualGunStickPID(slot: Int) -> Int32? {
+        descriptors.first { $0.model == .virtualGunStick && $0.player == slot }?.productID
     }
 
     /// Player number the product identity implies: the "1" guns (0x5750,
@@ -87,9 +149,28 @@ public enum GunModel: String, Equatable, Sendable {
     /// must agree with it: the gun's DIP switch selects the keyboard key
     /// set, it does NOT move the slot.
     public static func productPlayer(pid: Int32) -> Int? {
-        if let slot = virtualSlot(pid: pid) { return slot }
-        guard rs3ReaperPIDs.contains(pid) else { return nil }
-        return pid == 0x5740 || pid == 0x5750 ? 1 : 2
+        descriptorsByPID[pid]?.player
+    }
+}
+
+/// One row of `GunModel.descriptors`: a USB identity and what Mamer knows
+/// about the device behind it.
+public struct GunDescriptor: Equatable, Sendable {
+    public let vendorID: Int
+    public let productID: Int32
+    public let model: GunModel
+    /// Player number the identity implies: the gun's player for physical
+    /// guns, the gun slot for virtual devices.
+    public let player: Int?
+    /// True for the devices the MamerGunHID dext publishes.
+    public let isVirtual: Bool
+
+    public init(vendorID: Int, productID: Int32, model: GunModel, player: Int?, isVirtual: Bool) {
+        self.vendorID = vendorID
+        self.productID = productID
+        self.model = model
+        self.player = player
+        self.isVirtual = isVirtual
     }
 }
 
@@ -265,7 +346,7 @@ public struct ReaperKeyMap: Equatable, Sendable {
 /// Controllers tab to identify the gun and draw its control layout.
 /// Data from the Retro Shooter 2025 user manual (§1, §3.4.3, §5.3).
 public enum RS3ReaperProfile {
-    public static let vendorID = 0x0483
+    public static let vendorID = PhysicalGunIdentity.vendorID
     public static let productIDs: Set<Int32> = GunModel.rs3ReaperPIDs
 
     /// USB interfaces the gun exposes; only mouse + keyboard stream by

@@ -11,38 +11,58 @@ protocol GamepadSource: AnyObject {
     func pollButtonPresses() -> Set<Int>
 }
 
+/// A gamepad source that can see the physical guns and must leave them
+/// alone while the gun daemon has seized them.
+@MainActor
+protocol RealGunExcludingGamepadSource: GamepadSource {
+    var excludeRealGunPIDs: Bool { get set }
+}
+
+extension HIDGamepadSource: RealGunExcludingGamepadSource {}
+
 /// Facade combining every gamepad source into one view for cabinet
-/// navigation. MFi pads (Sony/Microsoft/Nintendo) come through Apple's
-/// Game Controller framework; everything else through raw HID.
+/// navigation. By default MFi pads (Sony/Microsoft/Nintendo) come through
+/// Apple's Game Controller framework and everything else through raw HID.
 @MainActor
 final class GamepadController {
-    private let hid = HIDGamepadSource()
-    private let mfi = MFiGamepadSource()
+    private let sources: [GamepadSource]
+
+    /// - Parameter sources: Polled in order; defaults to raw HID, then MFi.
+    init(sources: [GamepadSource] = [HIDGamepadSource(), MFiGamepadSource()]) {
+        self.sources = sources
+    }
 
     /// Combined d-pad direction across all sources, clamped to -1...1.
     var dpad: (x: Int, y: Int) {
-        let x = Swift.min(Swift.max(hid.dpad.x + mfi.dpad.x, -1), 1)
-        let y = Swift.min(Swift.max(hid.dpad.y + mfi.dpad.y, -1), 1)
-        return (x, y)
+        let sum = sources.reduce((x: 0, y: 0)) { total, source in
+            (total.x + source.dpad.x, total.y + source.dpad.y)
+        }
+        return (Swift.min(Swift.max(sum.x, -1), 1), Swift.min(Swift.max(sum.y, -1), 1))
     }
 
     func start() {
-        hid.start()
-        mfi.start()
+        for source in sources {
+            source.start()
+        }
     }
 
     /// Excludes the seized real guns (daemon mode) from HID navigation
     /// candidates. Virtual gun devices are always excluded.
     func setRealGunsExcluded(_ excluded: Bool) {
-        hid.excludeRealGunPIDs = excluded
+        for case let source as RealGunExcludingGamepadSource in sources {
+            source.excludeRealGunPIDs = excluded
+        }
     }
 
     func stop() {
-        hid.stop()
-        mfi.stop()
+        for source in sources {
+            source.stop()
+        }
     }
 
     func pollButtonPresses() -> Set<Int> {
-        hid.pollButtonPresses().union(mfi.pollButtonPresses())
+        sources.reduce(into: Set<Int>()) { pressed, source in
+            pressed.formUnion(source.pollButtonPresses())
+        }
     }
 }

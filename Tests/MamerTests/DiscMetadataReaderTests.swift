@@ -182,4 +182,107 @@ final class DiscMetadataReaderTests: XCTestCase {
 
         XCTAssertNil(DiscMetadataReader().pbpTitle(in: url))
     }
+
+    // MARK: - Dotted serial keys
+
+    /// Regression: the doc comment promised the disc's own "SLUS_209.15"
+    /// spelling, but the pattern rejected the dot.
+    func testSerialFromAnySpelling() {
+        XCTAssertEqual(DiscSerial.fromAny("SLUS-20915"), "SLUS-20915")
+        XCTAssertEqual(DiscSerial.fromAny("SLUS_209.15"), "SLUS-20915")
+        XCTAssertEqual(DiscSerial.fromAny("SLUS20915"), "SLUS-20915")
+        XCTAssertNil(DiscSerial.fromAny("Time Crisis 3"))
+        XCTAssertNil(DiscSerial.fromAny("SLUS-20915 (USA)"), "only a whole-string serial counts")
+    }
+
+    // MARK: - Multi-sector directories
+
+    /// An image whose root directory spans two sectors (LBA 20-21). The
+    /// first sector holds ".", ".." and one file, then zero padding to the
+    /// sector end (records never span sectors); SYSTEM.CNF sits in the
+    /// second sector.
+    private func multiSectorDirectoryImage(stride: Int) -> Data {
+        let cnf = Array("BOOT2 = cdrom0:\\SLUS_209.15;1".utf8)
+
+        func sector(_ fill: [UInt8]) -> Data {
+            var data = [UInt8](repeating: 0, count: stride)
+            let offset = stride == 2352 ? 16 : 0
+            data.replaceSubrange(offset ..< offset + fill.count, with: fill)
+            return Data(data)
+        }
+
+        func dirRecord(name: String, extentLBA: UInt32, size: UInt32, isDir: Bool) -> [UInt8] {
+            let nameBytes = Array(name.utf8)
+            var length = 33 + nameBytes.count
+            if length % 2 == 1 { length += 1 }
+            var record = [UInt8](repeating: 0, count: length)
+            record[0] = UInt8(length)
+            putLE32(&record, at: 2, value: extentLBA)
+            putLE32(&record, at: 10, value: size)
+            record[25] = isDir ? 0x02 : 0x00
+            record[32] = UInt8(nameBytes.count)
+            record.replaceSubrange(33 ..< 33 + nameBytes.count, with: nameBytes)
+            return record
+        }
+
+        let firstSector: [UInt8] = dirRecord(name: "\0", extentLBA: 20, size: 4096, isDir: true)
+            + dirRecord(name: "\u{01}", extentLBA: 20, size: 4096, isDir: true)
+            + dirRecord(name: "README.TXT;1", extentLBA: 23, size: 0, isDir: false)
+        let secondSector = dirRecord(name: "SYSTEM.CNF;1", extentLBA: 24, size: UInt32(cnf.count), isDir: false)
+
+        var pvd = [UInt8](repeating: 0, count: 2048)
+        pvd[1] = 0x43; pvd[2] = 0x44; pvd[3] = 0x30; pvd[4] = 0x30; pvd[5] = 0x31
+        pvd[6] = 0x01
+        putLE32(&pvd, at: 156 + 2, value: 20)
+        putLE32(&pvd, at: 156 + 10, value: 4096)
+
+        var image = Data()
+        for lba in 0 ..< 25 {
+            switch lba {
+            case 16: image.append(sector(pvd))
+            case 20: image.append(sector(firstSector))
+            case 21: image.append(sector(secondSector))
+            case 24: image.append(sector(cnf))
+            default: image.append(sector([]))
+            }
+        }
+        return image
+    }
+
+    private func uniqueImageURL() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-\(UUID().uuidString).iso")
+    }
+
+    /// Regression: a zero length byte ended the scan, so every entry after
+    /// the first sector of a multi-sector directory was missed.
+    @MainActor
+    func testFindsSystemCNFInSecondDirectorySector2048() throws {
+        let url = uniqueImageURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try multiSectorDirectoryImage(stride: 2048).write(to: url)
+
+        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+    }
+
+    /// Raw 2352-byte sectors: the two directory sectors are not contiguous
+    /// in the file (header and ECC bytes sit between their user areas).
+    @MainActor
+    func testFindsSystemCNFInSecondDirectorySector2352() throws {
+        let url = uniqueImageURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try multiSectorDirectoryImage(stride: 2352).write(to: url)
+
+        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+    }
+
+    /// A directory whose size claims more sectors than the image holds must
+    /// degrade to nil, not trap.
+    @MainActor
+    func testTruncatedMultiSectorDirectoryYieldsNoSerial() throws {
+        let url = uniqueImageURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try multiSectorDirectoryImage(stride: 2048).prefix(21 * 2048).write(to: url)
+
+        XCTAssertNil(DiscMetadataReader().serial(in: url))
+    }
 }

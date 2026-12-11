@@ -1,47 +1,5 @@
 import XCTest
-import Network
 @testable import mamer
-
-/// Fake MAME `-output network` server: accepts one connection and replays a
-/// scripted game session.
-private final class FakeMAMEServer: @unchecked Sendable {
-    private let listener: NWListener
-    private let script: [(line: String, delay: TimeInterval)]
-    private var connections: [NWConnection] = []
-    private let queue = DispatchQueue(label: "test.mame.server")
-    private(set) var accepted = false
-
-    init(port: UInt16, script: [(String, TimeInterval)]) throws {
-        self.script = script
-        listener = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: port)!)
-    }
-
-    func start() {
-        listener.newConnectionHandler = { [weak self] connection in
-            guard let self else { return }
-            self.accepted = true
-            self.connections.append(connection)
-            connection.start(queue: self.queue)
-            self.send(connection: connection, index: 0)
-        }
-        listener.start(queue: queue)
-    }
-
-    func stop() {
-        for connection in connections { connection.cancel() }
-        listener.cancel()
-    }
-
-    private func send(connection: NWConnection, index: Int) {
-        guard index < script.count else { return }
-        let step = script[index]
-        queue.asyncAfter(deadline: .now() + step.delay) {
-            connection.send(content: Data(step.line.utf8), completion: .contentProcessed { _ in
-                self.send(connection: connection, index: index + 1)
-            })
-        }
-    }
-}
 
 /// Records commands from a RecoilService-fed session.
 private final class RecordingDevice: LightGunDevice {
@@ -59,14 +17,29 @@ private final class RecordingDevice: LightGunDevice {
     func close() { closed = true }
 }
 
-/// In-memory MAME output session: no socket lifecycle or reconnect machinery.
+/// In-memory MAME output session: no socket, no reconnect machinery, no
+/// timing. Tests push the same wire text MAME's `-output network` server
+/// sends, and it reaches the service through the production line parser.
 private final class FakeOutputSession: MAMEOutputSession {
     var onEvent: ((MAMEOutputEvent) -> Void)?
     private(set) var started = false
     private(set) var stopped = false
+    private(set) var endpoint: (host: String, port: UInt16)?
+    private var buffer = Data()
 
-    func start(host: String, port: UInt16) { started = true }
+    func start(host: String, port: UInt16) {
+        started = true
+        endpoint = (host, port)
+    }
+
     func stop() { stopped = true }
+
+    /// Delivers raw protocol text exactly as it would arrive from the socket.
+    func receive(_ wireText: String) {
+        for event in MAMEOutputParser.parse(accumulating: &buffer, chunk: Data(wireText.utf8)) {
+            onEvent?(event)
+        }
+    }
 }
 
 /// Deterministic fake driver so the test needs no real hardware.
@@ -88,27 +61,54 @@ private final class FakeDriver: LightGunDriver {
     }
 }
 
+/// End-to-end recoil flow: MAME output text in, gun commands out. The MAME
+/// side is the in-memory `FakeOutputSession`, so no test binds a port or
+/// waits on wall-clock delays. The service hops through its own queue and
+/// reports on the main queue; expectations only synchronise with those hops.
 final class RecoilServiceIntegrationTests: XCTestCase {
-    func testFullSessionFromMameOutputServerToRecoilCommands() throws {
-        let port: UInt16 = 8123
-        let server = try FakeMAMEServer(port: port, script: [
-            ("mame_start = opwolf\r\n", 0.1),
-            ("P1_Gun_Recoil = 1\r\n", 0.2),
-            ("P1_Gun_Recoil = 0\r\n", 0.3),
-            ("P1_Damage = 1\r\n", 0.4),
-            ("mame_stop = opwolf\r\n", 0.5),
-        ])
-        server.start()
-        defer { server.stop() }
+    /// Upper bound for a queue hop; never a fixed delay.
+    private let hopTimeout: TimeInterval = 5
 
+    private func descriptor(path: String) -> GunDeviceDescriptor {
+        GunDeviceDescriptor(driverTypeID: "fake-gun", serialPath: path, vendorID: 1, productID: 1, locationID: 1)
+    }
+
+    /// Service wired to fakes only: fake driver registry, in-memory MAME
+    /// session, and no per-game INI (never reads the user's support folder).
+    private func makeService(
+        config: RecoilConfig,
+        detected: [GunDeviceDescriptor]
+    ) -> (service: RecoilService, driver: FakeDriver, output: FakeOutputSession) {
         let driver = FakeDriver()
-        driver.detectResult = [GunDeviceDescriptor(driverTypeID: "fake-gun", serialPath: "/dev/cu.fake1", vendorID: 1, productID: 1, locationID: 1)]
+        driver.detectResult = detected
         let registry = LightGunDriverRegistry()
         registry.register(driver)
+        let output = FakeOutputSession()
+        let service = RecoilService(
+            config: config,
+            client: output,
+            registry: registry,
+            loadPluginSpecs: { [] },
+            loadINI: { _ in nil }
+        )
+        return (service, driver, output)
+    }
 
-        let config = RecoilConfig(host: "127.0.0.1", port: port, screenMode: "16:9")
-        let service = RecoilService(config: config, registry: registry, loadPluginSpecs: { [] })
+    /// Stops the service and waits until its queue has processed the stop.
+    private func stopAndWait(_ service: RecoilService) {
+        let disarmed = expectation(description: "service stopped")
+        service.onSessionChanged = { armed in
+            if !armed { disarmed.fulfill() }
+        }
+        service.stop()
+        wait(for: [disarmed], timeout: hopTimeout)
+    }
 
+    func testFullSessionFromMameOutputToRecoilCommands() throws {
+        let config = RecoilConfig(host: "127.0.0.1", port: 8000, screenMode: "16:9")
+        let (service, driver, output) = makeService(config: config, detected: [descriptor(path: "/dev/cu.fake1")])
+
+        let waiting = expectation(description: "waiting for MAME")
         let armed = expectation(description: "session armed")
         armed.assertForOverFulfill = false // per-gun log lines also contain "armed"
         let ended = expectation(description: "session ended")
@@ -116,82 +116,80 @@ final class RecoilServiceIntegrationTests: XCTestCase {
         var lastStatus = ""
         service.onStatus = { text in
             lastStatus = text
+            if text.contains("waiting") { waiting.fulfill() }
             if text.contains("armed") { armed.fulfill() }
             if text.contains("ended") { ended.fulfill() }
         }
 
         service.start()
-        wait(for: [armed], timeout: 5)
-        XCTAssertTrue(server.accepted, "client must connect to the MAME server")
+        wait(for: [waiting], timeout: hopTimeout)
+        XCTAssertTrue(output.started, "service must connect its MAME output session")
+        XCTAssertEqual(output.endpoint?.host, "127.0.0.1")
+        XCTAssertEqual(output.endpoint?.port, 8000)
+
+        output.receive("mame_start = opwolf\r\n")
+        wait(for: [armed], timeout: hopTimeout)
         let gun = try XCTUnwrap(driver.device)
         XCTAssertEqual(gun.descriptor.playerLabel, "P1")
+        XCTAssertEqual(gun.descriptor.playerIndex, 1)
         XCTAssertTrue(gun.opened, "gun must open when the game starts")
         XCTAssertEqual(gun.actions.first, .enterControlMode)
         XCTAssertTrue(gun.actions.contains(.screen16x9))
 
-        wait(for: [ended], timeout: 5)
+        output.receive("P1_Gun_Recoil = 1\r\n")
+        output.receive("P1_Gun_Recoil = 0\r\n")
+        output.receive("P1_Damage = 1\r\n")
+        output.receive("mame_stop = opwolf\r\n")
+        wait(for: [ended], timeout: hopTimeout)
         XCTAssertEqual(gun.actions.last, .exitControlMode)
         XCTAssertTrue(gun.closed)
         XCTAssertTrue(lastStatus.contains("ended"))
         XCTAssertTrue(gun.actions.contains(.recoil(ammo: 4)), "recoil output must fire with ammo 4")
         XCTAssertTrue(gun.actions.contains(.rumble), "damage output must rumble")
 
-        service.stop()
+        stopAndWait(service)
+        XCTAssertTrue(output.stopped, "stopping the service must stop its MAME output session")
     }
 
     func testMixedBrandSlotsArePlayerOrdered() throws {
-        let port: UInt16 = 8124
-        let server = try FakeMAMEServer(port: port, script: [
-            ("mame_start = opwolf\r\n", 0.1),
-            ("P1_Gun_Recoil = 1\r\n", 0.2),
-            ("P2_Gun_Recoil = 1\r\n", 0.3),
-            ("mame_stop = opwolf\r\n", 0.4),
-        ])
-        server.start()
-        defer { server.stop() }
-
-        let driver = FakeDriver()
-        let registry = LightGunDriverRegistry()
-        registry.register(driver)
-
         let config = RecoilConfig(
             host: "127.0.0.1",
-            port: port,
+            port: 8000,
             gunSlots: [
                 RecoilGunSlotConfig(serialPath: "/dev/cu.auto1"),
             ]
         )
-        driver.detectResult = [GunDeviceDescriptor(driverTypeID: "fake-gun", serialPath: "/dev/cu.auto1", vendorID: 1, productID: 1, locationID: 1)]
+        let (service, driver, output) = makeService(config: config, detected: [descriptor(path: "/dev/cu.auto1")])
 
-        let service = RecoilService(config: config, registry: registry, loadPluginSpecs: { [] })
+        let waiting = expectation(description: "waiting for MAME")
         let armed = expectation(description: "armed")
         armed.assertForOverFulfill = false
         let ended = expectation(description: "ended")
         ended.assertForOverFulfill = false
         service.onStatus = { text in
+            if text.contains("waiting") { waiting.fulfill() }
             if text.contains("armed") { armed.fulfill() }
             if text.contains("ended") { ended.fulfill() }
         }
+
         service.start()
-        wait(for: [armed, ended], timeout: 5)
+        wait(for: [waiting], timeout: hopTimeout)
+
+        // One chunk carrying the whole session, like a burst from the socket.
+        output.receive("mame_start = opwolf\r\nP1_Gun_Recoil = 1\r\nP2_Gun_Recoil = 1\r\nmame_stop = opwolf\r\n")
+        wait(for: [armed, ended], timeout: hopTimeout)
+
         let gun = try XCTUnwrap(driver.device)
         XCTAssertEqual(gun.descriptor.playerLabel, "P1")
         XCTAssertTrue(gun.actions.contains(.recoil(ammo: 4)))
-        service.stop()
+
+        stopAndWait(service)
     }
 
     func testGameStartFromInjectedSessionBuildsGunSession() throws {
-        let driver = FakeDriver()
-        driver.detectResult = [GunDeviceDescriptor(driverTypeID: "fake-gun", serialPath: "/dev/cu.fake1", vendorID: 1, productID: 1, locationID: 1)]
-        let registry = LightGunDriverRegistry()
-        registry.register(driver)
-
-        let output = FakeOutputSession()
-        let service = RecoilService(
+        let (service, driver, output) = makeService(
             config: RecoilConfig(host: "127.0.0.1", port: 8000),
-            client: output,
-            registry: registry,
-            loadPluginSpecs: { [] }
+            detected: [descriptor(path: "/dev/cu.fake1")]
         )
 
         let waiting = expectation(description: "waiting for MAME")
@@ -203,12 +201,12 @@ final class RecoilServiceIntegrationTests: XCTestCase {
         }
 
         service.start()
-        wait(for: [waiting], timeout: 5)
+        wait(for: [waiting], timeout: hopTimeout)
         XCTAssertTrue(output.started, "service must start the injected session")
 
         // Deliver mame_start through the fake session instead of a socket.
         output.onEvent?(.gameStart("opwolf"))
-        wait(for: [armed], timeout: 5)
+        wait(for: [armed], timeout: hopTimeout)
 
         let gun = try XCTUnwrap(driver.device)
         XCTAssertTrue(gun.opened)
@@ -216,6 +214,6 @@ final class RecoilServiceIntegrationTests: XCTestCase {
         XCTAssertEqual(gun.descriptor.playerLabel, "P1")
         XCTAssertEqual(gun.actions.first, .enterControlMode)
 
-        service.stop()
+        stopAndWait(service)
     }
 }

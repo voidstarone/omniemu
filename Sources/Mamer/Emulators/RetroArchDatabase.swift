@@ -14,6 +14,47 @@ struct RetroArchDatabase: Sendable {
 
     let entries: [Entry]
 
+    /// Lookup tables over `entries`, built once. Each maps a key to the
+    /// index of the FIRST entry carrying it, the same entry a linear scan
+    /// in file order would find, so lookups stay O(1) per playlist item
+    /// instead of scanning (and lowercasing) every entry.
+    private let indexByCRC: [String: Int]
+    /// Lowercased rom file name, extension included.
+    private let indexByRomFileName: [String: Int]
+    /// Lowercased rom file name without its extension.
+    private let indexByRomStem: [String: Int]
+    /// Lowercased name or description (either may match a playlist label).
+    private let indexByName: [String: Int]
+
+    init(entries: [Entry]) {
+        self.entries = entries
+        var byCRC: [String: Int] = [:]
+        var byRomFileName: [String: Int] = [:]
+        var byRomStem: [String: Int] = [:]
+        var byName: [String: Int] = [:]
+        for (index, entry) in entries.enumerated() {
+            if let crc = entry.crc, byCRC[crc] == nil {
+                byCRC[crc] = index
+            }
+            if let romName = entry.romName?.lowercased() {
+                if byRomFileName[romName] == nil {
+                    byRomFileName[romName] = index
+                }
+                let stem = (romName as NSString).deletingPathExtension
+                if byRomStem[stem] == nil {
+                    byRomStem[stem] = index
+                }
+            }
+            for label in [entry.name.lowercased(), entry.description.lowercased()] where byName[label] == nil {
+                byName[label] = index
+            }
+        }
+        indexByCRC = byCRC
+        indexByRomFileName = byRomFileName
+        indexByRomStem = byRomStem
+        indexByName = byName
+    }
+
     /// Parses the libretro RDB text format. A block starts at a `game (`
     /// line and ends at a line that is exactly `)`; system headers and
     /// wrapper braces are skipped.
@@ -77,29 +118,22 @@ struct RetroArchDatabase: Sendable {
     }
 
     /// Genre for a playlist item, matched by crc first, then by rom file
-    /// name, then by display name (playlist labels mirror RDB names).
+    /// name, then by display name (playlist labels mirror RDB names). The
+    /// first tier that finds an entry decides, even when that entry has no
+    /// genre.
     func genre(forName name: String, romFileName: String?, crc32: String?) -> String? {
-        if let crc32 {
-            let normalized = Self.normalizedCRC(crc32)
-            if let entry = entries.first(where: { $0.crc == normalized }) {
-                return entry.genre
-            }
+        if let crc32, let index = indexByCRC[Self.normalizedCRC(crc32)] {
+            return entries[index].genre
         }
         if let romFileName {
-            let base = romFileName.lowercased()
-            let withoutExtension = (romFileName as NSString).deletingPathExtension.lowercased()
-            if let entry = entries.first(where: { entry in
-                guard let romName = entry.romName?.lowercased() else { return false }
-                return romName == base
-                    || (romName as NSString).deletingPathExtension == withoutExtension
-            }) {
-                return entry.genre
+            let byFileName = indexByRomFileName[romFileName.lowercased()]
+            let byStem = indexByRomStem[(romFileName as NSString).deletingPathExtension.lowercased()]
+            // A scan in file order takes whichever entry comes first.
+            if let index = [byFileName, byStem].compactMap({ $0 }).min() {
+                return entries[index].genre
             }
         }
-        let folded = name.lowercased()
-        return entries.first {
-            $0.name.lowercased() == folded || $0.description.lowercased() == folded
-        }?.genre
+        return indexByName[name.lowercased()].flatMap { entries[$0].genre }
     }
 
     // MARK: - Helpers
@@ -143,7 +177,10 @@ final class RetroArchDatabaseStore {
     /// Directory candidates the RDB files live under, most likely first.
     /// RetroArch puts them next to the binary or in its Resources dir;
     /// user-supplied databases land in Application Support.
-    nonisolated static func standardDirectories(executable: String) -> [URL] {
+    nonisolated static func standardDirectories(
+        executable: String,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> [URL] {
         let binary = URL(fileURLWithPath: executable)
         let dir = binary.deletingLastPathComponent()
         var directories = [
@@ -151,7 +188,6 @@ final class RetroArchDatabaseStore {
             dir.appendingPathComponent("../Resources", isDirectory: true),
             dir.appendingPathComponent("../../Resources", isDirectory: true),
         ]
-        let home = FileManager.default.homeDirectoryForCurrentUser
         directories.append(home.appendingPathComponent("Library/Application Support/RetroArch", isDirectory: true))
         return directories.map { $0.standardizedFileURL }
     }

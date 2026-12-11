@@ -68,9 +68,10 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     /// Shows the singleton window. When it was closed, the draft is reloaded
     /// from the current app config so discarded edits do not reappear.
+    /// Unsaved edits hidden by a calibration round trip are kept.
     func show(config: AppConfig) {
         savedConfig = config
-        if window?.isVisible != true {
+        if PreferencesModel.shouldReloadDraft(windowVisible: window?.isVisible == true, isDirty: isDirty) {
             loadFromSavedConfig()
         }
         showWindow(nil)
@@ -251,80 +252,22 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     }
 
     private func buildConfig() throws -> AppConfig {
-        let supportPath = directoriesTab.supportPath
-        let cachePath = directoriesTab.cachePath
-        guard !supportPath.isEmpty else {
-            throw PreferencesModel.ValidationError(message: "Support directory cannot be empty.")
-        }
-        guard !cachePath.isEmpty else {
-            throw PreferencesModel.ValidationError(message: "Cache directory cannot be empty.")
-        }
-
-        let paths = AppPaths(
-            supportDirectory: URL(fileURLWithPath: supportPath, isDirectory: true),
-            cacheDirectory: URL(fileURLWithPath: cachePath, isDirectory: true)
-        )
-        let recoil = try PreferencesModel.recoilConfig(
-            enabled: featuresTab.recoilEnabled,
-            host: featuresTab.recoilHost,
-            portText: featuresTab.recoilPort,
-            existing: savedConfig.recoil
-        )
-        let sinden = try PreferencesModel.sindenBorderConfig(
-            enabled: featuresTab.sindenEnabled,
-            thicknessText: featuresTab.sindenThickness,
-            existing: savedConfig.sindenBorder
-        )
-        let mameMappings = try PreferencesModel.mameMappingsConfig(
-            gunP1Text: controllersTab.gunP1Device,
-            gunP2Text: controllersTab.gunP2Device,
-            gunStickP1Text: controllersTab.gunStickP1Device,
-            gunStickP2Text: controllersTab.gunStickP2Device,
-            fightP1Text: featuresTab.fightP1Joy,
-            fightP2Text: featuresTab.fightP2Joy,
-            gamepadP1Text: featuresTab.gamepadP1Joy,
-            gamepadP2Text: featuresTab.gamepadP2Joy,
-            existing: savedConfig.mameMappings
-        )
-        let screenIndex = try PreferencesModel.cabinetScreenIndex(featuresTab.cabinetScreen)
-
-        // Removed emulators join the disabled list so auto-detection does
-        // not resurrect them on the next launch.
-        let draftEmulators = sourcesTab.emulators
-        let draftIDs = Set(draftEmulators.map(\.id))
-        let disabledEmulatorIDs = Set(savedConfig.disabledEmulatorIDs)
-            .union(savedConfig.emulators.map(\.id).filter { !draftIDs.contains($0) })
-            .sorted()
-
-        return AppConfig(
-            emulators: draftEmulators.map { PreferencesModel.normalizedEmulator($0) },
-            disabledEmulatorIDs: disabledEmulatorIDs,
-            cabinetScreenIndex: screenIndex,
-            downloadArtwork: featuresTab.downloadArtwork,
-            pinSystemCursor: featuresTab.pinSystemCursor,
-            gunDaemonEnabled: featuresTab.gunDaemonEnabled,
-            gunCursorEnabled: featuresTab.gunCursorEnabled,
-            thumbnailSystems: savedConfig.thumbnailSystems,
-            recoil: recoil,
-            sindenBorder: sinden,
-            gunMAME: nil,
-            mameMappings: mameMappings,
-            reaperBindings: controllersTab.reaperBindings,
-            paths: paths
+        try PreferencesConfigBuilder.build(
+            saved: savedConfig,
+            draft: PreferencesConfigBuilder.Draft(
+                emulators: sourcesTab.emulators,
+                directories: directoriesTab.draft,
+                features: featuresTab.draft,
+                controllers: controllersTab.draft
+            )
         )
     }
 
     private func executableIssues() -> [String] {
-        sourcesTab.emulators.compactMap { emulator in
-            let path = PreferencesModel.expandPath(emulator.executable)
-            if path.isEmpty {
-                return "\(emulator.displayName): no executable selected"
-            }
-            guard FileManager.default.isExecutableFile(atPath: path) else {
-                return "\(emulator.displayName): \(path) is missing or not executable"
-            }
-            return nil
-        }
+        PreferencesModel.executableIssues(
+            emulators: sourcesTab.emulators,
+            isExecutable: { FileManager.default.isExecutableFile(atPath: $0) }
+        )
     }
 
     private func confirmSavingIssues(_ issues: [String]) -> Bool {
@@ -358,6 +301,10 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     func controllersTabMarkDirty() { markDirty() }
     func featuresTabMarkDirty() { markDirty() }
     func directoriesTabSyncMedia() { onSyncMedia() }
+
+    func featuresTabRejectedCalibration(message: String) {
+        presentAlert(title: "Cannot start calibration", message: message, style: .warning)
+    }
 
     /// Forwards the probe request and delivers the result on the main actor,
     /// whatever queue the app delegate's closure completes on.

@@ -34,8 +34,14 @@ enum FallbackBezelGenerator {
 
     /// Creates `<mame dir>/artwork/mamer-fallback/` (lay file plus bezel PNG)
     /// if it is not already there. Failures are logged, never thrown: the
-    /// launch proceeds without a bezel rather than without a game.
-    static func ensure(mameDirectory: URL, fs: FileSystem = DefaultFileSystem()) {
+    /// launch proceeds without a bezel rather than without a game. A failed
+    /// render writes nothing, and an empty file left by an earlier failure
+    /// counts as missing, so the pack is regenerated on the next call.
+    static func ensure(
+        mameDirectory: URL,
+        fs: FileSystem = DefaultFileSystem(),
+        renderBezel: () -> Data? = FallbackBezelGenerator.renderBezelPNG
+    ) {
         ensureLock.lock()
         defer { ensureLock.unlock() }
 
@@ -45,16 +51,27 @@ enum FallbackBezelGenerator {
         let layURL = artworkDir.appendingPathComponent("default.lay")
         let pngURL = artworkDir.appendingPathComponent("bezel.png")
 
-        guard !(fs.fileExists(atPath: layURL.path) && fs.fileExists(atPath: pngURL.path)) else { return }
+        guard !(hasContent(at: layURL, fs: fs) && hasContent(at: pngURL, fs: fs)) else { return }
 
+        guard let png = renderBezel(), !png.isEmpty else {
+            NSLog("Mamer: failed to render fallback bezel artwork; will retry on the next launch")
+            return
+        }
         do {
             try fs.createDirectory(at: artworkDir, withIntermediateDirectories: true)
-            try fs.writeData(layoutXML.data(using: .utf8)!, to: layURL, options: .atomic)
-            try fs.writeData(renderBezelPNG(), to: pngURL, options: .atomic)
+            try fs.writeData(Data(layoutXML.utf8), to: layURL, options: .atomic)
+            try fs.writeData(png, to: pngURL, options: .atomic)
             NSLog("Mamer: generated fallback bezel artwork at %@", artworkDir.path)
         } catch {
             NSLog("Mamer: failed to generate fallback bezel artwork: %@", error.localizedDescription)
         }
+    }
+
+    /// True when the file exists and is not empty. A zero-byte file is what
+    /// a failed render used to leave behind; it must not pass for a pack.
+    private static func hasContent(at url: URL, fs: FileSystem) -> Bool {
+        guard fs.fileExists(atPath: url.path), let data = try? fs.readData(from: url) else { return false }
+        return !data.isEmpty
     }
 
     /// Ensures the pack exists and loads its image. Safe to call off the main
@@ -88,7 +105,10 @@ enum FallbackBezelGenerator {
 
     // MARK: - Image
 
-    private static func renderBezelPNG() -> Data {
+    /// The bezel as PNG data, or nil when the bitmap or its encoding could
+    /// not be produced. Internal (not private) only so it can be `ensure`'s
+    /// default renderer.
+    static func renderBezelPNG() -> Data? {
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: Int(imageSize.width),
@@ -100,21 +120,21 @@ enum FallbackBezelGenerator {
             colorSpaceName: .deviceRGB,
             bytesPerRow: 0,
             bitsPerPixel: 0
-        ) else { return Data() }
+        ) else { return nil }
 
         rep.size = imageSize
 
         NSGraphicsContext.saveGraphicsState()
         guard let context = NSGraphicsContext(bitmapImageRep: rep) else {
             NSGraphicsContext.restoreGraphicsState()
-            return Data()
+            return nil
         }
         NSGraphicsContext.current = context
         drawCabinet()
         context.flushGraphics()
         NSGraphicsContext.restoreGraphicsState()
 
-        return rep.representation(using: .png, properties: [:]) ?? Data()
+        return rep.representation(using: .png, properties: [:])
     }
 
     /// Wood cabinet frame with a black screen well in the center.

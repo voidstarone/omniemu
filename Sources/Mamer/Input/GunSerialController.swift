@@ -43,8 +43,13 @@ final class GunSerialController {
     private var attached: [GunAttachEvent] = []
     /// Open serial ports keyed by device path.
     private var openPorts: [String: OpenPort] = [:]
-    /// Non-nil while a game or calibration owns the ports.
-    private var suspendedReason: String?
+    /// Owners currently holding the ports away from the controller (a
+    /// game launch, an armed MAME session, aim calibration), keyed by the
+    /// reason each passed to `suspend(for:)`. The ports stay closed until
+    /// the set is empty, so one owner finishing cannot reopen them under
+    /// another that still needs them.
+    private var suspendReasons: Set<String> = []
+    private var isSuspended: Bool { !suspendReasons.isEmpty }
     /// True once the player window elapsed: guns now show fire lights.
     private var flashingMode = false
 
@@ -88,7 +93,7 @@ final class GunSerialController {
 
     func triggerPulled(_ pull: GunTriggerEvent) {
         queue.async { [self] in
-            guard self.suspendedReason == nil else { return }
+            guard !self.isSuspended else { return }
             // Route by the device the pull came from, never by player
             // number: a stale player assignment must not make gun 1's
             // trigger fire gun 2's recoil.
@@ -101,21 +106,46 @@ final class GunSerialController {
         }
     }
 
-    /// Closes every port (leaving guns in self-control) until `resume()`.
-    /// Called when a game or calibration is about to own the serial ports.
+    /// Closes every port (leaving guns in self-control) until every owner
+    /// has resumed. Called when a game or calibration is about to own the
+    /// serial ports. `reason` identifies the owner: suspending twice for
+    /// the same reason is one hold, and `resume(for:)` with that reason
+    /// releases it.
     func suspend(for reason: String) {
         queue.async { [self] in
-            guard self.suspendedReason == nil else { return }
-            self.suspendedReason = reason
+            let wasSuspended = self.isSuspended
+            guard self.suspendReasons.insert(reason).inserted else { return }
+            guard !wasSuspended else {
+                self.log("GunLED: also suspended (\(reason))")
+                return
+            }
             self.closeAll()
             self.log("GunLED: suspended (\(reason))")
         }
     }
 
+    /// Releases one owner's hold. The ports reopen only when no other
+    /// owner still holds them; releasing a reason that holds nothing is
+    /// a no-op.
+    func resume(for reason: String) {
+        queue.async { [self] in
+            guard self.suspendReasons.remove(reason) != nil else { return }
+            guard !self.isSuspended else {
+                self.log("GunLED: \(reason) done, still suspended (\(self.suspendReasons.sorted().joined(separator: ", ")))")
+                return
+            }
+            self.log("GunLED: resumed")
+            self.reconcile()
+        }
+    }
+
+    /// Releases EVERY owner's hold and reopens the ports. Prefer
+    /// `resume(for:)`: this overload cannot tell owners apart, so one
+    /// owner finishing reopens the ports under any other still active.
     func resume() {
         queue.async { [self] in
-            guard self.suspendedReason != nil else { return }
-            self.suspendedReason = nil
+            guard self.isSuspended else { return }
+            self.suspendReasons.removeAll()
             self.log("GunLED: resumed")
             self.reconcile()
         }
@@ -125,7 +155,7 @@ final class GunSerialController {
     func shutdown() {
         queue.async { [self] in
             self.attached = []
-            self.suspendedReason = "shutdown"
+            self.suspendReasons.insert("shutdown")
             self.closeAll()
         }
     }
@@ -135,12 +165,10 @@ final class GunSerialController {
     /// and no recoil. Internal for tests; the startup timer calls it.
     func enterFlashingMode() {
         queue.async { [self] in
-            guard !self.flashingMode, self.suspendedReason == nil else {
-                // Still mark the mode so a later resume opens into it.
-                self.flashingMode = true
-                return
-            }
+            let wasFlashing = self.flashingMode
+            // Marked even while suspended, so a later resume opens into it.
             self.flashingMode = true
+            guard !wasFlashing, !self.isSuspended else { return }
             for port in self.openPorts.values {
                 do {
                     try port.serial.write(RS3Command.ledAuto.bytes)
@@ -158,22 +186,18 @@ final class GunSerialController {
     /// guns: ports whose gun vanished are closed, new matches are opened
     /// and set to show their player number.
     private func reconcile() {
-        guard suspendedReason == nil else { return }
+        guard !isSuspended else { return }
         let ports = scanner.scan(vendorID: RS3ReaperDriver.vendorID,
                                  productIDs: Set(GunModel.rs3ReaperPIDs.map(Int.init)))
 
-        // Player per port, mirroring RecoilService.buildGuns: the persisted
-        // per-PID assignment wins, the rest fill positionally in scan order.
-        var takenPlayers = Set<Int>()
+        // Player per port, by the rule RecoilService uses for game
+        // sessions: the persisted per-PID assignment wins, the rest fill
+        // the remaining players in scan order.
+        let players = PlayerSlotAssigner.assign(
+            identifiedPlayers: ports.map { playerForPID(Int32($0.productID)) }
+        )
         var playerByPath: [String: Int] = [:]
-        for port in ports {
-            let player: Int
-            if let persisted = playerForPID(Int32(port.productID)), !takenPlayers.contains(persisted) {
-                player = persisted
-            } else {
-                player = (1...max(ports.count, 1)).first { !takenPlayers.contains($0) } ?? 0
-            }
-            takenPlayers.insert(player)
+        for (port, player) in zip(ports, players) {
             playerByPath[port.path] = player
         }
 
@@ -188,9 +212,7 @@ final class GunSerialController {
         // Close stale ports first so a player swap never holds two opens.
         for (path, port) in openPorts where wanted[path] == nil {
             openPorts.removeValue(forKey: path)
-            try? port.serial.write(RS3Command.exitExternalControl.bytes)
-            port.serial.close()
-            log("GunLED: closed \(path)")
+            close(port)
         }
         for (path, entry) in wanted {
             guard openPorts[path] == nil else { continue }
@@ -245,7 +267,7 @@ final class GunSerialController {
     private func open(path: String, player: Int, gunID: UInt64) {
         let serial = makeSerial()
         do {
-            try serial.open(path: path, baud: 115200)
+            try serial.open(path: path, baud: RS3ReaperDriver.serialBaudRate)
             try serial.write(RS3Command.enterExternalControl.bytes)
             if flashingMode {
                 // Late attach: no player display (that would fire the gun);
@@ -274,12 +296,22 @@ final class GunSerialController {
     }
 
     private func closeAll() {
-        for (path, port) in openPorts {
-            try? port.serial.write(RS3Command.exitExternalControl.bytes)
-            port.serial.close()
-            log("GunLED: closed \(path)")
+        for port in openPorts.values {
+            close(port)
         }
         openPorts.removeAll()
+    }
+
+    /// Hands the gun back to self-control (best effort: a failed write is
+    /// logged and the port still closes) and closes the port.
+    private func close(_ port: OpenPort) {
+        do {
+            try port.serial.write(RS3Command.exitExternalControl.bytes)
+        } catch {
+            log("GunLED: leaving external control on \(port.path) failed: \(error.localizedDescription)")
+        }
+        port.serial.close()
+        log("GunLED: closed \(port.path)")
     }
 
     /// "Z1"..."Z5" fire once and light that many LEDs; the count doubles as

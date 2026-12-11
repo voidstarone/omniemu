@@ -48,21 +48,70 @@ final class PreferencesTests: XCTestCase {
 
     // MARK: - Config mutation helpers
 
-    func testDisabledRecoilAndSindenPersistAsNil() throws {
-        // Values are ignored when the feature is off; nil is the documented
-        // "disabled" representation in AppConfig.
-        XCTAssertNil(try PreferencesModel.recoilConfig(
+    func testDisabledRecoilKeepsExistingSettingsWithEnabledOff() throws {
+        let slots = [RecoilGunSlotConfig(serialPath: "/dev/cu.usbmodem1", driver: "rs3-reaper")]
+        let existing = RecoilConfig(
+            enabled: true,
+            host: "10.0.0.5",
+            port: 9001,
+            gunSlots: slots,
+            gunSerialPaths: [],
+            screenMode: "4:3"
+        )
+
+        // The field values are ignored when the feature is off.
+        let config = try XCTUnwrap(PreferencesModel.recoilConfig(
             enabled: false,
             host: "",
             portText: "not a port",
-            existing: RecoilConfig()
+            existing: existing
         ))
-        XCTAssertNil(try PreferencesModel.sindenBorderConfig(
+
+        XCTAssertFalse(config.enabled)
+        XCTAssertEqual(config.host, "10.0.0.5")
+        XCTAssertEqual(config.port, 9001)
+        XCTAssertEqual(config.gunSlots, slots, "unchecking recoil must not erase the gun slots")
+        XCTAssertEqual(config.screenMode, "4:3")
+    }
+
+    func testDisabledSindenKeepsExistingThicknessWithEnabledOff() throws {
+        let config = try XCTUnwrap(PreferencesModel.sindenBorderConfig(
             enabled: false,
             thicknessText: "not a number",
-            existing: SindenBorderConfig()
+            existing: SindenBorderConfig(enabled: true, borderThickness: 0.04)
+        ))
+
+        XCTAssertFalse(config.enabled)
+        XCTAssertEqual(config.borderThickness, 0.04, accuracy: 0.000_001)
+    }
+
+    func testDisabledFeaturesWithNothingSavedStayNil() throws {
+        XCTAssertNil(try PreferencesModel.recoilConfig(
+            enabled: false, host: "", portText: "not a port", existing: nil
+        ))
+        XCTAssertNil(try PreferencesModel.sindenBorderConfig(
+            enabled: false, thicknessText: "not a number", existing: nil
         ))
     }
+
+    // MARK: - Draft lifecycle
+
+    func testDirtyDraftSurvivesBeingHidden() {
+        // The calibration buttons order the window out without the save
+        // prompt; reopening must not throw the unsaved edits away.
+        XCTAssertFalse(PreferencesModel.shouldReloadDraft(windowVisible: false, isDirty: true))
+    }
+
+    func testCleanClosedDraftReloadsFromSavedConfig() {
+        XCTAssertTrue(PreferencesModel.shouldReloadDraft(windowVisible: false, isDirty: false))
+    }
+
+    func testVisibleWindowKeepsItsDraft() {
+        XCTAssertFalse(PreferencesModel.shouldReloadDraft(windowVisible: true, isDirty: false))
+        XCTAssertFalse(PreferencesModel.shouldReloadDraft(windowVisible: true, isDirty: true))
+    }
+
+    // MARK: - Config mutation helpers (enabled)
 
     func testEnabledRecoilPreservesUntouchedSettings() throws {
         let slots = [RecoilGunSlotConfig(serialPath: "/dev/cu.usbmodem1", driver: "rs3-reaper")]
@@ -132,8 +181,27 @@ final class PreferencesTests: XCTestCase {
         ))
     }
 
+    /// Runs the eight raw entries through the typed draft the tabs produce.
+    private func mappings(
+        gunP1Text: String, gunP2Text: String,
+        gunStickP1Text: String, gunStickP2Text: String,
+        fightP1Text: String, fightP2Text: String,
+        gamepadP1Text: String, gamepadP2Text: String,
+        existing: MAMEMappingConfig?
+    ) throws -> MAMEMappingConfig? {
+        let draft = MAMEMappingDraft(
+            pairs: [
+                .lightGun: .init(player1: gunP1Text, player2: gunP2Text),
+                .fightPad: .init(player1: fightP1Text, player2: fightP2Text),
+                .gamepad: .init(player1: gamepadP1Text, player2: gamepadP2Text),
+            ],
+            gunSticks: .init(player1: gunStickP1Text, player2: gunStickP2Text)
+        )
+        return try PreferencesModel.mameMappingsConfig(draft: draft, existing: existing)
+    }
+
     func testMAMEMappingsConfigParsing() throws {
-        let config = try XCTUnwrap(PreferencesModel.mameMappingsConfig(
+        let config = try XCTUnwrap(mappings(
             gunP1Text: " 4 ", gunP2Text: "5",
             gunStickP1Text: "2", gunStickP2Text: "3",
             fightP1Text: "1", fightP2Text: "2",
@@ -147,7 +215,7 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(config.gamepad, MAMEMappingConfig().gamepad)
 
         // All fields blank means "use the defaults" (nil).
-        XCTAssertNil(try PreferencesModel.mameMappingsConfig(
+        XCTAssertNil(try mappings(
             gunP1Text: "", gunP2Text: " ",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
@@ -155,7 +223,7 @@ final class PreferencesTests: XCTestCase {
             existing: nil
         ))
         // A blank pair keeps the existing value for that kind.
-        let kept = try XCTUnwrap(PreferencesModel.mameMappingsConfig(
+        let kept = try XCTUnwrap(mappings(
             gunP1Text: "6", gunP2Text: "7",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
@@ -165,7 +233,7 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(kept.lightGun, MAMEDeviceAssignment(player1Index: 6, player2Index: 7))
         XCTAssertEqual(kept.fightPad, MAMEMappingConfig().fightPad)
 
-        let blank = try PreferencesModel.mameMappingsConfig(
+        let blank = try mappings(
             gunP1Text: "", gunP2Text: "",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
@@ -174,14 +242,14 @@ final class PreferencesTests: XCTestCase {
         )
         XCTAssertNil(blank)
 
-        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+        XCTAssertThrowsError(try mappings(
             gunP1Text: "3", gunP2Text: "",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
-        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+        XCTAssertThrowsError(try mappings(
             gunP1Text: "one", gunP2Text: "4",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
@@ -190,14 +258,14 @@ final class PreferencesTests: XCTestCase {
         ))
         // Gun devices start at 1 like joysticks (GUNCODE_1 is the first
         // lightgun device; there is no system-pointer slot).
-        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+        XCTAssertThrowsError(try mappings(
             gunP1Text: "0", gunP2Text: "4",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
-        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+        XCTAssertThrowsError(try mappings(
             gunP1Text: "4", gunP2Text: "4",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
@@ -205,7 +273,7 @@ final class PreferencesTests: XCTestCase {
             existing: nil
         ))
         // Joysticks start at 1.
-        XCTAssertThrowsError(try PreferencesModel.mameMappingsConfig(
+        XCTAssertThrowsError(try mappings(
             gunP1Text: "", gunP2Text: "",
             gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "0", fightP2Text: "2",

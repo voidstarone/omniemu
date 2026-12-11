@@ -20,9 +20,10 @@ import GunCalibrationLib
 /// Devices: PCSX2 binds SDL devices by player index (`SDL-<n>`), and IOKit
 /// enumeration order is random per launch. The pads' "GamePad-N" identity
 /// pins them to fixed indexes (`GunSDLIdentity.padPlayerIndex`).
-final class PCSX2GunConfigWriter {
+final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
     private let iniURL: URL
     private let fileSystem: FileSystem
+    private let reader: EmulatorConfigFileReader
 
     /// USB ports PCSX2 exposes; port N is played by gun slot N.
     nonisolated static let ports = 1...2
@@ -33,12 +34,15 @@ final class PCSX2GunConfigWriter {
     ) {
         self.iniURL = iniURL
         self.fileSystem = fileSystem
+        self.reader = EmulatorConfigFileReader(fileSystem: fileSystem)
     }
 
     /// `~/Library/Application Support/PCSX2/inis/PCSX2.ini`, where PCSX2
     /// keeps its base settings on macOS (non-portable installs).
-    nonisolated static func defaultIniURL() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
+    nonisolated static func defaultIniURL(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL {
+        home
             .appendingPathComponent("Library/Application Support/PCSX2/inis/PCSX2.ini")
     }
 
@@ -51,7 +55,7 @@ final class PCSX2GunConfigWriter {
     /// No-op when Mamer's sections are not installed.
     func restore() {
         guard fileSystem.fileExists(atPath: backupURL.path) else { return }
-        guard let ini = readText(iniURL), let backup = readText(backupURL) else {
+        guard let ini = reader.read(iniURL).text, let backup = reader.read(backupURL).text else {
             NSLog("Mamer PCSX2: cannot read %@ or its backup; leaving GunCon2 ports in place", iniURL.path)
             return
         }
@@ -72,12 +76,7 @@ final class PCSX2GunConfigWriter {
     /// Writes the GunCon2 sections (idempotent). Run at startup and before
     /// each PCSX2 launch: PCSX2 rewrites its ini when settings change.
     func install() {
-        guard let ini = readText(iniURL) else {
-            // No ini yet means PCSX2 has never finished its setup wizard;
-            // writing a partial file would skip it.
-            NSLog("Mamer PCSX2: %@ missing; run PCSX2 once to create it, guns not configured", iniURL.path)
-            return
-        }
+        guard let ini = readIniForInstall() else { return }
         do {
             // Back up only the user's originals: an existing backup means
             // the ini already holds Mamer's sections (crashed session).
@@ -101,9 +100,29 @@ final class PCSX2GunConfigWriter {
         }
     }
 
-    private func readText(_ url: URL) -> String? {
-        guard let data = try? fileSystem.readData(from: url) else { return nil }
-        return String(data: data, encoding: .utf8)
+    /// PCSX2 reads its USB ports at startup, so the sections are
+    /// reinstalled before every launch. The settings are global, not per
+    /// game: both arguments are ignored.
+    func prepareForLaunch(of game: GameDefinition, lightGuns: Bool) {
+        install()
+    }
+
+    /// The ini text to edit, or nil (logged with the actual reason) when
+    /// there is nothing safe to edit.
+    private func readIniForInstall() -> String? {
+        switch reader.read(iniURL) {
+        case .text(let ini):
+            return ini
+        case .missing:
+            // No ini yet means PCSX2 has never finished its setup wizard;
+            // writing a partial file would skip it.
+            NSLog("Mamer PCSX2: %@ missing; run PCSX2 once to create it, guns not configured", iniURL.path)
+        case .unreadable(let reason):
+            NSLog("Mamer PCSX2: cannot read %@ (%@); guns not configured", iniURL.path, reason)
+        case .notUTF8:
+            NSLog("Mamer PCSX2: %@ is not UTF-8 text; leaving it untouched, guns not configured", iniURL.path)
+        }
+        return nil
     }
 
     nonisolated static func sectionName(port: Int) -> String {
@@ -133,26 +152,27 @@ final class PCSX2GunConfigWriter {
     /// B there lets the pedal work as the cover pedal (user, 2026-12-10).
     nonisolated static func gunConBody(slot: Int) -> [String] {
         let device = "SDL-\(GunSDLIdentity.padPlayerIndex(slot: slot))"
-        let bindings: [(String, String)] = [
-            ("Trigger", "FaceSouth"),
-            ("Recalibrate", "FaceSouth"),
-            ("A", "FaceWest"),
-            ("B", "FaceEast"),
-            ("ShootOffscreen", "FaceNorth"),
-            ("Start", "Back"),
-            ("Select", "Start"),
-            ("C", "LeftShoulder"),
-            ("Up", "DPadUp"),
-            ("Down", "DPadDown"),
-            ("Left", "DPadLeft"),
-            ("Right", "DPadRight"),
-            ("RelativeLeft", "-LeftX"),
-            ("RelativeRight", "+LeftX"),
-            ("RelativeUp", "-LeftY"),
-            ("RelativeDown", "+LeftY"),
-        ]
-        return ["Type = guncon2"] + bindings.map { "guncon2_\($0.0) = \(device)/\($0.1)" }
+        let buttons = buttonBindings.map { (name: $0.name, input: $0.button.sdlGamepadName) }
+        let aim = GunConBindings.aim.map { (name: $0.name, input: $0.sign + $0.axis.sdlGamepadName) }
+        return ["Type = guncon2"] + (buttons + aim).map { "guncon2_\($0.name) = \(device)/\($0.input)" }
     }
+
+    /// GunCon2 buttons on a gun pad, in the order they are written (see
+    /// `gunConBody` for why each lands where it does).
+    nonisolated static let buttonBindings: [(name: String, button: GunPadButton)] = [
+        ("Trigger", .faceSouth),
+        ("Recalibrate", .faceSouth),
+        ("A", .faceWest),
+        ("B", .faceEast),
+        ("ShootOffscreen", .faceNorth),
+        ("Start", .back),
+        ("Select", .start),
+        ("C", .leftShoulder),
+        ("Up", .dpadUp),
+        ("Down", .dpadDown),
+        ("Left", .dpadLeft),
+        ("Right", .dpadRight),
+    ]
 
     /// SDL hint hiding gun devices PCSX2 must not see during a gun session:
     /// the physical guns and the per-gun sticks. They would otherwise grab

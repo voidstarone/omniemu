@@ -14,8 +14,11 @@ while true; do
   [[ -f $FLAG ]] && [[ $(cat $FLAG) == "1" ]] && enabled=1
   count=$(ioreg -r -c IOUSBHostDevice 2>/dev/null | grep -c "3A-3H Retro Shooter")
   if [[ $enabled -eq 0 || $count -eq 0 ]]; then
-    # Full-argv match catches ./gunwarp, gunwarp2, gunwarp3 from /private/tmp.
-    pkill -f gunwarp 2>/dev/null
+    # Exact match on the process name (the executable's basename, never
+    # its arguments): gunwarp, ./gunwarp, gunwarp2, gunwarp3 from
+    # /private/tmp die; an editor or grep that merely mentions "gunwarp"
+    # does not. Same rule as GunWatchdogCore.isGunwarpExecutable.
+    pkill -x 'gunwarp[0-9]*' 2>/dev/null
   fi
   sleep 1
 done

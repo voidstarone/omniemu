@@ -32,6 +32,20 @@ final class MAMEMappingTests: XCTestCase {
         XCTAssertFalse(MAMEMappingResolver.applies(to: dialGame, override: MAMEGameMapping()))
     }
 
+    func testMappedKindsAreDerivedFromBothKeyedStores() {
+        XCTAssertEqual(MAMEMappingResolver.mappedKinds, [.lightGun, .fightPad, .gamepad])
+        XCTAssertEqual(Set(MAMEMappingConfig.slots.keys), Set(MAMEGameMapping.slots.keys))
+        var game = MAMEGameMapping()
+        let assignment = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
+        for kind in ControllerKind.allCases {
+            game.set(assignment, for: kind)
+            XCTAssertEqual(game.assignment(for: kind), MAMEMappingResolver.mappedKinds.contains(kind) ? assignment : nil)
+        }
+        XCTAssertFalse(game.isEmpty)
+        for kind in MAMEMappingResolver.mappedKinds { game.set(nil, for: kind) }
+        XCTAssertTrue(game.isEmpty)
+    }
+
     func testMinimumIndexPerKind() {
         XCTAssertEqual(MAMEMappingResolver.minimumIndex(for: .lightGun), 1)
         XCTAssertEqual(MAMEMappingResolver.minimumIndex(for: .fightPad), 1)

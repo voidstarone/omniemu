@@ -31,9 +31,6 @@ final class ControllersTabView: NSView {
     private let gunsStack = NSStackView()
     private let reaperToggleButton = NSButton()
     private let reaperBox = NSStackView()
-    /// True while the MamerGunHID system extension claims the real guns,
-    /// which changes what the scan reports and how rows are annotated.
-    private var dextActive = false
     /// Per-control rebindings (captured raw inputs + per-backend
     /// targets); read by the window controller when the draft config is
     /// built.
@@ -41,6 +38,7 @@ final class ControllersTabView: NSView {
     /// Live capture session for the rebind flow, plus the control id
     /// waiting for a press.
     private var captureSession: RebindCaptureSession?
+    private let makeCaptureSession: @MainActor () -> RebindCaptureSession
     private var capturingControlID: String?
     /// Per-control rebind rows, kept so actions can find their control.
     private var rebindRows: [(id: String, popup: NSPopUpButton, button: NSButton)] = []
@@ -48,7 +46,7 @@ final class ControllersTabView: NSView {
     /// which backend's targets the control rows edit.
     private let backendPopup = NSPopUpButton()
     private var backendOptions: [(id: String, label: String)] = []
-    private var selectedBackend = "mame"
+    private var selectedBackend = BackendID.mame
 
     /// Number of MAME lightgun device entries shown in each player popup.
     private static let popupRange = 1...6
@@ -60,7 +58,13 @@ final class ControllersTabView: NSView {
     /// window controller supplies the persisted player classifications.
     var onScanGuns: ((@escaping ([DetectedGun]) -> Void) -> Void)?
 
-    override init(frame frameRect: NSRect) {
+    /// - Parameter makeCaptureSession: builds the HID capture session of one
+    ///   rebind; injectable so the flow can run without hardware.
+    init(
+        frame frameRect: NSRect = .zero,
+        makeCaptureSession: @escaping @MainActor () -> RebindCaptureSession = { RebindCaptureSession() }
+    ) {
+        self.makeCaptureSession = makeCaptureSession
         super.init(frame: frameRect)
         autoresizingMask = [.width, .height]
 
@@ -188,7 +192,6 @@ final class ControllersTabView: NSView {
     // MARK: - Loading
 
     func load(config: AppConfig) {
-        dextActive = config.gunDaemonEnabled
         let mappings = config.mameMappings ?? MAMEMappingConfig()
         selectPopup(gunP1Popup, index: mappings.lightGun.player1Index)
         selectPopup(gunP2Popup, index: mappings.lightGun.player2Index)
@@ -200,7 +203,7 @@ final class ControllersTabView: NSView {
             .filter { GunTargetCatalog.options(forBackend: $0.id).isEmpty == false }
             .map { ($0.id, $0.displayName) }
         if backendOptions.isEmpty {
-            backendOptions = [("mame", "MAME")]
+            backendOptions = [(BackendID.mame, "MAME")]
         }
         if !backendOptions.contains(where: { $0.id == selectedBackend }) {
             selectedBackend = backendOptions[0].id
@@ -245,15 +248,31 @@ final class ControllersTabView: NSView {
 
     // MARK: - Values for config building
 
-    var gunP1Device: String { String(Self.popupRange.lowerBound + gunP1Popup.indexOfSelectedItem) }
-    var gunP2Device: String { String(Self.popupRange.lowerBound + gunP2Popup.indexOfSelectedItem) }
-    /// Empty when the stick popup reads "Unassigned"; otherwise the
-    /// JOYCODE number.
-    var gunStickP1Device: String {
-        gunStickP1Popup.indexOfSelectedItem == 0 ? "" : String(Self.popupRange.lowerBound + gunStickP1Popup.indexOfSelectedItem - 1)
+    /// The tab's values as the controls hold them, unvalidated. A stick
+    /// popup reading "Unassigned" yields an empty entry.
+    var draft: ControllersDraft {
+        ControllersDraft(
+            mameMappings: MAMEMappingDraft(
+                pairs: [.lightGun: MAMEMappingDraft.Pair(
+                    player1: Self.gunDevice(of: gunP1Popup),
+                    player2: Self.gunDevice(of: gunP2Popup)
+                )],
+                gunSticks: MAMEMappingDraft.Pair(
+                    player1: Self.stickDevice(of: gunStickP1Popup),
+                    player2: Self.stickDevice(of: gunStickP2Popup)
+                )
+            ),
+            reaperBindings: reaperBindings
+        )
     }
-    var gunStickP2Device: String {
-        gunStickP2Popup.indexOfSelectedItem == 0 ? "" : String(Self.popupRange.lowerBound + gunStickP2Popup.indexOfSelectedItem - 1)
+
+    private static func gunDevice(of popup: NSPopUpButton) -> String {
+        String(popupRange.lowerBound + popup.indexOfSelectedItem)
+    }
+
+    /// Empty when the popup reads "Unassigned"; otherwise the JOYCODE number.
+    private static func stickDevice(of popup: NSPopUpButton) -> String {
+        popup.indexOfSelectedItem == 0 ? "" : String(popupRange.lowerBound + popup.indexOfSelectedItem - 1)
     }
 
     // MARK: - Actions
@@ -279,58 +298,21 @@ final class ControllersTabView: NSView {
         }
     }
 
-    /// Prefills the player popups from a probe result. In virtual-HID
-    /// mode each gun is its own MAME lightgun device (GUNCODE_1 = slot 1,
-    /// GUNCODE_2 = slot 2), so the lightgun list maps straight onto the
-    /// player popups. Without lightgun devices the probe falls back to
-    /// the last two mice.
+    /// Prefills the player popups from a probe result; the assignment
+    /// rules live in `GunDeviceSelection`.
     private func applyDetection(_ devices: [MAMEInputListParser.Device]) {
-        let lightguns = MAMEInputListParser.devices(devices, of: .lightgun)
-            .sorted { $0.index < $1.index }
-        let mice = MAMEInputListParser.devices(devices, of: .mouse)
-        var parts: [String] = []
-        if lightguns.count >= 2 {
-            let p1 = lightguns[0].index
-            let p2 = lightguns[1].index
+        let selection = GunDeviceSelection.resolve(devices: devices)
+        if let p1 = selection.gunPlayer1, let p2 = selection.gunPlayer2 {
             selectPopup(gunP1Popup, index: p1)
             selectPopup(gunP2Popup, index: p2)
-            parts.append("\(lightguns.count) lightguns (guns set to \(p1) and \(p2))")
-        } else if mice.count >= 2 {
-            let p1 = mice[mice.count - 2].index
-            let p2 = mice[mice.count - 1].index
-            selectPopup(gunP1Popup, index: p1)
-            selectPopup(gunP2Popup, index: p2)
-            parts.append("\(mice.count) mice (guns set to \(p1) and \(p2))")
-        } else if !lightguns.isEmpty || !mice.isEmpty {
-            parts.append("gun devices missing — plug both guns in for gun detection")
         }
-        // Gun sticks: match joysticks by name ("Mamer Gun N Stick") so
-        // slot N maps to the right JOYCODE. No match means unassigned —
-        // never guess, a fight stick must not fire a gun's START.
-        let sticks = MAMEInputListParser.devices(devices, of: .joystick)
-        let gunSlotPattern = try? NSRegularExpression(pattern: "Gun ([12]) Stick")
-        var stickIndexBySlot: [Int: Int] = [:]
-        for stick in sticks {
-            let name = stick.name as NSString
-            guard let match = gunSlotPattern?.firstMatch(in: stick.name, range: NSRange(location: 0, length: name.length)),
-                  let slotRange = Range(match.range(at: 1), in: stick.name),
-                  let slot = Int(stick.name[slotRange]) else { continue }
-            stickIndexBySlot[slot] = stick.index
-        }
-        if let p1 = stickIndexBySlot[1] {
+        if let p1 = selection.stickPlayer1 {
             selectStickPopup(gunStickP1Popup, index: p1)
         }
-        if let p2 = stickIndexBySlot[2] {
+        if let p2 = selection.stickPlayer2 {
             selectStickPopup(gunStickP2Popup, index: p2)
         }
-        if stickIndexBySlot.isEmpty, !sticks.isEmpty {
-            parts.append("\(sticks.count) joysticks listed, but no gun sticks matched by name — plug the guns in and re-run Detect")
-        } else if !stickIndexBySlot.isEmpty {
-            parts.append("gun sticks set to \(stickIndexBySlot[1].map(String.init) ?? "—") and \(stickIndexBySlot[2].map(String.init) ?? "—")")
-        }
-        deviceStatusLabel.stringValue = parts.isEmpty
-            ? "MAME saw no guns or mice — plug the controllers in and try again."
-            : "MAME saw \(parts.joined(separator: "; ")). Swap the two popups if the players come out reversed."
+        deviceStatusLabel.stringValue = selection.statusText
         delegate?.controllersTabMarkDirty()
     }
 
@@ -360,42 +342,13 @@ final class ControllersTabView: NSView {
             title.translatesAutoresizingMaskIntoConstraints = false
             row.addArrangedSubview(title)
 
-            let detail = NSTextField(wrappingLabelWithString: statusLines(for: gun).joined(separator: " "))
+            let detail = NSTextField(wrappingLabelWithString: GunDeviceStatusCopy.lines(for: gun).joined(separator: " "))
             detail.font = .systemFont(ofSize: 11)
             detail.textColor = .secondaryLabelColor
             detail.translatesAutoresizingMaskIntoConstraints = false
             row.addArrangedSubview(detail)
             return row
         }
-    }
-
-    /// One line per fact worth showing about a detected device.
-    private func statusLines(for gun: DetectedGun) -> [String] {
-        var lines: [String] = []
-        switch gun.model {
-        case .virtualGunMouse:
-            if let slot = gun.virtualSlot {
-                lines.append("Virtual gun mouse for slot \(slot) — MAME registers it as lightgun device GUNCODE_\(slot).")
-            }
-        case .virtualGunStick:
-            if let slot = gun.virtualSlot {
-                lines.append("Virtual gun stick for slot \(slot) — carries the gun's buttons for joystick ports.")
-            }
-        case .rs3Reaper:
-            lines.append("RS3 Reaper gun: absolute mouse + keyboard + joystick interfaces (manual §5.3.5).")
-            lines.append("Its keys identify the DIP player position: arrow keys mean 1P, the 2P key set types letters only (the layouts share \"Y\" and \"6\", which classify neither).")
-        case .retroShooter:
-            lines.append("Retro Shooter gun: absolute mouse + keyboard. D-pad arrows = player 2 gun, letters = player 1 gun.")
-        case .unknown:
-            lines.append("No Mamer profile for this device.")
-        }
-        if gun.seizedByDext {
-            lines.append("Seized by the MamerGunHID system extension — MAME never sees this device directly; its virtual pair above does.")
-        }
-        if let player = gun.player {
-            lines.append("Gun switch reads player \(player).")
-        }
-        return lines
     }
 
     private func gunListPlaceholder() -> NSView {
@@ -411,7 +364,7 @@ final class ControllersTabView: NSView {
     /// Note under the control rows for the selected backend.
     private var backendNote: String {
         switch selectedBackend {
-        case "mame":
+        case BackendID.mame:
             return "Defaults: trigger = BUTTON1, side button + foot pedal = BUTTON2 (the port Time Crisis names \"Pedal\"), magazine = BUTTON3, front barrel = START (START1 on the P1 gun, START2 on the P2 gun). Pick \"—\" to unbind a control — the ctrlr file then leaves that port alone. Key-based controls (front barrel, rear barrel) reach MAME only through the gun stick, so run Detect devices first to pin the stick JOYCODEs."
         default:
             return "Targets are saved per system in the config. Per-system config writers (PCSX2, DuckStation, RPCSX2, RetroArch) land one backend at a time — until a backend's writer exists, its targets are stored but not applied."
@@ -536,7 +489,7 @@ final class ControllersTabView: NSView {
             popup.addItem(withTitle: "—")
             popup.addItems(withTitles: options.map(\.label))
             let selectedToken = binding?.target(forBackend: selectedBackend)
-                ?? (selectedBackend == "mame" ? ReaperBindingConfig.suggestedMAMEPort(for: control) : nil)
+                ?? (selectedBackend == BackendID.mame ? ReaperBindingConfig.suggestedMAMEPort(for: control) : nil)
             if let token = selectedToken,
                let index = options.firstIndex(where: { $0.token == token }) {
                 popup.selectItem(at: index + 1)
@@ -610,7 +563,7 @@ final class ControllersTabView: NSView {
         guard captureSession == nil else { return }
         capturingControlID = row.id
         rebuildReaperPanel()
-        let session = RebindCaptureSession()
+        let session = makeCaptureSession()
         captureSession = session
         session.onCapture = { [weak self] input in
             guard let self else { return }

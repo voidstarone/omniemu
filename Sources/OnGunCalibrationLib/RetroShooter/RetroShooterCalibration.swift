@@ -1,13 +1,16 @@
 import Foundation
+import GunIdentity
 
 /// RetroShooter guns (3A/3H: Retro Shooter pistol, MX24, RS3 Reaper),
 /// reverse engineered from the vendor's Windows tool (RetroGun V40). Only
 /// these guns understand this protocol.
 public struct RetroShooterCalibrationBackend: OnGunCalibrationBackend {
-    public static let vendorID = 0x0483
+    public static let vendorID = PhysicalGunIdentity.vendorID
     /// Vendor tool: `LightGun.GetPID` = 0x5750 + player (0...3). 0x5740...
-    /// is the older firmware numbering from the manual.
-    public static let productIDs: Set<Int> = Set(0x5740...0x5743).union(0x5750...0x5753)
+    /// is the older firmware numbering from the manual. Wider than the
+    /// guns Mamer classifies (players 3 and 4 included): see
+    /// `PhysicalGunIdentity.onGunCalibrationProductIDs`.
+    public static let productIDs: Set<Int> = PhysicalGunIdentity.onGunCalibrationProductIDs
 
     public let name = "RetroShooter"
     public var targets: [OnGunCalibrationTarget] { RetroShooterCalibrationSession.vendorTargets }
@@ -62,8 +65,17 @@ public final class RetroShooterCalibrationSession: OnGunCalibrationSession {
         active = true
     }
 
+    /// Throws when no run is in progress (not begun, saved or aborted) or
+    /// every bullseye was already shot — the same misuse `save()` rejects —
+    /// so a caller can never believe a shot reached the gun when nothing
+    /// was sent.
     public func recordShot() throws {
-        guard active, let command = RetroShooterCommand.point(forShot: shotsRecorded) else { return }
+        guard active else {
+            throw OnGunCalibrationError("shot outside a calibration run (begin first)")
+        }
+        guard let command = RetroShooterCommand.point(forShot: shotsRecorded) else {
+            throw OnGunCalibrationError("shot after all four bullseyes were shot")
+        }
         try link.send(command)
         shotsRecorded += 1
     }

@@ -214,6 +214,11 @@ final class MAMELauncher: GameLauncher {
 
     @discardableResult
     func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
+        // A second launch while a game runs is rejected by the shared
+        // launcher anyway; refuse it here first, before the shim step
+        // would replace (and later clean up in place of) the running
+        // game's shim.
+        guard !launcher.isRunning else { return false }
         // Build the shim before delegating: the argument builder reads the
         // shim directory inside the shared launcher, and the shim must
         // exist (and be remembered) before it is referenced.

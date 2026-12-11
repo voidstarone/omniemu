@@ -10,7 +10,7 @@ final class RPCS3Provider: EmulatorProvider {
     /// alone.
     nonisolated static let console = ConsoleCatalog.Console(key: "ps3", title: "PlayStation 3")
 
-    let id = "rpcs3"
+    let id = BackendID.rpcs3
     let displayName: String
     let launcher: GameLauncher
 
@@ -42,7 +42,19 @@ final class RPCS3Provider: EmulatorProvider {
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
-        completion(buildGames())
+        let source = Source(id: id, directories: mediaDirectories, scanner: mediaScanner, reader: metadataReader, fs: fs)
+        // Every step here is disk (often network) I/O: run it off the main
+        // actor so the UI stays responsive while the folders are walked.
+        BackgroundDiskWork.run({ Self.buildGames(from: source) }, then: completion)
+    }
+
+    /// What a scan reads from; captured on the main actor, used off it.
+    private struct Source: Sendable {
+        let id: String
+        let directories: [MediaDirectoryConfig]
+        let scanner: MediaScanning
+        let reader: DiscMetadataReading
+        let fs: FileSystem
     }
 
     /// A folder is a game when it holds an EBOOT.BIN in one of the standard
@@ -57,44 +69,43 @@ final class RPCS3Provider: EmulatorProvider {
         return layouts.contains { fs.fileExists(atPath: url.appendingPathComponent($0).path) }
     }
 
-    private func buildGames() -> [GameDefinition] {
+    private nonisolated static func buildGames(from source: Source) -> [GameDefinition] {
+        let id = source.id
+        let fs = source.fs
         var games: [GameDefinition] = []
 
         // Disc images (RPCS3 mounts .iso directly).
-        for media in mediaScanner.scan(
-            directories: mediaDirectories,
+        for media in source.scanner.scan(
+            directories: source.directories,
             extensions: ["iso"],
             label: "RPCS3",
             directoryKind: "media"
         ) {
-            let serial = metadataReader.serial(in: media.url) ?? DiscSerial.fromFilename(media.name)
+            let serial = source.reader.serial(in: media.url) ?? DiscSerial.fromFilename(media.name)
             games.append(GameDefinition(
                 shortName: media.name,
                 title: DiscNaming.prettify(media.name),
                 year: nil,
                 publisher: nil,
-                systemKey: "\(id):ps3",
-                systemTitle: "PlayStation 3",
+                systemKey: "\(id):\(Self.console.key)",
+                systemTitle: Self.console.title,
                 emulatorID: id,
                 mediaURL: media.url,
                 serial: serial,
                 consoleKey: Self.console.key,
                 consoleTitle: Self.console.title,
-                isLightGun: LightGunCatalog.isLightGun(consoleKey: "ps3", title: media.name)
+                isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: media.name)
             ))
         }
 
         // Game folders; the folder name is the serial.
-        for media in mediaScanner.scanFolders(
-            directories: mediaDirectories,
+        for media in source.scanner.scanFolders(
+            directories: source.directories,
             label: "RPCS3",
-            isGame: {
-                folder in
-                Self.isGameFolder(folder, fs: fs)
-            }
+            isGame: { isGameFolder($0, fs: fs) }
         ) {
             let serial = DiscSerial.fromBare(media.name)
-            let sfo = sfoData(in: media.url)
+            let sfo = sfoData(in: media.url, fs: fs)
             let title: String
             if let sfoTitle = sfo?.title, !sfoTitle.isEmpty {
                 title = DiscNaming.prettify(sfoTitle)
@@ -106,21 +117,21 @@ final class RPCS3Provider: EmulatorProvider {
                 title: title,
                 year: nil,
                 publisher: nil,
-                systemKey: "\(id):ps3",
-                systemTitle: "PlayStation 3",
+                systemKey: "\(id):\(Self.console.key)",
+                systemTitle: Self.console.title,
                 emulatorID: id,
                 mediaURL: media.url,
                 serial: serial,
                 consoleKey: Self.console.key,
                 consoleTitle: Self.console.title,
-                isLightGun: LightGunCatalog.isLightGun(consoleKey: "ps3", title: title)
+                isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title)
             ))
         }
 
         return games
     }
 
-    private func sfoData(in gameFolder: URL) -> ParamSFOData? {
+    private nonisolated static func sfoData(in gameFolder: URL, fs: FileSystem) -> ParamSFOData? {
         for layout in ["PS3_GAME/PARAM.SFO", "PARAM.SFO"] {
             let url = gameFolder.appendingPathComponent(layout)
             guard let data = try? fs.readData(from: url) else { continue }

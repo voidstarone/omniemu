@@ -7,6 +7,19 @@ import Foundation
 /// closures, so every backend shares the spawn/onFailure/terminate wiring.
 @MainActor
 final class ProcessGameLauncher: GameLauncher {
+    /// Rewrites the launch environment just before the spawn. Decorators
+    /// run in order over the backend's environment (or the inherited one
+    /// when the backend supplies none).
+    typealias EnvironmentDecorator = ([String: String]) -> [String: String]
+
+    /// What every launch gets unless the caller chooses otherwise: the
+    /// virtual gun gamepads' SDL mappings and the HIDAPI hint (see
+    /// `gamepadEnvironment`). Kept as the default so every SDL-based
+    /// emulator sees the guns; a backend that must not can pass `[]`.
+    nonisolated static func gunControllerDecorator(_ environment: [String: String]) -> [String: String] {
+        gamepadEnvironment(base: environment)
+    }
+
     private let executable: String
     private let label: String
     /// Builds the full argument list for a game launch.
@@ -21,6 +34,7 @@ final class ProcessGameLauncher: GameLauncher {
     /// launch-scoped artifacts.
     private let cleanup: (() -> Void)?
     private let processLauncher: ProcessLaunching
+    private let environmentDecorators: [EnvironmentDecorator]
 
     var onTermination: (() -> Void)?
 
@@ -34,7 +48,8 @@ final class ProcessGameLauncher: GameLauncher {
         buildEnvironment: ((GameDefinition, Bool) -> [String: String])? = nil,
         prepareForLaunch: ((GameDefinition, Bool) -> Void)? = nil,
         cleanup: (() -> Void)? = nil,
-        processLauncher: ProcessLaunching = ProcessLauncherImpl()
+        processLauncher: ProcessLaunching = ProcessLauncherImpl(),
+        environmentDecorators: [EnvironmentDecorator] = [ProcessGameLauncher.gunControllerDecorator]
     ) {
         self.executable = executable
         self.label = label
@@ -43,6 +58,7 @@ final class ProcessGameLauncher: GameLauncher {
         self.prepareForLaunch = prepareForLaunch
         self.cleanup = cleanup
         self.processLauncher = processLauncher
+        self.environmentDecorators = environmentDecorators
     }
 
     @discardableResult
@@ -58,11 +74,18 @@ final class ProcessGameLauncher: GameLauncher {
             executable: URL(fileURLWithPath: executable),
             arguments: buildArguments(game, lightGuns),
             workingDirectory: nil,
-            environment: Self.gamepadEnvironment(base: buildEnvironment?(game, lightGuns)),
+            environment: launchEnvironment(for: game, lightGuns: lightGuns),
             label: label,
             onTermination: { finish() },
             onFailure: onFailure
         )
+    }
+
+    /// The backend's environment (the inherited one when it supplies none)
+    /// run through every decorator.
+    private func launchEnvironment(for game: GameDefinition, lightGuns: Bool) -> [String: String] {
+        let base = buildEnvironment?(game, lightGuns) ?? ProcessInfo.processInfo.environment
+        return environmentDecorators.reduce(base) { environment, decorate in decorate(environment) }
     }
 
     /// Merges the SDL gamecontroller mappings for the virtual gun devices

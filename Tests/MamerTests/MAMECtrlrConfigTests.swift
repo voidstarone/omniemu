@@ -2,18 +2,19 @@ import XCTest
 @testable import mamer
 
 final class MAMECtrlrConfigTests: XCTestCase {
+    /// MAME's folder inside the in-memory filesystem; nothing touches disk.
+    private let mameDirectory = URL(fileURLWithPath: "/mame", isDirectory: true)
+
     @MainActor
     func testEnsureWritesCtrlrFile() throws {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: tmp) }
+        let fs = FakeFS()
 
-        let url = try XCTUnwrap(MAMECtrlrConfig.ensure(in: tmp))
+        let url = try XCTUnwrap(MAMECtrlrConfig.ensure(in: mameDirectory, fileSystem: fs))
 
         XCTAssertEqual(url.lastPathComponent, "\(MAMECtrlrConfig.ctrlrName).cfg")
         XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "ctrlr")
 
-        let text = try String(contentsOf: url, encoding: .utf8)
+        let text = try XCTUnwrap(fs.string(atPath: url.path))
         XCTAssertTrue(text.contains("<mameconfig version=\"10\">"))
         // Default system holds every mapped kind.
         XCTAssertTrue(text.contains("<system name=\"default\">"))
@@ -202,52 +203,44 @@ final class MAMECtrlrConfigTests: XCTestCase {
 
     @MainActor
     func testEnsureIsIdempotent() throws {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: tmp) }
+        let fs = FakeFS()
 
-        let first = try XCTUnwrap(MAMECtrlrConfig.ensure(in: tmp))
-        let firstText = try String(contentsOf: first, encoding: .utf8)
+        let first = try XCTUnwrap(MAMECtrlrConfig.ensure(in: mameDirectory, fileSystem: fs))
+        let firstText = try XCTUnwrap(fs.string(atPath: first.path))
 
-        let second = try XCTUnwrap(MAMECtrlrConfig.ensure(in: tmp))
+        let second = try XCTUnwrap(MAMECtrlrConfig.ensure(in: mameDirectory, fileSystem: fs))
         XCTAssertEqual(second, first)
-        XCTAssertEqual(try String(contentsOf: second, encoding: .utf8), firstText)
+        XCTAssertEqual(try XCTUnwrap(fs.string(atPath: second.path)), firstText)
     }
 
     @MainActor
     func testEnsureRewritesWhenMappingsChange() throws {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: tmp) }
+        let fs = FakeFS()
 
-        let url = try XCTUnwrap(MAMECtrlrConfig.ensure(in: tmp))
-        let before = try String(contentsOf: url, encoding: .utf8)
+        let url = try XCTUnwrap(MAMECtrlrConfig.ensure(in: mameDirectory, fileSystem: fs))
+        let before = try XCTUnwrap(fs.string(atPath: url.path))
         XCTAssertTrue(before.contains("GUNCODE_1_X"))
 
         var overrides = MAMEGameMapping()
         overrides.lightGun = MAMEDeviceAssignment(player1Index: 4, player2Index: 3)
-        _ = MAMECtrlrConfig.ensure(in: tmp, games: ["hotd": overrides])
-        let after = try String(contentsOf: url, encoding: .utf8)
+        _ = MAMECtrlrConfig.ensure(in: mameDirectory, games: ["hotd": overrides], fileSystem: fs)
+        let after = try XCTUnwrap(fs.string(atPath: url.path))
         XCTAssertNotEqual(after, before)
         XCTAssertTrue(section(after, name: "hotd").contains("GUNCODE_4_X"))
     }
 
     @MainActor
     func testEnsureRemovesLegacyTwoGunFile() throws {
-        let fm = FileManager.default
-        let tmp = fm.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? fm.removeItem(at: tmp) }
-
-        let ctrlrDir = tmp.appendingPathComponent("ctrlr", isDirectory: true)
-        try fm.createDirectory(at: ctrlrDir, withIntermediateDirectories: true)
+        let fs = FakeFS()
+        let ctrlrDir = mameDirectory.appendingPathComponent("ctrlr", isDirectory: true)
+        fs.addDir(ctrlrDir.path)
         let legacy = ctrlrDir.appendingPathComponent("\(MAMECtrlrConfig.legacyCtrlrName).cfg")
-        try Data("stale".utf8).write(to: legacy)
+        fs.write(legacy.path, "stale")
 
-        _ = MAMECtrlrConfig.ensure(in: tmp)
+        _ = MAMECtrlrConfig.ensure(in: mameDirectory, fileSystem: fs)
 
-        XCTAssertFalse(fm.fileExists(atPath: legacy.path))
-        XCTAssertTrue(fm.fileExists(atPath: ctrlrDir.appendingPathComponent("\(MAMECtrlrConfig.ctrlrName).cfg").path))
+        XCTAssertFalse(fs.fileExists(atPath: legacy.path))
+        XCTAssertTrue(fs.fileExists(atPath: ctrlrDir.appendingPathComponent("\(MAMECtrlrConfig.ctrlrName).cfg").path))
     }
 
     /// Extracts one `<system name="...">` section from generated XML.
@@ -258,4 +251,193 @@ final class MAMECtrlrConfigTests: XCTestCase {
         }
         return String(text[start.lowerBound..<end.upperBound])
     }
+
+    // MARK: - Whole-section pins (light-gun ports)
+
+    /// Byte-for-byte pins of one per-game light-gun section. Expected text
+    /// was derived from the pre-refactor generator, so any change to the
+    /// port order, names, sequences or indentation shows here.
+    private func hotdSection(
+        gunSticks: MAMEDeviceAssignment?,
+        bindings: ReaperBindingConfig = ReaperBindingConfig()
+    ) -> String {
+        var hotd = MAMEGameMapping()
+        hotd.lightGun = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
+        let text = MAMECtrlrConfig.contents(
+            system: MAMEMappingConfig(gunSticks: gunSticks),
+            games: ["hotd": hotd],
+            reaperBindings: bindings
+        )
+        return section(text, name: "hotd")
+    }
+
+    func testLightGunSectionWithDefaultBindingsAndPinnedSticks() {
+        let hotd = hotdSection(gunSticks: MAMEDeviceAssignment(player1Index: 7, player2Index: 8))
+        XCTAssertEqual(hotd, Self.goldenA)
+    }
+
+    func testLightGunSectionWithoutPinnedSticksSkipsKeyBasedControls() {
+        let hotd = hotdSection(gunSticks: nil)
+        XCTAssertEqual(hotd, Self.goldenC)
+        XCTAssertFalse(hotd.contains("JOYCODE"))
+    }
+
+    func testLightGunSectionWithMixedRebindings() {
+        var bindings = ReaperBindingConfig()
+        // Unbound: no BUTTON1 from the trigger.
+        bindings.controls["trigger"] = ReaperControlBinding(targets: [BackendID.mame: ""])
+        // A captured button outside the gun's 1...3 range binds nothing.
+        bindings.controls["sideButton"] = ReaperControlBinding(
+            rawInput: RawGunInput(kind: .button, usage: 5),
+            targets: [BackendID.mame: "BUTTON2"]
+        )
+        // A captured mouse button replaces the control's own.
+        bindings.controls["magazineButton"] = ReaperControlBinding(
+            rawInput: RawGunInput(kind: .button, usage: 2),
+            targets: [BackendID.mame: "BUTTON1"]
+        )
+        bindings.controls["auxHoldButton"] = ReaperControlBinding(targets: [BackendID.mame: "COIN"])
+        // The slide has neither a mouse button nor a stick button.
+        bindings.controls["slide"] = ReaperControlBinding(targets: [BackendID.mame: "SERVICE1"])
+        let hotd = hotdSection(gunSticks: MAMEDeviceAssignment(player1Index: 7, player2Index: 8), bindings: bindings)
+        XCTAssertEqual(hotd, Self.goldenB)
+    }
+
+    func testStickAndGamepadSectionsCarryTheirButtonRows() {
+        var game = MAMEGameMapping()
+        game.fightPad = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
+        game.gamepad = MAMEDeviceAssignment(player1Index: 5, player2Index: 6)
+        let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: ["g": game])
+        let gameSection = section(text, name: "g")
+        XCTAssertTrue(gameSection.contains("JOYCODE_3_BUTTON6"))
+        XCTAssertFalse(gameSection.contains("JOYCODE_3_BUTTON7"), "a fight stick has six buttons")
+        XCTAssertTrue(gameSection.contains("JOYCODE_6_BUTTON8"))
+        XCTAssertFalse(gameSection.contains("GUNCODE"))
+        // Output order: fight stick rows, then gamepad rows.
+        let fightStick = gameSection.range(of: "JOYCODE_3_BUTTON1")
+        let gamepad = gameSection.range(of: "JOYCODE_5_BUTTON1")
+        XCTAssertNotNil(fightStick)
+        XCTAssertNotNil(gamepad)
+        if let fightStick, let gamepad {
+            XCTAssertLessThan(fightStick.lowerBound, gamepad.lowerBound)
+        }
+    }
+
+    private static let goldenA = """
+        <system name="hotd">
+                <input>
+                <port type="P1_LIGHTGUN_X">
+                            <newseq type="standard">GUNCODE_3_X</newseq>
+                        </port>
+                <port type="P1_LIGHTGUN_Y">
+                            <newseq type="standard">GUNCODE_3_Y</newseq>
+                        </port>
+                <port type="P1_BUTTON1">
+                            <newseq type="standard">GUNCODE_3_BUTTON1</newseq>
+                        </port>
+                <port type="P1_BUTTON2">
+                            <newseq type="standard">GUNCODE_3_BUTTON2</newseq>
+                        </port>
+                <port type="P1_BUTTON3">
+                            <newseq type="standard">GUNCODE_3_BUTTON3</newseq>
+                        </port>
+                <port type="P1_START1">
+                            <newseq type="standard">JOYCODE_7_BUTTON4</newseq>
+                        </port>
+                <port type="P2_LIGHTGUN_X">
+                            <newseq type="standard">GUNCODE_4_X</newseq>
+                        </port>
+                <port type="P2_LIGHTGUN_Y">
+                            <newseq type="standard">GUNCODE_4_Y</newseq>
+                        </port>
+                <port type="P2_BUTTON1">
+                            <newseq type="standard">GUNCODE_4_BUTTON1</newseq>
+                        </port>
+                <port type="P2_BUTTON2">
+                            <newseq type="standard">GUNCODE_4_BUTTON2</newseq>
+                        </port>
+                <port type="P2_BUTTON3">
+                            <newseq type="standard">GUNCODE_4_BUTTON3</newseq>
+                        </port>
+                <port type="P2_START2">
+                            <newseq type="standard">JOYCODE_8_BUTTON4</newseq>
+                        </port>
+                </input>
+            </system>
+        """
+
+    private static let goldenB = """
+        <system name="hotd">
+                <input>
+                <port type="P1_LIGHTGUN_X">
+                            <newseq type="standard">GUNCODE_3_X</newseq>
+                        </port>
+                <port type="P1_LIGHTGUN_Y">
+                            <newseq type="standard">GUNCODE_3_Y</newseq>
+                        </port>
+                <port type="P1_BUTTON1">
+                            <newseq type="standard">GUNCODE_3_BUTTON2</newseq>
+                        </port>
+                <port type="P1_START1">
+                            <newseq type="standard">JOYCODE_7_BUTTON4</newseq>
+                        </port>
+                <port type="P1_COIN1">
+                            <newseq type="standard">JOYCODE_7_BUTTON5</newseq>
+                        </port>
+                <port type="P2_LIGHTGUN_X">
+                            <newseq type="standard">GUNCODE_4_X</newseq>
+                        </port>
+                <port type="P2_LIGHTGUN_Y">
+                            <newseq type="standard">GUNCODE_4_Y</newseq>
+                        </port>
+                <port type="P2_BUTTON1">
+                            <newseq type="standard">GUNCODE_4_BUTTON2</newseq>
+                        </port>
+                <port type="P2_START2">
+                            <newseq type="standard">JOYCODE_8_BUTTON4</newseq>
+                        </port>
+                <port type="P2_COIN2">
+                            <newseq type="standard">JOYCODE_8_BUTTON5</newseq>
+                        </port>
+                </input>
+            </system>
+        """
+
+    private static let goldenC = """
+        <system name="hotd">
+                <input>
+                <port type="P1_LIGHTGUN_X">
+                            <newseq type="standard">GUNCODE_3_X</newseq>
+                        </port>
+                <port type="P1_LIGHTGUN_Y">
+                            <newseq type="standard">GUNCODE_3_Y</newseq>
+                        </port>
+                <port type="P1_BUTTON1">
+                            <newseq type="standard">GUNCODE_3_BUTTON1</newseq>
+                        </port>
+                <port type="P1_BUTTON2">
+                            <newseq type="standard">GUNCODE_3_BUTTON2</newseq>
+                        </port>
+                <port type="P1_BUTTON3">
+                            <newseq type="standard">GUNCODE_3_BUTTON3</newseq>
+                        </port>
+                <port type="P2_LIGHTGUN_X">
+                            <newseq type="standard">GUNCODE_4_X</newseq>
+                        </port>
+                <port type="P2_LIGHTGUN_Y">
+                            <newseq type="standard">GUNCODE_4_Y</newseq>
+                        </port>
+                <port type="P2_BUTTON1">
+                            <newseq type="standard">GUNCODE_4_BUTTON1</newseq>
+                        </port>
+                <port type="P2_BUTTON2">
+                            <newseq type="standard">GUNCODE_4_BUTTON2</newseq>
+                        </port>
+                <port type="P2_BUTTON3">
+                            <newseq type="standard">GUNCODE_4_BUTTON3</newseq>
+                        </port>
+                </input>
+            </system>
+        """
+
 }

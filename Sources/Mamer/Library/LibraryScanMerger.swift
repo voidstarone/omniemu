@@ -1,0 +1,112 @@
+import Foundation
+
+/// The pure rules for turning raw provider output into the library list:
+/// duplicate removal, favorite flags, availability of disconnected volumes,
+/// and merging a fresh scan over the previous entries.
+enum LibraryScanMerger {
+    struct Merged: Equatable {
+        let entries: [GameDefinition]
+        /// Duplicate ids dropped from the fresh results.
+        let droppedDuplicates: Int
+    }
+
+    /// Merges a scan over the previous library.
+    ///
+    /// Previous entries survive when their id is not in the fresh results
+    /// and either their provider did not finish (`unfinishedEmulatorIDs`,
+    /// e.g. a scan that timed out) or their media sits on a volume that is
+    /// still disconnected: they keep listing (greyed, unlaunchable)
+    /// instead of vanishing until the drive or provider comes back. Fresh
+    /// results win otherwise, so a reconnected drive replaces stale entries.
+    static func merge(
+        fresh: [GameDefinition],
+        previous: [GameDefinition],
+        unfinishedEmulatorIDs: Set<String> = [],
+        mountedRoots: Set<String>,
+        favoriteIDs: Set<String>
+    ) -> Merged {
+        var merged = applyingFavorites(deduped(fresh), favoriteIDs: favoriteIDs)
+        let dropped = fresh.count - merged.count
+        let freshIDs = Set(merged.map(\.id))
+        let kept = previous.filter { entry in
+            guard !freshIDs.contains(entry.id) else { return false }
+            if unfinishedEmulatorIDs.contains(entry.emulatorID) { return true }
+            guard let root = LibraryVolumeTracker.volumeRoot(entry.mediaURL.path) else { return false }
+            return !mountedRoots.contains(root)
+        }
+        merged += kept
+        merged = markAvailability(merged, mountedRoots: mountedRoots)
+        merged.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        return Merged(entries: merged, droppedDuplicates: dropped)
+    }
+
+    /// Drops entries whose id was already seen, keeping the first occurrence.
+    /// The same rom set may legitimately be scanned twice (a set in two
+    /// configured directories, or cue/bin disc pairs), but must list once.
+    /// An entry whose file name matches the real set name wins over a browser
+    /// duplicate like "hotd(1).zip", even when the duplicate scans first.
+    static func deduped(_ games: [GameDefinition]) -> [GameDefinition] {
+        var byID: [String: GameDefinition] = [:]
+        var order: [String] = []
+        for game in games {
+            if let existing = byID[game.id] {
+                if !isExactName(existing), isExactName(game) {
+                    byID[game.id] = game
+                }
+            } else {
+                byID[game.id] = game
+                order.append(game.id)
+            }
+        }
+        return order.compactMap { byID[$0] }
+    }
+
+    private static func isExactName(_ game: GameDefinition) -> Bool {
+        game.mediaURL.deletingPathExtension().lastPathComponent == game.shortName
+    }
+
+    static func applyingFavorites(_ games: [GameDefinition], favoriteIDs: Set<String>) -> [GameDefinition] {
+        var result = games
+        for index in result.indices {
+            result[index].isFavorite = favoriteIDs.contains(result[index].id)
+        }
+        return result
+    }
+
+    /// Marks games whose media sits on an unmounted volume as unavailable.
+    /// Local paths and mounted volumes stay available.
+    static func markAvailability(_ games: [GameDefinition], mountedRoots: Set<String>) -> [GameDefinition] {
+        games.map { game in
+            guard let root = LibraryVolumeTracker.volumeRoot(game.mediaURL.path),
+                  !mountedRoots.contains(root) else { return game }
+            var copy = game
+            copy.available = false
+            return copy
+        }
+    }
+}
+
+/// Progress of one scan across the providers, which load one after
+/// another. A value type so the scan's state is one thing that is either
+/// present (scanning) or absent, instead of flags and a recursive
+/// accumulator.
+struct LibraryScanState {
+    let generation: Int
+    private(set) var nextProviderIndex = 0
+    private(set) var accumulated: [GameDefinition] = []
+    private(set) var finishedProviderIDs: Set<String> = []
+
+    init(generation: Int) {
+        self.generation = generation
+    }
+
+    mutating func record(providerID: String, games: [GameDefinition]) {
+        accumulated += games
+        finishedProviderIDs.insert(providerID)
+        nextProviderIndex += 1
+    }
+
+    func isComplete(providerCount: Int) -> Bool {
+        nextProviderIndex >= providerCount
+    }
+}

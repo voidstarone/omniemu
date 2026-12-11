@@ -99,4 +99,91 @@ final class GameInfoOverridesTests: XCTestCase {
         XCTAssertEqual(none.controls, [])
         XCTAssertTrue(none.controllerKinds.isEmpty)
     }
+
+    // MARK: - Controller override is authoritative
+
+    private func game(
+        consoleKey: String = "arcade",
+        genre: String? = nil,
+        controls: [String] = [],
+        buttons: Int = 0
+    ) -> GameDefinition {
+        GameDefinition(
+            shortName: "sf2",
+            title: "Street Fighter II",
+            year: "1991",
+            publisher: nil,
+            systemKey: "mame:cps1",
+            systemTitle: "CPS-1",
+            emulatorID: "mame",
+            mediaURL: URL(fileURLWithPath: "/roms/sf2.zip"),
+            consoleKey: consoleKey,
+            consoleTitle: consoleKey,
+            genre: genre,
+            controls: controls,
+            buttons: buttons
+        )
+    }
+
+    /// Regression: the override was stored as raw control strings and
+    /// re-derived, so {joystick} on a six-button game came back as fightPad.
+    func testJoystickOverrideOnSixButtonGameStaysJoystick() {
+        let sixButton = game(controls: ["joy8way"], buttons: 6)
+        XCTAssertEqual(sixButton.controllerKinds, [.fightPad], "precondition: detected as a fight pad")
+
+        let overridden = sixButton.applying(GameInfoOverrides(controllerKinds: [.joystick]))
+
+        XCTAssertEqual(overridden.controllerKinds, [.joystick])
+    }
+
+    /// Regression: fightPad and joystick share the raw type "joy8way", so
+    /// choosing both lost one of them.
+    func testFightPadAndJoystickOverrideKeepsBoth() {
+        let overridden = game(controls: ["dial"], buttons: 2)
+            .applying(GameInfoOverrides(controllerKinds: [.fightPad, .joystick]))
+
+        XCTAssertEqual(overridden.controllerKinds, [.fightPad, .joystick])
+    }
+
+    /// Regression: the console default (gamepad) and the Fighting genre
+    /// default (fightPad) were added back on top of the override, so the
+    /// user could never remove them.
+    func testOverrideRemovesConsoleGamepadAndGenreFightPadDefaults() {
+        let consoleGame = game(consoleKey: "ps2")
+        XCTAssertEqual(consoleGame.controllerKinds, [.gamepad], "precondition: console default")
+        XCTAssertEqual(
+            consoleGame.applying(GameInfoOverrides(controllerKinds: [.lightGun])).controllerKinds,
+            [.lightGun]
+        )
+
+        let fighter = game(genre: "Fighter / Versus", controls: ["joy8way"], buttons: 3)
+        XCTAssertTrue(fighter.controllerKinds.contains(.fightPad), "precondition: genre default")
+        XCTAssertEqual(
+            fighter.applying(GameInfoOverrides(controllerKinds: [.joystick])).controllerKinds,
+            [.joystick]
+        )
+        XCTAssertTrue(
+            consoleGame.applying(GameInfoOverrides(controllerKinds: [])).controllerKinds.isEmpty,
+            "an explicit empty set means no controllers, defaults included"
+        )
+    }
+
+    func testOtherOverridesLeaveDetectedControllersAlone() {
+        let fighter = game(genre: "Fighter / Versus", controls: ["joy8way"], buttons: 6)
+
+        let overridden = fighter.applying(GameInfoOverrides(year: "1992"))
+
+        XCTAssertNil(overridden.controllerKindsOverride)
+        XCTAssertEqual(overridden.controllerKinds, fighter.controllerKinds)
+    }
+
+    func testControllerOverrideSurvivesCodableRoundTrip() throws {
+        let overridden = game(consoleKey: "ps2")
+            .applying(GameInfoOverrides(controllerKinds: [.fightPad, .joystick]))
+
+        let decoded = try JSONDecoder().decode(GameDefinition.self, from: JSONEncoder().encode(overridden))
+
+        XCTAssertEqual(decoded.controllerKindsOverride, [.fightPad, .joystick])
+        XCTAssertEqual(decoded.controllerKinds, [.fightPad, .joystick])
+    }
 }

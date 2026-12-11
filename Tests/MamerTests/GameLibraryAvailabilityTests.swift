@@ -30,29 +30,28 @@ final class GameLibraryAvailabilityTests: XCTestCase {
     private let missingRoot = "/Volumes/mamer-test-missing"
 
     private func game(_ name: String, emulatorID: String = "fake", mediaPath: String) -> GameDefinition {
-        GameDefinition(
+        .fixture(
             shortName: name,
-            title: name,
-            year: nil,
-            publisher: nil,
+            emulatorID: emulatorID,
             systemKey: "\(emulatorID):test",
             systemTitle: "Test",
-            emulatorID: emulatorID,
-            mediaURL: URL(fileURLWithPath: mediaPath)
+            mediaPath: mediaPath
         )
     }
 
     private func makeLibrary(cached: [GameDefinition], provider: FakeProvider) -> (GameLibrary, AppPaths) {
-        let fs = DefaultFileSystem()
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mamer-tests-\(UUID().uuidString)", isDirectory: true)
+        // In-memory filesystem: nothing is left behind on disk, and the
+        // mounted-volume set is empty instead of the real machine's.
+        let fs = FakeFS()
+        let dir = URL(fileURLWithPath: "/mamer-tests", isDirectory: true)
         let paths = AppPaths(
             supportDirectory: dir.appendingPathComponent("Support", isDirectory: true),
             cacheDirectory: dir.appendingPathComponent("Caches", isDirectory: true)
         )
         try? fs.createDirectory(at: paths.cacheDirectory, withIntermediateDirectories: true)
+        let repository = JSONLibraryRepository(fileURL: paths.legacyLibraryCache, fs: fs)
         if !cached.isEmpty {
-            try? fs.writeData(JSONEncoder().encode(cached), to: paths.cacheDirectory.appendingPathComponent("library.json"), options: .atomic)
+            repository.replaceAll(with: cached)
         }
         let favorites = FavoriteStore(paths: paths, fs: fs)
         let overrides = GameInfoOverridesStore(paths: paths, fs: fs)
@@ -60,7 +59,7 @@ final class GameLibraryAvailabilityTests: XCTestCase {
             providers: [provider],
             favorites: favorites,
             infoOverrides: overrides,
-            paths: paths,
+            repository: repository,
             fs: fs
         )
         return (library, paths)

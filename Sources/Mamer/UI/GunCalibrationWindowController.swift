@@ -10,7 +10,7 @@ import os
 /// the gun's reading clips at its edges.
 ///
 /// Two-gun flow: whichever gun fires first is "Gun A" through the first
-/// four targets; the other gun must fire through the second pass. No
+/// pass of five targets; the other gun must fire through the second pass. No
 /// crosshair is drawn — the target is a measurement marker and the raw gun
 /// position would only mislead.
 @MainActor
@@ -34,13 +34,14 @@ final class GunCalibrationWindowController: NSWindowController {
 
     private static let log = Logger(subsystem: "com.tlee.Mamer", category: "aim")
     private var step = 0
-    /// Set once the result is shown; further shots are ignored.
-    private var finished = false
-    /// Samples of the current pass (0...3 gun A, 4...7 gun B).
+    /// Which gun fired each pass, and whether the result is already shown.
+    private var progress = AimCalibrationProgress()
+    /// Samples of both passes in shot order: indices 0...4 are gun A's
+    /// five targets, 5...9 gun B's.
     private var samples: [(x: Double, y: Double)] = []
     /// Cursor that fired the first pass; the second pass ignores it so the
     /// other gun must fire.
-    private var gunACursor: CursorState?
+    private var gunACursor: CursorState? { progress.gunA }
     private var pollTimer: Timer?
     private var escapeMonitor: Any?
     private var triggerToken: UUID?
@@ -127,7 +128,7 @@ final class GunCalibrationWindowController: NSWindowController {
     }
 
     private func handleTrigger(_ cursor: CursorState) {
-        guard cursor.id != 0, !finished else { return } // never the system mouse
+        guard cursor.id != 0, !progress.finished else { return } // never the system mouse
         if let gunA = gunACursor {
             if step < Self.targets.count {
                 // First pass belongs to the gun that started it; a stray
@@ -140,9 +141,10 @@ final class GunCalibrationWindowController: NSWindowController {
         } else {
             // Player 1 starts; the other gun waits its turn.
             if let expected = expectedSlot(), slot(for: cursor) != expected { return }
-            gunACursor = cursor
         }
         if step >= Self.targets.count, let expected = expectedSlot(), slot(for: cursor) != expected { return }
+        // The shot counts: remember which gun fired this pass.
+        progress.recordShot(by: cursor, pass: step / Self.targets.count)
         samples.append((x: cursor.x, y: cursor.y))
         Self.log.notice("aim fine-tune shot \(self.step, privacy: .public) slot \(self.slot(for: cursor) ?? 0, privacy: .public) at \(Self.targets[self.step % Self.targets.count].name, privacy: .public): (\(cursor.x, privacy: .public), \(cursor.y, privacy: .public))")
         NSLog("Mamer aim calibration: step %d %@ id=%llu -> (%.4f, %.4f)",
@@ -169,14 +171,9 @@ final class GunCalibrationWindowController: NSWindowController {
         cursors.cursors.contains { $0.id != 0 && $0.id != cursor.id }
     }
 
-    /// Gun slot (1/2) for a cursor: the player switch when classified,
-    /// otherwise the "N" in "Mamer Gun N Mouse".
+    /// Gun slot (1/2) for a cursor; see `GunSlot`.
     private func slot(for cursor: CursorState) -> Int? {
-        if let player = cursor.player {
-            return player
-        }
-        guard let digit = cursor.name.filter(\.isNumber).first else { return nil }
-        return Int(String(digit))
+        GunSlot.slot(for: cursor)
     }
 
     private func finish() {
@@ -190,8 +187,7 @@ final class GunCalibrationWindowController: NSWindowController {
             redoPass(0, message: problem)
             return
         }
-        if samples.count > Self.targets.count,
-           let gunB = cursors.cursors.first(where: { $0.id != 0 && $0.id != gunA.id }) {
+        if samples.count > Self.targets.count, let gunB = progress.gunB {
             guard let slotA = slot(for: gunA), let slotB = slot(for: gunB), slotA != slotB else {
                 overlay.message = "Gun slots could not be identified (gun names: \(gunA.name), \(gunB.name)). Press Esc to cancel."
                 return
@@ -220,7 +216,7 @@ final class GunCalibrationWindowController: NSWindowController {
         for (slot, config) in result.sorted(by: { $0.key < $1.key }) {
             Self.log.notice("aim fine-tune saved slot \(slot, privacy: .public): x \(config.xMin, privacy: .public)...\(config.xMax, privacy: .public) y \(config.yMin, privacy: .public)...\(config.yMax, privacy: .public)")
         }
-        finished = true
+        progress.markFinished()
         overlay.banner = "SAVED"
         overlay.accent = .systemGreen
         overlay.message = "Aim corrected for " + result.keys.sorted().map { "player \($0)" }.joined(separator: " and ") + "."
@@ -262,8 +258,8 @@ final class GunCalibrationWindowController: NSWindowController {
     private func redoPass(_ pass: Int, message: PassProblem) {
         step = pass * Self.targets.count
         samples = Array(samples.prefix(step))
+        progress.restart(fromPass: pass)
         if pass == 0 {
-            gunACursor = nil
             samples.removeAll()
         }
         showTarget()
@@ -285,6 +281,9 @@ final class GunCalibrationWindowController: NSWindowController {
     }
 
     private func cancel() {
+        // Esc during the "SAVED" banner must not cancel a run whose result
+        // is about to be handed to onFinish.
+        guard progress.canCancel else { return }
         tearDown()
         NSCursor.unhide()
         onCancel?()

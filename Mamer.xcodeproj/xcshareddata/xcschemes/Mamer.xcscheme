@@ -142,9 +142,9 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "683732D7585ED888307D1AC5"
-            BuildableName = "libGunWatchdogLib.a"
-            BlueprintName = "GunWatchdogLib"
+            BlueprintIdentifier = "5CA3C2DA0EEAC3AF39DDFC79"
+            BuildableName = "Mamer.app"
+            BlueprintName = "Mamer"
             ReferencedContainer = "container:Mamer.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
@@ -183,15 +183,16 @@
       debugDocumentVersioning = "YES"
       debugServiceExtension = "internal"
       allowLocationSimulation = "YES">
-      <MacroExpansion>
+      <BuildableProductRunnable
+         runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "683732D7585ED888307D1AC5"
-            BuildableName = "libGunWatchdogLib.a"
-            BlueprintName = "GunWatchdogLib"
+            BlueprintIdentifier = "5CA3C2DA0EEAC3AF39DDFC79"
+            BuildableName = "Mamer.app"
+            BlueprintName = "Mamer"
             ReferencedContainer = "container:Mamer.xcodeproj">
          </BuildableReference>
-      </MacroExpansion>
+      </BuildableProductRunnable>
    </LaunchAction>
    <ProfileAction
       buildConfiguration = "Release"
@@ -199,15 +200,16 @@
       savedToolIdentifier = ""
       useCustomWorkingDirectory = "NO"
       debugDocumentVersioning = "YES">
-      <MacroExpansion>
+      <BuildableProductRunnable
+         runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "683732D7585ED888307D1AC5"
-            BuildableName = "libGunWatchdogLib.a"
-            BlueprintName = "GunWatchdogLib"
+            BlueprintIdentifier = "5CA3C2DA0EEAC3AF39DDFC79"
+            BuildableName = "Mamer.app"
+            BlueprintName = "Mamer"
             ReferencedContainer = "container:Mamer.xcodeproj">
          </BuildableReference>
-      </MacroExpansion>
+      </BuildableProductRunnable>
    </ProfileAction>
    <AnalyzeAction
       buildConfiguration = "Debug">

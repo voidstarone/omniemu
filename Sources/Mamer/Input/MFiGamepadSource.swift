@@ -20,8 +20,6 @@ final class MFiGamepadSource: GamepadSource {
     private var previousButtons: [ObjectIdentifier: Set<Int>] = [:]
     private var observers: [NSObjectProtocol] = []
 
-    private(set) var isAttached = false
-
     var dpad: (x: Int, y: Int) {
         var x = 0
         var y = 0
@@ -67,7 +65,6 @@ final class MFiGamepadSource: GamepadSource {
             NotificationCenter.default.removeObserver(observer)
         }
         observers.removeAll()
-        isAttached = false
     }
 
     // MARK: - Attach/detach
@@ -76,7 +73,6 @@ final class MFiGamepadSource: GamepadSource {
         guard let controller, controller.extendedGamepad != nil,
               !controllers.contains(where: { $0 === controller }) else { return }
         controllers.append(controller)
-        isAttached = true
         NSLog("Mamer mfi gamepad attached: %@ (%@)", controller.vendorName ?? "?", controller.productCategory)
     }
 
@@ -84,7 +80,6 @@ final class MFiGamepadSource: GamepadSource {
         guard let controller else { return }
         controllers.removeAll { $0 === controller }
         previousButtons[ObjectIdentifier(controller)] = nil
-        isAttached = !controllers.isEmpty
         NSLog("Mamer mfi gamepad removed: %@", controller.vendorName ?? "?")
     }
 

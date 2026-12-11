@@ -2,29 +2,37 @@ import XCTest
 @testable import mamer
 
 final class PCSX2ControllerDBTests: XCTestCase {
-    private var directory: URL!
+    private var fs: FakeFS!
     private var userDB: URL!
     private var bundledDB: URL!
 
-    override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        userDB = directory.appendingPathComponent("game_controller_db.txt")
-        bundledDB = directory.appendingPathComponent("bundled.txt")
-        try "# bundled\nguid1,Pad One,a:b0,platform:Mac OS X,\n".write(to: bundledDB, atomically: true, encoding: .utf8)
+    override func setUp() {
+        super.setUp()
+        fs = FakeFS()
+        fs.addDir("/pcsx2")
+        userDB = URL(fileURLWithPath: "/pcsx2/game_controller_db.txt", isDirectory: false)
+        bundledDB = URL(fileURLWithPath: "/pcsx2/bundled.txt", isDirectory: false)
+        fs.write(bundledDB.path, "# bundled\nguid1,Pad One,a:b0,platform:Mac OS X,\n")
     }
 
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: directory)
+    override func tearDown() {
+        fs = nil
+        userDB = nil
+        bundledDB = nil
+        super.tearDown()
     }
 
     private func writer() -> PCSX2ControllerDBWriter {
-        PCSX2ControllerDBWriter(databaseURL: userDB, bundledDatabaseURL: bundledDB)
+        PCSX2ControllerDBWriter(databaseURL: userDB, bundledDatabaseURL: bundledDB, fileSystem: fs)
+    }
+
+    private func readUserDB() throws -> String {
+        try XCTUnwrap(fs.string(atPath: userDB.path))
     }
 
     func testCreatesManagedCopyOfBundledDBWithReaperPads() throws {
         writer().install()
-        let text = try String(contentsOf: userDB, encoding: .utf8)
+        let text = try readUserDB()
         XCTAssertTrue(text.hasPrefix(PCSX2ControllerDBWriter.managedHeader + "\n# bundled\nguid1,Pad One"))
         XCTAssertTrue(text.contains(GunSDLIdentity.padGuid(slot: 1) + ",RS3 Reaper P1,platform:Mac OS X,"))
         XCTAssertTrue(text.contains(GunSDLIdentity.padGuid(slot: 2) + ",RS3 Reaper P2,platform:Mac OS X,"))
@@ -32,19 +40,19 @@ final class PCSX2ControllerDBTests: XCTestCase {
 
     func testManagedCopyFollowsBundledUpdatesWithoutDuplicatingBlock() throws {
         writer().install()
-        try "# bundled v2\n".write(to: bundledDB, atomically: true, encoding: .utf8)
+        fs.write(bundledDB.path, "# bundled v2\n")
         writer().install()
-        let text = try String(contentsOf: userDB, encoding: .utf8)
+        let text = try readUserDB()
         XCTAssertTrue(text.contains("# bundled v2"))
         XCTAssertFalse(text.contains("Pad One"))
         XCTAssertEqual(text.components(separatedBy: PCSX2ControllerDBWriter.blockBegin).count, 2)
     }
 
     func testUserOwnedFileOnlyGetsTheBlock() throws {
-        try "# mine\nguidX,My Pad,a:b0,\n".write(to: userDB, atomically: true, encoding: .utf8)
+        fs.write(userDB.path, "# mine\nguidX,My Pad,a:b0,\n")
         writer().install()
         writer().install()
-        let text = try String(contentsOf: userDB, encoding: .utf8)
+        let text = try readUserDB()
         XCTAssertTrue(text.hasPrefix("# mine\nguidX,My Pad,a:b0,\n"))
         XCTAssertFalse(text.contains("Pad One"))
         XCTAssertEqual(text.components(separatedBy: PCSX2ControllerDBWriter.blockBegin).count, 2)
@@ -52,9 +60,9 @@ final class PCSX2ControllerDBTests: XCTestCase {
     }
 
     func testMissingBundledDBWritesNothing() throws {
-        try FileManager.default.removeItem(at: bundledDB)
+        try fs.removeItem(at: bundledDB)
         writer().install()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: userDB.path))
+        XCTAssertFalse(fs.fileExists(atPath: userDB.path))
     }
 
     func testBundledPathDerivesFromExecutable() {

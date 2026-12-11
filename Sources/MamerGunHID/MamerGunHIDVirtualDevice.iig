@@ -3,9 +3,11 @@
 
 #include <HIDDriverKit/IOUserHIDDevice.iig>
 
-/// One virtual HID device (absolute mouse or joystick) for one gun slot.
-/// Created by the user client; receives reports via
-/// IOUserHIDDevice::handleReport, called directly by the user client.
+/// One virtual HID device (absolute mouse, joystick or pad) for one gun
+/// slot. Created by the gun's MamerGunRealDevice through
+/// IOService::Create() as its child; receives input reports via
+/// IOHIDDevice::handleReport, called directly by MamerGunRealDevice
+/// instances (possibly from several dispatch queues).
 class MamerGunHIDVirtualDevice : public IOUserHIDDevice
 {
 public:
@@ -24,8 +26,9 @@ public:
                                     uint32_t completionTimeout,
                                     OSAction * action) override;
 
-    /// Called by the user client right after Create(): pins the gun slot
-    /// (1 or 2) and device kind before the kernel reads the description.
+    /// Called from handleStart with the slot (1 or 2) and device kind the
+    /// creating MamerGunRealDevice staged before Create(), so both are
+    /// pinned before the kernel reads the device description.
     bool configure(uint32_t slot, uint32_t kind) LOCALONLY;
 };
 

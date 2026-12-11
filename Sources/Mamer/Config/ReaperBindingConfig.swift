@@ -42,7 +42,7 @@ struct GunTargetOption: Equatable, Sendable {
 /// drives there. Backends that never mapped this control have no entry.
 struct ReaperControlBinding: Codable, Equatable, Sendable {
     var rawInput: RawGunInput?
-    /// Backend id (AppConfig emulator id, e.g. "mame", "pcsx2") to that
+    /// Backend id (AppConfig emulator id, see `BackendID`) to that
     /// backend's target token.
     var targets: [String: String] = [:]
 
@@ -115,15 +115,27 @@ enum GunTargetCatalog {
         GunTargetOption(token: "lightgun_dpad_right", label: "Gun D-pad Right"),
     ]
 
-    /// Catalog for a backend id; nil when the backend has no gun
-    /// targets yet.
+    /// Catalog per backend id. A backend missing from the table has no
+    /// gun targets yet.
+    ///
+    /// Consumers: every catalog feeds the Controllers tab pickers (and the
+    /// tokens are persisted in `ReaperControlBinding.targets`), but only
+    /// `mame` also has a config writer reading the stored token
+    /// (`MAMECtrlrConfig`). `playstationPad` (PCSX2, DuckStation, RPCS3)
+    /// and `retroarchGun` are choosable and saved, yet nothing writes them
+    /// into those emulators' configs, so choosing one has no effect on a
+    /// launch yet.
+    private static let catalogs: [String: [GunTargetOption]] = [
+        BackendID.mame: mame,
+        BackendID.pcsx2: playstationPad,
+        BackendID.duckStation: playstationPad,
+        BackendID.rpcs3: playstationPad,
+        BackendID.retroArch: retroarchGun,
+    ]
+
+    /// The targets a backend offers; empty when it has none yet.
     static func options(forBackend id: String) -> [GunTargetOption] {
-        switch id {
-        case "mame": return mame
-        case "pcsx2", "duckstation", "rpcs3": return playstationPad
-        case "retroarch": return retroarchGun
-        default: return []
-        }
+        catalogs[id] ?? []
     }
 }
 

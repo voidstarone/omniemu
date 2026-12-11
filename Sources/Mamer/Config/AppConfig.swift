@@ -114,6 +114,21 @@ struct RecoilConfig: Codable, Sendable {
     }
 }
 
+extension KeyedDecodingContainer {
+    /// Tolerant decoding for hand-editable config files: a missing key yields
+    /// nil, and a damaged or mistyped value is logged and also yields nil, so
+    /// the caller falls back to its default instead of failing (and
+    /// resetting) the whole config.
+    fileprivate func decodeLenient<T: Decodable>(_ type: T.Type, forKey key: Key) -> T? {
+        do {
+            return try decodeIfPresent(type, forKey: key)
+        } catch {
+            NSLog("AppConfig: ignoring damaged value for key \"%@\": %@", key.stringValue, String(describing: error))
+            return nil
+        }
+    }
+}
+
 /// Sinden light gun mode. When enabled, light gun games get a white
 /// tracking border overlay on screen. Games still launch fullscreen; the
 /// border sits on top of the screen edges.
@@ -140,9 +155,12 @@ struct SindenBorderConfig: Codable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        enabled = try container.decode(Bool.self, forKey: .enabled)
-        borderThickness = try container.decode(Double.self, forKey: .borderThickness)
-        manualEnabled = try container.decodeIfPresent(Bool.self, forKey: .manualEnabled) ?? false
+        // A partial section keeps the keys it has; the rest take the same
+        // defaults as `init()`.
+        let defaults = SindenBorderConfig()
+        enabled = container.decodeLenient(Bool.self, forKey: .enabled) ?? defaults.enabled
+        borderThickness = container.decodeLenient(Double.self, forKey: .borderThickness) ?? defaults.borderThickness
+        manualEnabled = container.decodeLenient(Bool.self, forKey: .manualEnabled) ?? defaults.manualEnabled
     }
 }
 
@@ -184,11 +202,14 @@ struct GunCalibrationConfig: Codable, Equatable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        xMin = try container.decode(Double.self, forKey: .xMin)
-        xMax = try container.decode(Double.self, forKey: .xMax)
-        yMin = try container.decode(Double.self, forKey: .yMin)
-        yMax = try container.decode(Double.self, forKey: .yMax)
-        fitted = try container.decodeIfPresent(Bool.self, forKey: .fitted) ?? false
+        // A partial section keeps the keys it has; a missing bound means
+        // the full range, same as `init()`.
+        let defaults = GunCalibrationConfig()
+        xMin = container.decodeLenient(Double.self, forKey: .xMin) ?? defaults.xMin
+        xMax = container.decodeLenient(Double.self, forKey: .xMax) ?? defaults.xMax
+        yMin = container.decodeLenient(Double.self, forKey: .yMin) ?? defaults.yMin
+        yMax = container.decodeLenient(Double.self, forKey: .yMax) ?? defaults.yMax
+        fitted = container.decodeLenient(Bool.self, forKey: .fitted) ?? defaults.fitted
     }
 
     /// MAME env vars carrying the bounds into the IOHID lightgun provider,
@@ -254,21 +275,27 @@ struct AppConfig: Codable, Sendable {
     /// Filesystem locations. Older config files omit this key and fall back
     /// to the standard per-user directories.
     var paths: AppPaths = .defaultPaths()
+    /// Directory holding config.plist: the bootstrap location `load` read
+    /// from, never persisted. It is deliberately independent of
+    /// `paths.supportDirectory`: the config names the relocatable support
+    /// directory, so it cannot live inside it, or the next launch (which
+    /// only knows the bootstrap location) would read a stale file.
+    var configDirectory: URL = AppPaths.defaultPaths().supportDirectory
 
     /// Location of the config file in the standard support directory. Loading
-    /// with custom paths goes through `configFileURL(for:)` instead.
+    /// from another bootstrap directory goes through `configFileURL(in:)`.
     static var configURL: URL {
-        configFileURL(for: .defaultPaths())
+        configFileURL(in: AppPaths.defaultPaths().supportDirectory)
     }
 
     /// Configs from before the plist era lived at config.json in the same
     /// directory; the first successful load migrates and removes them.
-    private static func legacyJSONURL(for paths: AppPaths) -> URL {
-        paths.supportDirectory.appendingPathComponent("config.json")
+    private static func legacyJSONURL(in directory: URL) -> URL {
+        directory.appendingPathComponent("config.json")
     }
 
-    private static func configFileURL(for paths: AppPaths) -> URL {
-        paths.supportDirectory.appendingPathComponent("config.plist")
+    private static func configFileURL(in directory: URL) -> URL {
+        directory.appendingPathComponent("config.plist")
     }
 
     /// Per-emulator config migrations, run on every load. A migration returns
@@ -297,13 +324,18 @@ struct AppConfig: Codable, Sendable {
         },
     ]
 
+    /// Loads the config from `paths.supportDirectory` (the bootstrap
+    /// location). Every later `save` of the returned config writes back to
+    /// that same directory, even after the user relocates the support
+    /// directory in Preferences; `paths` inside the config only governs
+    /// where other data lives.
     static func load(
         fs: FileSystem = DefaultFileSystem(),
         paths: AppPaths = .defaultPaths(),
         detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig] = EmulatorDetector.detect,
         detectMAME: @Sendable (FileSystem) -> EmulatorConfig? = EmulatorDetector.mameConfig
     ) -> AppConfig {
-        let url = Self.configFileURL(for: paths)
+        let url = Self.configFileURL(in: paths.supportDirectory)
         let data: Data
         do {
             data = try fs.readData(from: url)
@@ -316,11 +348,11 @@ struct AppConfig: Codable, Sendable {
                 if let migrated = migrateLegacyJSON(fs: fs, paths: paths, detectEmulators: detectEmulators, detectMAME: detectMAME) {
                     return migrated
                 }
-                return writeDefaults(fs: fs, paths: paths)
+                return writeDefaults(fs: fs, paths: paths, detectEmulators: detectEmulators, detectMAME: detectMAME)
             }
             NSLog("AppConfig: failed to read config at %@: %@", url.path, error.localizedDescription)
             quarantineConfig(data: nil, at: url, fs: fs)
-            return writeDefaults(fs: fs, paths: paths)
+            return writeDefaults(fs: fs, paths: paths, detectEmulators: detectEmulators, detectMAME: detectMAME)
         }
 
         let cfg: AppConfig
@@ -329,7 +361,7 @@ struct AppConfig: Codable, Sendable {
         } catch {
             NSLog("AppConfig: failed to decode config at %@: %@", url.path, error.localizedDescription)
             quarantineConfig(data: data, at: url, fs: fs)
-            return writeDefaults(fs: fs, paths: paths)
+            return writeDefaults(fs: fs, paths: paths, detectEmulators: detectEmulators, detectMAME: detectMAME)
         }
 
         let (cleaned, changed) = finalized(
@@ -340,22 +372,27 @@ struct AppConfig: Codable, Sendable {
             detectMAME: detectMAME
         )
         if changed {
-            try? cleaned.save(fs: fs)
+            do {
+                try cleaned.save(fs: fs)
+            } catch {
+                NSLog("AppConfig: failed to save repaired config at %@: %@", url.path, error.localizedDescription)
+            }
         }
         return cleaned
     }
 
     /// Migrates the pre-plist config.json to config.plist. Returns the
     /// finalized config when the legacy file exists and decodes; the legacy
-    /// file is then removed. A corrupt legacy file is quarantined and nil is
-    /// returned so the caller falls back to defaults.
+    /// file is removed only once the plist is safely written, so a failed
+    /// save never loses the user's settings. A corrupt legacy file is
+    /// quarantined and nil is returned so the caller falls back to defaults.
     private static func migrateLegacyJSON(
         fs: FileSystem,
         paths: AppPaths,
         detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig],
         detectMAME: @Sendable (FileSystem) -> EmulatorConfig?
     ) -> AppConfig? {
-        let legacyURL = legacyJSONURL(for: paths)
+        let legacyURL = legacyJSONURL(in: paths.supportDirectory)
         guard fs.fileExists(atPath: legacyURL.path) else { return nil }
         let data: Data
         do {
@@ -385,16 +422,34 @@ struct AppConfig: Codable, Sendable {
         // into a save.
         var migrated = cleaned
         migrated.paths = paths
-        try? migrated.save(fs: fs)
-        try? fs.removeItem(at: legacyURL)
+        do {
+            try migrated.save(fs: fs)
+        } catch {
+            // Keep the legacy file: it is still the only persisted copy, and
+            // the next launch retries the migration.
+            NSLog("AppConfig: failed to save migrated config, keeping %@: %@", legacyURL.path, error.localizedDescription)
+            return migrated
+        }
+        do {
+            try fs.removeItem(at: legacyURL)
+        } catch {
+            NSLog("AppConfig: failed to remove legacy config at %@: %@", legacyURL.path, error.localizedDescription)
+        }
         NSLog("AppConfig: migrated legacy config.json to config.plist")
         return migrated
     }
 
-    /// Applies per-emulator migrations, expands tildes, drops entries that
-    /// cannot map to a backend, and re-runs auto-detection. Returns the
-    /// finalized config plus whether anything changed (so callers know to
-    /// persist).
+    /// A step's output plus whether it changed its input, so `load` knows
+    /// whether the repaired config must be persisted.
+    private struct Step<Value> {
+        var value: Value
+        var changed = false
+    }
+
+    /// Sanitises, migrates and re-detects `cfg`. Returns the finalized
+    /// config plus whether anything changed (so callers know to persist).
+    /// Starts from a copy of `cfg`, so a field added to `AppConfig` is
+    /// carried through without this function being touched.
     private static func finalized(
         from cfg: AppConfig,
         fs: FileSystem,
@@ -402,15 +457,46 @@ struct AppConfig: Codable, Sendable {
         detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig],
         detectMAME: @Sendable (FileSystem) -> EmulatorConfig?
     ) -> (AppConfig, Bool) {
+        var result = cfg
+        result.configDirectory = paths.supportDirectory
+
+        let sanitized = sanitize(cfg.emulators)
+        let migrated = migrateEmulators(sanitized.value)
+        let detected = detectMissing(
+            in: migrated.value,
+            disabledIDs: Set(cfg.disabledEmulatorIDs),
+            fs: fs,
+            detectEmulators: detectEmulators,
+            detectMAME: detectMAME
+        )
+        result.emulators = detected.value
+
+        // nil recoil/sindenBorder stays nil: the documented "nil means
+        // disabled" is preserved instead of silently enabling features.
+        let recoil = migrateRecoil(cfg.recoil)
+        result.recoil = recoil.value
+
+        let mappings = migrateMappings(cfg.mameMappings, legacyGuns: cfg.gunMAME)
+        result.mameMappings = mappings.value
+        // The legacy value is never kept: it is either migrated into the
+        // layered mapping above or superseded by it.
+        result.gunMAME = nil
+
+        let changed = sanitized.changed || migrated.changed || detected.changed
+            || recoil.changed || mappings.changed
+        return (result, changed)
+    }
+
+    /// Expands "~" so tilde paths validate and launch. Entries whose
+    /// executable is temporarily missing (unmounted volume, disconnected
+    /// drive) are kept so reconnecting restores them; providers skip
+    /// unavailable entries for the current session. Entries without a
+    /// backend id can never map to a provider, so a hand-edited or
+    /// partially damaged file drops them instead of blocking the whole
+    /// config.
+    private static func sanitize(_ emulators: [EmulatorConfig]) -> Step<[EmulatorConfig]> {
         var changed = false
-        // Expand "~" so tilde paths validate and launch. Entries whose
-        // executable is temporarily missing (unmounted volume, disconnected
-        // drive) are kept in the config so reconnecting restores them;
-        // providers skip unavailable entries for the current session.
-        // Entries without a backend id can never map to a provider, so a
-        // hand-edited or partially damaged file drops them instead of
-        // blocking the whole config.
-        let expanded = cfg.emulators.compactMap { emulator -> EmulatorConfig? in
+        let kept = emulators.compactMap { emulator -> EmulatorConfig? in
             guard !emulator.id.isEmpty else {
                 NSLog("AppConfig: dropping emulator entry with empty id: %@", emulator.displayName)
                 changed = true
@@ -421,52 +507,69 @@ struct AppConfig: Codable, Sendable {
             copy.mediaDirectories = emulator.mediaDirectories.filter { !$0.path.isEmpty }
             return copy
         }
-        let sanitized = expanded.map { emulator -> EmulatorConfig in
+        return Step(value: kept, changed: changed)
+    }
+
+    /// Applies the per-emulator migrations in `emulatorMigrations`.
+    private static func migrateEmulators(_ emulators: [EmulatorConfig]) -> Step<[EmulatorConfig]> {
+        var changed = false
+        let migrated = emulators.map { emulator -> EmulatorConfig in
             var copy = emulator
-            if let migrate = Self.emulatorMigrations[copy.id], migrate(&copy) {
+            if let migrate = emulatorMigrations[copy.id], migrate(&copy) {
                 changed = true
             }
             return copy
         }
-        // Auto-detect console emulators installed in the standard app
-        // folders; entries the user removed stay removed.
-        var emulators = sanitized
+        return Step(value: migrated, changed: changed)
+    }
+
+    /// Auto-detects console emulators installed in the standard app
+    /// folders, and MAME at its default install location: a missing entry
+    /// comes back while the binary is present, a removed (disabled) one
+    /// stays gone.
+    private static func detectMissing(
+        in emulators: [EmulatorConfig],
+        disabledIDs: Set<String>,
+        fs: FileSystem,
+        detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig],
+        detectMAME: @Sendable (FileSystem) -> EmulatorConfig?
+    ) -> Step<[EmulatorConfig]> {
+        var result = emulators
+        var changed = false
         let knownIDs = Set(emulators.map(\.id))
-        let disabledIDs = Set(cfg.disabledEmulatorIDs)
         let detected = detectEmulators(fs).filter { !knownIDs.contains($0.id) && !disabledIDs.contains($0.id) }
         if !detected.isEmpty {
-            emulators += detected
+            result += detected
             changed = true
         }
-        // MAME at its default install location, same rules: a missing entry
-        // comes back while the binary is present, a removed one stays gone.
         if !knownIDs.contains("mame"), !disabledIDs.contains("mame"), let mame = detectMAME(fs) {
-            emulators.append(mame)
+            result.append(mame)
             changed = true
         }
-        // nil recoil/sindenBorder stays nil: the documented "nil means
-        // disabled" is preserved instead of silently enabling features.
-        var recoil = cfg.recoil
-        // Migrate legacy serial-path lists into gun slots.
-        if var migrated = recoil, migrated.gunSlots.isEmpty && !migrated.gunSerialPaths.isEmpty {
-            migrated.gunSlots = migrated.gunSerialPaths.map { RecoilGunSlotConfig(serialPath: $0) }
-            migrated.gunSerialPaths = []
-            recoil = migrated
-            changed = true
+        return Step(value: result, changed: changed)
+    }
+
+    /// Migrates legacy serial-path lists into gun slots.
+    private static func migrateRecoil(_ recoil: RecoilConfig?) -> Step<RecoilConfig?> {
+        guard var migrated = recoil, migrated.gunSlots.isEmpty, !migrated.gunSerialPaths.isEmpty else {
+            return Step<RecoilConfig?>(value: recoil)
         }
-        // Migrate the pre-layering two-gun mouse indices into the light gun
-        // row of the new per-controller-type mapping system.
-        var mameMappings = cfg.mameMappings
-        if mameMappings == nil, let legacyGuns = cfg.gunMAME {
-            mameMappings = MAMEMappingConfig(lightGun: MAMEDeviceAssignment(
-                player1Index: legacyGuns.player1MouseIndex,
-                player2Index: legacyGuns.player2MouseIndex
-            ))
-            changed = true
+        migrated.gunSlots = migrated.gunSerialPaths.map { RecoilGunSlotConfig(serialPath: $0) }
+        migrated.gunSerialPaths = []
+        return Step<RecoilConfig?>(value: migrated, changed: true)
+    }
+
+    /// Migrates the pre-layering two-gun mouse indices into the light gun
+    /// row of the per-controller-type mapping system.
+    private static func migrateMappings(_ mappings: MAMEMappingConfig?, legacyGuns: GunMAMEConfig?) -> Step<MAMEMappingConfig?> {
+        guard mappings == nil, let legacyGuns else {
+            return Step<MAMEMappingConfig?>(value: mappings)
         }
-        let legacyGunMAME = (mameMappings == nil) ? cfg.gunMAME : nil
-        let cleaned = AppConfig(emulators: emulators, disabledEmulatorIDs: cfg.disabledEmulatorIDs, setupCompleted: cfg.setupCompleted, cabinetScreenIndex: cfg.cabinetScreenIndex, downloadArtwork: cfg.downloadArtwork, pinSystemCursor: cfg.pinSystemCursor, gunDaemonEnabled: cfg.gunDaemonEnabled, gunCursorEnabled: cfg.gunCursorEnabled, thumbnailSystems: cfg.thumbnailSystems, recoil: recoil, sindenBorder: cfg.sindenBorder, gunMAME: legacyGunMAME, mameMappings: mameMappings, reaperBindings: cfg.reaperBindings, gunCalibration: cfg.gunCalibration, paths: cfg.paths)
-        return (cleaned, changed)
+        let migrated = MAMEMappingConfig(lightGun: MAMEDeviceAssignment(
+            player1Index: legacyGuns.player1MouseIndex,
+            player2Index: legacyGuns.player2MouseIndex
+        ))
+        return Step<MAMEMappingConfig?>(value: migrated, changed: true)
     }
 
     /// Emulators whose executable is present right now, with "~" expanded.
@@ -484,8 +587,13 @@ struct AppConfig: Codable, Sendable {
 
     /// Writes a fresh default config and returns it. Save failures are
     /// logged; the app can still run from the in-memory defaults.
-    private static func writeDefaults(fs: FileSystem, paths: AppPaths) -> AppConfig {
-        let defaults = makeDefault(fs: fs, paths: paths)
+    private static func writeDefaults(
+        fs: FileSystem,
+        paths: AppPaths,
+        detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig],
+        detectMAME: @Sendable (FileSystem) -> EmulatorConfig?
+    ) -> AppConfig {
+        let defaults = makeDefault(fs: fs, paths: paths, detectEmulators: detectEmulators, detectMAME: detectMAME)
         do {
             try defaults.save(fs: fs)
         } catch {
@@ -500,17 +608,25 @@ struct AppConfig: Codable, Sendable {
         CorruptFileQuarantine.quarantine(fileAt: url, data: data, fs: fs)
     }
 
-    static func makeDefault(fs: FileSystem = DefaultFileSystem(), paths: AppPaths = .defaultPaths()) -> AppConfig {
+    /// A fresh config for `paths`, which is also where it will be saved.
+    /// Detection goes through the injected detectors so tests never probe
+    /// the real machine.
+    static func makeDefault(
+        fs: FileSystem = DefaultFileSystem(),
+        paths: AppPaths = .defaultPaths(),
+        detectEmulators: @Sendable (FileSystem) -> [EmulatorConfig] = EmulatorDetector.detect,
+        detectMAME: @Sendable (FileSystem) -> EmulatorConfig? = EmulatorDetector.mameConfig
+    ) -> AppConfig {
         var emulators: [EmulatorConfig] = []
 
         // MAME.
-        if let mame = EmulatorDetector.mameConfig(fs: fs) {
+        if let mame = detectMAME(fs) {
             emulators.append(mame)
         }
 
         // Console emulators found in /Applications and ~/Applications, with
         // game directories mined from each emulator's own config files.
-        emulators += EmulatorDetector.detect(fs: fs)
+        emulators += detectEmulators(fs)
 
         return AppConfig(
             emulators: emulators,
@@ -523,7 +639,8 @@ struct AppConfig: Codable, Sendable {
             sindenBorder: SindenBorderConfig(),
             gunMAME: nil,
             mameMappings: MAMEMappingConfig(),
-            paths: paths
+            paths: paths,
+            configDirectory: paths.supportDirectory
         )
     }
 
@@ -562,25 +679,32 @@ struct AppConfig: Codable, Sendable {
         return fs.isExecutableFile(atPath: path)
     }
 
+    /// Writes config.plist to `configDirectory` (where it was loaded from),
+    /// not to the relocatable `paths.supportDirectory`.
     func save(fs: FileSystem = DefaultFileSystem()) throws {
-        let dir = paths.supportDirectory
-        try fs.createDirectory(at: dir, withIntermediateDirectories: true)
+        try fs.createDirectory(at: configDirectory, withIntermediateDirectories: true)
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .xml
         let data = try encoder.encode(self)
-        try fs.writeData(data, to: Self.configFileURL(for: paths), options: .atomic)
+        try fs.writeData(data, to: Self.configFileURL(in: configDirectory), options: .atomic)
     }
 }
 
 extension AppConfig {
-    /// Wraps a decodable so one broken element is dropped instead of failing
-    /// the array decode. Self-repair: a single damaged emulator entry cannot
-    /// sink the whole config.
+    /// Wraps a decodable so one broken element is dropped (and logged)
+    /// instead of failing the array decode. Self-repair: a single damaged
+    /// emulator entry cannot sink the whole config.
     private struct Failable<T: Decodable>: Decodable {
         let value: T?
 
         init(from decoder: Decoder) throws {
-            value = try? T(from: decoder)
+            do {
+                value = try T(from: decoder)
+            } catch {
+                let path = decoder.codingPath.map(\.stringValue).joined(separator: ".")
+                NSLog("AppConfig: dropping damaged %@ entry at \"%@\": %@", String(describing: T.self), path, String(describing: error))
+                value = nil
+            }
         }
     }
 
@@ -608,25 +732,25 @@ extension AppConfig {
         // Tolerant decoding: a missing or damaged key falls back to its
         // default instead of failing the whole config. Self-repair keeps the
         // rest of the user's settings alive.
-        let wrapped = try container.decodeIfPresent([Failable<EmulatorConfig>].self, forKey: .emulators) ?? []
+        let wrapped = container.decodeLenient([Failable<EmulatorConfig>].self, forKey: .emulators) ?? []
         emulators = wrapped.compactMap(\.value)
-        disabledEmulatorIDs = try container.decodeIfPresent([String].self, forKey: .disabledEmulatorIDs) ?? []
+        disabledEmulatorIDs = container.decodeLenient([String].self, forKey: .disabledEmulatorIDs) ?? []
         // Configs written before the wizard existed have no key: they were
         // already set up, so default to complete.
-        setupCompleted = try container.decodeIfPresent(Bool.self, forKey: .setupCompleted) ?? true
-        cabinetScreenIndex = try container.decodeIfPresent(Int.self, forKey: .cabinetScreenIndex) ?? 0
-        downloadArtwork = try container.decodeIfPresent(Bool.self, forKey: .downloadArtwork) ?? true
-        pinSystemCursor = try container.decodeIfPresent(Bool.self, forKey: .pinSystemCursor) ?? true
-        gunDaemonEnabled = try container.decodeIfPresent(Bool.self, forKey: .gunDaemonEnabled) ?? false
-        gunCursorEnabled = try container.decodeIfPresent(Bool.self, forKey: .gunCursorEnabled) ?? false
-        thumbnailSystems = try container.decodeIfPresent([String: String].self, forKey: .thumbnailSystems) ?? [:]
-        recoil = try container.decodeIfPresent(Failable<RecoilConfig>.self, forKey: .recoil)?.value
-        sindenBorder = try container.decodeIfPresent(Failable<SindenBorderConfig>.self, forKey: .sindenBorder)?.value
-        gunMAME = try container.decodeIfPresent(Failable<GunMAMEConfig>.self, forKey: .gunMAME)?.value
-        mameMappings = try container.decodeIfPresent(Failable<MAMEMappingConfig>.self, forKey: .mameMappings)?.value
-        reaperBindings = try container.decodeIfPresent(Failable<ReaperBindingConfig>.self, forKey: .reaperBindings)?.value
-        gunCalibration = try container.decodeIfPresent([Int: GunCalibrationConfig].self, forKey: .gunCalibration)
-        paths = try container.decodeIfPresent(Failable<AppPaths>.self, forKey: .paths)?.value ?? .defaultPaths()
+        setupCompleted = container.decodeLenient(Bool.self, forKey: .setupCompleted) ?? true
+        cabinetScreenIndex = container.decodeLenient(Int.self, forKey: .cabinetScreenIndex) ?? 0
+        downloadArtwork = container.decodeLenient(Bool.self, forKey: .downloadArtwork) ?? true
+        pinSystemCursor = container.decodeLenient(Bool.self, forKey: .pinSystemCursor) ?? true
+        gunDaemonEnabled = container.decodeLenient(Bool.self, forKey: .gunDaemonEnabled) ?? false
+        gunCursorEnabled = container.decodeLenient(Bool.self, forKey: .gunCursorEnabled) ?? false
+        thumbnailSystems = container.decodeLenient([String: String].self, forKey: .thumbnailSystems) ?? [:]
+        recoil = container.decodeLenient(RecoilConfig.self, forKey: .recoil)
+        sindenBorder = container.decodeLenient(SindenBorderConfig.self, forKey: .sindenBorder)
+        gunMAME = container.decodeLenient(GunMAMEConfig.self, forKey: .gunMAME)
+        mameMappings = container.decodeLenient(MAMEMappingConfig.self, forKey: .mameMappings)
+        reaperBindings = container.decodeLenient(ReaperBindingConfig.self, forKey: .reaperBindings)
+        gunCalibration = container.decodeLenient([Int: GunCalibrationConfig].self, forKey: .gunCalibration)
+        paths = container.decodeLenient(AppPaths.self, forKey: .paths) ?? .defaultPaths()
     }
 
     func encode(to encoder: Encoder) throws {

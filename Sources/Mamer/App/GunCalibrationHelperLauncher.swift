@@ -1,0 +1,68 @@
+import AppKit
+
+/// A started gun calibration helper process.
+@MainActor
+protocol GunCalibrationHelperProcess: AnyObject {
+    var isRunning: Bool { get }
+    /// The helper as a running application; nil until it has checked in.
+    var runningApplication: NSRunningApplication? { get }
+}
+
+/// Starts the gun calibration helper process.
+@MainActor
+protocol GunCalibrationHelperLaunching {
+    /// Spawns the helper showing its screen on `screenIndex`. Returns nil
+    /// when the helper could not be started. `onExit` runs once the process
+    /// has ended.
+    func launch(screenIndex: Int, onExit: @escaping @MainActor @Sendable () -> Void) -> GunCalibrationHelperProcess?
+}
+
+@MainActor
+final class GunCalibrationHelperProcessImpl: GunCalibrationHelperProcess {
+    private let process: Process
+
+    init(process: Process) {
+        self.process = process
+    }
+
+    var isRunning: Bool { process.isRunning }
+
+    var runningApplication: NSRunningApplication? {
+        NSRunningApplication(processIdentifier: process.processIdentifier)
+    }
+}
+
+/// Launches the `gun-calibrator` binary that ships next to the Mamer
+/// executable.
+@MainActor
+final class GunCalibrationHelperLauncherImpl: GunCalibrationHelperLaunching {
+    nonisolated init() {}
+
+    func launch(screenIndex: Int, onExit: @escaping @MainActor @Sendable () -> Void) -> GunCalibrationHelperProcess? {
+        guard let url = helperURL() else {
+            NSLog("Mamer: gun calibrator binary not found next to the Mamer executable")
+            return nil
+        }
+        let process = Process()
+        process.executableURL = url
+        // A fresh helper gets the screen on its command line: a
+        // notification posted now would arrive before it listens.
+        process.arguments = ["--helper", "--screen", String(screenIndex)]
+        process.terminationHandler = { _ in
+            Task { @MainActor in onExit() }
+        }
+        do {
+            try process.run()
+            return GunCalibrationHelperProcessImpl(process: process)
+        } catch {
+            NSLog("Mamer: failed to launch gun calibrator: %@", error.localizedDescription)
+            return nil
+        }
+    }
+
+    private func helperURL() -> URL? {
+        guard let directory = Bundle.main.executableURL?.deletingLastPathComponent() else { return nil }
+        let url = directory.appendingPathComponent("gun-calibrator")
+        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+    }
+}

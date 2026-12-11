@@ -168,4 +168,94 @@ final class DuckStationGameDBTests: XCTestCase {
             "/Applications/DuckStation.app/Contents/Resources/database/games.db"
         )
     }
+
+    // MARK: - Ambiguous prefix matches
+
+    /// Regression: the prefix fallback returned whichever matching entry
+    /// Dictionary iteration produced first, so "Point Blank" resolved to
+    /// the US or the PAL disc at random per process.
+    @MainActor
+    func testSerialByTitlePrefixIsNilWhenSeveralDiscsMatch() throws {
+        let url = try makeGameDBYaml()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let db = DuckStationGameDB(candidates: [url])
+        XCTAssertNil(db.serial(title: "Point Blank", region: nil), "US and Europe discs both match: ambiguous")
+        XCTAssertEqual(db.serial(title: "Tekken 3", region: nil), "SCUS-94163", "a single match still resolves")
+    }
+
+    func testUniquePrefixMatchRequiresExactlyOneDistinctSerial() {
+        let index = [
+            "point blank (usa)": "SLUS-00481",
+            "point blank (europe) (en,fr,de)": "SLES-01137",
+            "point blank 2 (usa)": "SLUS-00796",
+            "tekken 3 (usa)": "SCUS-94163",
+            "tekken 3 (usa) (rev 1)": "SCUS-94163",
+        ]
+
+        XCTAssertNil(DuckStationGameDB.uniquePrefixMatch(for: "point blank", in: index))
+        XCTAssertEqual(DuckStationGameDB.uniquePrefixMatch(for: "point blank 2", in: index), "SLUS-00796")
+        XCTAssertEqual(
+            DuckStationGameDB.uniquePrefixMatch(for: "tekken 3", in: index),
+            "SCUS-94163",
+            "several save names of one disc are not ambiguous"
+        )
+        XCTAssertNil(DuckStationGameDB.uniquePrefixMatch(for: "unknown", in: index))
+    }
+
+    // MARK: - Connection reuse
+
+    /// Repeated lookups go through the one cached connection and its
+    /// prepared statement, which must be reset between games. (Caching
+    /// itself is pinned by the probed-once test below; SQLite does not
+    /// promise reads from an unlinked file, so that is not relied on.)
+    @MainActor
+    func testConnectionIsOpenedOnceAndReused() throws {
+        let url = try makeDatabase()
+        let db = DuckStationGameDB(candidates: [url])
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(db.genre(serial: "SLUS-01234", title: nil), "Shooter")
+        XCTAssertEqual(db.genre(serial: "SCUS-94163", title: nil), "Fighting")
+        XCTAssertEqual(db.genre(serial: nil, title: "Rayman"), "Action - Platform")
+    }
+
+    /// A missing database is probed once: a file that appears afterwards
+    /// is not picked up by the same instance.
+    @MainActor
+    func testMissingDatabaseIsNotReprobedPerGame() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mamer-duck-late-\(UUID().uuidString).db")
+        let db = DuckStationGameDB(candidates: [url])
+        XCTAssertNil(db.genre(serial: "SLUS-01234", title: nil))
+
+        let created = try makeDatabase()
+        defer { try? FileManager.default.removeItem(at: created) }
+        try FileManager.default.moveItem(at: created, to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        XCTAssertNil(db.genre(serial: "SLUS-01234", title: nil))
+    }
+
+    @MainActor
+    func testRepeatedLookupsStayCorrectAcrossSerialAndTitle() throws {
+        let url = try makeDatabase()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let db = DuckStationGameDB(candidates: [url])
+        for _ in 0..<3 {
+            XCTAssertEqual(db.genre(serial: "SLUS-01234", title: nil), "Shooter")
+            XCTAssertEqual(db.genre(serial: nil, title: "tekken 3"), "Fighting")
+            XCTAssertNil(db.genre(serial: "SLXX-00000", title: "Unknown Game"))
+        }
+    }
+
+    func testStandardCandidatesUseTheInjectedHome() {
+        let candidates = DuckStationGameDB.standardCandidates(
+            executable: "/Applications/DuckStation.app/Contents/MacOS/duckstation-qt",
+            home: URL(fileURLWithPath: "/fake/home", isDirectory: true)
+        )
+        XCTAssertEqual(
+            candidates.last?.path,
+            "/fake/home/Library/Application Support/DuckStation/database/games.db"
+        )
+    }
 }

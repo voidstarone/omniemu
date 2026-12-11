@@ -70,17 +70,7 @@ struct CabinetFilterViewModel {
     }
 
     private mutating func toggle(_ id: String, in facet: FilterFacet.Name) {
-        switch facet {
-        case .console:
-            if state.consoles.remove(id) == nil { state.consoles.insert(id) }
-        case .genre:
-            if state.genres.remove(id) == nil { state.genres.insert(id) }
-        case .controller:
-            guard let kind = ControllerKind(rawValue: id) else { return }
-            if state.controllers.remove(kind) == nil { state.controllers.insert(kind) }
-        case .decade:
-            if state.decades.remove(id) == nil { state.decades.insert(id) }
-        }
+        _ = state.updateOption(id, in: facet) { !$0 }
     }
 
     /// Keeps the requested selection when that facet still has options;
@@ -123,11 +113,44 @@ struct CabinetFilterViewModel {
     }
 
     private static func isChecked(_ id: String, in facet: FilterFacet.Name, state: FilterState) -> Bool {
+        // The identity transform never changes membership, so the copy is
+        // never actually written to.
+        var probe = state
+        return probe.updateOption(id, in: facet) { $0 } ?? false
+    }
+}
+
+private extension FilterState {
+    /// The one place that knows which `FilterState` set backs each facet.
+    /// Reads whether `id` is currently selected in `facet`, asks `transform`
+    /// for the desired membership, writes it back when it differs, and
+    /// returns the previous membership. Nil when `id` is not a valid option
+    /// id for the facet (an unknown controller kind), leaving state alone.
+    mutating func updateOption(
+        _ id: String,
+        in facet: FilterFacet.Name,
+        _ transform: (_ isSelected: Bool) -> Bool
+    ) -> Bool? {
         switch facet {
-        case .console: return state.consoles.contains(id)
-        case .genre: return state.genres.contains(id)
-        case .controller: return ControllerKind(rawValue: id).map { state.controllers.contains($0) } ?? false
-        case .decade: return state.decades.contains(id)
+        case .console: return Self.update(id, in: &consoles, transform)
+        case .genre: return Self.update(id, in: &genres, transform)
+        case .decade: return Self.update(id, in: &decades, transform)
+        case .controller:
+            guard let kind = ControllerKind(rawValue: id) else { return nil }
+            return Self.update(kind, in: &controllers, transform)
         }
+    }
+
+    private static func update<Element: Hashable>(
+        _ element: Element,
+        in set: inout Set<Element>,
+        _ transform: (Bool) -> Bool
+    ) -> Bool {
+        let wasSelected = set.contains(element)
+        let shouldSelect = transform(wasSelected)
+        if shouldSelect != wasSelected {
+            if shouldSelect { set.insert(element) } else { set.remove(element) }
+        }
+        return wasSelected
     }
 }

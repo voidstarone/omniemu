@@ -12,7 +12,7 @@ import Foundation
 ///   the bundled DB flow through;
 /// - a user's own file (no header): only Mamer's marked block inside it
 ///   is added or replaced.
-final class PCSX2ControllerDBWriter {
+final class PCSX2ControllerDBWriter: EmulatorGunConfigurator {
     /// First line of a file Mamer generated from the bundled DB.
     nonisolated static let managedHeader = "# Managed by Mamer: PCSX2 bundled controller DB + RS3 Reaper gun pads. Regenerated on launch."
     nonisolated static let blockBegin = "# --- Mamer RS3 Reaper gun pads begin ---"
@@ -21,6 +21,7 @@ final class PCSX2ControllerDBWriter {
     private let databaseURL: URL
     private let bundledDatabaseURL: URL
     private let fileSystem: FileSystem
+    private let reader: EmulatorConfigFileReader
 
     init(
         databaseURL: URL = PCSX2ControllerDBWriter.defaultDatabaseURL(),
@@ -30,12 +31,15 @@ final class PCSX2ControllerDBWriter {
         self.databaseURL = databaseURL
         self.bundledDatabaseURL = bundledDatabaseURL
         self.fileSystem = fileSystem
+        self.reader = EmulatorConfigFileReader(fileSystem: fileSystem)
     }
 
     /// `~/Library/Application Support/PCSX2/game_controller_db.txt`, the
     /// user-folder DB PCSX2 prefers over its bundled one.
-    nonisolated static func defaultDatabaseURL() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
+    nonisolated static func defaultDatabaseURL(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL {
+        home
             .appendingPathComponent("Library/Application Support/PCSX2/game_controller_db.txt")
     }
 
@@ -56,17 +60,36 @@ final class PCSX2ControllerDBWriter {
             + [blockEnd]
     }
 
+    /// PCSX2 hands SDL the controller DB at startup, so it is reinstalled
+    /// before every launch. The DB is global, not per game: both
+    /// arguments are ignored.
+    func prepareForLaunch(of game: GameDefinition, lightGuns: Bool) {
+        install()
+    }
+
     func install() {
-        let existing = readText(databaseURL)
+        let existing: String?
+        switch reader.read(databaseURL) {
+        case .text(let text):
+            existing = text
+        case .missing:
+            existing = nil
+        case .unreadable(let reason):
+            // The user's DB is there but could not be read: generating a
+            // fresh one over it would destroy their mappings.
+            NSLog("Mamer PCSX2: cannot read controller DB %@ (%@); leaving it untouched, gun pad names not installed", databaseURL.path, reason)
+            return
+        case .notUTF8:
+            NSLog("Mamer PCSX2: controller DB %@ is not UTF-8 text; leaving it untouched, gun pad names not installed", databaseURL.path)
+            return
+        }
+
         let base: String
         if let existing, !existing.hasPrefix(Self.managedHeader) {
             base = Self.removingBlock(from: existing)
-        } else if let bundled = readText(bundledDatabaseURL) {
+        } else if let bundled = readBundledDatabase() {
             base = Self.managedHeader + "\n" + bundled
         } else {
-            // Without the bundled DB a generated file would hide every
-            // other controller's mapping from PCSX2; leave things alone.
-            NSLog("Mamer PCSX2: bundled controller DB missing at %@; gun pad names not installed", bundledDatabaseURL.path)
             return
         }
         var text = base
@@ -80,6 +103,23 @@ final class PCSX2ControllerDBWriter {
         }
     }
 
+    /// The bundled DB's text, or nil (logged with the actual reason).
+    /// Without it a generated file would hide every other controller's
+    /// mapping from PCSX2, so the caller leaves things alone.
+    private func readBundledDatabase() -> String? {
+        switch reader.read(bundledDatabaseURL) {
+        case .text(let text):
+            return text
+        case .missing:
+            NSLog("Mamer PCSX2: bundled controller DB missing at %@; gun pad names not installed", bundledDatabaseURL.path)
+        case .unreadable(let reason):
+            NSLog("Mamer PCSX2: cannot read bundled controller DB %@ (%@); gun pad names not installed", bundledDatabaseURL.path, reason)
+        case .notUTF8:
+            NSLog("Mamer PCSX2: bundled controller DB %@ is not UTF-8 text; gun pad names not installed", bundledDatabaseURL.path)
+        }
+        return nil
+    }
+
     /// `text` without Mamer's marked block (and nothing else).
     nonisolated static func removingBlock(from text: String) -> String {
         var lines = text.components(separatedBy: "\n")
@@ -88,10 +128,5 @@ final class PCSX2ControllerDBWriter {
             lines.removeSubrange(start...end)
         }
         return lines.joined(separator: "\n")
-    }
-
-    private func readText(_ url: URL) -> String? {
-        guard let data = try? fileSystem.readData(from: url) else { return nil }
-        return String(data: data, encoding: .utf8)
     }
 }

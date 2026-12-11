@@ -76,9 +76,16 @@ final class CabinetBezelView: NSView {
         fatalError("init(coder:) not supported")
     }
 
+    /// A size change always schedules a layout pass: `layout()` is the
+    /// only place the panel scene's frame and projection are synced.
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
-        panelScene.frame = cabinetRects.panel.insetBy(dx: 10, dy: 8)
+        panelScene.frame = panelSceneFrame
         // Resolve the scene's projection synchronously so hit rects are
         // valid immediately after any layout pass.
         panelScene.needsLayout = true
@@ -112,6 +119,13 @@ final class CabinetBezelView: NSView {
     }
 
     var screenRect: NSRect { cabinetRects.screen }
+
+    /// Frame the 3D panel scene occupies: the panel band inset to the
+    /// painted deck. `layout()` applies it; hit-test queries derive their
+    /// rects from it without touching the scene.
+    private var panelSceneFrame: NSRect {
+        cabinetRects.panel.insetBy(dx: 10, dy: 8)
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         if let bezelImage {
@@ -218,15 +232,12 @@ final class CabinetBezelView: NSView {
     // MARK: - Control panel
 
     /// Returns the panel control under `point` in this view's coordinates.
-    /// The rects come from the panel scene's own projection, so hit
-    /// testing matches where the 3D buttons render. Syncs the scene frame
-    /// here too, so queries are valid before any layout pass has run.
+    /// Read-only: the rects are projected analytically from the panel
+    /// rect derived from `bounds` (the same rect `layout()` gives the
+    /// scene), so the answer matches where the 3D buttons render without
+    /// touching the scene's frame.
     func panelControl(at point: NSPoint) -> PanelControl? {
-        let rect = cabinetRects.panel.insetBy(dx: 10, dy: 8)
-        if panelScene.frame != rect {
-            panelScene.frame = rect
-            panelScene.updateProjection()
-        }
+        let rect = panelSceneFrame
         // The projected rects live in the scene's local (zero-origin)
         // coordinates, so convert the bezel point and rect together.
         let local = NSPoint(x: point.x - rect.minX, y: point.y - rect.minY)
@@ -243,13 +254,10 @@ final class CabinetBezelView: NSView {
 
     /// The docked controller under the point in the control-selector panel,
     /// using the scene's own projection so hits match the render.
+    /// Read-only, like `panelControl(at:)`.
     func selectorHit(at point: NSPoint) -> ControlChoice? {
         guard panelKind == .controlSelector else { return nil }
-        let rect = cabinetRects.panel.insetBy(dx: 10, dy: 8)
-        if panelScene.frame != rect {
-            panelScene.frame = rect
-            panelScene.updateProjection()
-        }
+        let rect = panelSceneFrame
         let local = NSPoint(x: point.x - rect.minX, y: point.y - rect.minY)
         let localRect = NSRect(x: 0, y: 0, width: rect.width, height: rect.height)
         return panelScene.selectorHit(at: local, in: localRect)

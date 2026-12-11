@@ -42,6 +42,9 @@ public struct OnGunCalibrationError: Error, CustomStringConvertible, Sendable {
 /// One gun's run through its backend's targets: `begin`, one
 /// `recordShot` per target in order, then `save`. `abort` discards an
 /// unsaved run and must leave the gun's stored calibration untouched.
+/// `recordShot` and `save` throw when called out of that order (before
+/// `begin`, after the run ended, a shot too many, a save too early);
+/// `abort` is always safe.
 public protocol OnGunCalibrationSession: AnyObject {
     var targets: [OnGunCalibrationTarget] { get }
     var timing: OnGunCalibrationTiming { get }

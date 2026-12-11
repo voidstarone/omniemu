@@ -153,40 +153,40 @@ final class LibraryVolumeTracker {
         classifier: @Sendable (URL) -> VolumeInspector.Descriptor? = VolumeInspector.classify
     ) {
         let grouped = Self.groupByVolume(entries, classifier: classifier)
-
-        var next: [String: LibraryVolume] = [:]
-        var order: [String] = []
-        for record in records where referencedRoots.contains(record.rootPath) {
-            next[record.rootPath] = record
-            order.append(record.rootPath)
-        }
-
         let now = Date()
-        for (root, info) in grouped where referencedRoots.contains(root) {
-            let descriptor = info.descriptor
-            if var record = next[root] {
-                record.name = descriptor.name
-                record.uuid = descriptor.uuid
-                record.isNetwork = descriptor.isNetwork
+
+        // One record per referenced root: an existing record is updated in
+        // place (keeping its position), a newly seen root is appended.
+        var updated: [LibraryVolume] = records
+            .filter { referencedRoots.contains($0.rootPath) }
+            .map { record in
+                guard let info = grouped[record.rootPath] else { return record }
+                var record = record
+                record.name = info.descriptor.name
+                record.uuid = info.descriptor.uuid
+                record.isNetwork = info.descriptor.isNetwork
                 record.gameCount = info.games
                 record.biosCount = info.bios
                 record.lastSeen = now
-                next[root] = record
-            } else {
-                order.append(root)
-                next[root] = LibraryVolume(
-                    name: descriptor.name,
+                return record
+            }
+        let known = Set(updated.map(\.rootPath))
+        let added = grouped
+            .filter { referencedRoots.contains($0.key) && !known.contains($0.key) }
+            .sorted { $0.key < $1.key }
+            .map { root, info in
+                LibraryVolume(
+                    name: info.descriptor.name,
                     rootPath: root,
-                    uuid: descriptor.uuid,
-                    isNetwork: descriptor.isNetwork,
+                    uuid: info.descriptor.uuid,
+                    isNetwork: info.descriptor.isNetwork,
                     gameCount: info.games,
                     biosCount: info.bios,
                     lastSeen: now
                 )
             }
-        }
-
-        records = order.map { next[$0]! }
+        updated.append(contentsOf: added)
+        records = updated
         persist()
     }
 

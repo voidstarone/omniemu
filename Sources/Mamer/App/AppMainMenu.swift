@@ -1,0 +1,116 @@
+import AppKit
+
+/// Shows the recoil service status in the Game menu.
+@MainActor
+protocol RecoilStatusDisplay: AnyObject {
+    func showRecoilStatus(_ text: String)
+}
+
+/// Shows the Sinden mode state in the Game menu.
+@MainActor
+protocol SindenStatusDisplay: AnyObject {
+    func showSindenMode(enabled: Bool)
+}
+
+/// Builds the app's main menu and owns its two status items. Until
+/// `install` runs, status updates are dropped (there is no item to show
+/// them on yet).
+@MainActor
+final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
+    /// The app-level actions the menu items send.
+    struct Actions {
+        let target: AnyObject
+        let showPreferences: Selector
+        let toggleSindenMode: Selector
+        let rescanLibrary: Selector
+    }
+
+    private var recoilStatusItem: NSMenuItem?
+    private var sindenStatusItem: NSMenuItem?
+
+    /// Nonisolated so the app delegate can create it as a stored default.
+    nonisolated init() {}
+
+    func install(actions: Actions) {
+        let mainMenu = NSMenu()
+        mainMenu.addItem(submenuItem(makeAppMenu(actions)))
+        mainMenu.addItem(submenuItem(makeLibraryMenu(actions)))
+        mainMenu.addItem(submenuItem(makeGameMenu(actions)))
+        NSApp.mainMenu = mainMenu
+    }
+
+    func showRecoilStatus(_ text: String) {
+        recoilStatusItem?.title = text
+    }
+
+    func showSindenMode(enabled: Bool) {
+        guard let item = sindenStatusItem else { return }
+        if enabled {
+            item.title = "Sinden border: on"
+            item.state = .on
+        } else {
+            item.title = "Sinden border: off"
+            item.state = .off
+        }
+    }
+
+    private func submenuItem(_ submenu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem()
+        item.submenu = submenu
+        return item
+    }
+
+    private func makeAppMenu(_ actions: Actions) -> NSMenu {
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About Mamer", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        let preferencesItem = NSMenuItem(title: "Preferences", action: actions.showPreferences, keyEquivalent: ",")
+        preferencesItem.target = actions.target
+        appMenu.addItem(preferencesItem)
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Quit Mamer", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        return appMenu
+    }
+
+    /// Game items go up the responder chain to the focused
+    /// `LibraryViewController`; Search to whichever library screen is in
+    /// front (`LibrarySearchFocusing`); Rescan to the app target.
+    private func makeLibraryMenu(_ actions: Actions) -> NSMenu {
+        let libraryMenu = NSMenu(title: "Library")
+        libraryMenu.addItem(withTitle: "Launch Game", action: #selector(LibraryViewController.launchSelectedGame(_:)), keyEquivalent: "\r")
+        libraryMenu.addItem(withTitle: "Toggle Favorite", action: #selector(LibraryViewController.toggleFavorite(_:)), keyEquivalent: "d")
+        libraryMenu.addItem(withTitle: "Get Info", action: #selector(LibraryViewController.showGameInfo(_:)), keyEquivalent: "i")
+        libraryMenu.addItem(.separator())
+        libraryMenu.addItem(withTitle: "Search", action: #selector(LibrarySearchFocusing.focusSearch(_:)), keyEquivalent: "f")
+        libraryMenu.addItem(.separator())
+        let rescanItem = NSMenuItem(title: "Rescan Library", action: actions.rescanLibrary, keyEquivalent: "r")
+        rescanItem.target = actions.target
+        libraryMenu.addItem(rescanItem)
+        return libraryMenu
+    }
+
+    private func makeGameMenu(_ actions: Actions) -> NSMenu {
+        let gameMenu = NSMenu(title: "Game")
+        let cabinetItem = NSMenuItem(title: "Enter Cabinet Mode", action: #selector(MainWindowController.toggleCabinet(_:)), keyEquivalent: "F")
+        cabinetItem.keyEquivalentModifierMask = [.command, .shift]
+        gameMenu.addItem(cabinetItem)
+        gameMenu.addItem(.separator())
+        gameMenu.addItem(makeRecoilStatusItem())
+        gameMenu.addItem(makeSindenStatusItem(actions))
+        return gameMenu
+    }
+
+    private func makeRecoilStatusItem() -> NSMenuItem {
+        let item = NSMenuItem(title: "Recoil: starting…", action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        recoilStatusItem = item
+        return item
+    }
+
+    private func makeSindenStatusItem(_ actions: Actions) -> NSMenuItem {
+        let item = NSMenuItem(title: "Sinden border: checking…", action: actions.toggleSindenMode, keyEquivalent: "")
+        item.target = actions.target
+        sindenStatusItem = item
+        return item
+    }
+}

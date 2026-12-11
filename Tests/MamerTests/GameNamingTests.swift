@@ -3,16 +3,7 @@ import XCTest
 
 final class GameNamingTests: XCTestCase {
     private func game(_ shortName: String, mediaPath: String, emulatorID: String = "mame") -> GameDefinition {
-        GameDefinition(
-            shortName: shortName,
-            title: shortName,
-            year: nil,
-            publisher: nil,
-            systemKey: "\(emulatorID):arcade",
-            systemTitle: "Arcade",
-            emulatorID: emulatorID,
-            mediaURL: URL(fileURLWithPath: mediaPath)
-        )
+        .fixture(shortName: shortName, emulatorID: emulatorID, mediaPath: mediaPath)
     }
 
     // MARK: - Duplicate suffix stripping
@@ -41,15 +32,13 @@ final class GameNamingTests: XCTestCase {
         XCTAssertNil(GameDefinition.duplicateStripped("(1)"))
     }
 
-    // MARK: - PCSX2 titles
-
-    func testPCSX2PrettifyStripsDuplicateSuffixThenRegion() {
-        XCTAssertEqual(PCSX2Provider.prettify("Metal Gear Solid 3 (USA) (1)"), "Metal Gear Solid 3")
-        XCTAssertEqual(PCSX2Provider.prettify("hotd (2)"), "Hotd")
-        XCTAssertEqual(PCSX2Provider.prettify("Final_Fantasy_X (1)"), "Final Fantasy X")
-    }
-
     // MARK: - Disc naming
+
+    func testDiscNamingStripsDuplicateSuffixThenRegion() {
+        XCTAssertEqual(DiscNaming.prettify("Metal Gear Solid 3 (USA) (1)"), "Metal Gear Solid 3")
+        XCTAssertEqual(DiscNaming.prettify("hotd (2)"), "Hotd")
+        XCTAssertEqual(DiscNaming.prettify("Final_Fantasy_X (1)"), "Final Fantasy X")
+    }
 
     func testDiscNamingKeepsMultiDiscTags() {
         XCTAssertEqual(DiscNaming.prettify("Final Fantasy VII (Disc 1)"), "Final Fantasy VII (Disc 1)")

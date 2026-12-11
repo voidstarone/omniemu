@@ -106,12 +106,24 @@ actor ArtworkFetcher {
         }
     }
 
+    /// Where a downloaded thumbnail lands; `ArtworkResolver` probes the same
+    /// path. Short names may contain a subdirectory (RetroArch uses
+    /// "<console>/<label>"), so the file can sit below the emulator folder.
+    nonisolated static func destinationURL(for game: GameDefinition, paths: AppPaths) -> URL {
+        paths.downloadedArtworkDirectory
+            .appendingPathComponent(game.emulatorID)
+            .appendingPathComponent("\(game.shortName).png")
+    }
+
+    /// Stores a downloaded thumbnail and tells the resolver to forget its
+    /// cached miss. Internal (not private) so tests can exercise the disk
+    /// step without the network.
     @discardableResult
-    private func save(_ data: Data, for game: GameDefinition) -> Bool {
+    func save(_ data: Data, for game: GameDefinition) -> Bool {
         do {
-            let dir = paths.downloadedArtworkDirectory.appendingPathComponent(game.emulatorID)
-            try fs.createDirectory(at: dir, withIntermediateDirectories: true)
-            try fs.writeData(data, to: dir.appendingPathComponent("\(game.shortName).png"), options: .atomic)
+            let destination = Self.destinationURL(for: game, paths: paths)
+            try fs.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fs.writeData(data, to: destination, options: .atomic)
             resolver?.invalidate(emulatorID: game.emulatorID, shortName: game.shortName)
             let emulatorID = game.emulatorID
             let shortName = game.shortName

@@ -1,11 +1,13 @@
 import Foundation
+import GunIdentity
 
 /// How SDL identifies the MamerGunHID virtual devices, in one place so
 /// every emulator config (DuckStation GUID bindings, PCSX2 index
 /// bindings, SDL gamecontroller mappings) stays in step with the dext.
 ///
 /// Each gun slot publishes two SDL-visible devices:
-/// - the **stick** ("Mamer Gun N Stick", VID 0x0483, PID 0x6010+N):
+/// - the **stick** ("Mamer Gun N Stick", VID 0x0483, PID 0x6011/0x6012,
+///   `VirtualGunIdentity.stickProductID(slot:)`):
 ///   addressed by GUID (DuckStation, SDL mappings);
 /// - the **pad** (VID 0x045E, PID 0x028E, product "GamePad-<n>"): the
 ///   same reports under the identity SDL treats as a Steam virtual
@@ -13,38 +15,58 @@ import Foundation
 ///   SDL devices by player index (PCSX2's `SDL-<index>`) need that,
 ///   because IOKit enumeration order is random per launch.
 ///
-/// Values mirror `MamerGunHIDVirtualDevice::newDeviceDescription` and
-/// `kMamerGunPadFirstGamePadNumber` in MamerGunHIDShared.h.
+/// The numbers come from the `GunIdentity` module (`VirtualGunIdentity`),
+/// which mirrors `MamerGunHIDVirtualDevice::newDeviceDescription` and
+/// MamerGunHIDShared.h; `GunIdentityDriftTests` keeps the two in step.
 enum GunSDLIdentity {
     /// Gun slots the dext publishes.
-    nonisolated static let slots = 1...2
+    nonisolated static let slots = VirtualGunIdentity.slots
 
     /// `GamePad-<n>` number of slot 1's pad; slot N uses this + N - 1.
-    nonisolated static let firstGamePadNumber = 9
+    nonisolated static let firstGamePadNumber = VirtualGunIdentity.firstGamePadNumber
 
-    private nonisolated static let stickVendorID = 0x0483
-    private nonisolated static let padVendorID = 0x045E
-    private nonisolated static let padProductID = 0x028E
+    private nonisolated static let stickVendorID = VirtualGunIdentity.vendorID
+    private nonisolated static let padVendorID = VirtualGunIdentity.padVendorID
+    private nonisolated static let padProductID = VirtualGunIdentity.padProductID
     /// IOKit reports 0x0200 for the sticks; the dext pins the same value
     /// on the pads. SDL embeds it in the GUID verbatim.
-    private nonisolated static let deviceVersion = 0x0200
+    private nonisolated static let deviceVersion = VirtualGunIdentity.deviceVersionNumber
     private nonisolated static let manufacturer = "Mamer"
 
     /// HID product string of a slot's pad.
     nonisolated static func padProductName(slot: Int) -> String {
-        "GamePad-\(firstGamePadNumber + slot - 1)"
+        "GamePad-\(gamePadNumber(slot: slot))"
     }
+
+    /// `GamePad-<n>` number of a slot's pad (slots are 1-based).
+    private nonisolated static func gamePadNumber(slot: Int) -> Int {
+        VirtualGunIdentity.gamePadNumber(slot: slot)
+    }
+
+    /// SDL player indexes are zero-based while `GamePad-<n>` numbers are
+    /// one-based: SDL pins "GamePad-<n>" to player index n - 1.
+    private nonisolated static let gamePadNumberToPlayerIndexOffset = -1
 
     /// SDL player index of a slot's pad; PCSX2 binds it as `SDL-<index>`.
     nonisolated static func padPlayerIndex(slot: Int) -> Int {
-        firstGamePadNumber + slot - 2
+        gamePadNumber(slot: slot) + gamePadNumberToPlayerIndexOffset
+    }
+
+    /// USB product id of a slot's stick, from the one table that names
+    /// the dext's virtual devices (`VirtualGunIdentity`). Slots outside
+    /// `slots` have no stick; asking for one is a programming error.
+    private nonisolated static func stickProductID(slot: Int) -> Int {
+        guard let productID = VirtualGunIdentity.stickProductID(slot: slot) else {
+            preconditionFailure("MamerGunHID publishes no stick for gun slot \(slot)")
+        }
+        return productID
     }
 
     /// SDL joystick GUID of a slot's stick, byte-for-byte what SDL
     /// derives on macOS (verified against `SDL_GetJoystickGUID` from
     /// DuckStation's bundled SDL3).
     nonisolated static func stickGuid(slot: Int) -> String {
-        guid(vendorID: stickVendorID, productID: 0x6010 + slot, product: "Mamer Gun \(slot) Stick")
+        guid(vendorID: stickVendorID, productID: stickProductID(slot: slot), product: "Mamer Gun \(slot) Stick")
     }
 
     /// SDL joystick GUID of a slot's pad. Same construction as the stick

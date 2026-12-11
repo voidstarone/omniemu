@@ -5,8 +5,10 @@ import Foundation
 /// values rather than static singletons, keeping path policy out of the
 /// components that use them.
 struct AppPaths: Codable, Sendable, Equatable {
-    /// Application Support root for durable user data (config, favorites,
-    /// library cache, plugins, MAME hooker INIs).
+    /// Application Support root for durable user data (favorites, library
+    /// cache, plugins, MAME hooker INIs). config.plist itself stays at the
+    /// bootstrap location (`AppConfig.configDirectory`), because it is the
+    /// file that names this directory.
     var supportDirectory: URL
     /// Cache root for regenerable data (MAME metadata).
     var cacheDirectory: URL
@@ -14,6 +16,18 @@ struct AppPaths: Codable, Sendable, Equatable {
     /// Local artwork store where downloaded thumbnails land.
     var downloadedArtworkDirectory: URL {
         supportDirectory.appendingPathComponent("artwork", isDirectory: true)
+    }
+
+    /// The game library repository: what the last scan found, so launch
+    /// paints the library without walking any media directory.
+    var libraryDatabase: URL {
+        supportDirectory.appendingPathComponent("library.sqlite")
+    }
+
+    /// The JSON game list earlier versions kept; imported once into
+    /// `libraryDatabase`, then removed.
+    var legacyLibraryCache: URL {
+        cacheDirectory.appendingPathComponent("library.json")
     }
 
     init(supportDirectory: URL, cacheDirectory: URL) {
@@ -46,15 +60,36 @@ struct AppPaths: Codable, Sendable, Equatable {
         cacheDirectory = Self.decodeURL(container, key: .cacheDirectory, fallback: defaults.cacheDirectory)
     }
 
+    /// One decode attempt, one outcome: an absolute path (or a `file:` URL
+    /// string, which older configs may hold) is used; an absent, undecodable,
+    /// relative or non-file value falls back to the default, with the reason
+    /// logged so a silently redirected location can be diagnosed.
     private static func decodeURL(_ container: KeyedDecodingContainer<CodingKeys>, key: CodingKeys, fallback: URL) -> URL {
-        let decoded: String?? = try? container.decodeIfPresent(String.self, forKey: key)
-        guard let string = decoded ?? nil else { return fallback }
-        // URL(string:) accepts plain paths and returns a scheme-less URL
-        // that Foundation cannot read or write; only use it for real URLs.
+        let string: String
+        do {
+            guard let decoded = try container.decodeIfPresent(String.self, forKey: key) else { return fallback }
+            string = decoded
+        } catch {
+            NSLog("AppPaths: cannot decode %@ (%@); using default", key.stringValue, error.localizedDescription)
+            return fallback
+        }
+        if let url = absoluteFileURL(from: string) {
+            return url
+        }
+        NSLog("AppPaths: %@ '%@' is not an absolute path; using default", key.stringValue, string)
+        return fallback
+    }
+
+    /// Absolute paths only: a relative path would resolve against whatever
+    /// the working directory happens to be.
+    static func absoluteFileURL(from string: String) -> URL? {
         if string.hasPrefix("/") {
             return URL(fileURLWithPath: string)
         }
-        return URL(string: string) ?? URL(fileURLWithPath: string)
+        if let url = URL(string: string), url.isFileURL, url.path.hasPrefix("/") {
+            return URL(fileURLWithPath: url.path)
+        }
+        return nil
     }
 
     func encode(to encoder: Encoder) throws {

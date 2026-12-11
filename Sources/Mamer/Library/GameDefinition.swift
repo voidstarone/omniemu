@@ -44,6 +44,11 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     let controls: [String]
     /// Highest button count across all inputs; used for fight-pad detection.
     let buttons: Int
+    /// The user's Get Info controller choice, when one exists. Authoritative
+    /// for `controllerKinds`: the buckets are not re-derived from `controls`
+    /// (several kinds share one raw control type, so that round trip is
+    /// lossy) and the genre/console defaults are not added back.
+    let controllerKindsOverride: Set<ControllerKind>?
     var isFavorite: Bool = false
     /// False when the media lives on a volume that is not currently mounted.
     /// Unavailable games stay in the list (from the persisted cache), shown
@@ -63,8 +68,12 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     /// signal, so low-button fighters (Neo Geo) and console fighters with
     /// genre metadata join too. Console-style platforms (everything not
     /// the arcade) default to the Gamepad bucket, since the pad is the
-    /// controller their games run on.
+    /// controller their games run on. A Get Info override replaces all of
+    /// that.
     var controllerKinds: Set<ControllerKind> {
+        if let controllerKindsOverride {
+            return controllerKindsOverride
+        }
         var kinds = ControllerKind.kinds(controls: controls, buttons: buttons)
         if genreBucket == GameGenre.fighting {
             kinds.insert(.fightPad)
@@ -119,6 +128,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             genre: overrides.genre ?? genre,
             controls: effectiveControls,
             buttons: effectiveButtons,
+            controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride,
             isFavorite: isFavorite,
             available: available
         )
@@ -144,6 +154,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         genre: String? = nil,
         controls: [String] = [],
         buttons: Int = 0,
+        controllerKindsOverride: Set<ControllerKind>? = nil,
         isFavorite: Bool = false,
         available: Bool = true
     ) {
@@ -166,6 +177,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         self.genre = genre
         self.controls = controls
         self.buttons = buttons
+        self.controllerKindsOverride = controllerKindsOverride
         self.isFavorite = isFavorite
         self.available = available
     }
@@ -176,7 +188,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         case shortName, title, year, publisher, systemKey, systemTitle
         case emulatorID, mediaURL, serial, consoleKey, consoleTitle, launchHints
         case isLightGun, isBios, cloneOf, cloneOfTitle
-        case genre, controls, buttons, isFavorite, available
+        case genre, controls, buttons, controllerKindsOverride, isFavorite, available
     }
 
     init(from decoder: Decoder) throws {
@@ -200,6 +212,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         genre = try container.decodeIfPresent(String.self, forKey: .genre)
         controls = try container.decodeIfPresent([String].self, forKey: .controls) ?? []
         buttons = try container.decodeIfPresent(Int.self, forKey: .buttons) ?? 0
+        controllerKindsOverride = try container.decodeIfPresent(Set<ControllerKind>.self, forKey: .controllerKindsOverride)
         isFavorite = try container.decode(Bool.self, forKey: .isFavorite)
         available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? true
     }
@@ -225,6 +238,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(genre, forKey: .genre)
         try container.encode(controls, forKey: .controls)
         try container.encode(buttons, forKey: .buttons)
+        try container.encodeIfPresent(controllerKindsOverride, forKey: .controllerKindsOverride)
         try container.encode(isFavorite, forKey: .isFavorite)
         try container.encode(available, forKey: .available)
     }

@@ -7,18 +7,32 @@
 #include "MamerGunHIDVirtualDevice.h"
 #include "MamerGunRealDevice.h"
 
-// The gun's mouse report (report ID 1) layout, matching the real
-// descriptor: one button byte then X and Y as little-endian 16-bit
-// absolute values.
-#define kGunMouseReportSize 6
-// Report ID 3 (joystick collection, gamepad mode) mirrors the same
-// layout; its axes are normalized identically.
-#define kGunStickReportSize 6
+// Report IDs the physical gun sends. The mouse report (ID 1) matches the
+// real descriptor: one button byte then X and Y as little-endian 16-bit
+// absolute values, kGunMouseReportSize bytes with the ID. Report ID 3
+// (joystick collection, gamepad mode) mirrors the same layout and size;
+// its axes are normalized identically. Report ID 2 is the keyboard in
+// boot layout, kGunKeyboardReportSize bytes with the ID.
+static constexpr uint8_t kGunMouseReportID = 1;
+static constexpr uint8_t kGunKeyboardReportID = 2;
+static constexpr uint8_t kGunJoystickReportID = 3;
+static constexpr uint32_t kGunMouseReportSize = 6;
+static constexpr uint32_t kGunKeyboardReportSize = 8;
+
+// Hat value for "no direction".
+static constexpr uint8_t kGunHatCentered = 0x0F;
+
+// Diagnostics budgets per instance (per gun interface, per boot).
+static constexpr uint32_t kGunRawReportLogLimit = 200;
+static constexpr uint32_t kGunKeyboardReportLogLimit = 50;
+static constexpr uint32_t kGunSendFailureLogLimit = 20;
 
 struct MamerGunRealDevice_IVars
 {
-    MamerGunSlot * slot = nullptr;
-    uint64_t locationID = 0;
+    // Registry slot number this instance is attached to (holds one user
+    // count there), or kMamerGunInvalidSlot. Only read and written on
+    // this instance's own queue.
+    uint32_t slot = kMamerGunInvalidSlot;
     uint32_t pendingSlot = 0;
     uint32_t pendingKind = 0;
     uint32_t lastX = 0;
@@ -31,8 +45,10 @@ struct MamerGunRealDevice_IVars
     // aux2, d-pad press).
     uint32_t keyButtons = 0;
     // Hat direction decoded from the keyboard d-pad keys; 0x0F centered.
-    uint8_t hatValue = 0x0F;
+    uint8_t hatValue = kGunHatCentered;
     uint32_t keyboardReportCount = 0;
+    // Failed forwards into the virtual devices that were logged so far.
+    uint32_t sendFailureCount = 0;
     // Center-sprung stick state for the virtual stick's Rx/Ry axes. The
     // spring center follows the aim slowly, so holding the gun still
     // centers the stick; deflecting the gun tilts it. Center is seeded on
@@ -62,11 +78,9 @@ void MamerGunRealDevice::free()
     super::free();
 }
 
-// The gun registry lives in the root service translation unit; the
-// methods are plain C++ so any instance in this dext can reach it.
-uint32_t MamerGunRegistrySlotForLocation(uint64_t locationID, uint32_t productID);
-MamerGunSlot * MamerGunRegistryPairForSlot(uint32_t slot);
-void MamerGunRegistryReleaseLocation(uint64_t locationID);
+// The gun registry lives in the root service translation unit; its
+// functions are plain C++ (declared in MamerGunHIDShared.h) so any
+// instance in this dext can reach it.
 
 void MamerGunRealDevice::setPendingSlot(uint32_t slot, uint32_t kind)
 {
@@ -103,10 +117,50 @@ createVirtualDevice(MamerGunRealDevice * parent, const char * propertiesKey, uin
     MamerGunHIDVirtualDevice * device = OSDynamicCast(MamerGunHIDVirtualDevice, service);
     if (device == nullptr) {
         os_log(OS_LOG_DEFAULT, "MamerGunHID: OSDynamicCast failed for %{public}s", propertiesKey);
+        // The service was created and started; dropping our reference
+        // alone would leave it attached. Terminate() is the documented
+        // way to remove a service made with Create() (IOService.iig).
+        kern_return_t terminateRet = service->Terminate(0);
+        if (terminateRet != kIOReturnSuccess) {
+            os_log(OS_LOG_DEFAULT, "MamerGunHID: Terminate(%{public}s) failed (%#x)", propertiesKey, terminateRet);
+        }
         service->release();
         return nullptr;
     }
     return device;
+}
+
+// Creates the slot's `kind` device as a child of `parent` unless it
+// already exists or another interface of the same gun is creating it.
+// The claim is taken under the registry lock, Create() runs unlocked,
+// and the result (device or failure) is handed back to the registry.
+static void
+ensureVirtualDevice(MamerGunRealDevice * parent, const char * propertiesKey, uint32_t slot, uint32_t kind)
+{
+    if (!MamerGunRegistryClaimDevice(slot, kind, parent)) {
+        return;
+    }
+    MamerGunHIDVirtualDevice * device = createVirtualDevice(parent, propertiesKey, slot, kind);
+    MamerGunRegistryInstallDevice(slot, kind, parent, device);
+}
+
+// Reads a numeric property from the provider nub. Returns 0 when the
+// property is missing or not a number; a failed lookup is logged.
+static uint64_t
+copyProviderNumber(IOService * provider, const char * name)
+{
+    uint64_t value = 0;
+    OSContainer * property = nullptr;
+    kern_return_t ret = provider->SearchProperty(name, "IOService", 0, &property);
+    if (ret != kIOReturnSuccess) {
+        os_log(OS_LOG_DEFAULT, "MamerGunHID: SearchProperty(%{public}s) failed (%#x)", name, ret);
+    }
+    OSNumber * number = OSDynamicCast(OSNumber, property);
+    if (number != nullptr) {
+        value = number->unsigned64BitValue();
+    }
+    OSSafeReleaseNULL(property);
+    return value;
 }
 
 kern_return_t
@@ -117,69 +171,68 @@ IMPL(MamerGunRealDevice, Start)
         return ret;
     }
 
+    // From here on every failure must call the superclass Stop before
+    // returning (IOUserHIDEventService.iig: "If ... the child encounters
+    // an error in Start after the parent's Start has been called, Stop
+    // must immediately be called"). Our own Stop is not used for that:
+    // each failure path below unwinds exactly what it set up, and
+    // ivars->slot stays invalid so nothing is detached twice.
+
     // The provider is the gun's IOHIDInterface nub; it carries the USB
     // location ID under the capitalized "LocationID" key.
-    uint64_t locationID = 0;
-    OSContainer * locationProperty = nullptr;
-    provider->SearchProperty("LocationID", "IOService", 0, &locationProperty);
-    OSNumber * locationNumber = OSDynamicCast(OSNumber, locationProperty);
-    if (locationNumber != nullptr) {
-        locationID = locationNumber->unsigned64BitValue();
-    }
-    OSSafeReleaseNULL(locationProperty);
+    uint64_t locationID = copyProviderNumber(provider, "LocationID");
     if (locationID == 0) {
-        os_log(OS_LOG_DEFAULT, "MamerGunHID: gun interface without LocationID; ignoring");
-        return kIOReturnSuccess;
+        // Without a location the gun cannot be bound to a slot, and an
+        // attached instance without a slot would swallow every report.
+        os_log(OS_LOG_DEFAULT, "MamerGunHID: gun interface without LocationID; failing Start");
+        Stop(provider, SUPERDISPATCH);
+        return kIOReturnNotFound;
     }
 
-    // The provider nub carries the USB product ID under "ProductID".
-    uint32_t productID = 0;
-    OSContainer * productProperty = nullptr;
-    provider->SearchProperty("ProductID", "IOService", 0, &productProperty);
-    OSNumber * productNumber = OSDynamicCast(OSNumber, productProperty);
-    if (productNumber != nullptr) {
-        productID = productNumber->unsigned32BitValue();
+    // The provider nub carries the USB product ID under "ProductID". A
+    // missing ID is not fatal: the gun then takes the first free slot.
+    uint32_t productID = (uint32_t)copyProviderNumber(provider, "ProductID");
+    if (productID == 0) {
+        os_log(OS_LOG_DEFAULT, "MamerGunHID: gun interface without ProductID (location 0x%llx); using first free slot",
+            locationID);
     }
-    OSSafeReleaseNULL(productProperty);
 
-    uint32_t slot = MamerGunRegistrySlotForLocation(locationID, productID);
-    ivars->locationID = locationID;
-    ivars->slot = MamerGunRegistryPairForSlot(slot);
-    if (ivars->slot == nullptr) {
-        os_log(OS_LOG_DEFAULT, "MamerGunHID: failed to allocate slot for location 0x%llx", locationID);
-        return kIOReturnError;
+    // Adds this instance as a user of the gun's slot.
+    uint32_t slot = MamerGunRegistryAttach(locationID, productID);
+    if (slot == kMamerGunInvalidSlot) {
+        os_log(OS_LOG_DEFAULT, "MamerGunHID: no free slot for location 0x%llx (product %#x); failing Start",
+            locationID, productID);
+        Stop(provider, SUPERDISPATCH);
+        return kIOReturnNoResources;
     }
-    // First interface of this gun: create its virtual device pair.
-    if (ivars->slot->mouse == nullptr) {
-        ivars->slot->mouse = createVirtualDevice(this, "VirtualMouseProperties", slot, MamerGunHIDKindMouse);
-    }
-    if (ivars->slot->stick == nullptr) {
-        ivars->slot->stick = createVirtualDevice(this, "VirtualStickProperties", slot, MamerGunHIDKindJoystick);
-    }
-    if (ivars->slot->pad == nullptr) {
-        ivars->slot->pad = createVirtualDevice(this, "VirtualPadProperties", slot, MamerGunHIDKindPad);
-    }
+
+    // First interface of this gun: create its virtual devices.
+    ensureVirtualDevice(this, "VirtualMouseProperties", slot, MamerGunHIDKindMouse);
+    ensureVirtualDevice(this, "VirtualStickProperties", slot, MamerGunHIDKindJoystick);
+    ensureVirtualDevice(this, "VirtualPadProperties", slot, MamerGunHIDKindPad);
+
     // The pad only serves SDL player-index binding; a gun without it
     // still works everywhere else, so it never fails Start.
-    if (ivars->slot->pad == nullptr) {
+    if (!MamerGunRegistryHasDevice(slot, MamerGunHIDKindPad)) {
         os_log(OS_LOG_DEFAULT, "MamerGunHID: pad not created for location 0x%llx; index-bound emulators lose this gun",
             locationID);
     }
-    if (ivars->slot->mouse == nullptr || ivars->slot->stick == nullptr) {
+    bool hasMouse = MamerGunRegistryHasDevice(slot, MamerGunHIDKindMouse);
+    bool hasStick = MamerGunRegistryHasDevice(slot, MamerGunHIDKindJoystick);
+    if (!hasMouse || !hasStick) {
         // Half-created pair: a real device without its virtual children
         // forwards reports nowhere and blocks a retry. Fail Start so the
-        // kernel re-matches the interface with a fresh instance.
-        os_log(OS_LOG_DEFAULT, "MamerGunHID: virtual pair incomplete for location 0x%llx (mouse %p, stick %p); failing Start for re-match",
-            locationID, ivars->slot->mouse, ivars->slot->stick);
-        OSSafeReleaseNULL(ivars->slot->mouse);
-        OSSafeReleaseNULL(ivars->slot->stick);
-        OSSafeReleaseNULL(ivars->slot->pad);
-        MamerGunRegistryReleaseLocation(locationID);
-        ivars->locationID = 0;
-        ivars->slot = nullptr;
+        // kernel re-matches the interface with a fresh instance. Detach
+        // drops this instance's user count and releases the devices it
+        // created (all of them when it was the slot's only user).
+        os_log(OS_LOG_DEFAULT, "MamerGunHID: virtual pair incomplete for location 0x%llx (mouse %d, stick %d); failing Start for re-match",
+            locationID, (int)hasMouse, (int)hasStick);
+        MamerGunRegistryDetach(slot, this);
+        Stop(provider, SUPERDISPATCH);
         return kIOReturnError;
     }
 
+    ivars->slot = slot;
     os_log(OS_LOG_DEFAULT, "MamerGunHID: real gun attached (location 0x%llx, slot %u)", locationID, slot);
     return kIOReturnSuccess;
 }
@@ -188,8 +241,9 @@ kern_return_t
 IMPL(MamerGunRealDevice, Stop)
 {
     os_log(OS_LOG_DEFAULT, "MamerGunHID: real gun detached");
-    // Drop this gun's virtual pair BEFORE releasing the slot. The pair
-    // pointers hold the +1 reference from Create(); nulling them without
+    // Leave the slot BEFORE the superclass Stop. Detach releases the
+    // virtual devices this instance created: the slot holds their +1
+    // reference from Create(), and dropping the pointers without
     // release() leaves the services retained forever, so termination
     // never completes and the kernel-side chain shows up as
     // `!registered !matched inactive busy 2` zombies that pin the gun
@@ -198,19 +252,17 @@ IMPL(MamerGunRealDevice, Stop)
     // cascade (they are children of this service), which makes the
     // kernel send device-removed to every client (event system,
     // emulators) so they close cleanly.
-    MamerGunSlot * slot = ivars->slot;
-    if (slot != nullptr) {
-        OSSafeReleaseNULL(slot->mouse);
-        OSSafeReleaseNULL(slot->stick);
-        OSSafeReleaseNULL(slot->pad);
+    //
+    // Devices created by ANOTHER interface of the same gun are left
+    // alone (that instance may be forwarding into them right now, and
+    // releases them in its own Stop); the slot's location binding is
+    // dropped when the last interface detaches, so a re-attach of the
+    // gun recreates its devices.
+    uint32_t slot = ivars->slot;
+    ivars->slot = kMamerGunInvalidSlot;
+    if (slot != kMamerGunInvalidSlot) {
+        MamerGunRegistryDetach(slot, this);
     }
-    // Drop the slot binding: a re-attach of the gun must recreate the
-    // pair rather than reuse dangling pointers.
-    if (ivars->locationID != 0) {
-        MamerGunRegistryReleaseLocation(ivars->locationID);
-        ivars->locationID = 0;
-    }
-    ivars->slot = nullptr;
     return super::Stop(provider, SUPERDISPATCH);
 }
 
@@ -225,8 +277,8 @@ IMPL(MamerGunRealDevice, Stop)
 void MamerGunRealDevice::decodeKeyboardReport(const uint8_t * report)
 {
     uint32_t keyButtons = 0;
-    uint8_t hat = 0x0F;
-    for (int i = 3; i < 8; i++) {
+    uint8_t hat = kGunHatCentered;
+    for (uint32_t i = 3; i < kGunKeyboardReportSize; i++) {
         switch (report[i]) {
             case 0x17: case 0x18: hat = 0; break; // T / U -> north
             case 0x1C: case 0x19: hat = 4; break; // Y / V -> south
@@ -239,7 +291,7 @@ void MamerGunRealDevice::decodeKeyboardReport(const uint8_t * report)
             default: break;
         }
     }
-    if (ivars->keyboardReportCount < 50) {
+    if (ivars->keyboardReportCount < kGunKeyboardReportLogLimit) {
         ivars->keyboardReportCount++;
         os_log(OS_LOG_DEFAULT, "MamerGunHID: kbd[%u] bytes=%02x %02x %02x %02x %02x %02x %02x %02x hat=%u buttons=%#x",
             (unsigned)ivars->keyboardReportCount,
@@ -253,24 +305,35 @@ void MamerGunRealDevice::decodeKeyboardReport(const uint8_t * report)
 }
 
 // Copies one input report into a DriverKit buffer and hands it to a
-// virtual device. A missing device (creation failed) is skipped.
-static void
+// virtual device. A missing device (creation failed) is skipped and
+// counts as success. The caller must hold a reference on `device` for
+// the duration of the call.
+static kern_return_t
 sendReport(MamerGunHIDVirtualDevice * device, uint64_t timestamp, const uint8_t * report, size_t length)
 {
     if (device == nullptr) {
-        return;
+        return kIOReturnSuccess;
     }
     IOBufferMemoryDescriptor * buffer = nullptr;
-    if (IOBufferMemoryDescriptor::Create(kIOMemoryDirectionOut, length, 0, &buffer) != kIOReturnSuccess) {
-        return;
+    kern_return_t ret = IOBufferMemoryDescriptor::Create(kIOMemoryDirectionOut, length, 0, &buffer);
+    if (ret != kIOReturnSuccess) {
+        return ret;
+    }
+    if (buffer == nullptr) {
+        return kIOReturnNoMemory;
     }
     uint64_t bufferAddress = 0;
     uint64_t bufferLength = 0;
-    if (buffer->Map(0, 0, 0, 0, &bufferAddress, &bufferLength) == kIOReturnSuccess && bufferLength >= length) {
+    ret = buffer->Map(0, 0, 0, 0, &bufferAddress, &bufferLength);
+    if (ret == kIOReturnSuccess && (bufferAddress == 0 || bufferLength < length)) {
+        ret = kIOReturnNoMemory;
+    }
+    if (ret == kIOReturnSuccess) {
         memcpy(reinterpret_cast<void *>(bufferAddress), report, length);
-        device->handleReport(timestamp, buffer, (uint32_t)length, kIOHIDReportTypeInput, 0);
+        ret = device->handleReport(timestamp, buffer, (uint32_t)length, kIOHIDReportTypeInput, 0);
     }
     OSSafeReleaseNULL(buffer);
+    return ret;
 }
 
 // Builds the mouse and stick reports from the current state and sends
@@ -280,8 +343,8 @@ sendReport(MamerGunHIDVirtualDevice * device, uint64_t timestamp, const uint8_t 
 // the base-class dispatch never runs.
 void MamerGunRealDevice::forwardReports(uint64_t timestamp)
 {
-    uint8_t mouseReport[6] = {
-        1,
+    uint8_t mouseReport[kMamerGunVirtualMouseReportSize] = {
+        kMamerGunVirtualInputReportID,
         (uint8_t)(ivars->mouseButtons & 0x07),
         (uint8_t)(ivars->lastX & 0xFF),
         (uint8_t)(ivars->lastX >> 8),
@@ -298,11 +361,12 @@ void MamerGunRealDevice::forwardReports(uint64_t timestamp)
     if (hat == 5 || hat == 6 || hat == 7) dpadBits |= 1 << 3;   // left
     // Stick/pad aim goes through the slot's calibration (full 0..4095
     // across the screen); the mouse report above stays raw.
-    MamerGunCalibration calibration = MamerGunCalibrationGet(ivars->slot->slotNumber);
+    // The calibration is copied out under the registry lock.
+    MamerGunCalibration calibration = MamerGunCalibrationGet(ivars->slot);
     uint16_t aimX = calibration.valid ? MamerGunCalibrateAxis(ivars->lastX, calibration.xMin, calibration.xMax) : (uint16_t)ivars->lastX;
     uint16_t aimY = calibration.valid ? MamerGunCalibrateAxis(ivars->lastY, calibration.yMin, calibration.yMax) : (uint16_t)ivars->lastY;
-    uint8_t stickReport[11] = {
-        1,
+    uint8_t stickReport[kMamerGunVirtualStickReportSize] = {
+        kMamerGunVirtualInputReportID,
         (uint8_t)(aimX & 0xFF),
         (uint8_t)(aimX >> 8),
         (uint8_t)(aimY & 0xFF),
@@ -315,10 +379,25 @@ void MamerGunRealDevice::forwardReports(uint64_t timestamp)
         dpadBits,
     };
 
-    sendReport(ivars->slot->mouse, timestamp, mouseReport, sizeof(mouseReport));
-    sendReport(ivars->slot->stick, timestamp, stickReport, sizeof(stickReport));
+    // The slot's devices are shared with the other interfaces of this
+    // gun, which run on their own queues and may detach at any moment.
+    // Take retained references under the registry lock, send unlocked,
+    // then release: a concurrent Detach can then only drop the slot's
+    // reference, never free a device in the middle of handleReport.
+    MamerGunSlotDevices devices;
+    MamerGunRegistryCopyDevices(ivars->slot, &devices);
+    kern_return_t mouseRet = sendReport(devices.mouse, timestamp, mouseReport, sizeof(mouseReport));
+    kern_return_t stickRet = sendReport(devices.stick, timestamp, stickReport, sizeof(stickReport));
     // The pad mirrors the stick byte for byte (same descriptor).
-    sendReport(ivars->slot->pad, timestamp, stickReport, sizeof(stickReport));
+    kern_return_t padRet = sendReport(devices.pad, timestamp, stickReport, sizeof(stickReport));
+    MamerGunSlotDevicesRelease(&devices);
+
+    if ((mouseRet != kIOReturnSuccess || stickRet != kIOReturnSuccess || padRet != kIOReturnSuccess) &&
+        ivars->sendFailureCount < kGunSendFailureLogLimit) {
+        ivars->sendFailureCount++;
+        os_log(OS_LOG_DEFAULT, "MamerGunHID: slot %u forward failed [%u] (mouse %#x, stick %#x, pad %#x)",
+            ivars->slot, (unsigned)ivars->sendFailureCount, mouseRet, stickRet, padRet);
+    }
 }
 
 // Reads a raw report from the gun and forwards a normalized copy into
@@ -334,7 +413,7 @@ void MamerGunRealDevice::handleReport(
     IOHIDReportType reportType,
     uint32_t reportID)
 {
-    if (reportType != kIOHIDReportTypeInput || ivars->slot == nullptr) {
+    if (reportType != kIOHIDReportTypeInput || ivars->slot == kMamerGunInvalidSlot) {
         return;
     }
     if (reportLength < 1) {
@@ -342,15 +421,15 @@ void MamerGunRealDevice::handleReport(
     }
 
     uint8_t reportByte = report[0];
-    if (reportByte == 2) {
+    if (reportByte == kGunKeyboardReportID) {
         // Keyboard report; boot layout needs at least 8 bytes.
-        if (reportLength >= 8) {
+        if (reportLength >= kGunKeyboardReportSize) {
             decodeKeyboardReport(report);
             forwardReports(timestamp);
         }
         return;
     }
-    if (reportByte != 1 && reportByte != 3) {
+    if (reportByte != kGunMouseReportID && reportByte != kGunJoystickReportID) {
         return;
     }
     if (reportLength < kGunMouseReportSize) {
@@ -366,7 +445,7 @@ void MamerGunRealDevice::handleReport(
         os_log(OS_LOG_DEFAULT, "MamerGunHID: first report (rid %u, buttons %#x, x %u, y %u)",
             (unsigned)reportByte, (unsigned)buttons, (unsigned)x, (unsigned)y);
     }
-    if (ivars->rawReportCount < 200) {
+    if (ivars->rawReportCount < kGunRawReportLogLimit) {
         ivars->rawReportCount++;
         os_log(OS_LOG_DEFAULT, "MamerGunHID: raw[%u] rid=%u len=%u bytes=%02x %02x %02x %02x %02x %02x -> x=%u y=%u",
             (unsigned)ivars->rawReportCount, (unsigned)reportByte, (unsigned)reportLength,
@@ -375,11 +454,21 @@ void MamerGunRealDevice::handleReport(
             (unsigned)x, (unsigned)y);
     }
 
-    // The gun reports 0..1023/0..767 in its own logical range; the
-    // virtual devices run 0..4095. Scale X and Y on their own maxima so
-    // the aspect stays intact (MAME maps to the screen aspect).
-    ivars->lastX = (uint32_t)(((uint64_t)x * 4095) / 1023);
-    ivars->lastY = (uint32_t)(((uint64_t)y * 4095) / 1023);
+    // Normalize the raw aim onto the virtual axis range (0..4095). BOTH
+    // axes are scaled by the same factor, 4095 / 1023
+    // (kMamerGunVirtualAxisMax / kMamerGunPhysicalAxisMax); nothing is
+    // clamped here.
+    //
+    // OPEN QUESTION: an earlier version of this comment said the gun
+    // reports X in 0..1023 and Y in 0..767 and that each axis is scaled
+    // "on its own maximum". The code never did that for Y: if Y really
+    // tops out at 767, the forwarded Y only reaches ~3070 of 4095. Aim
+    // (Mamer/MAME bounds, the stick calibration feature report) was
+    // calibrated on hardware against exactly this arithmetic, so it must
+    // not be changed without re-checking the gun's real Y range on the
+    // cabinet and recalibrating.
+    ivars->lastX = (uint32_t)(((uint64_t)x * kMamerGunVirtualAxisMax) / kMamerGunPhysicalAxisMax);
+    ivars->lastY = (uint32_t)(((uint64_t)y * kMamerGunVirtualAxisMax) / kMamerGunPhysicalAxisMax);
     ivars->mouseButtons = buttons;
 
     // Spring-stick deflection for Rx/Ry: displacement from a center that
@@ -394,8 +483,10 @@ void MamerGunRealDevice::handleReport(
     int32_t dy = (int32_t)ivars->lastY - ivars->stickCenterY;
     ivars->stickCenterX += dx / 16;
     ivars->stickCenterY += dy / 16;
-    ivars->stickRX = (dx < -4095) ? -4095 : (dx > 4095 ? 4095 : dx);
-    ivars->stickRY = (dy < -4095) ? -4095 : (dy > 4095 ? 4095 : dy);
+    ivars->stickRX = (dx < -kMamerGunStickDeflectionMax) ? -kMamerGunStickDeflectionMax
+        : (dx > kMamerGunStickDeflectionMax ? kMamerGunStickDeflectionMax : dx);
+    ivars->stickRY = (dy < -kMamerGunStickDeflectionMax) ? -kMamerGunStickDeflectionMax
+        : (dy > kMamerGunStickDeflectionMax ? kMamerGunStickDeflectionMax : dy);
 
     forwardReports(timestamp);
 }

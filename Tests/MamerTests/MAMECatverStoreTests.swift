@@ -94,13 +94,18 @@ final class MAMECatverStoreTests: XCTestCase {
             .appendingPathComponent("catver.ini")
         fs.write(localURL.path, "[Category]\n1942=Shooter / Flying Vertical\n")
 
+        let runner = ScriptedProcessRunner.printing("0.289 (mame0289)\n")
+        let resolver = MAMEVersionResolver(runner: runner)
+
         let first = await MAMECatverStore.loadCategories(
             executable: executable,
             cacheDirectory: cacheDir,
             fs: fs,
-            allowDownload: false
+            allowDownload: false,
+            versionResolver: resolver
         )
         XCTAssertEqual(first?["1942"], "Shooter / Flying Vertical")
+        XCTAssertNotNil(fs.string(atPath: cacheDir.appendingPathComponent("catver-0.289.json").path))
 
         // Drop the local file: a second load must come from the JSON cache.
         try? fs.removeItem(at: localURL)
@@ -108,9 +113,36 @@ final class MAMECatverStoreTests: XCTestCase {
             executable: executable,
             cacheDirectory: cacheDir,
             fs: fs,
-            allowDownload: false
+            allowDownload: false,
+            versionResolver: resolver
         )
         XCTAssertEqual(second, first)
+        XCTAssertEqual(runner.requests.count, 1, "the version is probed once per resolver")
+    }
+
+    /// Regression: a MAME that cannot report its version used to share one
+    /// "catver-unknown.json" cache between every such binary.
+    func testUndeterminedVersionNeverTouchesTheCache() async throws {
+        let executable = makeExecutable()
+        let localURL = URL(fileURLWithPath: executable)
+            .deletingLastPathComponent()
+            .appendingPathComponent("catver.ini")
+        fs.write(localURL.path, "[Category]\n1942=Shooter / Flying Vertical\n")
+        // A stale placeholder-keyed cache from an older build is ignored.
+        fs.write(cacheDir.appendingPathComponent("catver-unknown.json").path, #"{"stale":"Maze"}"#)
+        let resolver = MAMEVersionResolver(runner: ScriptedProcessRunner.failingToLaunch())
+
+        let categories = await MAMECatverStore.loadCategories(
+            executable: executable,
+            cacheDirectory: cacheDir,
+            fs: fs,
+            allowDownload: false,
+            versionResolver: resolver
+        )
+
+        XCTAssertEqual(categories, ["1942": "Shooter / Flying Vertical"])
+        let cached = try fs.contentsOfDirectory(at: cacheDir, includingPropertiesForKeys: nil, options: [])
+        XCTAssertEqual(cached.map(\.lastPathComponent), ["catver-unknown.json"], "nothing new is cached without a version")
     }
 
     func testNoLocalFileAndNoDownloadReturnsNil() async {
@@ -130,11 +162,5 @@ final class MAMECatverStoreTests: XCTestCase {
         XCTAssertEqual(GameGenre.bucket(for: "Shooter / Flying Vertical"), "Shooter")
         XCTAssertEqual(GameGenre.bucket(for: "Sports / Football"), "Sports")
         XCTAssertEqual(GameGenre.bucket(for: "Platform / Run Jump"), "Platform")
-    }
-}
-
-private extension FakeFS {
-    func write(_ path: String, _ contents: String) {
-        try? writeData(Data(contents.utf8), to: URL(fileURLWithPath: path), options: .atomic)
     }
 }

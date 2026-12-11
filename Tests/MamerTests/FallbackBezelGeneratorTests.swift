@@ -53,4 +53,58 @@ final class FallbackBezelGeneratorTests: XCTestCase {
 
         try? FileManager.default.removeItem(at: tmp)
     }
+
+    /// Unique per-test MAME directory, removed when `body` returns.
+    private func withTempMAMEDirectory(_ body: (URL) throws -> Void) rethrows {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MamerBezelTests-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        try body(tmp)
+    }
+
+    /// Regression: a failed render returned empty Data, which was written
+    /// as bezel.png and then passed the "already exists" check forever.
+    func testFailedRenderWritesNothingAndNextCallRegenerates() throws {
+        try withTempMAMEDirectory { tmp in
+            let dir = FallbackBezelGenerator.artworkDirectory(mameDirectory: tmp)
+            let pngURL = FallbackBezelGenerator.bezelImageURL(mameDirectory: tmp)
+
+            FallbackBezelGenerator.ensure(mameDirectory: tmp, renderBezel: { nil })
+
+            XCTAssertFalse(FileManager.default.fileExists(atPath: pngURL.path), "no bezel.png after a failed render")
+            XCTAssertFalse(
+                FileManager.default.fileExists(atPath: dir.appendingPathComponent("default.lay").path),
+                "no layout pointing at a bezel that does not exist"
+            )
+
+            FallbackBezelGenerator.ensure(mameDirectory: tmp)
+
+            XCTAssertEqual([UInt8](try Data(contentsOf: pngURL).prefix(8)), pngMagic)
+        }
+    }
+
+    func testEmptyRenderIsTreatedAsFailure() throws {
+        try withTempMAMEDirectory { tmp in
+            FallbackBezelGenerator.ensure(mameDirectory: tmp, renderBezel: { Data() })
+
+            XCTAssertFalse(
+                FileManager.default.fileExists(atPath: FallbackBezelGenerator.bezelImageURL(mameDirectory: tmp).path)
+            )
+        }
+    }
+
+    /// A zero-byte bezel.png left by an older build counts as missing.
+    func testExistingZeroByteBezelIsRegenerated() throws {
+        try withTempMAMEDirectory { tmp in
+            let dir = FallbackBezelGenerator.artworkDirectory(mameDirectory: tmp)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let pngURL = FallbackBezelGenerator.bezelImageURL(mameDirectory: tmp)
+            try Data("stale".utf8).write(to: dir.appendingPathComponent("default.lay"))
+            try Data().write(to: pngURL)
+
+            FallbackBezelGenerator.ensure(mameDirectory: tmp)
+
+            XCTAssertEqual([UInt8](try Data(contentsOf: pngURL).prefix(8)), pngMagic)
+        }
+    }
 }

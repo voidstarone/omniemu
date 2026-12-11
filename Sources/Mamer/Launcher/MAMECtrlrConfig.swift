@@ -65,6 +65,16 @@ enum MAMECtrlrConfig {
         try? fileSystem.removeItem(at: legacy)
     }
 
+    /// The controller kinds a system section carries, in output order.
+    private static let sectionKinds: [ControllerKind] = [.lightGun, .fightPad, .gamepad]
+
+    /// Button count of the stick-style kinds (fight stick six, gamepad
+    /// eight); light guns build their ports from the Reaper controls.
+    private static let stickButtons: [ControllerKind: ClosedRange<Int>] = [
+        .fightPad: 1...6,
+        .gamepad: 1...8,
+    ]
+
     /// The ctrlr XML. The default system carries every mapped kind's
     /// system-wide assignment; each named system repeats only the kinds
     /// that game overrides, and MAME layers them over the default.
@@ -75,18 +85,14 @@ enum MAMECtrlrConfig {
     ) -> String {
         var sections: [String] = [systemSection(
             name: "default",
-            lightGun: system.lightGun,
-            fightPad: system.fightPad,
-            gamepad: system.gamepad,
+            assignments: sectionKinds.reduce(into: [:]) { $0[$1] = system.assignment(for: $1) },
             gunSticks: system.gunSticks,
             reaperBindings: reaperBindings
         )]
         for (name, mapping) in games.sorted(by: { $0.key < $1.key }) where !mapping.isEmpty {
             sections.append(systemSection(
                 name: name,
-                lightGun: mapping.lightGun,
-                fightPad: mapping.fightPad,
-                gamepad: mapping.gamepad,
+                assignments: sectionKinds.reduce(into: [:]) { $0[$1] = mapping.assignment(for: $1) },
                 gunSticks: system.gunSticks,
                 reaperBindings: reaperBindings
             ))
@@ -107,27 +113,24 @@ enum MAMECtrlrConfig {
         """
     }
 
-    /// One `<system>` section. Nil assignments leave that kind untouched
-    /// in this system (it inherits the default system's bindings).
+    /// One `<system>` section. A kind missing from `assignments` is left
+    /// untouched in this system (it inherits the default system's
+    /// bindings).
     private static func systemSection(
         name: String,
-        lightGun: MAMEDeviceAssignment?,
-        fightPad: MAMEDeviceAssignment?,
-        gamepad: MAMEDeviceAssignment?,
+        assignments: [ControllerKind: MAMEDeviceAssignment],
         gunSticks: MAMEDeviceAssignment?,
         reaperBindings: ReaperBindingConfig
     ) -> String {
         var ports: [String] = []
-        if let lightGun {
-            ports += lightGunPorts(assignment: lightGun, gunSticks: gunSticks, reaperBindings: reaperBindings)
-        }
-        if let fightPad {
-            ports += stickPorts(assignment: fightPad, player: 1, buttons: 1...6)
-            ports += stickPorts(assignment: fightPad, player: 2, buttons: 1...6)
-        }
-        if let gamepad {
-            ports += stickPorts(assignment: gamepad, player: 1, buttons: 1...8)
-            ports += stickPorts(assignment: gamepad, player: 2, buttons: 1...8)
+        for kind in sectionKinds {
+            guard let assignment = assignments[kind] else { continue }
+            if kind == .lightGun {
+                ports += lightGunPorts(assignment: assignment, gunSticks: gunSticks, reaperBindings: reaperBindings)
+            } else if let buttons = stickButtons[kind] {
+                ports += stickPorts(assignment: assignment, player: 1, buttons: buttons)
+                ports += stickPorts(assignment: assignment, player: 2, buttons: buttons)
+            }
         }
         return """
             <system name="\(escapeAttribute(name))">
@@ -137,6 +140,47 @@ enum MAMECtrlrConfig {
             </system>
         """
     }
+
+    // MARK: - Light guns
+
+    /// How one Reaper button control reaches MAME when the user has not
+    /// rebound it. Controls outside `gunButtonControls` (slide, d-pad,
+    /// stick) have no default port and no sequence of their own.
+    private struct GunButtonControl {
+        /// Catalog token (`GunTargetCatalog.mame`) the control drives.
+        let defaultPort: String?
+        /// Mouse button of the gun's GUNCODE device that fires it, for
+        /// controls that arrive as mouse buttons.
+        let mouseButton: UInt32?
+        /// Button of the gun's virtual stick (JOYCODE device) that fires
+        /// it, for key-based controls. The dext maps the front-barrel
+        /// key to B4 and the rear-barrel key to B5
+        /// (MamerGunRealDevice::decodeKeyboardReport).
+        let stickButton: Int?
+    }
+
+    /// Default routing per control id: trigger BUTTON1, side button and
+    /// foot pedal BUTTON2 (Time Crisis names BUTTON2 "Pedal"), magazine
+    /// BUTTON3, front barrel START (START1 on the P1 gun, START2 on the
+    /// P2 gun). The rear barrel defaults to no port.
+    private static let gunButtonControls: [String: GunButtonControl] = [
+        "trigger": GunButtonControl(defaultPort: "BUTTON1", mouseButton: 1, stickButton: nil),
+        "sideButton": GunButtonControl(defaultPort: "BUTTON2", mouseButton: 2, stickButton: nil),
+        "magazineButton": GunButtonControl(defaultPort: "BUTTON3", mouseButton: 3, stickButton: nil),
+        "reloadButton": GunButtonControl(defaultPort: "START", mouseButton: nil, stickButton: 4),
+        "auxHoldButton": GunButtonControl(defaultPort: nil, mouseButton: nil, stickButton: 5),
+    ]
+
+    /// The mouse buttons a captured raw input can name on a GUNCODE device.
+    private static let gunMouseButtons: ClosedRange<UInt32> = 1...3
+
+    /// Catalog tokens that keep one port name for both players
+    /// (`P<n>_<token>`).
+    private static let sharedPortTokens: Set<String> = ["BUTTON1", "BUTTON2", "BUTTON3", "SERVICE1", "TILT"]
+
+    /// Catalog tokens paired by player (`P<n>_<token><n>`): START becomes
+    /// P1_START1 / P2_START2, COIN becomes P1_COIN1 / P2_COIN2.
+    private static let numberedPortTokens: Set<String> = ["START", "COIN"]
 
     /// Light gun ports: each gun is a MAME lightgun device (registered
     /// by the IOHID provider from the MamerGunHID virtual mice), and the
@@ -152,99 +196,85 @@ enum MAMECtrlrConfig {
         gunSticks: MAMEDeviceAssignment?,
         reaperBindings: ReaperBindingConfig
     ) -> [String] {
-        let p1 = assignment.player1Index
-        let p2 = assignment.player2Index
-
-        // Default mouse button per control when the user captured
-        // nothing: trigger 1, side/pedal 2, magazine 3.
-        func defaultButton(for controlID: String) -> UInt32? {
-            switch controlID {
-            case "trigger": return 1
-            case "sideButton": return 2
-            case "magazineButton": return 3
-            default: return nil
-            }
-        }
-
-        // Default MAME port per button control: trigger BUTTON1, side
-        // button + foot pedal BUTTON2 (Time Crisis names BUTTON2
-        // "Pedal"), magazine BUTTON3, front barrel START (START1 on the
-        // P1 gun, START2 on the P2 gun). The rear barrel defaults to
-        // nothing.
-        func defaultPort(for controlID: String) -> String? {
-            switch controlID {
-            case "trigger": return "BUTTON1"
-            case "sideButton": return "BUTTON2"
-            case "magazineButton": return "BUTTON3"
-            case "reloadButton": return "START"
-            default: return nil
-            }
-        }
-
-        // Catalog token to the MAME port name for one player: paired
-        // tokens get the player's number (START -> P1_START1 /
-        // P2_START2, COIN -> COIN1/COIN2); the rest keep their name.
-        func mamePort(base: String, player: Int) -> String? {
-            switch base {
-            case "BUTTON1", "BUTTON2", "BUTTON3", "SERVICE1", "TILT":
-                return "P\(player)_\(base)"
-            case "START": return "P\(player)_START\(player)"
-            case "COIN": return "P\(player)_COIN\(player)"
-            default: return nil
-            }
-        }
-
-        // Stick button the dext maps a key-based control's key to
-        // (MamerGunRealDevice::decodeKeyboardReport): reload 1/2 -> B4,
-        // aux/hold 6/8 -> B5.
-        func stickButton(for controlID: String) -> Int? {
-            switch controlID {
-            case "reloadButton": return 4
-            case "auxHoldButton": return 5
-            default: return nil
-            }
-        }
-
-        // Port base -> sequence, per player. The effective target is the
-        // user's rebinding, else the control's default port; an
-        // explicitly unbound control ("" token) skips. Duplicate ports
-        // keep their first sequence.
+        let guns = [
+            (player: 1, gunIndex: assignment.player1Index, stickIndex: gunSticks?.player1Index),
+            (player: 2, gunIndex: assignment.player2Index, stickIndex: gunSticks?.player2Index),
+        ]
         var ports: [String] = []
-        let orderedControls = RS3ReaperProfile.controls.map(\.id)
-        for (player, gunIndex) in [(1, p1), (2, p2)] {
-            var sequenceByPort: [String: String] = [:]
-            for controlID in orderedControls {
-                let binding = reaperBindings.binding(for: controlID)
-                let target = binding?.target(forBackend: "mame")
-                let portBase = target ?? defaultPort(for: controlID)
-                guard let portBase, !portBase.isEmpty, sequenceByPort[portBase] == nil else { continue }
-
-                let sequence: String?
-                if binding?.rawInput?.kind == .button {
-                    guard let button = binding?.rawInput?.usage, (1...3).contains(button) else { continue }
-                    sequence = "GUNCODE_\(gunIndex)_BUTTON\(button)"
-                } else if let defaultButton = defaultButton(for: controlID) {
-                    sequence = "GUNCODE_\(gunIndex)_BUTTON\(defaultButton)"
-                } else if let stickButton = stickButton(for: controlID),
-                          let stickIndex = player == 1 ? gunSticks?.player1Index : gunSticks?.player2Index {
-                    sequence = "JOYCODE_\(stickIndex)_BUTTON\(stickButton)"
-                } else {
-                    sequence = nil
-                }
-                guard let sequence else { continue }
-                sequenceByPort[portBase] = sequence
-            }
-
-            ports.append(port(type: "P\(player)_LIGHTGUN_X", sequence: "GUNCODE_\(gunIndex)_X"))
-            ports.append(port(type: "P\(player)_LIGHTGUN_Y", sequence: "GUNCODE_\(gunIndex)_Y"))
-            for base in GunTargetCatalog.mame.map(\.token) {
-                guard let sequence = sequenceByPort[base],
-                      let portName = mamePort(base: base, player: player) else { continue }
+        for gun in guns {
+            ports.append(port(type: "P\(gun.player)_LIGHTGUN_X", sequence: "GUNCODE_\(gun.gunIndex)_X"))
+            ports.append(port(type: "P\(gun.player)_LIGHTGUN_Y", sequence: "GUNCODE_\(gun.gunIndex)_Y"))
+            let sequences = buttonSequences(
+                gunIndex: gun.gunIndex,
+                stickIndex: gun.stickIndex,
+                reaperBindings: reaperBindings
+            )
+            for token in GunTargetCatalog.mame.map(\.token) {
+                guard let sequence = sequences[token],
+                      let portName = portName(forToken: token, player: gun.player) else { continue }
                 ports.append(port(type: portName, sequence: sequence))
             }
         }
         return ports
     }
+
+    /// Catalog token to sequence for one gun. The effective target of a
+    /// control is the user's rebinding, else its default port; an
+    /// explicitly unbound control ("" token) is skipped. A port keeps the
+    /// first control's sequence.
+    private static func buttonSequences(
+        gunIndex: Int,
+        stickIndex: Int?,
+        reaperBindings: ReaperBindingConfig
+    ) -> [String: String] {
+        var sequenceByToken: [String: String] = [:]
+        for control in RS3ReaperProfile.controls {
+            let binding = reaperBindings.binding(for: control.id)
+            let routing = gunButtonControls[control.id]
+            let target = binding?.target(forBackend: BackendID.mame) ?? routing?.defaultPort
+            guard let target, !target.isEmpty, sequenceByToken[target] == nil else { continue }
+            guard let sequence = buttonSequence(
+                binding: binding,
+                routing: routing,
+                gunIndex: gunIndex,
+                stickIndex: stickIndex
+            ) else { continue }
+            sequenceByToken[target] = sequence
+        }
+        return sequenceByToken
+    }
+
+    /// The input sequence one control fires: a captured mouse button wins
+    /// (a button outside the gun's range binds nothing), then the
+    /// control's own mouse button, then its virtual-stick button.
+    private static func buttonSequence(
+        binding: ReaperControlBinding?,
+        routing: GunButtonControl?,
+        gunIndex: Int,
+        stickIndex: Int?
+    ) -> String? {
+        if let raw = binding?.rawInput, raw.kind == .button {
+            guard gunMouseButtons.contains(raw.usage) else { return nil }
+            return "GUNCODE_\(gunIndex)_BUTTON\(raw.usage)"
+        }
+        if let mouseButton = routing?.mouseButton {
+            return "GUNCODE_\(gunIndex)_BUTTON\(mouseButton)"
+        }
+        if let stickButton = routing?.stickButton, let stickIndex {
+            return "JOYCODE_\(stickIndex)_BUTTON\(stickButton)"
+        }
+        return nil
+    }
+
+    /// MAME port name of a catalog token for one player; nil for tokens
+    /// the catalog does not know.
+    private static func portName(forToken token: String, player: Int) -> String? {
+        if sharedPortTokens.contains(token) { return "P\(player)_\(token)" }
+        if numberedPortTokens.contains(token) { return "P\(player)_\(token)\(player)" }
+        return nil
+    }
+
+    // MARK: - Fight sticks and gamepads
 
     /// Fight stick and gamepad ports: analog stick axes read as switch
     /// inputs, plus the button row. Keyboard defaults join the sequence

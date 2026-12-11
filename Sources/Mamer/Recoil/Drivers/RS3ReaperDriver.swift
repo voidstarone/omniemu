@@ -1,15 +1,20 @@
 import Foundation
-import GunCalibrationLib
+import GunIdentity
 
 /// Retro Shooter RS3 Reaper. Serial protocol (Retro Shooter manual §6):
 /// 115200 8N1, two-character commands. "Z1"..."Z5" fire slide+recoil once
 /// and set ammo LEDs in the same command; "Z0"/"Z6" hold/return the slide;
 /// "ZZ" rumbles; "ZW"/"ZN" set screen mode.
 final class RS3ReaperDriver: LightGunDriver {
-    /// Retro Shooter RS3 Reaper gun (0x5740) and related devices (0x5741);
-    /// the hub reports its own product id and must not be claimed as a gun.
-    static let vendorID = 0x0483
-    static let productIDs: Set<Int> = Set(GunModel.rs3ReaperPIDs.map(Int.init))
+    /// Retro Shooter RS3 Reaper guns, VID 0x0483: PIDs 0x5750 (P1) /
+    /// 0x5751 (P2) on the cabinet, 0x5740/0x5741 in the manual — the
+    /// shared table `PhysicalGunIdentity.rs3ReaperProductIDs`, which
+    /// `GunModel.rs3ReaperPIDs` is built from too. The guns' USB hub
+    /// reports its own product id and must not be claimed as a gun.
+    static let vendorID = PhysicalGunIdentity.vendorID
+    static let productIDs: Set<Int> = PhysicalGunIdentity.rs3ReaperProductIDs
+    /// Serial speed of the gun's CDC port (manual §6: 115200 8N1).
+    static let serialBaudRate = 115200
 
     private let scanner: PortScanning
 
@@ -19,7 +24,7 @@ final class RS3ReaperDriver: LightGunDriver {
 
     var typeID: String { "rs3-reaper" }
     var displayName: String { "RS3 Reaper" }
-    var baudRate: Int { 115200 }
+    var baudRate: Int { Self.serialBaudRate }
 
     func detect(claimedPaths: Set<String>) -> [GunDeviceDescriptor] {
         scanner.scan(vendorID: Self.vendorID, productIDs: Self.productIDs)

@@ -5,7 +5,7 @@ import Foundation
 /// MAME binary.
 @MainActor
 final class MAMEProvider: EmulatorProvider {
-    let id = "mame"
+    let id = BackendID.mame
     let displayName: String
     let launcher: GameLauncher
 
@@ -39,7 +39,8 @@ final class MAMEProvider: EmulatorProvider {
             mameMappings: mameMappings,
             gameMappings: gameMappings,
             gunCalibration: gunCalibration,
-            reaperBindings: reaperBindings
+            reaperBindings: reaperBindings,
+            fs: fs
         )
         self.launcher = MAMELauncher(
             executable: config.executable,
@@ -48,7 +49,8 @@ final class MAMEProvider: EmulatorProvider {
             romPath: plan.romPath,
             prepareForLaunch: plan.prepareAssets,
             ctrlrApplicable: plan.ctrlrApplicable,
-            gunCalibration: plan.gunCalibration
+            gunCalibration: plan.gunCalibration,
+            fileSystem: fs
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
     }
@@ -71,7 +73,8 @@ final class MAMEProvider: EmulatorProvider {
             mameMappings: MAMEMappingConfig?,
             gameMappings: MAMEGameMappingStore,
             gunCalibration: [Int: GunCalibrationConfig]?,
-            reaperBindings: ReaperBindingConfig?
+            reaperBindings: ReaperBindingConfig?,
+            fs: FileSystem
         ) -> MAMELaunchPlan {
             // Arcade rom directories, passed to MAME via -rompath so games
             // found on any scanned volume launch even if mame.ini points
@@ -95,13 +98,14 @@ final class MAMEProvider: EmulatorProvider {
             let mappingSystem = mameMappings ?? MAMEMappingConfig()
             let prepareAssets = {
                 if needsFallbackArtwork {
-                    FallbackBezelGenerator.ensure(mameDirectory: mameDirectory)
+                    FallbackBezelGenerator.ensure(mameDirectory: mameDirectory, fs: fs)
                 }
                 MAMECtrlrConfig.ensure(
                     in: mameDirectory,
                     system: mappingSystem,
                     games: gameMappings.snapshot(),
-                    reaperBindings: reaperBindings ?? ReaperBindingConfig()
+                    reaperBindings: reaperBindings ?? ReaperBindingConfig(),
+                    fileSystem: fs
                 )
             }
             let ctrlrApplicable: (GameDefinition) -> Bool = { game in
@@ -172,7 +176,7 @@ final class MAMEProvider: EmulatorProvider {
                 title: meta.description,
                 year: meta.year,
                 publisher: meta.publisher,
-                systemKey: "mame:\(machine)",
+                systemKey: "\(id):\(machine)",
                 systemTitle: title,
                 emulatorID: id,
                 mediaURL: media.url,
@@ -197,10 +201,10 @@ final class MAMEProvider: EmulatorProvider {
         let systemKey: String
         let systemTitle: String
         if meta.isBios {
-            systemKey = "mame:bios"
+            systemKey = "\(id):bios"
             systemTitle = "BIOSes"
         } else {
-            systemKey = "mame:\(Self.sourceKey(meta))"
+            systemKey = "\(id):\(Self.sourceKey(meta))"
             systemTitle = Self.sourceTitle(meta)
         }
         return GameDefinition(

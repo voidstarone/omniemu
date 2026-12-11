@@ -1,17 +1,6 @@
 import XCTest
 @testable import mamer
 
-/// Captures bytes instead of touching hardware.
-private final class FakeSerialPort: SerialPortWriting {
-    private(set) var openedWith: (path: String, baud: Int)?
-    private(set) var writes: [[UInt8]] = []
-    private(set) var closed = false
-
-    func open(path: String, baud: Int) throws { openedWith = (path, baud) }
-    func write(_ bytes: [UInt8]) throws { writes.append(bytes) }
-    func close() { closed = true }
-}
-
 private func makeDescriptor(typeID: String, path: String, player: Int = 1) -> GunDeviceDescriptor {
     GunDeviceDescriptor(
         driverTypeID: typeID,

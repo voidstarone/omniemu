@@ -9,6 +9,9 @@ import AppKit
 /// observation come from `GameGridViewController`.
 @MainActor
 final class CabinetLibraryViewController: GameGridViewController {
+    /// Grid sizing shared by the installed layout and d-pad navigation.
+    private static let gridMetrics = CabinetGridMetrics.cabinet
+
     private let gridScrollView = NSScrollView()
 
     // Filter strips: row 0 = category buttons, row 1 = the selected
@@ -50,12 +53,18 @@ final class CabinetLibraryViewController: GameGridViewController {
         root.addSubview(stripsStack)
 
         // Grid.
+        let metrics = Self.gridMetrics
         installCollectionView(
             in: gridScrollView,
-            itemSize: NSSize(width: 330, height: 286),
-            sectionInset: NSEdgeInsets(top: 12, left: 20, bottom: 20, right: 20),
-            interitemSpacing: 14,
-            lineSpacing: 14,
+            itemSize: NSSize(width: metrics.itemSize.width, height: metrics.itemSize.height),
+            sectionInset: NSEdgeInsets(
+                top: metrics.topInset,
+                left: metrics.leftInset,
+                bottom: metrics.bottomInset,
+                right: metrics.rightInset
+            ),
+            interitemSpacing: metrics.interitemSpacing,
+            lineSpacing: metrics.lineSpacing,
             background: NSColor(calibratedWhite: 0.05, alpha: 1)
         )
         root.addSubview(gridScrollView)
@@ -244,9 +253,7 @@ final class CabinetLibraryViewController: GameGridViewController {
     func moveSelection(dx: Int, dy: Int) {
         guard !visibleGames.isEmpty else { return }
 
-        let itemSize = (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.itemSize ?? NSSize(width: 330, height: 286)
-        let spacing = (collectionView.collectionViewLayout as? NSCollectionViewFlowLayout)?.minimumInteritemSpacing ?? 14
-        let columns = max(1, Int(collectionView.bounds.width / (itemSize.width + spacing)))
+        let columns = Self.gridMetrics.columnCount(forWidth: collectionView.bounds.width)
 
         let current = selectedIndex ?? -1
         let next: Int

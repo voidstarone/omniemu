@@ -25,6 +25,16 @@ final class GameCellView: NSCollectionViewItem {
     var onDoubleClick: (() -> Void)?
 
     override func loadView() {
+        let root = makeRootView()
+        view = root
+
+        makeArtworkView(in: root)
+        makeLabels(in: root)
+        makeBadges(in: root)
+        activateConstraints(in: root)
+    }
+
+    private func makeRootView() -> NSView {
         let root = GameCellRootView()
         let doubleClick = NSClickGestureRecognizer(target: self, action: #selector(doubleClicked(_:)))
         doubleClick.numberOfClicksRequired = 2
@@ -34,14 +44,19 @@ final class GameCellView: NSCollectionViewItem {
         root.layer?.cornerRadius = 8
         root.layer?.masksToBounds = true
         root.layer?.backgroundColor = NSColor(calibratedWhite: 0.13, alpha: 1).cgColor
-        view = root
+        return root
+    }
 
+    private func makeArtworkView(in root: NSView) {
         artImageView.imageScaling = .scaleProportionallyUpOrDown
         artImageView.wantsLayer = true
         artImageView.layer?.backgroundColor = NSColor(calibratedWhite: 0.08, alpha: 1).cgColor
         artImageView.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(artImageView)
+    }
 
+    /// Title and year under the artwork.
+    private func makeLabels(in root: NSView) {
         titleLabel.font = .systemFont(ofSize: 12, weight: .semibold)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.textColor = .labelColor
@@ -53,7 +68,10 @@ final class GameCellView: NSCollectionViewItem {
         yearLabel.alignment = .right
         yearLabel.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(yearLabel)
+    }
 
+    /// Favorite star and light-gun marker.
+    private func makeBadges(in root: NSView) {
         starLabel.font = .systemFont(ofSize: 13, weight: .bold)
         starLabel.textColor = .systemYellow
         starLabel.alignment = .right
@@ -64,7 +82,11 @@ final class GameCellView: NSCollectionViewItem {
         gunLabel.alignment = .left
         gunLabel.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(gunLabel)
+    }
 
+    /// Every subview must already be in `root`: the constraints relate
+    /// them to each other and to the root.
+    private func activateConstraints(in root: NSView) {
         NSLayoutConstraint.activate([
             artImageView.topAnchor.constraint(equalTo: root.topAnchor),
             artImageView.leadingAnchor.constraint(equalTo: root.leadingAnchor),

@@ -9,6 +9,9 @@ final class SetupWizardWindowController: NSWindowController {
     private let baseConfig: AppConfig
     private let fs: FileSystem
     private let onComplete: @MainActor (AppConfig) -> Void
+    /// Tells the user the setup could not be saved; injectable so tests do
+    /// not block on a modal alert.
+    private let presentSaveFailure: @MainActor (Error) -> Void
 
     /// Emulator backends the wizard knows about, in display order. Read from
     /// the provider factory so the backend registry stays one source.
@@ -37,9 +40,15 @@ final class SetupWizardWindowController: NSWindowController {
     private let finishButton = NSButton()
     private let chooseMAMEButton = NSButton()
 
-    init(config: AppConfig, fs: FileSystem = DefaultFileSystem(), onComplete: @escaping @MainActor (AppConfig) -> Void) {
+    init(
+        config: AppConfig,
+        fs: FileSystem = DefaultFileSystem(),
+        presentSaveFailure: @escaping @MainActor (Error) -> Void = SetupWizardWindowController.presentSaveFailureAlert,
+        onComplete: @escaping @MainActor (AppConfig) -> Void
+    ) {
         self.baseConfig = config
         self.fs = fs
+        self.presentSaveFailure = presentSaveFailure
         self.onComplete = onComplete
 
         let window = NSWindow(
@@ -180,7 +189,7 @@ final class SetupWizardWindowController: NSWindowController {
         let console = EmulatorDetector.detect(fs: fs)
         var byID = Dictionary(console.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if let mame = customMAME ?? EmulatorDetector.mameConfig(fs: fs) {
-            byID["mame"] = mame
+            byID[BackendID.mame] = mame
         }
 
         return specs.map { spec in
@@ -193,7 +202,7 @@ final class SetupWizardWindowController: NSWindowController {
                 } else {
                     status = "Found, but no game folders configured"
                 }
-            } else if spec.id == "mame" {
+            } else if spec.id == BackendID.mame {
                 status = "Not installed"
             } else {
                 status = "Not installed — look in /Applications or ~/Applications"
@@ -287,7 +296,7 @@ final class SetupWizardWindowController: NSWindowController {
         }
 
         let trailing: NSView
-        if row.id == "mame", row.config == nil {
+        if row.id == BackendID.mame, row.config == nil {
             chooseMAMEButton.title = "Choose…"
             chooseMAMEButton.bezelStyle = .rounded
             chooseMAMEButton.target = self
@@ -329,10 +338,19 @@ final class SetupWizardWindowController: NSWindowController {
 
     @objc private func checkboxToggled(_ sender: NSButton) {
         let id = sender.identifier?.rawValue ?? ""
-        if sender.state == .on {
+        setEmulator(id, selected: sender.state == .on)
+    }
+
+    /// Records a checkbox choice. `previouslyUnchecked` is what Finish and
+    /// re-detection read; the row mirrors it.
+    func setEmulator(_ id: String, selected: Bool) {
+        if selected {
             previouslyUnchecked.remove(id)
         } else {
             previouslyUnchecked.insert(id)
+        }
+        if let index = rows.firstIndex(where: { $0.id == id }) {
+            rows[index].selected = selected && rows[index].config != nil
         }
     }
 
@@ -345,22 +363,29 @@ final class SetupWizardWindowController: NSWindowController {
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         customMAME = EmulatorDetector.mameConfig(executable: url.path, fs: fs)
-        previouslyUnchecked.remove("mame")
+        previouslyUnchecked.remove(BackendID.mame)
         rebuildEmulatorsPage()
     }
 
     @objc private func finishTapped() {
-        let selected = rows.compactMap { row in row.selected ? row.config : nil }
-        // Only emulators the user saw and unchecked are disabled, so a
-        // backend installed later is still picked up by auto-detection.
-        let disabledIDs = rows.compactMap { row in
-            row.config != nil && !row.selected ? row.id : nil
-        }
-        let updated = SetupSelection.apply(base: baseConfig, selected: selected, disabledIDs: disabledIDs)
+        finish()
+    }
+
+    /// Saves the choices and hands the config on. A failed save keeps the
+    /// wizard open: completing anyway would silently discard the setup and
+    /// show the wizard again on the next launch.
+    func finish() {
+        let choices = SetupSelection.choices(
+            detected: rows.map { (id: $0.id, config: $0.config) },
+            unchecked: previouslyUnchecked
+        )
+        let updated = SetupSelection.apply(base: baseConfig, selected: choices.selected, disabledIDs: choices.disabledIDs)
         do {
             try updated.save(fs: fs)
         } catch {
             NSLog("Setup wizard failed to save config: %@", error.localizedDescription)
+            presentSaveFailure(error)
+            return
         }
         // Finish first: closing the wizard while it is the only window
         // would terminate the app (last-window-closed policy) before the
@@ -368,11 +393,40 @@ final class SetupWizardWindowController: NSWindowController {
         onComplete(updated)
         close()
     }
+
+    static func presentSaveFailureAlert(_ error: Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = "Could not save your setup"
+        alert.informativeText = "\(error.localizedDescription)\n\nFix the problem and click Finish again."
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
 }
 
 /// Folds the wizard's choices into the config. Pure so the mapping is
 /// testable without UI.
 enum SetupSelection {
+    /// Splits the detected backends by the user's current checkbox state.
+    /// Only emulators the user saw and unchecked are disabled, so a backend
+    /// installed later is still picked up by auto-detection.
+    nonisolated static func choices(
+        detected: [(id: String, config: EmulatorConfig?)],
+        unchecked: Set<String>
+    ) -> (selected: [EmulatorConfig], disabledIDs: [String]) {
+        var selected: [EmulatorConfig] = []
+        var disabledIDs: [String] = []
+        for entry in detected {
+            guard let config = entry.config else { continue }
+            if unchecked.contains(entry.id) {
+                disabledIDs.append(entry.id)
+            } else {
+                selected.append(config)
+            }
+        }
+        return (selected, disabledIDs)
+    }
+
     /// Keeps the selected emulator configs, records detected-but-unchecked
     /// backends as disabled so auto-detection does not resurrect them, and
     /// marks setup complete so the wizard never shows again.

@@ -44,11 +44,11 @@ enum EmulatorProviderFactory {
     /// Preferences window and setup wizard use this instead of hard-coding
     /// backend names. Nonisolated pure data.
     static let knownBackends: [(id: String, displayName: String)] = [
-        ("mame", "MAME"),
-        ("pcsx2", "PCSX2"),
-        ("duckstation", "DuckStation"),
-        ("rpcs3", "RPCS3"),
-        ("retroarch", "RetroArch"),
+        (BackendID.mame, "MAME"),
+        (BackendID.pcsx2, "PCSX2"),
+        (BackendID.duckStation, "DuckStation"),
+        (BackendID.rpcs3, "RPCS3"),
+        (BackendID.retroArch, "RetroArch"),
     ]
 
     /// Stable backend ids, sorted for pickers.
@@ -68,7 +68,7 @@ enum EmulatorProviderFactory {
     /// Behavior keyed by the same ids as `knownBackends`.
     @MainActor
     private static let behaviors: [String: BackendBehavior] = [
-        "mame": BackendBehavior(makeProvider: { config, deps in
+        BackendID.mame: BackendBehavior(makeProvider: { config, deps in
             MAMEProvider(
                 config: config,
                 recoilOutput: deps.recoilOutput,
@@ -93,16 +93,16 @@ enum EmulatorProviderFactory {
             }
             return consoles
         }),
-        "pcsx2": BackendBehavior(makeProvider: { config, _ in
+        BackendID.pcsx2: BackendBehavior(makeProvider: { config, _ in
             PCSX2Provider(config: config)
         }, configuredConsoles: { _, _ in [PCSX2Provider.console] }),
-        "duckstation": BackendBehavior(makeProvider: { config, _ in
+        BackendID.duckStation: BackendBehavior(makeProvider: { config, _ in
             DuckStationProvider(config: config)
         }, configuredConsoles: { _, _ in [DuckStationProvider.console] }),
-        "rpcs3": BackendBehavior(makeProvider: { config, _ in
+        BackendID.rpcs3: BackendBehavior(makeProvider: { config, _ in
             RPCS3Provider(config: config)
         }, configuredConsoles: { _, _ in [RPCS3Provider.console] }),
-        "retroarch": BackendBehavior(makeProvider: { config, _ in
+        BackendID.retroArch: BackendBehavior(makeProvider: { config, _ in
             RetroArchProvider(config: config)
         }, configuredConsoles: { _, _ in [] }),
     ]

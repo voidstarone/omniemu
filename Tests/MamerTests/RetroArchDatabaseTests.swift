@@ -105,4 +105,51 @@ final class RetroArchDatabaseTests: XCTestCase {
         XCTAssertEqual(dirs[1].path, "/Applications/RetroArch.app/Contents/Resources")
         XCTAssertEqual(dirs[2].path, "/Applications/RetroArch.app/Resources")
     }
+
+    // MARK: - Lookup tables keep scan semantics
+
+    private func entry(
+        _ name: String,
+        description: String? = nil,
+        rom: String? = nil,
+        crc: String? = nil,
+        genre: String?
+    ) -> RetroArchDatabase.Entry {
+        RetroArchDatabase.Entry(name: name, description: description ?? name, romName: rom, crc: crc, genre: genre)
+    }
+
+    func testFirstEntryWinsWhenKeysRepeat() {
+        let database = RetroArchDatabase(entries: [
+            entry("Game A", rom: "a.bin", crc: "11111111", genre: "First"),
+            entry("Game A", rom: "a.bin", crc: "11111111", genre: "Second"),
+        ])
+        XCTAssertEqual(database.genre(forName: "game a", romFileName: nil, crc32: nil), "First")
+        XCTAssertEqual(database.genre(forName: "x", romFileName: "A.BIN", crc32: nil), "First")
+        XCTAssertEqual(database.genre(forName: "x", romFileName: nil, crc32: "11111111"), "First")
+    }
+
+    func testEarlierEntryWinsBetweenFileNameAndStemMatches() {
+        // Entry 0 matches by stem only ("b.iso" vs "b.bin"); entry 1 matches
+        // the full file name. A scan in file order returns entry 0.
+        let database = RetroArchDatabase(entries: [
+            entry("First", rom: "b.iso", genre: "ByStem"),
+            entry("Second", rom: "b.bin", genre: "ByFullName"),
+        ])
+        XCTAssertEqual(database.genre(forName: "x", romFileName: "b.bin", crc32: nil), "ByStem")
+    }
+
+    func testMatchedEntryWithoutGenreDoesNotFallThroughToLaterTiers() {
+        let database = RetroArchDatabase(entries: [
+            entry("Untagged", rom: "u.bin", crc: "22222222", genre: nil),
+            entry("Tagged", genre: "Shooter"),
+        ])
+        XCTAssertNil(database.genre(forName: "Tagged", romFileName: nil, crc32: "22222222"))
+    }
+
+    func testNameLookupMatchesDescriptionCaseInsensitively() {
+        let database = RetroArchDatabase(entries: [
+            entry("Short Name", description: "Long Display Name (USA)", genre: "Racing"),
+        ])
+        XCTAssertEqual(database.genre(forName: "LONG display NAME (usa)", romFileName: nil, crc32: nil), "Racing")
+    }
 }

@@ -7,13 +7,14 @@ import Foundation
 /// "RetroArch".
 @MainActor
 final class RetroArchProvider: EmulatorProvider {
-    let id = "retroarch"
+    let id = BackendID.retroArch
     let displayName: String
     let launcher: GameLauncher
 
     private let mediaDirectories: [MediaDirectoryConfig]
     private let mediaScanner: MediaScanning
     private let databaseStore: RetroArchDatabaseStore
+    private let fs: FileSystem
 
     init(
         config: EmulatorConfig,
@@ -23,6 +24,7 @@ final class RetroArchProvider: EmulatorProvider {
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
+        self.fs = fs
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "RetroArch",
@@ -55,7 +57,7 @@ final class RetroArchProvider: EmulatorProvider {
         )
         return playlists.flatMap { playlist in
             let console = console(for: playlist)
-            let items = Self.parse(playlist.url)
+            let items = Self.parse(playlist.url, fs: fs)
             let database = items.first.flatMap { databaseStore.database(named: $0.dbName) }
             return items.compactMap { item in
                 game(from: item, console: console, database: database)
@@ -122,8 +124,9 @@ final class RetroArchProvider: EmulatorProvider {
 
     /// Parses a RetroArch .lpl file. The format is JSON v1.4 with an items
     /// array; older field spellings and missing fields degrade to empty.
-    nonisolated static func parse(_ url: URL) -> [PlaylistItem] {
-        guard let data = try? Data(contentsOf: url),
+    /// Reads through `fs` so playlists follow the injected filesystem.
+    nonisolated static func parse(_ url: URL, fs: FileSystem = DefaultFileSystem()) -> [PlaylistItem] {
+        guard let data = try? fs.readData(from: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = json["items"] as? [[String: Any]] else { return [] }
         return items.map { item in

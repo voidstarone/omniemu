@@ -36,25 +36,23 @@ private final class FakeProcessLauncher: ProcessLaunching {
 @MainActor
 final class MAMELauncherShimTests: XCTestCase {
     private func game(_ shortName: String, mediaPath: String) -> GameDefinition {
-        GameDefinition(
-            shortName: shortName,
-            title: shortName,
-            year: nil,
-            publisher: nil,
-            systemKey: "mame:arcade",
-            systemTitle: "Arcade",
-            emulatorID: "mame",
-            mediaURL: URL(fileURLWithPath: mediaPath)
-        )
+        .fixture(shortName: shortName, mediaPath: mediaPath)
     }
 
-    private func makeTempMedia(_ fileName: String) throws -> URL {
-        let fm = FileManager.default
-        let dir = fm.temporaryDirectory.appendingPathComponent("MamerShimTest-\(UUID().uuidString)")
-        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        let media = dir.appendingPathComponent(fileName)
-        try Data("fake zip".utf8).write(to: media)
+    /// Seeds a rom zip in the in-memory filesystem; nothing touches disk,
+    /// so the shim tests cannot collide across parallel or repeated runs.
+    private func addMedia(_ fileName: String, to fs: FakeFS) -> URL {
+        let media = URL(fileURLWithPath: "/roms/\(fileName)", isDirectory: false)
+        fs.addDir("/roms")
+        fs.write(media.path, "fake zip")
         return media
+    }
+
+    /// Where the launcher puts the set-named symlink for `shortName`.
+    private func shimLink(_ shortName: String, in fs: FakeFS) -> URL {
+        fs.temporaryDirectory
+            .appendingPathComponent("MamerLaunchShims", isDirectory: true)
+            .appendingPathComponent("\(shortName).zip")
     }
 
     func testBuildArgumentsPrependsShimBeforeConfiguredRomPaths() {
@@ -115,51 +113,55 @@ final class MAMELauncherShimTests: XCTestCase {
     }
 
     func testMakeRomShimCreatesSetNamedSymlink() throws {
-        let fm = FileManager.default
-        let media = try makeTempMedia("hotd(1).zip")
-        defer { try? fm.removeItem(at: media.deletingLastPathComponent()) }
+        let fs = FakeFS()
+        let media = addMedia("hotd(1).zip", to: fs)
 
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher())
-        let shimDir = launcher.makeRomShim(for: game("hotd", mediaPath: media.path))
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher(), fileSystem: fs)
+        let shimDir = try XCTUnwrap(launcher.makeRomShim(for: game("hotd", mediaPath: media.path)))
 
-        XCTAssertNotNil(shimDir)
-        let link = URL(fileURLWithPath: shimDir!).appendingPathComponent("hotd.zip")
-        XCTAssertTrue(fm.fileExists(atPath: link.path))
-        XCTAssertEqual(try fm.destinationOfSymbolicLink(atPath: link.path), media.path)
-        try? fm.removeItem(at: link)
+        let link = URL(fileURLWithPath: shimDir, isDirectory: true).appendingPathComponent("hotd.zip")
+        XCTAssertEqual(link.path, shimLink("hotd", in: fs).path)
+        XCTAssertTrue(fs.fileExists(atPath: link.path))
+        XCTAssertEqual(fs.destinationOfSymbolicLink(atPath: link.path)?.path, media.path)
     }
 
-    func testMakeRomShimSkippedWhenFileNameMatchesSet() throws {
-        let media = try makeTempMedia("hotd.zip")
-        defer { try? FileManager.default.removeItem(at: media.deletingLastPathComponent()) }
+    func testMakeRomShimSkippedWhenFileNameMatchesSet() {
+        let fs = FakeFS()
+        let media = addMedia("hotd.zip", to: fs)
 
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher())
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher(), fileSystem: fs)
         XCTAssertNil(launcher.makeRomShim(for: game("hotd", mediaPath: media.path)))
+        XCTAssertFalse(fs.fileExists(atPath: shimLink("hotd", in: fs).path))
     }
 
     func testMakeRomShimSkippedWhenFileMissing() {
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher())
+        let fs = FakeFS()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher(), fileSystem: fs)
         XCTAssertNil(launcher.makeRomShim(for: game("hotd", mediaPath: "/nonexistent/hotd(1).zip")))
+        XCTAssertFalse(fs.fileExists(atPath: shimLink("hotd", in: fs).path))
     }
 
-    func testLaunchRemovesShimWhenProcessExits() throws {
-        let fm = FileManager.default
-        let media = try makeTempMedia("hotd(1).zip")
-        defer { try? fm.removeItem(at: media.deletingLastPathComponent()) }
+    func testLaunchRemovesShimWhenProcessExits() {
+        let fs = FakeFS()
+        let media = addMedia("hotd(1).zip", to: fs)
 
         let processLauncher = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: processLauncher)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: processLauncher, fileSystem: fs)
         let game = game("hotd", mediaPath: media.path)
 
         XCTAssertTrue(launcher.launch(game, lightGuns: false))
-        let link = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MamerLaunchShims", isDirectory: true)
-            .appendingPathComponent("hotd.zip")
-        XCTAssertTrue(fm.fileExists(atPath: link.path))
+        let link = shimLink("hotd", in: fs)
+        XCTAssertTrue(fs.fileExists(atPath: link.path))
+        // The shim directory leads the rompath so MAME finds the set there.
+        XCTAssertEqual(
+            processLauncher.lastArguments.prefix(2),
+            ["-rompath", link.deletingLastPathComponent().path]
+        )
 
         processLauncher.terminate()
 
-        XCTAssertFalse(fm.fileExists(atPath: link.path))
+        XCTAssertFalse(fs.fileExists(atPath: link.path))
+        XCTAssertTrue(fs.fileExists(atPath: media.path), "the user's rom file must be left alone")
         // The set-name argument is what MAME resolves through the shim.
         XCTAssertTrue(processLauncher.lastArguments.contains("hotd"))
     }
@@ -187,5 +189,28 @@ final class MAMELauncherShimTests: XCTestCase {
 
         XCTAssertNil(processLauncher.lastEnvironment?["MAMER_LIGHTGUN_YMIN_S1"])
         XCTAssertEqual(processLauncher.lastEnvironment?["SDL_VIDEO_MAC_FULLSCREEN_SPACES"], "0")
+    }
+
+    /// A launch rejected because a game is running must not touch the
+    /// running game's shim: the rejected game gets none, and the running
+    /// game's shim is still the one removed when it exits.
+    func testRejectedSecondLaunchLeavesRunningGamesShimAlone() {
+        let fs = FakeFS()
+        let first = addMedia("hotd(1).zip", to: fs)
+        let second = addMedia("sf2(1).zip", to: fs)
+        let processLauncher = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: processLauncher, fileSystem: fs)
+
+        XCTAssertTrue(launcher.launch(game("hotd", mediaPath: first.path), lightGuns: false))
+        let firstLink = shimLink("hotd", in: fs)
+        XCTAssertTrue(fs.fileExists(atPath: firstLink.path))
+
+        XCTAssertFalse(launcher.launch(game("sf2", mediaPath: second.path), lightGuns: false))
+        XCTAssertFalse(fs.fileExists(atPath: shimLink("sf2", in: fs).path), "a rejected launch makes no shim")
+        XCTAssertTrue(fs.fileExists(atPath: firstLink.path))
+
+        processLauncher.terminate()
+
+        XCTAssertFalse(fs.fileExists(atPath: firstLink.path), "the running game's shim is the one cleaned up")
     }
 }

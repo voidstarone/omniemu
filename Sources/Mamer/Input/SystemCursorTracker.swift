@@ -88,8 +88,10 @@ final class SystemCursorTracker {
     }
 
     /// Discards trigger presses accumulated while no consumer was polling.
+    /// The same operation as `disarm()`; the separate name keeps the call
+    /// site's intent readable.
     func clearArmed() {
-        armed = false
+        disarm()
     }
 
     /// Consumes the armed flag after `pollTriggers` delivered the state.

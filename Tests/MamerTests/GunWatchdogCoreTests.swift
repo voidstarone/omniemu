@@ -21,9 +21,40 @@ final class GunWatchdogCoreTests: XCTestCase {
         XCTAssertTrue(GunWatchdogCore.shouldKillGunwarp(gunsPresent: false, cursorControlEnabled: false))
     }
 
-    func testParsePIDsHandlesWhitespace() {
-        XCTAssertEqual(GunWatchdogCore.parsePIDs("5101\n5102\n"), [5101, 5102])
-        XCTAssertEqual(GunWatchdogCore.parsePIDs(""), [])
+    func testGunwarpExecutableMatchesNameNotSubstring() {
+        XCTAssertTrue(GunWatchdogCore.isGunwarpExecutable("gunwarp"))
+        XCTAssertTrue(GunWatchdogCore.isGunwarpExecutable("./gunwarp"))
+        XCTAssertTrue(GunWatchdogCore.isGunwarpExecutable("/private/tmp/gunwarp3"))
+        XCTAssertTrue(GunWatchdogCore.isGunwarpExecutable("/private/tmp/gunwarp12"))
+        // Other executables that merely contain the word.
+        XCTAssertFalse(GunWatchdogCore.isGunwarpExecutable("/usr/local/bin/gunwarp-editor"))
+        XCTAssertFalse(GunWatchdogCore.isGunwarpExecutable("/private/tmp/gunwarp3.c"))
+        XCTAssertFalse(GunWatchdogCore.isGunwarpExecutable("/private/tmp/notgunwarp"))
+        XCTAssertFalse(GunWatchdogCore.isGunwarpExecutable("/private/tmp/gunwarp/vim"))
+        XCTAssertFalse(GunWatchdogCore.isGunwarpExecutable(""))
+    }
+
+    /// Regression: `pgrep -f gunwarp` matched any process whose arguments
+    /// contained the substring; only the gunwarp executables may die.
+    func testGunwarpPIDsOnlyMatchesGunwarpExecutables() {
+        let listing = """
+            1 /sbin/launchd
+          412 /private/tmp/gunwarp3
+          413 ./gunwarp
+          500 /usr/bin/vim
+          501 /Applications/Some App.app/Contents/MacOS/gunwarp viewer
+          502 /Applications/Some App.app/Contents/MacOS/gunwarp2
+          600 /private/tmp/gunwarp
+        garbage line
+
+        """
+        XCTAssertEqual(GunWatchdogCore.gunwarpPIDs(processList: listing, excluding: 600), [412, 413, 502])
+        XCTAssertEqual(GunWatchdogCore.gunwarpPIDs(processList: "", excluding: 1), [])
+    }
+
+    func testProcessListArgumentsAskForPIDAndExecutableOnly() {
+        // comm, not command/args: the arguments must never reach the matcher.
+        XCTAssertEqual(GunWatchdogCore.processListArguments, ["-axo", "pid=,comm="])
     }
 
     func testFlagStoreRoundTripsEnabledStates() throws {

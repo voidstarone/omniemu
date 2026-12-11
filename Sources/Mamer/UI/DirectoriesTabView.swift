@@ -50,7 +50,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         syncMediaStatusLabel.textColor = .secondaryLabelColor
         syncMediaStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let syncNote = NSTextField(wrappingLabelWithString: "Rescans the configured game sources and refreshes the library cache (library.json). Run this after adding or removing game files. Changes to game source paths apply after restarting Mamer.")
+        let syncNote = NSTextField(wrappingLabelWithString: "Rescans the configured game sources and stores the result in the library database (library.sqlite); launch shows the stored library without scanning. Run this (or Library > Rescan Library) after adding or removing game files. Changes to game source paths apply after restarting Mamer.")
         syncNote.font = .systemFont(ofSize: 11)
         syncNote.textColor = .secondaryLabelColor
         syncNote.translatesAutoresizingMaskIntoConstraints = false
@@ -113,18 +113,23 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         )
     }
 
+    /// Both paths, expanded, for config building.
+    var draft: DirectoriesDraft {
+        DirectoriesDraft(supportPath: supportPath, cachePath: cachePath)
+    }
+
     private func updateDirectorySummary() {
         let supportPath = supportPath
-        let cachePath = cachePath
         let supportURL = supportPath.isEmpty ? nil : URL(fileURLWithPath: supportPath, isDirectory: true)
-        let cacheURL = cachePath.isEmpty ? nil : URL(fileURLWithPath: cachePath, isDirectory: true)
 
         let configPath = supportURL?.appendingPathComponent("config.plist").path ?? "(support directory not set)"
-        let cacheFile = cacheURL?.appendingPathComponent("library.json").path ?? "(cache directory not set)"
+        let libraryFile = supportURL.map {
+            AppPaths(supportDirectory: $0, cacheDirectory: URL(fileURLWithPath: cachePath, isDirectory: true)).libraryDatabase.path
+        } ?? "(support directory not set)"
         let artworkPath = supportURL?.appendingPathComponent("artwork", isDirectory: true).path ?? "(support directory not set)"
         configPathSummaryLabel.stringValue = """
         config.plist: \(configPath)
-        Library cache: \(cacheFile)
+        Library database: \(libraryFile)
         Downloaded artwork: \(artworkPath)/<backend>/
         """
     }

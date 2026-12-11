@@ -11,7 +11,7 @@ final class PCSX2Provider: EmulatorProvider {
     /// alone.
     nonisolated static let console = ConsoleCatalog.Console(key: "ps2", title: "PlayStation 2")
 
-    let id = "pcsx2"
+    let id = BackendID.pcsx2
     let displayName: String
     let launcher: GameLauncher
 
@@ -24,7 +24,7 @@ final class PCSX2Provider: EmulatorProvider {
 
     /// Every disc image format PCSX2 opens (its own file dialog list);
     /// cue/bin pairs list once, as the cue.
-    private static let discExtensions: Set<String> = ["iso", "chd", "cso", "zso", "img", "gz", "cue", "bin", "mdf"]
+    private nonisolated static let discExtensions: Set<String> = ["iso", "chd", "cso", "zso", "img", "gz", "cue", "bin", "mdf"]
 
     init(
         config: EmulatorConfig,
@@ -71,35 +71,62 @@ final class PCSX2Provider: EmulatorProvider {
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
-        // Disc scan is cheap; keep it synchronous on the main actor for now.
-        completion(buildGames())
+        let scanner = mediaScanner
+        let reader = metadataReader
+        let fs = fs
+        let directories = mediaDirectories
+        BackgroundDiskWork.run({
+            Self.readDiscs(directories: directories, scanner: scanner, reader: reader, fs: fs)
+        }, then: { [self] discs in
+            completion(discs.map(makeGame))
+        })
     }
 
-    private func buildGames() -> [GameDefinition] {
-        let scanned = mediaScanner.scan(
-            directories: mediaDirectories,
-            extensions: Self.discExtensions,
+    /// One disc image found on disk, with the serial read from it. Built
+    /// off the main actor: walking the media directories and opening each
+    /// image costs disk (often network) I/O per game.
+    private struct ScannedDisc: Sendable {
+        let media: ScannedMedia
+        let serial: String?
+    }
+
+    private nonisolated static func readDiscs(
+        directories: [MediaDirectoryConfig],
+        scanner: MediaScanning,
+        reader: DiscMetadataReading,
+        fs: FileSystem
+    ) -> [ScannedDisc] {
+        let scanned = scanner.scan(
+            directories: directories,
+            extensions: discExtensions,
             label: "PCSX2",
             directoryKind: "media",
             includeSubfolders: true
         )
         return CueSheet.droppingTracks(scanned, fs: fs).map { media in
-            let serial = serial(for: media)
-            return GameDefinition(
-                shortName: media.name,
-                title: title(for: media, serial: serial),
-                year: nil,
-                publisher: nil,
-                systemKey: "\(id):ps2",
-                systemTitle: "PlayStation 2",
-                emulatorID: id,
-                mediaURL: media.url,
-                serial: serial,
-                consoleKey: Self.console.key,
-                consoleTitle: Self.console.title,
-                isLightGun: LightGunCatalog.isLightGun(consoleKey: "ps2", title: media.name)
-            )
+            ScannedDisc(media: media, serial: serial(for: media, reader: reader, fs: fs))
         }
+    }
+
+    private func makeGame(from disc: ScannedDisc) -> GameDefinition {
+        let media = disc.media
+        // Resolved before the catalog lookup: a serial-named image only
+        // gets its real title (and light-gun match) from the game index.
+        let title = title(for: media, serial: disc.serial)
+        return GameDefinition(
+            shortName: media.name,
+            title: title,
+            year: nil,
+            publisher: nil,
+            systemKey: "\(id):\(Self.console.key)",
+            systemTitle: Self.console.title,
+            emulatorID: id,
+            mediaURL: media.url,
+            serial: disc.serial,
+            consoleKey: Self.console.key,
+            consoleTitle: Self.console.title,
+            isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title)
+        )
     }
 
     /// The file PCSX2 is asked to boot. Its disc loader has no cue
@@ -111,13 +138,13 @@ final class PCSX2Provider: EmulatorProvider {
         return CueSheet.trackURLs(of: media, fs: fs).first ?? media
     }
 
-    private func serial(for media: ScannedMedia) -> String? {
+    private nonisolated static func serial(for media: ScannedMedia, reader: DiscMetadataReading, fs: FileSystem) -> String? {
         // chd/cso/gz have no plain ISO9660 layout; only the file name may
         // carry a serial. A cue's serial lives in its first (data) track.
         let ext = media.url.pathExtension.lowercased()
         let image = ext == "cue" ? CueSheet.trackURLs(of: media.url, fs: fs).first : media.url
         if let image, ["iso", "img", "bin"].contains(image.pathExtension.lowercased()) {
-            if let serial = metadataReader.serial(in: image) {
+            if let serial = reader.serial(in: image) {
                 return serial
             }
         }
@@ -132,13 +159,5 @@ final class PCSX2Provider: EmulatorProvider {
             return title
         }
         return prettified
-    }
-}
-
-extension PCSX2Provider {
-    /// Compatibility shim for older call sites; shared logic lives in
-    /// `DiscNaming.prettify`.
-    nonisolated static func prettify(_ raw: String) -> String {
-        DiscNaming.prettify(raw)
     }
 }

@@ -143,17 +143,13 @@ final class RecoilService: @unchecked Sendable {
 
     // MARK: - Gun list building
 
-    /// Builds the player-ordered gun list: config slots first (pinned
-    /// paths/drivers), then auto-detected guns from every registered driver.
-    /// Duplicate serial paths are skipped so a pinned slot and detection
-    /// never claim the same port twice.
-    /// Builds the player-ordered gun list: config slots first (pinned
-    /// paths/drivers), then auto-detected guns from every registered driver.
-    /// Duplicate serial paths are skipped so a pinned slot and detection
-    /// never claim the same port twice. Player assignment prefers the
-    /// persisted per-PID assignment (read from the gun's own player
-    /// switch), falling back to the positional slot for guns without one
-    /// or on conflicts.
+    /// Builds the gun list: config slots first (pinned paths/drivers),
+    /// then auto-detected guns from every registered driver. Duplicate
+    /// serial paths are skipped so a pinned slot and detection never claim
+    /// the same port twice. Player numbers come from `PlayerSlotAssigner`:
+    /// the persisted per-PID assignment (read from the gun's own player
+    /// switch) wins, and guns without one, or losing a conflict, fill the
+    /// remaining players in list order.
     private func buildGuns() -> [LightGunDevice] {
         var descriptors: [GunDeviceDescriptor] = []
         var claimedPaths: Set<String> = []
@@ -170,15 +166,12 @@ final class RecoilService: @unchecked Sendable {
             descriptors.append(descriptor)
         }
 
-        var takenPlayers = Set<Int>()
-        return descriptors.enumerated().compactMap { index, base -> LightGunDevice? in
+        let players = PlayerSlotAssigner.assign(
+            identifiedPlayers: descriptors.map { playerForPID?(Int32($0.productID)) }
+        )
+        return zip(descriptors, players).compactMap { base, player -> LightGunDevice? in
             var descriptor = base
-            if let persisted = playerForPID?(Int32(base.productID)), !takenPlayers.contains(persisted) {
-                descriptor.playerIndex = persisted
-            } else {
-                descriptor.playerIndex = (1...descriptors.count).first { !takenPlayers.contains($0) } ?? index + 1
-            }
-            takenPlayers.insert(descriptor.playerIndex)
+            descriptor.playerIndex = player
             descriptor.playerLabel = "P\(descriptor.playerIndex)"
             return registry.makeDevice(descriptor: descriptor)
         }

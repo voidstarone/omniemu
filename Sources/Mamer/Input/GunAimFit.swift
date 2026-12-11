@@ -1,4 +1,5 @@
 import Foundation
+import GunIdentity
 
 /// Fits a gun's aim correction from trigger pulls on known targets.
 ///
@@ -32,6 +33,10 @@ enum GunAimFit {
     /// Largest tolerated miss after fitting, as a screen fraction.
     static let maxResidual = 0.06
 
+    /// Virtual-device axis maximum (4095): fitted bounds are expressed in
+    /// the units the MamerGunHID driver and MAME map onto the screen.
+    private static let axisMaximum = Double(VirtualGunIdentity.axisMaximum)
+
     static func fit(_ shots: [Shot]) -> Result<GunCalibrationConfig, Failure> {
         guard shots.count >= 3 else { return .failure(.tooFewShots) }
         guard let x = line(shots.map { ($0.targetX, $0.rawX) }),
@@ -47,10 +52,10 @@ enum GunAimFit {
             return .failure(.inconsistent(worst: worst, shot: index))
         }
         return .success(GunCalibrationConfig(
-            xMin: x.offset * 4095,
-            xMax: (x.offset + x.slope) * 4095,
-            yMin: y.offset * 4095,
-            yMax: (y.offset + y.slope) * 4095,
+            xMin: x.offset * axisMaximum,
+            xMax: (x.offset + x.slope) * axisMaximum,
+            yMin: y.offset * axisMaximum,
+            yMax: (y.offset + y.slope) * axisMaximum,
             fitted: true
         ))
     }

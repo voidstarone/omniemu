@@ -5,7 +5,7 @@ import AppKit
 /// physical pointer device. Gun triggers launch whatever game the cursor
 /// is over.
 @MainActor
-final class CabinetWindowController: NSWindowController, NSWindowDelegate {
+final class CabinetWindowController: NSWindowController, NSWindowDelegate, LibrarySearchFocusing {
     private let library: GameLibrary
     private let favorites: FavoriteStore
     private let artworkLoader: ArtworkImageLoader
@@ -28,6 +28,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     private var bezel: CabinetBezelView!
     private var libraryVC: CabinetLibraryViewController!
     private var overlay: CursorOverlayView!
+    private var searchView: CabinetSearchView!
     private var pollTimer: Timer?
     /// App-level monitor that intercepts Escape before AppKit's full-screen
     /// handling can consume the first press.
@@ -35,22 +36,35 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     /// True once exit() started; the full-screen exit transition is async,
     /// so repeated Esc presses must not toggle full-screen again.
     private var isExiting = false
-    private let gamepad = GamepadController()
+    private let gamepad: any CabinetGamepad
     /// Virtual-HID mode: excludes the daemon-seized real guns from
     /// gamepad navigation candidates.
     private let gunDaemonEnabled: Bool
-    private var inputRouter = CabinetInputRouter()
+    private var inputRouter: CabinetInputRouter
+    /// True while this controller holds an `NSCursor.hide()` it has not yet
+    /// balanced, so teardown unhides exactly once however many paths run.
+    private var cursorHidden = false
     private var cursorChangeToken: UUID?
     private var cursorTriggerToken: UUID?
     private var bezelLoadTask: Task<Void, Never>?
     private var marqueeRestoreTask: Task<Void, Never>?
-    /// Position and time of the last accepted gun trigger, used to coalesce
-    /// the duplicate triggers a single gun press produces (see
+    /// Coalesces the duplicate triggers a single gun press produces (see
     /// `handleGunTrigger`).
-    private var lastTrigger: (point: NSPoint, time: TimeInterval)?
-    /// Position and time of the last docked-gun press, coalescing the OS
-    /// click plus gun trigger a single press produces.
-    private var lastGunPress: (point: NSPoint, time: TimeInterval)?
+    private var triggerCoalescer = PressCoalescer<CGPoint>.nearby(
+        window: CabinetWindowController.triggerCoalesceWindow,
+        radius: CabinetWindowController.triggerCoalesceRadius
+    )
+    /// Coalesces the OS click plus gun trigger a single docked-controller
+    /// press produces.
+    private var selectorCoalescer = PressCoalescer<CGPoint>.nearby(
+        window: CabinetWindowController.triggerCoalesceWindow,
+        radius: CabinetWindowController.triggerCoalesceRadius
+    )
+    /// Coalesces the double activation one painted-control press produces
+    /// (OS click plus cursor trigger).
+    private var panelControlCoalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(
+        window: CabinetWindowController.triggerCoalesceWindow
+    )
     /// Currently mounted bezel panel; P swaps it.
     private var panelKind: CabinetPanelKind = .controls
     /// Duplicate triggers from one physical press land within this window
@@ -69,7 +83,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         mameDirectory: URL? = nil,
         manualSindenBorderToggle: @escaping () -> Bool? = { nil },
         gunDaemonEnabled: Bool = false,
-        gunCalibration: [Int: GunCalibrationConfig]? = nil
+        gunCalibration: [Int: GunCalibrationConfig]? = nil,
+        gamepad: any CabinetGamepad = GamepadController(),
+        inputRouter: CabinetInputRouter = CabinetInputRouter()
     ) {
         self.library = library
         self.favorites = favorites
@@ -81,6 +97,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         self.manualSindenBorderToggle = manualSindenBorderToggle
         self.gunDaemonEnabled = gunDaemonEnabled
         self.gunCalibration = gunCalibration
+        self.gamepad = gamepad
+        self.inputRouter = inputRouter
 
         let screen = NSScreen.screens.indices.contains(screenIndex) ? NSScreen.screens[screenIndex] : (NSScreen.main ?? NSScreen.screens[0])
         let window = CabinetWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -130,7 +148,20 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         overlay = CursorOverlayView(frame: bezel.bounds)
         overlay.autoresizingMask = [.width, .height]
 
+        searchView = CabinetSearchView { [library] query, limit in
+            GameSearch.results(in: library.filtered(.all), query: query, limit: limit)
+        }
+        searchView.frame = bezel.bounds
+        searchView.autoresizingMask = [.width, .height]
+        searchView.onChoose = { [weak self] game in
+            self?.launch(game)
+        }
+        searchView.onDismiss = { [weak self] in
+            self?.libraryVC.focusGrid()
+        }
+
         bezel.addSubview(libraryVC.view)
+        bezel.addSubview(searchView)
         bezel.addSubview(overlay)
 
         // Painted panel controls behave like their physical equivalents:
@@ -193,6 +224,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         NSCursor.hide()
+        cursorHidden = true
 
         libraryVC.focusGrid()
         // Presses that happened while no cabinet consumer was polling
@@ -221,8 +253,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         // exits cabinet mode instead of two.
         if escapeMonitor == nil {
             escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                if event.keyCode == 53 { // Escape
-                    self?.exit()
+                if event.keyCode == 53 { // Escape: close the search first, then the cabinet
+                    if let self, self.searchView.isOpen {
+                        self.searchView.dismiss()
+                    } else {
+                        self?.exit()
+                    }
                     return nil
                 }
                 return event
@@ -240,10 +276,30 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         guard !isExiting, window?.isVisible == true else { return }
         isExiting = true
         NSLog("Mamer cabinet exit: fullscreen=%@", window?.styleMask.contains(.fullScreen) == true ? "yes" : "no")
-        // Leave the filter strip behind too: on re-entry A must launch the
-        // highlighted game, not activate a still-focused chip.
+        // Leave the filter strip and search behind too: on re-entry A must
+        // launch the highlighted game, not activate a still-focused chip.
+        searchView.dismiss()
         libraryVC.exitFilterMode()
-        NSCursor.unhide()
+        releaseInputResources()
+        // Leave the full-screen Space before hiding. Ordering out first
+        // gets undone by AppKit mid-transition and the window reappears,
+        // which forced a second Escape. Hide in windowDidExitFullScreen
+        // once the Space transition finishes.
+        if window?.styleMask.contains(.fullScreen) == true {
+            window?.toggleFullScreen(nil)
+        } else {
+            finishExit()
+        }
+    }
+
+    /// The one teardown path shared by `exit()` and `tearDown()`: drops every
+    /// input subscription and balances the cursor hide. Idempotent, so
+    /// `tearDown()` after `exit()` (or twice) does not double-unhide.
+    private func releaseInputResources() {
+        if cursorHidden {
+            NSCursor.unhide()
+            cursorHidden = false
+        }
         removeCursorObservers()
         if let escapeMonitor {
             NSEvent.removeMonitor(escapeMonitor)
@@ -254,15 +310,6 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         gamepad.stop()
         inputRouter.resetDpad()
         cursors.systemCursorWindow = nil
-        // Leave the full-screen Space before hiding. Ordering out first
-        // gets undone by AppKit mid-transition and the window reappears,
-        // which forced a second Escape. Hide in windowDidExitFullScreen
-        // once the Space transition finishes.
-        if window?.styleMask.contains(.fullScreen) == true {
-            window?.toggleFullScreen(nil)
-        } else {
-            finishExit()
-        }
     }
 
     /// Orders the cabinet window out and hands control back once the
@@ -338,16 +385,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     /// Calibration entry for a cursor: by player number when classified,
     /// otherwise by the slot in the device name ("Mamer Gun N Mouse").
     private func calibration(for state: CursorState) -> GunCalibrationConfig? {
-        let candidate: GunCalibrationConfig?
-        if let player = state.player, let calibration = gunCalibration?[player] {
-            candidate = calibration
-        } else if let digit = state.name.filter(\.isNumber).first,
-                  let slot = Int(String(digit)) {
-            candidate = gunCalibration?[slot]
-        } else {
-            candidate = nil
-        }
-        guard let candidate, candidate.xMax > candidate.xMin, candidate.yMax > candidate.yMin else {
+        // A classified player with no stored entry still falls back to the
+        // name's slot, so a mis-set player switch does not drop calibration.
+        let byPlayer = state.player.flatMap { gunCalibration?[$0] }
+        let byName = GunSlot.slot(player: nil, name: state.name).flatMap { gunCalibration?[$0] }
+        guard let candidate = byPlayer ?? byName,
+              candidate.xMax > candidate.xMin, candidate.yMax > candidate.yMin else {
             return nil
         }
         return candidate
@@ -356,7 +399,11 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
     // MARK: - Input
 
     private func pollGamepad() {
-        for button in gamepad.pollButtonPresses() {
+        let presses = gamepad.pollButtonPresses()
+        // The search owns input while open; drain presses so they do not
+        // replay on the grid once it closes.
+        guard !searchView.isOpen else { return }
+        for button in presses {
             apply(inputRouter.action(forButton: button, filterModeActive: libraryVC.filterModeActive))
         }
 
@@ -370,7 +417,11 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         ))
     }
 
-    private func apply(_ action: CabinetInputRouter.Action) {
+    /// The single funnel every routed action passes through. Actions that
+    /// target a spot on screen (a gun shot on a filter chip or its chevron)
+    /// need `pointInView`, the shot's location in the library view; they do
+    /// nothing without one.
+    private func apply(_ action: CabinetInputRouter.Action, atPointInView pointInView: NSPoint? = nil) {
         switch action {
         case .activateFilter:
             libraryVC.activateFilter()
@@ -392,23 +443,28 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
             switchPanel(direction: dx)
         case .exitCabinet:
             exit()
-        case .activateFilterChip, .scrollFilter, .launch, .none:
+        case .activateFilterChip:
+            if let pointInView {
+                _ = libraryVC.activateFilterChipAt(pointInView: pointInView)
+            }
+        case .scrollFilter(let dx):
+            if let pointInView {
+                _ = libraryVC.scrollFilterStrip(dx: dx, atPointInView: pointInView)
+            }
+        case .launch(let game):
+            launch(game)
+        case .none:
             break
         }
     }
 
     // MARK: - Panel controls
 
-    /// Coalesces the double activation one press produces (OS click plus
-    /// cursor trigger) and routes painted panel controls like their
-    /// physical equivalents.
-    private var lastPanelControl: (control: CabinetBezelView.PanelControl, time: TimeInterval)?
-
-    private func handlePanelControl(_ control: CabinetBezelView.PanelControl) {        let now = ProcessInfo.processInfo.systemUptime
-        if let last = lastPanelControl, last.control == control, now - last.time < Self.triggerCoalesceWindow {
-            return
-        }
-        lastPanelControl = (control, now)
+    /// Routes a painted panel control (mouse click or gun hit) like its
+    /// physical equivalent, dropping the duplicate activation one press
+    /// produces (OS click plus cursor trigger).
+    private func handlePanelControl(_ control: CabinetBezelView.PanelControl) {
+        guard panelControlCoalescer.accept(control) else { return }
         // Panel presses interpret through the same router as gamepad
         // buttons, so select behaves exactly like A or a mouse click on
         // whatever is focused.
@@ -425,22 +481,14 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    // MARK: - Control selector (docked gun)
+    // MARK: - Control selector (docked controllers)
 
-    /// A press on the docked gun (mouse click or gun trigger — coalesced
-    /// like the other panel inputs) toggles the light-gun-only grid filter
-    /// A docked controller in the control-selector panel was pressed
-    /// (mouse click or gun trigger). Toggles that choice: selecting it
-    /// restricts the grid to its games, pressing it again clears the
-    /// filter. Choices are mutually exclusive.
+    /// A docked controller in the control-selector panel was pressed (mouse
+    /// click or gun trigger, coalesced like the other panel inputs). Toggles
+    /// that choice: selecting it restricts the grid to its games, pressing
+    /// it again clears the filter. Choices are mutually exclusive.
     private func handleSelectorPress(_ choice: ControlChoice, at point: NSPoint) {
-        let now = ProcessInfo.processInfo.systemUptime
-        if let last = lastGunPress, now - last.time < Self.triggerCoalesceWindow,
-           abs(point.x - last.point.x) < Self.triggerCoalesceRadius,
-           abs(point.y - last.point.y) < Self.triggerCoalesceRadius {
-            return
-        }
-        lastGunPress = (point, now)
+        guard selectorCoalescer.accept(point) else { return }
 
         let selected = bezel.selectedChoice == choice ? nil : choice
         bezel.setSelected(selected)
@@ -460,6 +508,15 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         bezel.setSelected(nil)
         libraryVC.setControlChoice(nil)
         flashMarquee("Panel: \(next.title)")
+    }
+
+    // MARK: - Search
+
+    /// Library > Search (⌘F) while the cabinet is in front: opens the
+    /// Spotlight-style search over the grid.
+    @objc func focusSearch(_ sender: Any?) {
+        guard isActive, !isExiting else { return }
+        searchView.present()
     }
 
     // MARK: - Launch
@@ -513,14 +570,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         bezelLoadTask = nil
         marqueeRestoreTask?.cancel()
         marqueeRestoreTask = nil
-        removeCursorObservers()
-        if let escapeMonitor {
-            NSEvent.removeMonitor(escapeMonitor)
-            self.escapeMonitor = nil
-        }
-        pollTimer?.invalidate()
-        pollTimer = nil
-        gamepad.stop()
+        releaseInputResources()
         libraryVC?.tearDown()
     }
 
@@ -545,6 +595,19 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         FallbackBezelGenerator.loadBezelImage(mameDirectory: mameDirectory)
     }
 
+    /// What a gun shot landed on.
+    private enum GunTarget {
+        /// A painted panel control.
+        case panelControl(CabinetBezelView.PanelControl)
+        /// A docked controller in the control-selector panel.
+        case selector(ControlChoice)
+        /// The painted deck, but no control: swallowed so a stray shot
+        /// cannot fall through and launch a game.
+        case deck
+        /// The library view, at `point` in its coordinates.
+        case library(point: NSPoint, hit: CabinetInputRouter.GunHit)
+    }
+
     private func handleGunTrigger(_ cursor: CursorState) {
         // A running game owns the screen: shots are gameplay, not cabinet
         // navigation. Without this every in-game trigger press resolves a
@@ -552,6 +615,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         if library.activeLaunchers.contains(where: { $0.isRunning }) {
             return
         }
+        // Shots must not launch grid games hidden behind the search.
+        guard !searchView.isOpen else { return }
         let cursor = calibrated(cursor)
         let point = NSPoint(x: cursor.x * overlay.bounds.width, y: (1 - cursor.y) * overlay.bounds.height)
         // Mouse-mode guns fire twice per press: macOS synthesizes system
@@ -560,43 +625,42 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate {
         // Coalesce triggers that land at the same spot within a press's
         // lifetime so a toggle (favourites chip, filter chip) is not
         // switched on and straight back off.
-        let now = ProcessInfo.processInfo.systemUptime
-        if let last = lastTrigger, now - last.time < Self.triggerCoalesceWindow,
-           abs(point.x - last.point.x) < Self.triggerCoalesceRadius,
-           abs(point.y - last.point.y) < Self.triggerCoalesceRadius {
-            return
-        }
-        lastTrigger = (point: point, time: now)
+        guard triggerCoalescer.accept(point) else { return }
 
         overlay.noteTrigger(cursor)
 
-        // Painted control panel deck: only its controls respond here. Shots
-        // elsewhere on the deck must never fall through and launch a game.
+        switch resolveHit(atOverlayPoint: point) {
+        case .panelControl(let control):
+            bezel.flashControl(control)
+            handlePanelControl(control)
+        case .selector(let choice):
+            handleSelectorPress(choice, at: point)
+        case .deck:
+            break
+        case .library(let inView, let hit):
+            NSLog("Mamer gun trigger: id=%@ name=%@ x=%.4f y=%.4f -> viewPoint=(%.0f, %.0f) window=%@",
+                  String(cursor.id), cursor.name, cursor.x, cursor.y, inView.x, inView.y,
+                  window.map { NSStringFromRect($0.frame) } ?? "none")
+            apply(inputRouter.action(forGunHit: hit), atPointInView: inView)
+        }
+    }
+
+    /// Finds what a shot at `point` (overlay coordinates) landed on. The
+    /// painted control panel deck owns its whole band: only its controls
+    /// respond there.
+    private func resolveHit(atOverlayPoint point: NSPoint) -> GunTarget {
         let bezelPoint = bezel.convert(point, from: overlay)
         if bezel.isPanelPoint(bezelPoint) {
             if let control = bezel.panelControl(at: bezelPoint) {
-                bezel.flashControl(control)
-                handlePanelControl(control)
-            } else if let choice = bezel.selectorHit(at: bezelPoint) {
-                handleSelectorPress(choice, at: point)
+                return .panelControl(control)
             }
-            return
+            if let choice = bezel.selectorHit(at: bezelPoint) {
+                return .selector(choice)
+            }
+            return .deck
         }
-
         let inView = overlay.convert(point, to: libraryVC.view)
-        NSLog("Mamer gun trigger: id=%@ name=%@ x=%.4f y=%.4f -> viewPoint=(%.0f, %.0f) window=%@",
-              String(cursor.id), cursor.name, cursor.x, cursor.y, inView.x, inView.y,
-              window.map { NSStringFromRect($0.frame) } ?? "none")
-        switch inputRouter.action(forGunHit: libraryVC.gunHitTarget(atPointInView: inView)) {
-        case .activateFilterChip:
-            _ = libraryVC.activateFilterChipAt(pointInView: inView)
-        case .scrollFilter(let dx):
-            _ = libraryVC.scrollFilterStrip(dx: dx, atPointInView: inView)
-        case .launch(let game):
-            launch(game)
-        default:
-            break
-        }
+        return .library(point: inView, hit: libraryVC.gunHitTarget(atPointInView: inView))
     }
 }
 

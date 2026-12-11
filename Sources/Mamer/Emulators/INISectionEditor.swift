@@ -4,6 +4,13 @@ import Foundation
 /// leaving every other line (comments, ordering, spacing) untouched.
 /// Emulator configs are user-owned files; rewriting through a parser
 /// would reorder or drop content the user cares about.
+///
+/// The document's layout survives an edit: the line ending is the one the
+/// text already uses (CRLF stays CRLF; LF, and any text with no line break
+/// yet, uses LF) and a document that does not end in a newline still does
+/// not. A file mixing both endings is written back with its first line's
+/// ending throughout. Text that is empty ends in a newline once a section
+/// has been written.
 enum INISectionEditor {
     /// The body lines of `[name]` (everything up to the next section
     /// header, trailing blank lines dropped), or nil when absent.
@@ -18,6 +25,7 @@ enum INISectionEditor {
     /// whatever follows it.
     nonisolated static func replacingSection(_ name: String, body: [String], in text: String) -> String {
         var lines = splitLines(text)
+        let layout = Layout(of: text)
         let block = ["[\(name)]"] + body
         if let range = sectionRange(name, in: lines) {
             let followedBySection = range.upperBound < lines.count
@@ -27,7 +35,32 @@ enum INISectionEditor {
             if !lines.isEmpty { lines.append("") }
             lines += block
         }
-        return lines.joined(separator: "\n") + "\n"
+        return layout.join(lines)
+    }
+
+    /// How a document separates and ends its lines.
+    private struct Layout {
+        let lineEnding: String
+        let endsWithNewline: Bool
+
+        init(of text: String) {
+            // Inspect the UTF-8 view: String treats "\r\n" as one
+            // Character, so Character-based suffix checks cannot see a
+            // bare "\n" at the end of a CRLF line.
+            let utf8 = text.utf8
+            if let newline = utf8.firstIndex(of: 0x0A),
+               newline > utf8.startIndex,
+               utf8[utf8.index(before: newline)] == 0x0D {
+                lineEnding = "\r\n"
+            } else {
+                lineEnding = "\n"
+            }
+            endsWithNewline = utf8.isEmpty || utf8.last == 0x0A
+        }
+
+        func join(_ lines: [String]) -> String {
+            lines.joined(separator: lineEnding) + (endsWithNewline ? lineEnding : "")
+        }
     }
 
     /// Index range of a section: its header line up to (not including)

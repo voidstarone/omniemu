@@ -12,8 +12,8 @@ struct ScannedMedia: Equatable, Sendable {
 
 /// Enumerates playable media in configured directories. Providers supply the
 /// extensions they understand and map the results to their own metadata.
-@MainActor
-protocol MediaScanning {
+/// Not tied to an actor: scans block on disk I/O and run off the main actor.
+protocol MediaScanning: Sendable {
     /// Returns files whose extension is in `extensions` (case-insensitive).
     /// Unreadable directories are logged with `label`/`directoryKind` and
     /// skipped. A configured directory that does not exist is treated as
@@ -51,7 +51,6 @@ extension MediaScanning {
 }
 
 /// Filesystem-backed media scanner shared by the emulator providers.
-@MainActor
 final class MediaScannerImpl: MediaScanning {
     private let fs: FileSystem
 

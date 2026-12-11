@@ -4,8 +4,10 @@ import Foundation
 /// panel controls) onto navigation actions. Pure state machine with no
 /// AppKit or controller references, so the button map, filter-mode
 /// branching, and repeat timing are unit-testable. It is the input
-/// interpreter layer above the UI: every input source funnels through it
-/// into the same semantic actions, so one physical control and another
+/// interpreter layer above the UI: every input source (gamepad, d-pad,
+/// gun hits, painted panel controls) is translated here into the same
+/// semantic `Action`s, and the window controller executes every action
+/// through one `apply(_:)`, so one physical control and another
 /// equivalent control cannot diverge.
 struct CabinetInputRouter: Sendable {
     enum Action: Equatable, Sendable {

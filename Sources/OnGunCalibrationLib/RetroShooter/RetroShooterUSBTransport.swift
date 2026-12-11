@@ -1,4 +1,5 @@
 import Foundation
+import GunIdentity
 import IOKit
 import IOKit.usb
 import IOKit.usb.IOUSBLib
@@ -36,6 +37,9 @@ public final class RetroShooterUSBTransportImpl: RetroShooterUSBTransport {
                                        0x8B, 0x45, 0x00, 0x0A, 0x27, 0x05, 0x28, 0x61)
     }
 
+    /// `service` is borrowed: the plug-in interface keeps its own reference
+    /// to the device, so the caller still owns `service` and releases it
+    /// (`IOObjectRelease`) once this initializer returns or throws.
     public init(service: io_service_t) throws {
         func index(_ key: String) -> UInt8 {
             let value = IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?
@@ -92,8 +96,10 @@ public final class RetroShooterUSBTransportImpl: RetroShooterUSBTransport {
 
 /// Finds guns in the IORegistry; no USB traffic.
 public enum RetroShooterUSBLocator {
-    public static let vendorID = 0x0483
+    public static let vendorID = PhysicalGunIdentity.vendorID
 
+    /// The gun's IOUSBHostDevice. The caller owns the returned reference
+    /// and must `IOObjectRelease` it.
     public static func service(productID: Int) throws -> io_service_t {
         let matching = IOServiceMatching("IOUSBHostDevice") as NSMutableDictionary
         matching["idVendor"] = vendorID

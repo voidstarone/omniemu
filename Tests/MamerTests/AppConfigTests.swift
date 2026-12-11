@@ -90,7 +90,8 @@ final class AppConfigTests: XCTestCase {
         }
     }
 
-    func testCustomPathsLoadAndSaveWritesToCustomSupportDirectory() throws {        try withTempPaths { fixture in
+    func testCustomPathsLoadAndSaveKeepsConfigAtBootstrapLocation() throws {
+        try withTempPaths { fixture in
             let customSupport = fixture.supportDirectory.appendingPathComponent("relocated", isDirectory: true)
             let customCache = fixture.supportDirectory.appendingPathComponent("cache", isDirectory: true)
             var json = config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
@@ -107,19 +108,47 @@ final class AppConfigTests: XCTestCase {
                 loaded.paths.downloadedArtworkDirectory.path,
                 customSupport.appendingPathComponent("artwork", isDirectory: true).path
             )
+            XCTAssertEqual(loaded.configDirectory.path, fixture.supportDirectory.path)
 
             try loaded.save()
 
-            let savedURL = customSupport.appendingPathComponent("config.plist")
-            XCTAssertTrue(FileManager.default.fileExists(atPath: savedURL.path))
-            XCTAssertTrue(
-                FileManager.default.fileExists(atPath: fixture.supportDirectory.appendingPathComponent("config.plist").path),
-                "save must write to the configured support directory, not the source location"
+            XCTAssertFalse(
+                FileManager.default.fileExists(atPath: customSupport.appendingPathComponent("config.plist").path),
+                "config.plist must stay at the bootstrap location, not follow the relocated support directory"
             )
+            let savedURL = fixture.supportDirectory.appendingPathComponent("config.plist")
             let roundTrip = try PropertyListDecoder().decode(AppConfig.self, from: Data(contentsOf: savedURL))
             XCTAssertEqual(roundTrip.paths.supportDirectory.path, customSupport.path)
             XCTAssertEqual(roundTrip.paths.cacheDirectory.path, customCache.path)
             XCTAssertEqual(roundTrip.emulators.map(\.id), ["pcsx2"])
+        }
+    }
+
+    /// Regression: relocating the support directory used to move the saved
+    /// config.plist with it, so the next launch (which only knows the
+    /// bootstrap location) read the stale file and lost every change.
+    func testRelocatingSupportDirectorySurvivesReload() throws {
+        try withTempPaths { fixture in
+            var json = config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
+            json["paths"] = [
+                "supportDirectory": fixture.supportDirectory.path,
+                "cacheDirectory": fixture.cacheDirectory.path,
+            ]
+            try writeConfig(json, to: fixture)
+            let relocated = fixture.supportDirectory
+                .deletingLastPathComponent()
+                .appendingPathComponent("Relocated", isDirectory: true)
+
+            var loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            loaded.paths.supportDirectory = relocated
+            loaded.cabinetScreenIndex = 2
+            try loaded.save()
+
+            let reloaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            XCTAssertEqual(reloaded.paths.supportDirectory.path, relocated.path)
+            XCTAssertEqual(reloaded.cabinetScreenIndex, 2)
+            XCTAssertEqual(reloaded.configDirectory.path, fixture.supportDirectory.path)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: relocated.appendingPathComponent("config.plist").path))
         }
     }
 
@@ -319,5 +348,145 @@ final class AppConfigTests: XCTestCase {
 
             XCTAssertEqual(loaded.disabledEmulatorIDs, [])
         }
+    }
+
+    // MARK: - In-memory filesystem tests
+
+    /// In-memory FileSystem that, unlike the shared FakeFS, throws when a
+    /// missing file is read and can be told to fail writes by file name.
+    private final class InMemoryFS: FileSystem, @unchecked Sendable {
+        var files: [String: Data] = [:]
+        var failingWriteNames: Set<String> = []
+
+        func fileExists(atPath path: String, isDirectory: UnsafeMutablePointer<ObjCBool>?) -> Bool {
+            isDirectory?.pointee = false
+            return files[path] != nil
+        }
+
+        func isExecutableFile(atPath path: String) -> Bool { false }
+
+        func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options: FileManager.DirectoryEnumerationOptions) throws -> [URL] { [] }
+
+        func createDirectory(at url: URL, withIntermediateDirectories createIntermediates: Bool) throws {}
+
+        func removeItem(at url: URL) throws {
+            guard files.removeValue(forKey: url.path) != nil else { throw CocoaError(.fileNoSuchFile) }
+        }
+
+        func readData(from url: URL) throws -> Data {
+            guard let data = files[url.path] else { throw CocoaError(.fileReadNoSuchFile) }
+            return data
+        }
+
+        func writeData(_ data: Data, to url: URL, options: Data.WritingOptions) throws {
+            if failingWriteNames.contains(url.lastPathComponent) {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+            files[url.path] = data
+        }
+    }
+
+    private let memoryPaths = AppPaths(
+        supportDirectory: URL(fileURLWithPath: "/memfs/Support", isDirectory: true),
+        cacheDirectory: URL(fileURLWithPath: "/memfs/Cache", isDirectory: true)
+    )
+
+    private func plistData(_ object: [String: Any]) throws -> Data {
+        try PropertyListSerialization.data(fromPropertyList: object, format: .xml, options: 0)
+    }
+
+    func testLegacyJSONIsKeptWhenMigratedSaveFails() throws {
+        let fs = InMemoryFS()
+        let legacyPath = "/memfs/Support/config.json"
+        fs.files[legacyPath] = try JSONSerialization.data(
+            withJSONObject: config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
+        )
+        fs.failingWriteNames = ["config.plist"]
+
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+
+        XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"], "the migrated settings still drive this session")
+        XCTAssertNotNil(fs.files[legacyPath], "the legacy file is the only persisted copy and must survive a failed save")
+        XCTAssertNil(fs.files["/memfs/Support/config.plist"])
+    }
+
+    func testLegacyJSONIsRemovedAfterSuccessfulMigratedSave() throws {
+        let fs = InMemoryFS()
+        let legacyPath = "/memfs/Support/config.json"
+        fs.files[legacyPath] = try JSONSerialization.data(
+            withJSONObject: config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
+        )
+
+        _ = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+
+        XCTAssertNil(fs.files[legacyPath])
+        XCTAssertNotNil(fs.files["/memfs/Support/config.plist"])
+    }
+
+    func testMistypedScalarFallsBackToDefaultWithoutResettingConfig() throws {
+        let fs = InMemoryFS()
+        var object = config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
+        object["cabinetScreenIndex"] = "not a number"
+        object["downloadArtwork"] = "maybe"
+        object["gunCalibration"] = "broken"
+        object["disabledEmulatorIDs"] = ["duckstation"]
+        fs.files["/memfs/Support/config.plist"] = try plistData(object)
+
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+
+        XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"], "one damaged key must not reset the whole config")
+        XCTAssertEqual(loaded.disabledEmulatorIDs, ["duckstation"])
+        XCTAssertEqual(loaded.cabinetScreenIndex, 0)
+        XCTAssertTrue(loaded.downloadArtwork)
+        XCTAssertNil(loaded.gunCalibration)
+        XCTAssertFalse(
+            fs.files.keys.contains { $0.contains(".corrupt-") },
+            "a config with one damaged key must not be quarantined"
+        )
+    }
+
+    func testPartialSindenAndCalibrationSectionsDecodeWithDefaults() throws {
+        let fs = InMemoryFS()
+        var object = config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
+        object["sindenBorder"] = ["enabled": false]
+        object["gunCalibration"] = ["1": ["xMin": 100.0, "xMax": 4000.0, "fitted": true]]
+        fs.files["/memfs/Support/config.plist"] = try plistData(object)
+
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+
+        XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"])
+        let sinden = try XCTUnwrap(loaded.sindenBorder, "a partial section must not be discarded")
+        XCTAssertFalse(sinden.enabled)
+        XCTAssertEqual(sinden.borderThickness, SindenBorderConfig().borderThickness)
+        XCTAssertEqual(
+            loaded.gunCalibration,
+            [1: GunCalibrationConfig(xMin: 100, xMax: 4000, yMin: 0, yMax: 4095, fitted: true)]
+        )
+    }
+
+    func testFirstRunDefaultsUseInjectedDetectors() {
+        let fs = InMemoryFS()
+        let mame = EmulatorConfig(id: "mame", displayName: "MAME", executable: "/fake/mame")
+        let duck = EmulatorConfig(id: "duckstation", displayName: "DuckStation", executable: "/fake/duckstation-qt")
+
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [duck] }, detectMAME: { _ in mame })
+
+        XCTAssertEqual(loaded.emulators.map(\.id), ["mame", "duckstation"], "defaults must come from the injected detectors")
+        XCTAssertFalse(loaded.setupCompleted)
+        XCTAssertNotNil(fs.files["/memfs/Support/config.plist"], "fresh defaults are written to the load location")
+    }
+
+    func testMakeDefaultUsesInjectedDetectors() {
+        let mame = EmulatorConfig(id: "mame", displayName: "MAME", executable: "/fake/mame")
+
+        let defaults = AppConfig.makeDefault(
+            fs: InMemoryFS(),
+            paths: memoryPaths,
+            detectEmulators: { _ in [] },
+            detectMAME: { _ in mame }
+        )
+
+        XCTAssertEqual(defaults.emulators.map(\.id), ["mame"])
+        XCTAssertEqual(defaults.configDirectory.path, memoryPaths.supportDirectory.path)
     }
 }

@@ -42,65 +42,58 @@ final class DuckStationGunConfigTests: XCTestCase {
         XCTAssertTrue(text.contains("Trigger = \(gun2)/Button0"))
     }
 
-    private func makeWriter(directory: URL) -> DuckStationGunConfigWriter {
-        DuckStationGunConfigWriter(settingsDirectory: directory)
+    /// DuckStation's per-game settings folder, inside the in-memory filesystem.
+    private let directory = URL(fileURLWithPath: "/duckstation/gamesettings", isDirectory: true)
+
+    private func makeWriter(fs: FakeFS) -> DuckStationGunConfigWriter {
+        DuckStationGunConfigWriter(settingsDirectory: directory, fileSystem: fs)
     }
 
     private func makeGame(serial: String?) -> GameDefinition {
-        GameDefinition(
+        .fixture(
             shortName: "pointblank",
             title: "Point Blank",
-            year: nil,
-            publisher: nil,
+            emulatorID: "duckstation",
             systemKey: "duckstation:psx",
             systemTitle: "PlayStation",
-            emulatorID: "duckstation",
-            mediaURL: URL(fileURLWithPath: "/tmp/Point Blank (USA).chd"),
+            mediaPath: "/tmp/Point Blank (USA).chd",
             serial: serial
         )
     }
 
     func testWriteCreatesManagedFileAndDeleteRemovesIt() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-
-        let writer = makeWriter(directory: directory)
+        let fs = FakeFS()
+        let writer = makeWriter(fs: fs)
         let file = directory.appendingPathComponent("SLUS-00481.ini")
 
         writer.write(for: makeGame(serial: "slus-00481"), lightGuns: true)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
-        let written = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(fs.fileExists(atPath: file.path))
+        let written = try XCTUnwrap(fs.string(atPath: file.path))
         XCTAssertTrue(written.contains(DuckStationGunConfigWriter.managedMarker))
 
         writer.write(for: makeGame(serial: "slus-00481"), lightGuns: false)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(fs.fileExists(atPath: file.path))
     }
 
     func testUnmanagedFileIsNeverOverwrittenOrDeleted() throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
-        let writer = makeWriter(directory: directory)
+        let fs = FakeFS()
+        fs.addDir(directory.path)
+        let writer = makeWriter(fs: fs)
         let file = directory.appendingPathComponent("SLUS-00481.ini")
-        try Data("[GPU]\nRenderer = Vulkan\n".utf8).write(to: file)
+        fs.write(file.path, "[GPU]\nRenderer = Vulkan\n")
 
         writer.write(for: makeGame(serial: "SLUS-00481"), lightGuns: true)
-        let afterGunWrite = try String(contentsOf: file, encoding: .utf8)
+        let afterGunWrite = try XCTUnwrap(fs.string(atPath: file.path))
         XCTAssertEqual(afterGunWrite, "[GPU]\nRenderer = Vulkan\n")
 
         writer.write(for: makeGame(serial: "SLUS-00481"), lightGuns: false)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(fs.fileExists(atPath: file.path))
     }
 
     func testWriteWithoutSerialDoesNothing() {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let fs = FakeFS()
 
-        makeWriter(directory: directory).write(for: makeGame(serial: nil), lightGuns: true)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        makeWriter(fs: fs).write(for: makeGame(serial: nil), lightGuns: true)
+        XCTAssertFalse(fs.fileExists(atPath: directory.path))
     }
 }

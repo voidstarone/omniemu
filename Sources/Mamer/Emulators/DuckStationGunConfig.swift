@@ -13,13 +13,17 @@ import Foundation
 /// Files are marked with a comment line; the writer only overwrites or
 /// deletes files it manages, so hand-made per-game settings DuckStation
 /// itself wrote are never clobbered.
-final class DuckStationGunConfigWriter {
-    /// First line of every file this type writes; presence decides whether
-    /// the file is managed (safe to replace or remove).
+final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
+    /// Marker line of every file this type writes. It is written as the
+    /// first line, but a file counts as managed (safe to replace or
+    /// remove) when the marker appears anywhere in it: the check has
+    /// always been containment, and narrowing it to the first line would
+    /// change which files already on disk are recognised.
     static let managedMarker = "# Managed by Mamer (DuckStation gun bindings) - do not edit."
 
     private let settingsDirectory: URL
     private let fileSystem: FileSystem
+    private let reader: EmulatorConfigFileReader
 
     init(
         settingsDirectory: URL = DuckStationGunConfigWriter.defaultSettingsDirectory(),
@@ -27,13 +31,22 @@ final class DuckStationGunConfigWriter {
     ) {
         self.settingsDirectory = settingsDirectory
         self.fileSystem = fileSystem
+        self.reader = EmulatorConfigFileReader(fileSystem: fileSystem)
     }
 
     /// DuckStation reads per-game settings from `<serial>.ini` inside
     /// `~/Library/Application Support/DuckStation/gamesettings`.
-    nonisolated static func defaultSettingsDirectory() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
+    nonisolated static func defaultSettingsDirectory(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL {
+        home
             .appendingPathComponent("Library/Application Support/DuckStation/gamesettings", isDirectory: true)
+    }
+
+    /// DuckStation reads `<serial>.ini` on boot, so the file is written
+    /// (or removed) before every launch.
+    func prepareForLaunch(of game: GameDefinition, lightGuns: Bool) {
+        write(for: game, lightGuns: lightGuns)
     }
 
     /// Enables GunCon on both ports before a light-gun launch, and removes
@@ -47,13 +60,13 @@ final class DuckStationGunConfigWriter {
         let url = settingsDirectory.appendingPathComponent("\(serial).ini")
 
         if !lightGuns {
-            if Self.isManaged(fileSystem: fileSystem, url: url) {
+            if isManaged(url) {
                 try? fileSystem.removeItem(at: url)
             }
             return
         }
 
-        if fileSystem.fileExists(atPath: url.path), !Self.isManaged(fileSystem: fileSystem, url: url) {
+        if fileSystem.fileExists(atPath: url.path), !isManaged(url) {
             NSLog("Mamer DuckStation: %@ exists and is not Mamer-managed, leaving it alone", url.lastPathComponent)
             return
         }
@@ -67,43 +80,42 @@ final class DuckStationGunConfigWriter {
         }
     }
 
-    private static func isManaged(fileSystem: FileSystem, url: URL) -> Bool {
-        guard let data = try? fileSystem.readData(from: url),
-              let text = String(data: data, encoding: .utf8) else { return false }
-        return text.contains(managedMarker)
+    /// True when the file is readable UTF-8 text carrying the marker.
+    /// Missing, unreadable and undecodable files are all "not managed":
+    /// they are never replaced or removed.
+    private func isManaged(_ url: URL) -> Bool {
+        reader.read(url).text?.contains(Self.managedMarker) ?? false
     }
 
-    /// The complete settings file: both ports as GunCon, bound to the
-    /// virtual sticks. Trigger = gun trigger, A = side/pedal, B = magazine,
-    /// Shoot Offscreen = the reload key (games reload by shooting away from
-    /// the screen). Axes: stick X/Y are absolute, so the half-axis bindings
-    /// track 1:1. Gun 1 is slot 1, gun 2 slot 2.
-    nonisolated static var iniText: String {
-        let gun1 = GunSDLIdentity.stickGuid(slot: 1)
-        let gun2 = GunSDLIdentity.stickGuid(slot: 2)
-        return """
-        \(managedMarker)
-        [Pad1]
-        Type = GunCon
-        Trigger = SDL-\(gun1)/Button0
-        A = SDL-\(gun1)/Button1
-        B = SDL-\(gun1)/Button2
-        ShootOffscreen = SDL-\(gun1)/Button3
-        RelativeLeft = SDL-\(gun1)/-Axis0
-        RelativeRight = SDL-\(gun1)/+Axis0
-        RelativeUp = SDL-\(gun1)/-Axis1
-        RelativeDown = SDL-\(gun1)/+Axis1
+    /// GunCon buttons on a virtual stick, in the order they are written.
+    /// Trigger = gun trigger, A = side/pedal, B = magazine, Shoot
+    /// Offscreen = the reload key (games reload by shooting away from the
+    /// screen).
+    nonisolated static let buttonBindings: [(name: String, button: GunPadButton)] = [
+        ("Trigger", .faceSouth),
+        ("A", .faceEast),
+        ("B", .faceWest),
+        ("ShootOffscreen", .faceNorth),
+    ]
 
-        [Pad2]
-        Type = GunCon
-        Trigger = SDL-\(gun2)/Button0
-        A = SDL-\(gun2)/Button1
-        B = SDL-\(gun2)/Button2
-        ShootOffscreen = SDL-\(gun2)/Button3
-        RelativeLeft = SDL-\(gun2)/-Axis0
-        RelativeRight = SDL-\(gun2)/+Axis0
-        RelativeUp = SDL-\(gun2)/-Axis1
-        RelativeDown = SDL-\(gun2)/+Axis1
-        """
+    /// Controller ports DuckStation exposes; pad N is played by gun slot N.
+    nonisolated static let ports = 1...2
+
+    /// One `[PadN]` section: GunCon bound to a slot's virtual stick by its
+    /// SDL GUID, raw buttons and raw axes. Stick X/Y are absolute, so the
+    /// half-axis bindings track 1:1.
+    nonisolated static func padSection(slot: Int) -> [String] {
+        let device = "SDL-\(GunSDLIdentity.stickGuid(slot: slot))"
+        return ["[Pad\(slot)]", "Type = GunCon"]
+            + buttonBindings.map { "\($0.name) = \(device)/Button\($0.button.rawButton)" }
+            + GunConBindings.aim.map { "\($0.name) = \(device)/\($0.sign)Axis\($0.axis.rawAxis)" }
+    }
+
+    /// The complete settings file: the marker, then both ports as GunCon
+    /// bound to the virtual sticks (gun 1 is slot 1, gun 2 slot 2), one
+    /// blank line between the sections and no trailing newline.
+    nonisolated static var iniText: String {
+        let sections = ports.map { padSection(slot: $0).joined(separator: "\n") }
+        return managedMarker + "\n" + sections.joined(separator: "\n\n")
     }
 }

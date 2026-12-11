@@ -59,28 +59,34 @@ final class FilterSidebarView: NSView {
     private var sections: [FilterFacet] = []
 
     /// Checked option ids per facet, preserved across reloads.
-    private var checked: [FilterFacet.Name: Set<String>] = [:]
+    private var selection = FilterSidebarSelection()
 
     /// Called when the effective filter changes (search, favorites, or any
     /// checkbox).
     var onFilterChange: (() -> Void)?
 
-    var searchText: String { searchField.stringValue }
-
-    /// The filter composed from the current checkbox states.
-    var filter: FilterState {
-        var state = FilterState()
-        state.favoritesOnly = favoritesCheckbox.state == .on
-        state.consoles = checked[.console] ?? []
-        state.genres = checked[.genre] ?? []
-        state.controllers = Set((checked[.controller] ?? []).compactMap(ControllerKind.init(rawValue:)))
-        state.decades = checked[.decade] ?? []
-        return state
+    /// The complete filter the sidebar currently expresses: search text,
+    /// favorites toggle and every facet's checked options.
+    var currentFilter: FilterState {
+        selection.filter(
+            favoritesOnly: favoritesCheckbox.state == .on,
+            search: searchField.stringValue
+        )
     }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         build()
+    }
+
+    /// Focuses the search field and selects its text, so typing replaces
+    /// the current search.
+    func focusSearch() {
+        guard let window else { return }
+        window.makeKeyAndOrderFront(nil)
+        if window.makeFirstResponder(searchField) {
+            searchField.selectText(nil)
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -148,10 +154,7 @@ final class FilterSidebarView: NSView {
     /// that is still offered checked.
     func reload(facets: [FilterFacet]) {
         sections = facets
-        for facet in facets {
-            let offered = Set(facet.options.map(\.id))
-            checked[facet.name] = checked[facet.name]?.intersection(offered) ?? []
-        }
+        selection.retainOffered(in: facets)
 
         for view in contentStack.arrangedSubviews {
             contentStack.removeArrangedSubview(view)
@@ -170,12 +173,14 @@ final class FilterSidebarView: NSView {
                 let row = FilterCheckboxRow()
                 row.configure(
                     title: option.title,
-                    checked: checked[facet.name]?.contains(option.id) == true,
+                    checked: selection.isChecked(option.id, in: facet.name),
                     count: option.count
                 )
                 row.button.target = self
                 row.button.action = #selector(checkboxToggled(_:))
-                row.button.identifier = NSUserInterfaceItemIdentifier("\(facet.name.rawValue)|\(option.id)")
+                row.button.identifier = NSUserInterfaceItemIdentifier(
+                    FilterSidebarSelection.identifier(facet: facet.name, optionID: option.id)
+                )
                 contentStack.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
             }
@@ -198,16 +203,9 @@ final class FilterSidebarView: NSView {
     }
 
     @objc private func checkboxToggled(_ sender: NSButton) {
-        guard let identifier = sender.identifier?.rawValue else { return }
-        let parts = identifier.split(separator: "|", maxSplits: 1).map(String.init)
-        guard parts.count == 2, let facet = FilterFacet.Name(rawValue: parts[0]) else { return }
-        var selected = checked[facet] ?? []
-        if sender.state == .on {
-            selected.insert(parts[1])
-        } else {
-            selected.remove(parts[1])
-        }
-        checked[facet] = selected
+        guard let identifier = sender.identifier?.rawValue,
+              let option = FilterSidebarSelection.parse(identifier: identifier) else { return }
+        selection.setChecked(sender.state == .on, optionID: option.optionID, in: option.facet)
         onFilterChange?()
     }
 }

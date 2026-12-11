@@ -10,6 +10,12 @@ import SQLite3
 final class DuckStationGameDB {
     private let candidates: [URL]
     private var yamlSerialBySaveName: [String: String]?
+    /// The games.db connection, opened on first use and kept for every
+    /// later lookup (one query per scanned game). `.some(nil)` records
+    /// that no candidate was usable, so a missing database is probed once,
+    /// not once per game. The connection closes when this object, and so
+    /// the last reference to it, goes away.
+    private var cachedConnection: GenreConnection??
 
     init(candidates: [URL]) {
         self.candidates = candidates
@@ -17,7 +23,10 @@ final class DuckStationGameDB {
 
     /// Candidates derived from a configured emulator executable, covering
     /// both app-bundle and directory installs.
-    nonisolated static func standardCandidates(executable: String) -> [URL] {
+    nonisolated static func standardCandidates(
+        executable: String,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> [URL] {
         let binary = URL(fileURLWithPath: executable)
         let dir = binary.deletingLastPathComponent()
         var candidates = [
@@ -29,7 +38,6 @@ final class DuckStationGameDB {
             // to the other bundle resources instead.
             dir.appendingPathComponent("../Resources/gamedb.yaml"),
         ]
-        let home = FileManager.default.homeDirectoryForCurrentUser
         candidates.append(home.appendingPathComponent("Library/Application Support/DuckStation/database/games.db"))
         return candidates.map { $0.standardizedFileURL }
     }
@@ -50,15 +58,25 @@ final class DuckStationGameDB {
             return serial
         }
         // No region in the file name: "Point Blank" prefix-matches
-        // "Point Blank (USA)" but not "Point Blank 2 (USA)".
-        for (name, serial) in index where name.hasPrefix(folded + " ") {
-            return serial
-        }
-        return nil
+        // "Point Blank (USA)" but not "Point Blank 2 (USA)". Dictionary
+        // order is random per process, so a title that prefix-matches
+        // several different discs (US and PAL releases) has no stable
+        // answer: only a single distinct serial counts as a match.
+        return Self.uniquePrefixMatch(for: folded, in: index)
+    }
+
+    /// The one serial whose folded saveName starts with `folded` plus a
+    /// space, or nil when none or several distinct serials match.
+    nonisolated static func uniquePrefixMatch(for folded: String, in index: [String: String]) -> String? {
+        let prefix = folded + " "
+        let serials = Set(index.lazy.filter { $0.key.hasPrefix(prefix) }.map(\.value))
+        return serials.count == 1 ? serials.first : nil
     }
 
     nonisolated private static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        // No locale: titles must fold the same way on every machine (a
+        // Turkish locale would otherwise treat "I" differently).
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .trimmingCharacters(in: .whitespaces)
     }
 
@@ -131,50 +149,90 @@ final class DuckStationGameDB {
     /// wins; title matching is case-insensitive, exact first then prefix
     /// (GameDB titles carry region suffixes like " (USA)").
     func genre(serial: String?, title: String?) -> String? {
-        guard let db = openDatabase() else { return nil }
-        defer { sqlite3_close(db) }
-
         let serialValue = serial?.uppercased() ?? ""
         let titleValue = title ?? ""
         guard !serialValue.isEmpty || !titleValue.isEmpty else { return nil }
+        return connection()?.genre(serial: serialValue, title: titleValue)
+    }
 
-        let sql = """
-            SELECT genre FROM games
-            WHERE code = ?1 OR lower(title) = lower(?2) OR lower(title) LIKE lower(?2) || '%'
-            ORDER BY CASE WHEN code = ?1 THEN 0 WHEN lower(title) = lower(?2) THEN 1 ELSE 2 END
-            LIMIT 1
-            """
-        var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
-        defer { sqlite3_finalize(statement) }
+    private func connection() -> GenreConnection? {
+        if let cached = cachedConnection {
+            return cached
+        }
+        let opened = GenreConnection.open(candidates: candidates)
+        cachedConnection = .some(opened)
+        return opened
+    }
+}
 
-        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-        sqlite3_bind_text(statement, 1, serialValue, -1, transient)
-        sqlite3_bind_text(statement, 2, titleValue, -1, transient)
-        guard sqlite3_step(statement) == SQLITE_ROW,
-              let text = sqlite3_column_text(statement, 0) else { return nil }
-        let genre = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
-        return genre.isEmpty ? nil : genre
+/// One open read-only games.db, with the genre query prepared once.
+/// Owns the sqlite handles and releases them in `deinit`.
+private final class GenreConnection {
+    private static let genreSQL = """
+        SELECT genre FROM games
+        WHERE code = ?1 OR lower(title) = lower(?2) OR lower(title) LIKE lower(?2) || '%'
+        ORDER BY CASE WHEN code = ?1 THEN 0 WHEN lower(title) = lower(?2) THEN 1 ELSE 2 END
+        LIMIT 1
+        """
+
+    private let db: OpaquePointer
+    private var statement: OpaquePointer?
+
+    private init(db: OpaquePointer) {
+        self.db = db
+    }
+
+    deinit {
+        sqlite3_finalize(statement)
+        sqlite3_close(db)
     }
 
     /// Opens the first candidate database that has a `genre` column, so a
     /// schema drift in a newer DuckStation degrades to nil instead of a
     /// query error. sqlite3_open_v2 with SQLITE_OPEN_READONLY on a
     /// directory returns an error, which skips bad candidates safely.
-    private func openDatabase() -> OpaquePointer? {
+    static func open(candidates: [URL]) -> GenreConnection? {
         for candidate in candidates {
             var db: OpaquePointer?
             let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
-            guard sqlite3_open_v2(candidate.path, &db, flags, nil) == SQLITE_OK, let db else { continue }
+            guard sqlite3_open_v2(candidate.path, &db, flags, nil) == SQLITE_OK, let db else {
+                // SQLite allocates a handle even when the open fails; it
+                // must still be closed (closing nil is a harmless no-op).
+                sqlite3_close(db)
+                continue
+            }
             if hasGenreColumn(db) {
-                return db
+                return GenreConnection(db: db)
             }
             sqlite3_close(db)
         }
         return nil
     }
 
-    private func hasGenreColumn(_ db: OpaquePointer) -> Bool {
+    func genre(serial: String, title: String) -> String? {
+        guard let statement = preparedStatement() else { return nil }
+        sqlite3_reset(statement)
+        sqlite3_clear_bindings(statement)
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        sqlite3_bind_text(statement, 1, serial, -1, transient)
+        sqlite3_bind_text(statement, 2, title, -1, transient)
+        guard sqlite3_step(statement) == SQLITE_ROW,
+              let text = sqlite3_column_text(statement, 0) else { return nil }
+        let genre = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
+        return genre.isEmpty ? nil : genre
+    }
+
+    private func preparedStatement() -> OpaquePointer? {
+        if statement == nil {
+            guard sqlite3_prepare_v2(db, Self.genreSQL, -1, &statement, nil) == SQLITE_OK else {
+                statement = nil
+                return nil
+            }
+        }
+        return statement
+    }
+
+    private static func hasGenreColumn(_ db: OpaquePointer) -> Bool {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, "PRAGMA table_info(games)", -1, &statement, nil) == SQLITE_OK else {
             return false

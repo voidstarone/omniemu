@@ -1,24 +1,6 @@
 import XCTest
 @testable import mamer
 
-/// Captures bytes instead of touching hardware.
-private final class FakeSerialPort: SerialPortWriting {
-    private(set) var openedWith: (path: String, baud: Int)?
-    private(set) var writes: [[UInt8]] = []
-    private(set) var closed = false
-    var failOpen = false
-
-    func open(path: String, baud: Int) throws {
-        if failOpen {
-            throw RecoilError.serialOpenFailed(path: path, errno: 5)
-        }
-        openedWith = (path, baud)
-    }
-
-    func write(_ bytes: [UInt8]) throws { writes.append(bytes) }
-    func close() { closed = true }
-}
-
 /// One serial instance per `make()` call, like the real POSIXSerialPort.
 private final class SerialFactory {
     var failOpen = false
@@ -36,6 +18,28 @@ private final class SerialFactory {
     func port(path: String) -> FakeSerialPort {
         ports.first { $0.openedWith?.path == path }!
     }
+}
+
+/// Serial port whose writes of chosen commands throw, so best-effort
+/// paths (closing) can be checked.
+private final class CommandRejectingSerialPort: SerialPortWriting {
+    private struct WriteRejected: Error {}
+    let rejected: Set<[UInt8]>
+    private(set) var writes: [[UInt8]] = []
+    private(set) var closed = false
+
+    init(rejecting rejected: Set<[UInt8]>) {
+        self.rejected = rejected
+    }
+
+    func open(path: String, baud: Int) throws {}
+
+    func write(_ bytes: [UInt8]) throws {
+        guard !rejected.contains(bytes) else { throw WriteRejected() }
+        writes.append(bytes)
+    }
+
+    func close() { closed = true }
 }
 
 private final class FakePortScanner: PortScanning {
@@ -100,6 +104,7 @@ final class GunSerialControllerTests: XCTestCase {
         let port = try XCTUnwrap(factory.ports.first)
         XCTAssertEqual(port.openedWith?.path, "/dev/cu.a")
         XCTAssertEqual(port.openedWith?.baud, 115200)
+        XCTAssertEqual(port.openedWith?.baud, RS3ReaperDriver.serialBaudRate)
         XCTAssertEqual(port.writes, [Array("ZS".utf8), Array("Z1".utf8)])
     }
 
@@ -108,6 +113,21 @@ final class GunSerialControllerTests: XCTestCase {
             Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1),
             Self.reaperPort("/dev/cu.b", pid: 0x5751, location: 2),
         ], playerForPID: { $0 == 0x5750 ? 2 : nil })
+        attach(pid: 0x5750, location: 1)
+        attach(pid: 0x5751, location: 2, id: 2)
+
+        XCTAssertEqual(factory.port(path: "/dev/cu.a").writes, [Array("ZS".utf8), Array("Z2".utf8)])
+        XCTAssertEqual(factory.port(path: "/dev/cu.b").writes, [Array("ZS".utf8), Array("Z1".utf8)])
+    }
+
+    /// Regression: a gun with no persisted player earlier in scan order
+    /// used to take player 1 positionally and bump the gun persisted as
+    /// player 1 to player 2.
+    func testPersistedPlayerBeatsEarlierUnidentifiedGun() throws {
+        makeController(ports: [
+            Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1),
+            Self.reaperPort("/dev/cu.b", pid: 0x5751, location: 2),
+        ], playerForPID: { $0 == 0x5751 ? 1 : nil })
         attach(pid: 0x5750, location: 1)
         attach(pid: 0x5751, location: 2, id: 2)
 
@@ -275,6 +295,52 @@ final class GunSerialControllerTests: XCTestCase {
         XCTAssertEqual(factory.ports.count, 2)
     }
 
+    /// Regression: suspension was one shared flag, so the first owner to
+    /// resume reopened the ports under an owner still using them.
+    func testResumeForOneOwnerKeepsPortsClosedWhileAnotherHoldsThem() throws {
+        makeController(ports: [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)])
+        attach(pid: 0x5750, location: 1, player: 1)
+
+        controller.suspend(for: "game launch")
+        controller.suspend(for: "MAME session armed")
+        controller.resume(for: "MAME session armed")
+        flush()
+        // The game still owns the ports: nothing was reopened.
+        XCTAssertEqual(factory.ports.count, 1)
+
+        controller.resume(for: "game launch")
+        flush()
+        XCTAssertEqual(factory.ports.count, 2)
+        XCTAssertEqual(factory.ports.last?.writes, [Array("ZS".utf8), Array("Z1".utf8)])
+    }
+
+    func testSuspendTwiceForOneOwnerIsASingleHold() throws {
+        makeController(ports: [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)])
+        attach(pid: 0x5750, location: 1, player: 1)
+
+        controller.suspend(for: "MAME session armed")
+        controller.suspend(for: "MAME session armed")
+        controller.resume(for: "MAME session armed")
+        flush()
+
+        XCTAssertEqual(factory.ports.count, 2)
+    }
+
+    func testResumeForOwnerThatHoldsNothingChangesNothing() throws {
+        makeController(ports: [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)])
+        attach(pid: 0x5750, location: 1, player: 1)
+
+        controller.resume(for: "MAME session armed")
+        flush()
+        XCTAssertEqual(factory.ports.count, 1)
+
+        controller.suspend(for: "game launch")
+        controller.resume(for: "MAME session armed")
+        flush()
+        XCTAssertEqual(factory.ports.count, 1)
+        XCTAssertTrue(factory.port(path: "/dev/cu.a").closed)
+    }
+
     func testShutdownLeavesGunInSelfControl() throws {
         makeController(ports: [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)])
         attach(pid: 0x5750, location: 1, player: 1)
@@ -285,5 +351,54 @@ final class GunSerialControllerTests: XCTestCase {
         let port = factory.port(path: "/dev/cu.a")
         XCTAssertTrue(port.closed)
         XCTAssertEqual(port.writes.last, Array("ZX".utf8))
+    }
+
+    // MARK: - Flashing mode while suspended, close failures
+
+    /// The player window can elapse while a game holds the ports: nothing
+    /// is written then, and the resume opens straight into fire lights.
+    func testPlayerWindowElapsingWhileSuspendedResumesIntoFireLights() throws {
+        makeController(ports: [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)])
+        attach(pid: 0x5750, location: 1, player: 1)
+        controller.suspend(for: "game launch")
+        flush()
+        let first = factory.port(path: "/dev/cu.a")
+        let writesWhileSuspended = first.writes
+
+        controller.enterFlashingMode()
+        flush()
+        XCTAssertEqual(first.writes, writesWhileSuspended)
+
+        controller.resume(for: "game launch")
+        flush()
+        XCTAssertEqual(factory.ports.last?.writes, [Array("ZS".utf8), Array("ZR".utf8)])
+    }
+
+    /// Entering the mode twice sends ZR once.
+    func testEnteringFlashingModeTwiceWritesOnce() throws {
+        makeController(ports: [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)])
+        attach(pid: 0x5750, location: 1, player: 1)
+        controller.enterFlashingMode()
+        controller.enterFlashingMode()
+        flush()
+        XCTAssertEqual(factory.port(path: "/dev/cu.a").writes.filter { $0 == Array("ZR".utf8) }.count, 1)
+    }
+
+    /// A gun that rejects the exit command still has its port closed, and
+    /// the failure is logged instead of swallowed.
+    func testCloseLogsRejectedExitAndStillCloses() throws {
+        let port = CommandRejectingSerialPort(rejecting: [Array("ZX".utf8)])
+        let scanner = FakePortScanner()
+        scanner.ports = [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)]
+        controller = GunSerialController(scanner: scanner, makeSerial: { port }, queue: queue,
+                                         log: { self.logs.append($0) })
+        attach(pid: 0x5750, location: 1, player: 1)
+
+        controller.shutdown()
+        flush()
+
+        XCTAssertTrue(port.closed)
+        XCTAssertTrue(logs.contains { $0.contains("/dev/cu.a") && $0.contains("failed") })
+        XCTAssertTrue(logs.contains("GunLED: closed /dev/cu.a"))
     }
 }

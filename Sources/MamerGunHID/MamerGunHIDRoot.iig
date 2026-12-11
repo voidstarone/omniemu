@@ -4,9 +4,12 @@
 #include <DriverKit/IOService.iig>
 
 /// Root service of the MamerGunHID system extension. Matched against
-/// IOUserResources so it starts as soon as the dext is activated; hosts
-/// the process-wide gun registry that pairs each physical gun with its
-/// virtual device pair.
+/// IOUserResources so it starts as soon as the dext is activated, and
+/// pins the classes that are only referenced from personalities. The
+/// process-wide gun registry (slot per physical gun, its virtual
+/// devices and aim calibration) is plain lock-guarded C++ state in
+/// MamerGunHIDRoot.cpp, shared by all services in the dext process; it
+/// is not owned by this service instance.
 class MamerGunHIDRoot : public IOService
 {
 public:
