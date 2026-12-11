@@ -28,6 +28,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let toggleSindenMode: Selector
         let rescanLibrary: Selector
         let fetchMetadata: Selector
+        let fetchAllMetadata: Selector
     }
 
     private var recoilStatusItem: NSMenuItem?
@@ -98,10 +99,18 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let rescanItem = NSMenuItem(title: "Rescan Library", action: actions.rescanLibrary, keyEquivalent: "r")
         rescanItem.target = actions.target
         libraryMenu.addItem(rescanItem)
+        // Holding Shift swaps in the alternate: an alternate item must
+        // share the key equivalent and add a modifier, so the base item
+        // cannot itself use Shift (and Command-M is Minimize).
         let fetchItem = NSMenuItem(title: "Fetch Metadata", action: actions.fetchMetadata, keyEquivalent: "m")
-        fetchItem.keyEquivalentModifierMask = [.command, .shift]
+        fetchItem.keyEquivalentModifierMask = [.command, .control]
         fetchItem.target = actions.target
         libraryMenu.addItem(fetchItem)
+        let fetchAllItem = NSMenuItem(title: "Fetch All Metadata", action: actions.fetchAllMetadata, keyEquivalent: "m")
+        fetchAllItem.keyEquivalentModifierMask = [.command, .control, .shift]
+        fetchAllItem.isAlternate = true
+        fetchAllItem.target = actions.target
+        libraryMenu.addItem(fetchAllItem)
         return libraryMenu
     }
 

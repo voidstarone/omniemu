@@ -59,7 +59,13 @@ actor GameInfoFetcher {
     /// `reportsProgress` tells `progress` about it, for a refresh queued
     /// there.
     func refresh(_ request: InfoRequest, reportsProgress: Bool = false) {
-        enqueue([request], force: true, reportsProgress: reportsProgress)
+        refresh([request], reportsProgress: reportsProgress)
+    }
+
+    /// Asks again about several games in one run, so their answers are
+    /// delivered in batches rather than one library reload per game.
+    func refresh(_ requests: [InfoRequest], reportsProgress: Bool = false) {
+        enqueue(requests, force: true, reportsProgress: reportsProgress)
     }
 
     /// Lets the next `fetchMissing` retry lookups that failed this session.

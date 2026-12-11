@@ -42,7 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showPreferences: #selector(showPreferences(_:)),
             toggleSindenMode: #selector(toggleSindenBorder(_:)),
             rescanLibrary: #selector(rescanLibrary(_:)),
-            fetchMetadata: #selector(fetchMetadata(_:))
+            fetchMetadata: #selector(fetchMetadata(_:)),
+            fetchAllMetadata: #selector(fetchAllMetadata(_:))
         ))
 
         let config = AppConfig.load()
@@ -338,12 +339,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services?.library.scan()
     }
 
-    /// Library menu: asks the metadata sources about every game that is
-    /// still missing artwork or details, including the ones they had
-    /// nothing for earlier. Works with automatic downloads switched off.
+    /// Library menu: asks the metadata sources about the games still
+    /// missing a match or an image, including the ones they had nothing
+    /// for earlier. Works with automatic downloads switched off.
     @objc private func fetchMetadata(_ sender: Any?) {
         guard let services else { return }
-        services.metadata.fetchMissing(for: services.library.entries, retryingFailures: true)
+        services.metadata.fetchIncomplete(for: services.library.entries)
+    }
+
+    /// Library menu with Shift held: asks again about every game,
+    /// replacing downloaded artwork and details.
+    @objc private func fetchAllMetadata(_ sender: Any?) {
+        guard let services else { return }
+        services.metadata.fetchAll(for: services.library.entries)
     }
 
     // MARK: - Sinden mode
@@ -390,7 +398,7 @@ extension AppDelegate: NSMenuItemValidation {
     /// Rescan Library and Fetch Metadata are unavailable before launch
     /// finishes and while a scan is running.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        let libraryActions = [#selector(rescanLibrary(_:)), #selector(fetchMetadata(_:))]
+        let libraryActions = [#selector(rescanLibrary(_:)), #selector(fetchMetadata(_:)), #selector(fetchAllMetadata(_:))]
         guard let action = menuItem.action, libraryActions.contains(action) else { return true }
         guard let library = services?.library else { return false }
         return !library.isScanning

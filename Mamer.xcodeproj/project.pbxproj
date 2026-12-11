@@ -143,6 +143,7 @@
 		464450906EDA460C4DE4D041 /* CabinetWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468BCE4937E0BE1E2C00329C /* CabinetWindowController.swift */; };
 		4711A0122CA46B2F024670DF /* CursorPinPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3065812A98D39B3DFCCBC3AE /* CursorPinPolicy.swift */; };
 		4720D020B8CEAB648631BDAB /* FavoriteStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 327E8625B5E2E7095F1B00FE /* FavoriteStore.swift */; };
+		47ABFB407247C50714D997BC /* MetadataFetchScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5C795BD06C3F64E806FEC7A /* MetadataFetchScopeTests.swift */; };
 		48691AE689C9A28BE0D91693 /* libSindenHelperLib.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 92E3374B4C90C37DD3F4DB02 /* libSindenHelperLib.a */; };
 		4A31677F27D3028BCFA35D92 /* SystemCursorPinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 592E744CCC4F0D3B8646C8B5 /* SystemCursorPinner.swift */; };
 		4A84C21184D19459C0DFDC0E /* EmulatorWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83AA2969172955DE302F9283 /* EmulatorWiringTests.swift */; };
@@ -203,6 +204,7 @@
 		6B4AE28CD72580409D303E2E /* ArtworkResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15D286DB8C14864A50D9BA73 /* ArtworkResolverTests.swift */; };
 		6C21F842A0E8DE21E858CA5D /* GunSerialController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9063C779C675CC39FBC7F53F /* GunSerialController.swift */; };
 		6C2EF9D26A7B851D56A6FA83 /* body_normal.png in Resources */ = {isa = PBXBuildFile; fileRef = AE7C0EEB3DC3364C81AAC819 /* body_normal.png */; };
+		6D6EBB81FE9909802D1AD727 /* MetadataFetchScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD001C202949032F70B70D34 /* MetadataFetchScope.swift */; };
 		6DCDD444B9A52FE33EA53C01 /* CredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19C1F0525FD218A2871DEE39 /* CredentialStore.swift */; };
 		6E1C2DE0BF6E3A87590247F0 /* CabinetGamepad.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7D3B15CA4FB5551E9257EA1 /* CabinetGamepad.swift */; };
 		6E36A1280842007BC0A8F3F7 /* DOSDatMatchSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A5CE41D0532FA0DF0C26C4A /* DOSDatMatchSource.swift */; };
@@ -1082,6 +1084,7 @@
 		E22C732F17B6626C16C54C26 /* MAMEOutputProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MAMEOutputProtocol.swift; sourceTree = "<group>"; };
 		E2704ED175A34526F0EC7A44 /* MAMEGameMappingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MAMEGameMappingStore.swift; sourceTree = "<group>"; };
 		E3D7FFCC2A113524AC182321 /* DOSIdentificationCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DOSIdentificationCache.swift; sourceTree = "<group>"; };
+		E5C795BD06C3F64E806FEC7A /* MetadataFetchScopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataFetchScopeTests.swift; sourceTree = "<group>"; };
 		E5D536BD4488FA7276D6475D /* OpenFIREProtocolDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenFIREProtocolDriver.swift; sourceTree = "<group>"; };
 		E67A6B93F8B1E42CA1920346 /* AppConfigChanges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfigChanges.swift; sourceTree = "<group>"; };
 		E6ABCD65799EF9041EABAEA4 /* RetroShooterUSBTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetroShooterUSBTransport.swift; sourceTree = "<group>"; };
@@ -1125,6 +1128,7 @@
 		FA10480CB2619FA75E1EF220 /* GunAimFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunAimFit.swift; sourceTree = "<group>"; };
 		FCB28CB19F228BCA7FE68F12 /* MetadataFetcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataFetcherTests.swift; sourceTree = "<group>"; };
 		FCBE56C957C152F4485FA6D3 /* ObserverRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObserverRegistryTests.swift; sourceTree = "<group>"; };
+		FD001C202949032F70B70D34 /* MetadataFetchScope.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataFetchScope.swift; sourceTree = "<group>"; };
 		FD516371EF2ABA7D7F6E84B4 /* body_albedo.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = body_albedo.png; sourceTree = "<group>"; };
 		FD77DA902C63E014255D3B41 /* MamerGunHIDSwallow.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = MamerGunHIDSwallow.cpp; sourceTree = "<group>"; };
 		FE7545E36CDB4C9E787168DA /* LightGunCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightGunCatalog.swift; sourceTree = "<group>"; };
@@ -1522,6 +1526,7 @@
 				F9D3D297AD5C0AB1DF4BB101 /* MatchSearch.swift */,
 				0E784D0BA80D0700FBCE3169 /* MetadataAgent.swift */,
 				6F1ECF30E721E8DE8B9894E0 /* MetadataAgentCatalog.swift */,
+				FD001C202949032F70B70D34 /* MetadataFetchScope.swift */,
 				2229B619EFE33DF801F400C9 /* MetadataSourceServices.swift */,
 				A656C07965D308E848F4A7F2 /* MetadataTitleKey.swift */,
 				499468DD82E774F5F55462DC /* Accounts */,
@@ -1801,6 +1806,7 @@
 				D28ECCC389466D48CD3C703C /* MatchSearchTests.swift */,
 				2AB3CF717B28A7757AA4BD43 /* MetadataAgentTests.swift */,
 				FCB28CB19F228BCA7FE68F12 /* MetadataFetcherTests.swift */,
+				E5C795BD06C3F64E806FEC7A /* MetadataFetchScopeTests.swift */,
 				B2EE58FC79CFAE461860F31F /* MetadataSourcesTests.swift */,
 				FCBE56C957C152F4485FA6D3 /* ObserverRegistryTests.swift */,
 				E86BB47576C2292C917AE841 /* OnGunCalibrationTests.swift */,
@@ -2484,6 +2490,7 @@
 				03BE99662BC4CB742852E760 /* ManualMediaTests.swift in Sources */,
 				C1EA6F1D53A65D2ED9EB37C9 /* MatchSearchTests.swift in Sources */,
 				C6CB59ACBE3B623D69D35CCE /* MetadataAgentTests.swift in Sources */,
+				47ABFB407247C50714D997BC /* MetadataFetchScopeTests.swift in Sources */,
 				4D2FC6160D7300AC175C3135 /* MetadataFetcherTests.swift in Sources */,
 				E74EB51EBA50F4163733292C /* MetadataSourcesTests.swift in Sources */,
 				A2932F41C414D31EB72E4C78 /* ObserverRegistryTests.swift in Sources */,
@@ -2794,6 +2801,7 @@
 				8E436DE91E6FACB4F343B815 /* MetadataAccounts.swift in Sources */,
 				4465A7149300DBD9E488450D /* MetadataAgent.swift in Sources */,
 				D65C503D185C230B52E3CE33 /* MetadataAgentCatalog.swift in Sources */,
+				6D6EBB81FE9909802D1AD727 /* MetadataFetchScope.swift in Sources */,
 				7537CFE35B8CDEE994BF1396 /* MetadataServices.swift in Sources */,
 				B57B9960C4366FF36CBBB3DE /* MetadataSourceList.swift in Sources */,
 				19B5D5BF70A156F9178F11CE /* MetadataSourceServices.swift in Sources */,

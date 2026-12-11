@@ -99,12 +99,19 @@ actor ArtworkFetcher {
     /// The old image stays when no agent has one. `reportsProgress` tells
     /// `progress` about it, for a refresh queued there.
     func refresh(_ request: ArtworkRequest, reportsProgress: Bool = false) {
+        refresh([request], reportsProgress: reportsProgress)
+    }
+
+    /// Downloads several games' artwork again, in order, as one job.
+    func refresh(_ requests: [ArtworkRequest], reportsProgress: Bool = false) {
         enqueue { fetcher in
-            await fetcher.forgetFailure(of: request.game)
-            if reportsProgress {
-                await fetcher.reporting(request.game.id) { await fetcher.download(request) }
-            } else {
-                await fetcher.download(request)
+            for request in requests {
+                await fetcher.forgetFailure(of: request.game)
+                if reportsProgress {
+                    await fetcher.reporting(request.game.id) { await fetcher.download(request) }
+                } else {
+                    await fetcher.download(request)
+                }
             }
         }
     }

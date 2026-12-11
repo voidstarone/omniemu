@@ -142,6 +142,48 @@ final class MetadataServices: GameMetadataEditing {
         }
     }
 
+    /// Library > Fetch Metadata: asks again about the games still missing
+    /// a match or an image (`MetadataFetchScope`), including the ones the
+    /// sources had nothing for earlier. Complete games are left alone.
+    func fetchIncomplete(for games: [GameDefinition]) {
+        let resolver = lookup.resolver
+        let incomplete = MetadataFetchScope.incomplete(
+            games,
+            isMatched: { [infoOverrides] game in
+                MetadataFetchScope.hasExactKey(game) || infoOverrides.overrides(for: game.id).matchName != nil
+            },
+            hasImage: { game in resolver.url(emulatorID: game.emulatorID, shortName: game.shortName) != nil }
+        )
+        fetchMissing(for: incomplete, retryingFailures: true)
+    }
+
+    /// Library > Fetch All Metadata (Shift): asks every source again about
+    /// every game, replacing downloaded artwork and details, then matches
+    /// the games still unmatched. Custom artwork and Get Info choices stay.
+    func fetchAll(for games: [GameDefinition]) {
+        let targets = games.filter { !$0.isBios }
+        let artwork = targets.map(artworkRequest)
+        let info = targets.map { game -> InfoRequest in
+            var request = infoRequest(for: game)
+            request.answeredAgentIDs = []
+            return request
+        }
+        let unmatched = targets.filter { infoOverrides.overrides(for: $0.id).matchName == nil }
+        let matching = Set(unmatched.map(\.id).filter { autoMatchReported.insert($0).inserted })
+        let ids = targets.map(\.id)
+        progress?.queue(ids, for: .artwork)
+        progress?.queue(ids, for: .info)
+        progress?.queue(unmatched.map(\.id).filter(matching.contains), for: .matching)
+        let lookup = lookup
+        Task {
+            await lookup.artworkFetcher.forgetFailures()
+            await lookup.infoFetcher.forgetAsked()
+            await lookup.artworkFetcher.refresh(artwork, reportsProgress: true)
+            await lookup.infoFetcher.refresh(info, reportsProgress: true)
+            await autoMatch(unmatched, reporting: matching, using: lookup)
+        }
+    }
+
     /// Matches each game to its best guess that has an image
     /// (`AutoMatcher`), as Find Match would, then fetches its artwork
     /// again so the match's highest-priority image (box art first, see

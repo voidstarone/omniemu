@@ -52,7 +52,7 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         buttons.orientation = .horizontal
         buttons.spacing = 8
 
-        let note = NSTextField(wrappingLabelWithString: "Sources are asked from the top down; the first one that has an image for a game wins, and game details take each field from the highest source that has it. Images in your own artwork folders, and choices made in a game's Get Info panel, always come first. Library > Fetch Metadata applies changes to games that are still missing something.")
+        let note = NSTextField(wrappingLabelWithString: "Sources are asked from the top down; the first one that has an image for a game wins, and game details take each field from the highest source that has it. Images in your own artwork folders, and choices made in a game's Get Info panel, always come first. Library > Fetch Metadata applies changes to games still missing a match or an image; hold Shift for Fetch All Metadata, which asks again about every game.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
 
