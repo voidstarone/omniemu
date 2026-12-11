@@ -251,6 +251,10 @@ struct AppConfig: Codable, Sendable {
     /// the cursor can never be pinned by a stale tool. Needs the gun
     /// daemon (virtual-HID mode) to be on.
     var gunCursorEnabled: Bool = false
+    /// `ControlChoice` ids the cabinet's control-selector panel leaves
+    /// out. Empty shows every docked controller; ids the running build
+    /// does not know are ignored.
+    var hiddenControlChoiceIDs: [String] = []
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
     /// e.g. "mame:megadriv" -> "Sega - Mega Drive - Genesis".
     var thumbnailSystems: [String: String]
@@ -717,6 +721,7 @@ extension AppConfig {
         case pinSystemCursor
         case gunDaemonEnabled
         case gunCursorEnabled
+        case hiddenControlChoiceIDs
         case thumbnailSystems
         case recoil
         case sindenBorder
@@ -743,6 +748,7 @@ extension AppConfig {
         pinSystemCursor = container.decodeLenient(Bool.self, forKey: .pinSystemCursor) ?? true
         gunDaemonEnabled = container.decodeLenient(Bool.self, forKey: .gunDaemonEnabled) ?? false
         gunCursorEnabled = container.decodeLenient(Bool.self, forKey: .gunCursorEnabled) ?? false
+        hiddenControlChoiceIDs = container.decodeLenient([String].self, forKey: .hiddenControlChoiceIDs) ?? []
         thumbnailSystems = container.decodeLenient([String: String].self, forKey: .thumbnailSystems) ?? [:]
         recoil = container.decodeLenient(RecoilConfig.self, forKey: .recoil)
         sindenBorder = container.decodeLenient(SindenBorderConfig.self, forKey: .sindenBorder)
@@ -763,6 +769,7 @@ extension AppConfig {
         try container.encode(pinSystemCursor, forKey: .pinSystemCursor)
         try container.encode(gunDaemonEnabled, forKey: .gunDaemonEnabled)
         try container.encode(gunCursorEnabled, forKey: .gunCursorEnabled)
+        try container.encode(hiddenControlChoiceIDs, forKey: .hiddenControlChoiceIDs)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
         try container.encodeIfPresent(recoil, forKey: .recoil)
         try container.encodeIfPresent(sindenBorder, forKey: .sindenBorder)

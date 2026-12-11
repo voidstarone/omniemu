@@ -42,45 +42,14 @@ enum PanelGeometry {
     static let swapWidth: CGFloat = 20
     static let swapHeight: CGFloat = 16
 
-    /// Control-selector geometry, in reference units unless noted.
-    /// Center x of each docked controller as a fraction of the panel width
-    /// from the left edge. The swap chevrons own the right end of the deck,
-    /// so the slots stop short of them.
-    static let choiceXFractions: [ControlChoice: CGFloat] = [
-        .lightGun: 0.18,
-        .fightStick: 0.46,
-        .gamepad: 0.67,
-    ]
-    /// The shipped model is ~0.25 units long; this puts the visible grip
-    /// end at roughly half the panel height.
-    static let gunScale: CGFloat = 300
-    /// Holster lean: the gun stands roughly perpendicular to the deck with
-    /// its grip tipped up-screen toward the viewer and the muzzle sunk
-    /// forward-down into the hole, like an arcade gun holster.
-    static let gunLeanRadians: CGFloat = 15 * .pi / 180
-    /// Gun node position on the deck (deck-local).
-    static let gunCenterY: CGFloat = 5
-    static let gunCenterZ: CGFloat = -6
-    /// Gun bounding box in deck reference units, model bbox scaled and
-    /// aimed muzzle-down: thickness across deck x, width across deck y,
-    /// length along the (leaning) gun axis.
-    static let gunHalfThick: CGFloat = 5.2
-    static let gunHalfWidth: CGFloat = 25.7
-    static let gunHalfLength: CGFloat = 37.1
-    /// Hole trim on the deck surface around where the muzzle enters it.
-    static let gunSlotWidth: CGFloat = 18
-    static let gunSlotHeight: CGFloat = 56
-    /// Prop rest heights above the deck (deck-local z): the fight stick's
-    /// base sits on the slab top, the gamepad body lies on it. Selected
-    /// props lift by `selectionLift`.
-    static let fightStickRestZ: CGFloat = -11
-    static let gamepadRestZ: CGFloat = -12
+    /// Control-selector slots: the mounted docked controllers spread
+    /// evenly across this span of the panel width (fractions from the left
+    /// edge). The swap chevrons own the right end of the deck, so the span
+    /// stops short of them.
+    static let selectorSpanStartFraction: CGFloat = 0.06
+    static let selectorSpanEndFraction: CGFloat = 0.76
+    /// How far a selected standing prop lifts toward the viewer.
     static let selectionLift: CGFloat = 6
-    /// Hit rect half extents (reference units) for the primitive props.
-    static let fightStickHitHalfWidth: CGFloat = 24
-    static let fightStickHitHalfHeight: CGFloat = 46
-    static let gamepadHitHalfWidth: CGFloat = 32
-    static let gamepadHitHalfHeight: CGFloat = 24
 
     /// Extra slack around each projected rect. The renderer's exact pixel
     /// placement can drift a few points from the analytic projection;
@@ -218,10 +187,26 @@ enum PanelLayout {
         }
     }
 
-    /// A docked controller's deck-local center x in reference units.
-    static func choiceCenterX(_ choice: ControlChoice, width: CGFloat, scale: CGFloat) -> CGFloat {
-        guard let fraction = PanelGeometry.choiceXFractions[choice] else { return 0 }
-        return -(0.5 - fraction) * width / scale
+    /// Deck-local center x, in reference units, of each slot for props
+    /// with the given slot weights: slots split the selector span in
+    /// proportion to their weights and each prop sits in the middle of its
+    /// slot.
+    static func choiceCenterXs(weights: [CGFloat], width: CGFloat, scale: CGFloat) -> [CGFloat] {
+        let total = weights.reduce(0, +)
+        guard total > 0 else { return weights.map { _ in 0 } }
+        let start = PanelGeometry.selectorSpanStartFraction
+        let span = PanelGeometry.selectorSpanEndFraction - start
+        var consumed: CGFloat = 0
+        return weights.map { weight in
+            let fraction = start + span * (consumed + weight / 2) / total
+            consumed += weight
+            return -(0.5 - fraction) * width / scale
+        }
+    }
+
+    /// Slot centers for `choices`, in order.
+    static func choiceCenterXs(for choices: [ControlChoice], width: CGFloat, scale: CGFloat) -> [CGFloat] {
+        choiceCenterXs(weights: choices.map(\.prop.slotWeight), width: width, scale: scale)
     }
 
     /// The button's front-face rect in group-local reference units, z = 0.
@@ -302,72 +287,29 @@ enum PanelLayout {
         return best?.control
     }
 
-    /// A docked controller's padded screen-space hit rect for a scene
-    /// occupying `rect`, projected through the deck tilt (and, for the gun,
-    /// its holster lean). The primitive props lie flat on the deck, so
-    /// their deck-plane corners project directly.
-    static func selectorRect(for choice: ControlChoice, in rect: CGRect) -> CGRect {
+    /// Padded screen-space hit rects of the mounted docked controllers,
+    /// slot by slot, for a scene occupying `rect`. Each prop supplies its
+    /// own hit volume; it is projected through the deck tilt here.
+    static func selectorRects(for choices: [ControlChoice], in rect: CGRect) -> [ControlChoice: CGRect] {
         let scale = Self.scale(forHeight: rect.height)
         let projection = PanelProjection(rect: rect)
-        let centerX = choiceCenterX(choice, width: rect.width, scale: scale)
-
-        let corners: [SIMD3<Float>]
-        switch choice {
-        case .lightGun:
-            corners = gunCorners(centerX: centerX, scale: scale)
-        case .fightStick:
-            corners = deckCorners(
-                centerX: centerX,
-                halfWidth: PanelGeometry.fightStickHitHalfWidth,
-                halfHeight: PanelGeometry.fightStickHitHalfHeight,
-                scale: scale
-            )
-        case .gamepad:
-            corners = deckCorners(
-                centerX: centerX,
-                halfWidth: PanelGeometry.gamepadHitHalfWidth,
-                halfHeight: PanelGeometry.gamepadHitHalfHeight,
-                scale: scale
-            )
+        var result: [ControlChoice: CGRect] = [:]
+        let centers = choiceCenterXs(for: choices, width: rect.width, scale: scale)
+        for (choice, centerX) in zip(choices, centers) {
+            result[choice] = projection.paddedBounds(ofWorld: choice.prop.hitCorners(centerX: centerX, scale: scale))
         }
-        return projection.paddedBounds(ofWorld: corners)
+        return result
     }
 
-    /// The docked controller under `point` in `rect`'s coordinates.
-    static func selectorHit(at point: CGPoint, in rect: CGRect) -> ControlChoice? {
-        ControlChoice.allCases.first { selectorRect(for: $0, in: rect).contains(point) }
-    }
-
-    /// The eight corners of the docked gun's bounding box in scene world
-    /// coordinates.
-    private static func gunCorners(centerX: CGFloat, scale: CGFloat) -> [SIMD3<Float>] {
-        let sinLean = CGFloat(sin(PanelGeometry.gunLeanRadians))
-        let cosLean = CGFloat(cos(PanelGeometry.gunLeanRadians))
-        var corners: [SIMD3<Float>] = []
-        for sx in [-1, 1] as [CGFloat] {
-            for sy in [-1, 1] as [CGFloat] {
-                for sz in [-1, 1] as [CGFloat] {
-                    // Gun-local corner, then the holster lean about the
-                    // deck's horizontal axis (grip tips up-screen), then
-                    // onto the deck.
-                    let x = sx * PanelGeometry.gunHalfThick
-                    let y = sy * PanelGeometry.gunHalfWidth + sz * PanelGeometry.gunHalfLength * sinLean
-                    let z = sz * PanelGeometry.gunHalfLength * cosLean
-                    let deck = SIMD3<Float>(
-                        Float((x + centerX) * scale),
-                        Float((y + PanelGeometry.gunCenterY) * scale),
-                        Float((z + PanelGeometry.gunCenterZ) * scale)
-                    )
-                    corners.append(PanelProjection.tilted(deck))
-                }
-            }
-        }
-        return corners
+    /// The mounted docked controller under `point` in `rect`'s coordinates.
+    static func selectorHit(at point: CGPoint, among choices: [ControlChoice], in rect: CGRect) -> ControlChoice? {
+        let rects = selectorRects(for: choices, in: rect)
+        return choices.first { rects[$0]?.contains(point) == true }
     }
 
     /// The four deck-plane corners of a flat prop's hit rect, tilted like
     /// the deck.
-    private static func deckCorners(
+    static func deckCorners(
         centerX: CGFloat,
         halfWidth: CGFloat,
         halfHeight: CGFloat,

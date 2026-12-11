@@ -67,6 +67,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     )
     /// Currently mounted bezel panel; P swaps it.
     private var panelKind: CabinetPanelKind = .controls
+    /// Docked controllers the control-selector panel offers; Settings can
+    /// replace them while the cabinet is open.
+    private var controlChoices: [ControlChoice]
     /// Duplicate triggers from one physical press land within this window
     /// and within `triggerCoalesceRadius` points of each other.
     private static let triggerCoalesceWindow: TimeInterval = 0.12
@@ -84,6 +87,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         manualSindenBorderToggle: @escaping () -> Bool? = { nil },
         gunDaemonEnabled: Bool = false,
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
+        controlChoices: [ControlChoice] = [],
         gamepad: any CabinetGamepad = GamepadController(),
         inputRouter: CabinetInputRouter = CabinetInputRouter()
     ) {
@@ -97,6 +101,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         self.manualSindenBorderToggle = manualSindenBorderToggle
         self.gunDaemonEnabled = gunDaemonEnabled
         self.gunCalibration = gunCalibration
+        self.controlChoices = controlChoices
         self.gamepad = gamepad
         self.inputRouter = inputRouter
 
@@ -172,6 +177,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         bezel.onSelectorPress = { [weak self] choice, point in
             self?.handleSelectorPress(choice, at: point)
         }
+        bezel.controlChoices = controlChoices
         bezel.panelKind = panelKind
 
         // Pin the grid to the tube area. Proportional constraints track the
@@ -495,6 +501,19 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         bezel.flash(choice)
         libraryVC.setControlChoice(selected)
         flashMarquee(selected.map(\.filterMarquee) ?? "All games")
+    }
+
+    /// Replaces the docked controllers the control-selector panel offers
+    /// (Settings saved a new selection). When the selected choice is
+    /// removed, its grid filter is cleared with it.
+    func setControlChoices(_ choices: [ControlChoice]) {
+        controlChoices = choices
+        guard bezel != nil else { return }
+        let removedSelection = bezel.selectedChoice.map { !choices.contains($0) } ?? false
+        bezel.controlChoices = choices
+        if removedSelection {
+            libraryVC.setControlChoice(nil)
+        }
     }
 
     /// Swaps the mounted bezel panel in `direction` (-1 previous, +1 next).

@@ -65,6 +65,7 @@ struct LaunchServicesFactory {
     let sinden: SindenModeCoordinator
     let watchdog: GunWatchdogService
     let aimCorrectionSync: GunAimCorrectionSyncing
+    let controlChoices: ControlChoiceCatalog
     let hooks: Hooks
 
     func make() -> LaunchServices {
@@ -298,7 +299,8 @@ struct LaunchServicesFactory {
             mameDirectory: mameDirectory(),
             manualSindenBorderToggle: { toggleSindenMode() },
             gunDaemonEnabled: config.gunDaemonEnabled,
-            gunCalibration: config.gunCalibration
+            gunCalibration: config.gunCalibration,
+            controlChoices: controlChoices.visible(hiding: config.hiddenControlChoiceIDs)
         )
         cabinet.onExit = { [weak mainWindowController] in
             mainWindowController?.window?.makeKeyAndOrderFront(nil)

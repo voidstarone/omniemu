@@ -173,6 +173,10 @@ targets:
   MamerGunHID:
     type: driver-extension
     platform: macOS
+    # XcodeGen names the product reference (and the scheme's
+    # BuildableName) from productName, not the PRODUCT_NAME setting below;
+    # keep them in step so regenerating does not rename the .dext.
+    productName: com.tlee.MamerGunHID
     sources:
       - path: Sources/MamerGunHID
         excludes:

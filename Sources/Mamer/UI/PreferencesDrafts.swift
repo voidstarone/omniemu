@@ -84,6 +84,14 @@ struct FeaturesDraft: Equatable {
     var mameMappings: MAMEMappingDraft
 }
 
+/// What the Cabinet tab edits.
+struct CabinetDraft: Equatable {
+    /// `ControlChoice` ids unchecked in the tab. Hidden rather than shown
+    /// ids are stored so controllers added in later builds appear by
+    /// default.
+    var hiddenControlChoiceIDs: [String] = []
+}
+
 /// What the Controllers tab edits.
 struct ControllersDraft: Equatable {
     /// Light gun and gun stick entries.

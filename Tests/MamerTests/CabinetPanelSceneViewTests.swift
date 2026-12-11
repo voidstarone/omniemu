@@ -85,26 +85,50 @@ final class CabinetPanelSceneViewTests: XCTestCase {
 
     /// The control-selector panel exposes one non-empty hit rect per
     /// docked controller, ordered left to right without overlap.
-    func testControlSelectorExposesThreeChoices() {
+    func testControlSelectorExposesEveryMountedChoice() throws {
         let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let choices = ControlChoiceCatalog.standard.choices
+        view.setChoices(choices)
         view.setKind(.controlSelector)
         view.layoutSubtreeIfNeeded()
 
-        let rects = ControlChoice.allCases.map { view.selectorRect(for: $0, in: view.bounds) }
-        XCTAssertEqual(rects.count, 3)
+        let rects = try choices.map { try XCTUnwrap(view.selectorRect(for: $0, in: view.bounds)) }
+        XCTAssertEqual(rects.count, choices.count)
         for rect in rects {
             XCTAssertFalse(rect.isEmpty, "every choice has a hit rect")
             XCTAssertTrue(view.bounds.intersects(rect), "hit rects stay on the panel")
         }
         XCTAssertEqual(rects.map(\.midX), rects.map(\.midX).sorted(), "slots ordered left to right")
         for pair in zip(rects, rects.dropFirst()) {
-            XCTAssertTrue(pair.0.maxX <= pair.1.minX, "slots do not overlap")
+            XCTAssertTrue(pair.0.maxX <= pair.1.minX, "slots do not overlap: \(pair.0) \(pair.1)")
         }
 
         // Selecting a choice records it and lifts the prop; nil clears it.
-        view.setSelected(.fightStick)
-        XCTAssertEqual(view.selectedChoice, .fightStick)
+        view.setSelected(choices[1])
+        XCTAssertEqual(view.selectedChoice, choices[1])
         view.setSelected(nil)
         XCTAssertNil(view.selectedChoice)
+    }
+
+    /// Hiding choices drops their slots and hit rects, re-spreads the
+    /// rest, and clears a selection whose choice went away.
+    func testRemovingChoicesDropsTheirSlotsAndSelection() {
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let all = ControlChoiceCatalog.standard.choices
+        view.setChoices(all)
+        view.setKind(.controlSelector)
+        view.setSelected(all[0])
+
+        let remaining = Array(all.dropFirst(2))
+        view.setChoices(remaining)
+
+        XCTAssertNil(view.selectedChoice, "selection of a removed choice is dropped")
+        XCTAssertNil(view.selectorRect(for: all[0], in: view.bounds))
+        for choice in remaining {
+            XCTAssertNotNil(view.selectorRect(for: choice, in: view.bounds))
+            if let world = view.worldPosition(of: choice) {
+                XCTAssertNotNil(world, "\(choice.id) prop mounted")
+            }
+        }
     }
 }

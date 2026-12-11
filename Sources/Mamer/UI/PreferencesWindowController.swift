@@ -5,7 +5,7 @@ import AppKit
 /// tab owns its controls and reports edits upward, so this controller only
 /// changes when window policy changes.
 @MainActor
-final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate {
+final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate {
     private let onApply: @MainActor (AppConfig) -> Void
     private let onSyncMedia: @MainActor () -> Void
 
@@ -16,6 +16,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private let directoriesTab = DirectoriesTabView()
     private let controllersTab = ControllersTabView()
     private let featuresTab = FeaturesTabView()
+    private let cabinetTab: CabinetTabView
 
     /// Spawns the calibration helper on demand; the helper exits with
     /// Mamer via the notification on terminate.
@@ -41,8 +42,14 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     private let saveStatusLabel = NSTextField(labelWithString: "")
 
-    init(config: AppConfig, onApply: @escaping @MainActor (AppConfig) -> Void, onSyncMedia: @escaping @MainActor () -> Void) {
+    init(
+        config: AppConfig,
+        controlChoices: ControlChoiceCatalog,
+        onApply: @escaping @MainActor (AppConfig) -> Void,
+        onSyncMedia: @escaping @MainActor () -> Void
+    ) {
         self.savedConfig = config
+        self.cabinetTab = CabinetTabView(catalog: controlChoices)
         self.onApply = onApply
         self.onSyncMedia = onSyncMedia
 
@@ -88,6 +95,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         directoriesTab.delegate = self
         controllersTab.delegate = self
         featuresTab.delegate = self
+        cabinetTab.delegate = self
         featuresTab.onCalibrateGuns = { [weak self] screenIndex in
             // Close the prefs window so the fullscreen overlay owns the
             // cabinet screen, then launch the helper.
@@ -131,6 +139,11 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         featuresItem.label = "Features"
         featuresItem.view = featuresTab
         tabView.addTabViewItem(featuresItem)
+
+        let cabinetItem = NSTabViewItem(identifier: "cabinet")
+        cabinetItem.label = "Cabinet"
+        cabinetItem.view = cabinetTab
+        tabView.addTabViewItem(cabinetItem)
 
         let footer = buildFooter()
 
@@ -202,6 +215,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         directoriesTab.load(paths: savedConfig.paths)
         controllersTab.load(config: savedConfig)
         featuresTab.load(config: savedConfig)
+        cabinetTab.load(config: savedConfig)
         setDirty(false)
     }
 
@@ -258,7 +272,8 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
                 emulators: sourcesTab.emulators,
                 directories: directoriesTab.draft,
                 features: featuresTab.draft,
-                controllers: controllersTab.draft
+                controllers: controllersTab.draft,
+                cabinet: cabinetTab.draft
             )
         )
     }
@@ -300,6 +315,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     func directoriesTabMarkDirty() { markDirty() }
     func controllersTabMarkDirty() { markDirty() }
     func featuresTabMarkDirty() { markDirty() }
+    func cabinetTabMarkDirty() { markDirty() }
     func directoriesTabSyncMedia() { onSyncMedia() }
 
     func featuresTabRejectedCalibration(message: String) {

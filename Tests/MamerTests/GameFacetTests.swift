@@ -55,11 +55,15 @@ final class GameFacetTests: XCTestCase {
         XCTAssertEqual(ControllerKind.kinds(controls: ["joy8way"], buttons: 6), [.fightPad])
         XCTAssertEqual(ControllerKind.kinds(controls: ["joy8way"], buttons: 3), [.joystick])
         XCTAssertEqual(ControllerKind.kinds(controls: ["dial", "pedal"], buttons: 2), [.wheel])
+        // MAME's analog "stick" (no ways) is a flight stick, whatever the
+        // button count; digital sticks arrive folded into "joyNway".
+        XCTAssertEqual(ControllerKind.kinds(controls: ["stick"], buttons: 6), [.flightStick])
+        XCTAssertEqual(ControllerKind.kinds(controls: ["stick", "pedal"], buttons: 2), [.flightStick, .wheel])
         XCTAssertEqual(ControllerKind.kinds(controls: ["lightgun"], buttons: 1), [.lightGun])
         XCTAssertEqual(ControllerKind.kinds(controls: ["trackball"], buttons: 3), [.trackball])
         XCTAssertEqual(ControllerKind.kinds(controls: ["only_buttons"], buttons: 1), [.buttons])
         XCTAssertEqual(
-            ControllerKind.kinds(controls: ["stick", "lightgun"], buttons: 2),
+            ControllerKind.kinds(controls: ["joy8way", "lightgun"], buttons: 2),
             [.lightGun, .joystick]
         )
         XCTAssertEqual(ControllerKind.kinds(controls: [], buttons: 0), [])

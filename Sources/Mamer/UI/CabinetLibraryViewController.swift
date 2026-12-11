@@ -302,17 +302,11 @@ final class CabinetLibraryViewController: GameGridViewController {
         }
     }
 
-    /// Restricts the grid to the given controller choice (light gun, fight
-    /// stick, gamepad) or clears the restriction. Driven by the control
-    /// selector panel's docked controllers.
+    /// Restricts the grid to the given docked controller's games or clears
+    /// the restriction. Driven by the control selector panel.
     func setControlChoice(_ choice: ControlChoice?) {
-        let alreadySet: Bool
-        switch choice {
-        case .lightGun: alreadySet = filterModel.state.lightGunOnly
-        case .fightStick, .gamepad:
-            alreadySet = choice.flatMap(\.controllerKind).map { filterModel.state.controllers == [$0] } ?? false
-        case nil: alreadySet = !filterModel.state.lightGunOnly && filterModel.state.controllers.isEmpty
-        }
+        let alreadySet = choice.map { $0.filter.isApplied(in: filterModel.state) }
+            ?? ControlFilterState.isClear(filterModel.state)
         guard !alreadySet else { return }
         filterModel.setControlChoice(choice)
         reload()

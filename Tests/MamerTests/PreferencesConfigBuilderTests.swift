@@ -65,7 +65,8 @@ final class PreferencesConfigBuilderTests: XCTestCase {
                     pairs: [.lightGun: .init(player1: "1", player2: "2")]
                 ),
                 reaperBindings: config.reaperBindings
-            )
+            ),
+            cabinet: CabinetDraft(hiddenControlChoiceIDs: config.hiddenControlChoiceIDs)
         )
     }
 
@@ -100,6 +101,7 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         edited.features.recoilPort = "9000"
         edited.features.sindenThickness = "0.045"
         edited.controllers.mameMappings.pairs[.lightGun] = MAMEMappingDraft.Pair(player1: "4", player2: "5")
+        edited.cabinet.hiddenControlChoiceIDs = ["gamepad", "flightStick"]
 
         let built = try PreferencesConfigBuilder.build(saved: saved, draft: edited)
 
@@ -114,6 +116,7 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         XCTAssertEqual(built.sindenBorder?.borderThickness ?? 0, 0.045, accuracy: 0.000_001)
         XCTAssertEqual(built.mameMappings?.lightGun, MAMEDeviceAssignment(player1Index: 4, player2Index: 5))
         XCTAssertNil(built.gunMAME, "the legacy mouse indices are dropped on save, as before")
+        XCTAssertEqual(built.hiddenControlChoiceIDs, ["gamepad", "flightStick"])
     }
 
     func testInvalidCabinetScreenIsRejected() {

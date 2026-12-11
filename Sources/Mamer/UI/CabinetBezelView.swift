@@ -54,6 +54,16 @@ final class CabinetBezelView: NSView {
     /// panel.
     var selectedChoice: ControlChoice? { panelScene.selectedChoice }
 
+    /// Docked controllers the control-selector panel mounts, left to
+    /// right. Replacing them rebuilds the panel when it is mounted.
+    var controlChoices: [ControlChoice] {
+        get { panelScene.choices }
+        set {
+            panelScene.setChoices(newValue)
+            needsDisplay = true
+        }
+    }
+
     /// 3D rendering of the panel controls; mouse clicks route through it,
     /// gun hits through `panelControl(at:)`.
     private let panelScene = CabinetPanelSceneView(frame: .zero)

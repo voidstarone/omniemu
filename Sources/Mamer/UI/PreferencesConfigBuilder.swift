@@ -9,6 +9,7 @@ enum PreferencesConfigBuilder {
         var directories: DirectoriesDraft
         var features: FeaturesDraft
         var controllers: ControllersDraft
+        var cabinet = CabinetDraft()
     }
 
     /// Starts from the saved config and overwrites only what the window
@@ -62,6 +63,7 @@ enum PreferencesConfigBuilder {
         config.gunDaemonEnabled = features.gunDaemonEnabled
         config.gunCursorEnabled = features.gunCursorEnabled
         config.reaperBindings = controllers.reaperBindings
+        config.hiddenControlChoiceIDs = draft.cabinet.hiddenControlChoiceIDs
         // Legacy mouse indices were migrated into `mameMappings` on load;
         // the window has always dropped the stale copy on save.
         config.gunMAME = nil

@@ -3,11 +3,10 @@ import Foundation
 /// Coarse controller buckets derived from raw control types. One game can
 /// belong to several buckets (a racer with both a wheel and a gear shift).
 enum ControllerKind: String, Codable, CaseIterable, Sendable {
-    // The three cabinet selector buckets lead the declaration order so the
-    // filter facets, selector panel, and Get Info checkboxes list them
-    // first.
-    case lightGun, fightPad, gamepad
-    case joystick, wheel, trackball, buttons, keypad, mahjong
+    // The cabinet selector buckets lead the declaration order so the
+    // filter facets and Get Info checkboxes list them first.
+    case lightGun, fightPad, gamepad, wheel, flightStick
+    case joystick, trackball, buttons, keypad, mahjong
 
     var label: String {
         switch self {
@@ -16,6 +15,7 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
         case .gamepad: return "Gamepad"
         case .joystick: return "Joystick"
         case .wheel: return "Wheel"
+        case .flightStick: return "Flight Stick"
         case .trackball: return "Trackball"
         case .buttons: return "Buttons"
         case .keypad: return "Keypad"
@@ -32,6 +32,7 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
         case .gamepad: return "gamepad"
         case .joystick: return "joy8way"
         case .wheel: return "dial"
+        case .flightStick: return "stick"
         case .trackball: return "trackball"
         case .buttons: return "only_buttons"
         case .keypad: return "keypad"
@@ -40,12 +41,15 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
     }
 
     private static let joystickTypes: Set<String> = [
-        "joy8way", "joy4way", "doublejoy8way", "doublejoy4way", "stick",
+        "joy8way", "joy4way", "doublejoy8way", "doublejoy4way",
         // Legacy: caches written before MAME's type/ways split folded back.
         "joy",
     ]
     /// Dial, paddle and positional all read as analog steering in MAME.
     private static let wheelTypes: Set<String> = ["dial", "paddle", "pedal", "positional"]
+    /// MAME's analog "stick" (no `ways`; digital sticks are folded into
+    /// "joyNway" by the listxml parser): flight and cockpit games.
+    private static let flightStickTypes: Set<String> = ["stick"]
 
     /// Derives the controller buckets a game belongs to. Joystick-based
     /// controls with six or more buttons read as fight pads.
@@ -55,6 +59,7 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
         if types.contains("lightgun") { result.insert(.lightGun) }
         if types.contains("gamepad") { result.insert(.gamepad) }
         if !types.isDisjoint(with: wheelTypes) { result.insert(.wheel) }
+        if !types.isDisjoint(with: flightStickTypes) { result.insert(.flightStick) }
         if types.contains("trackball") { result.insert(.trackball) }
         if types.contains("only_buttons") { result.insert(.buttons) }
         if types.contains("keypad") { result.insert(.keypad) }

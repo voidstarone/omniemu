@@ -14,6 +14,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Reaches the on-gun calibration helper (spawned by Preferences) to
     /// make it quit with Mamer.
     private let calibrationHelper: GunCalibrationCommandPosting = GunCalibrationNotificationPoster()
+    /// Docked controllers the cabinet's control selector and the Cabinet
+    /// settings tab offer.
+    private let controlChoices = ControlChoiceCatalog.standard
     private lazy var sinden: SindenModeCoordinator = SindenModeCoordinator(status: self.menu)
     private lazy var recoil: RecoilCoordinator = RecoilCoordinator(status: self.menu) { [weak self] armed in
         self?.gunSerialSessionChanged(armed: armed)
@@ -83,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sinden: sinden,
             watchdog: watchdog,
             aimCorrectionSync: aimCorrectionSync,
+            controlChoices: controlChoices,
             hooks: launchHooks()
         ).make()
     }
@@ -145,7 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makePreferencesController(config: AppConfig) -> PreferencesWindowController {
-        let controller = PreferencesWindowController(config: config, onApply: { [weak self] newConfig in
+        let controller = PreferencesWindowController(config: config, controlChoices: controlChoices, onApply: { [weak self] newConfig in
             self?.apply(newConfig)
         }, onSyncMedia: { [weak self] in
             self?.services?.library.scan()
@@ -188,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previousConfig = config
         config = newConfig
         services?.cabinetController.gunCalibration = newConfig.gunCalibration
+        services?.cabinetController.setControlChoices(controlChoices.visible(hiding: newConfig.hiddenControlChoiceIDs))
         aimCorrectionSync.sync(newConfig.gunCalibration)
         GunCursorFlagStore.sync(enabled: newConfig.gunDaemonEnabled && newConfig.gunCursorEnabled)
 

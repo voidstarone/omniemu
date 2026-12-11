@@ -6,9 +6,10 @@ import SceneKit
 ///
 /// - `.controls`: a d-pad and up/down scroll arrows as physical buttons on
 ///   a deck slab tilted up toward the viewer, like a real cabinet.
-/// - `.controlSelector`: a light gun, fight stick, and gamepad docked in
-///   deck slots; pressing one filters the grid to that controller's games,
-///   pressing it again clears the filter.
+/// - `.controlSelector`: the injected `choices` docked in evenly spaced
+///   deck slots, each drawn by its own `SelectorProp`; pressing one
+///   filters the grid to that controller's games, pressing it again
+///   clears the filter.
 ///
 /// A press depresses the control (or slides and lights the gun) with a
 /// glow flash. Mouse hit testing lives in this view; gun hits route
@@ -35,6 +36,8 @@ final class CabinetPanelSceneView: SCNView {
     private(set) var kind: CabinetPanelKind = .controls
     /// The docked controller currently selected (glow + lift).
     private(set) var selectedChoice: ControlChoice?
+    /// Docked controllers the selector panel mounts, left to right.
+    private(set) var choices: [ControlChoice] = []
 
     private let root = SCNNode()
     private let cameraNode = SCNNode()
@@ -51,15 +54,14 @@ final class CabinetPanelSceneView: SCNView {
     private var deckSlab: SCNBox?
     private var p1Label: SCNNode?
     private var p2Label: SCNNode?
-    private var gunSlotNode: SCNNode?
-    private var gunSlotLabel: SCNNode?
-    /// Docked controller props keyed by choice. The gun parses the shipped
-    /// OBJ; the fight stick and gamepad are built from primitives.
+    /// Docked controller props keyed by choice, built by each choice's
+    /// `SelectorProp`.
     private var propContainers: [ControlChoice: SCNNode] = [:]
     /// Glow-able materials per prop, for selection and press flashes.
     private var propMaterials: [ControlChoice: [SCNMaterial]] = [:]
-    /// Labels under the non-gun props ("FIGHT STICK", "GAMEPAD").
-    private var selectorLabels: [ControlChoice: SCNNode] = [:]
+    /// Static deck nodes that follow a slot's x: its painted label and any
+    /// fixtures the prop mounts (the gun's holster trim).
+    private var slotFixtures: [ControlChoice: [SCNNode]] = [:]
     /// Button nodes, materials, and rest positions keyed by control, for
     /// press animation.
     private var nodes: [CabinetBezelView.PanelControl: SCNNode] = [:]
@@ -83,10 +85,20 @@ final class CabinetPanelSceneView: SCNView {
         guard newKind != kind else { return }
         kind = newKind
         selectedChoice = nil
-        propContainers = [:]
-        propMaterials = [:]
-        selectorLabels = [:]
         rebuildPanel()
+    }
+
+    /// Replaces the docked controllers the selector panel mounts. A
+    /// selection whose choice is no longer mounted is dropped.
+    func setChoices(_ newChoices: [ControlChoice]) {
+        guard newChoices.map(\.id) != choices.map(\.id) else { return }
+        choices = newChoices
+        if let selectedChoice, !newChoices.contains(selectedChoice) {
+            self.selectedChoice = nil
+        }
+        if kind == .controlSelector {
+            rebuildPanel()
+        }
     }
 
     /// Receives mouse events only over a control or a docked controller;
@@ -132,16 +144,16 @@ final class CabinetPanelSceneView: SCNView {
         PanelLayout.projectedRects(for: kind, in: rect)
     }
 
-    /// A docked controller's screen-space hit rect for `rect`, projected
-    /// through the deck tilt (and the gun's slot lean). Padded like the
-    /// button rects.
-    func selectorRect(for choice: ControlChoice, in rect: NSRect) -> NSRect {
-        PanelLayout.selectorRect(for: choice, in: rect)
+    /// A mounted docked controller's screen-space hit rect for `rect`,
+    /// projected through the deck tilt. Padded like the button rects; nil
+    /// when the choice is not mounted.
+    func selectorRect(for choice: ControlChoice, in rect: NSRect) -> NSRect? {
+        PanelLayout.selectorRects(for: choices, in: rect)[choice]
     }
 
-    /// The docked controller under `point` in `rect`'s coordinates.
+    /// The mounted docked controller under `point` in `rect`'s coordinates.
     func selectorHit(at point: NSPoint, in rect: NSRect) -> ControlChoice? {
-        PanelLayout.selectorHit(at: point, in: rect)
+        PanelLayout.selectorHit(at: point, among: choices, in: rect)
     }
 
     /// Returns the control under `point` in `rect`'s coordinates. When the
@@ -213,9 +225,9 @@ final class CabinetPanelSceneView: SCNView {
         deckSlab = nil
         p1Label = nil
         p2Label = nil
-        gunSlotNode = nil
-        gunSlotLabel = nil
-        selectorLabels = [:]
+        propContainers = [:]
+        propMaterials = [:]
+        slotFixtures = [:]
 
         buildDeckSlab()
         buildPanelSwitchers()
@@ -265,49 +277,33 @@ final class CabinetPanelSceneView: SCNView {
         deckNode.addChildNode(coinLabel)
     }
 
-    // MARK: - Control selector (light gun, fight stick, gamepad)
+    // MARK: - Control selector (docked controllers)
 
+    /// Mounts every injected choice: its painted label, its prop's
+    /// fixtures, and the prop itself. Placement along x happens in
+    /// `updateProjection`.
     private func buildControlSelector() {
-        // Hole trim on the deck where the gun's muzzle enters it.
-        let slot = SCNNode(geometry: SCNBox(width: PanelGeometry.gunSlotWidth, height: PanelGeometry.gunSlotHeight, length: 1.5, chamferRadius: 5))
-        slot.geometry?.materials = [PanelSceneBuilder.wellMaterial()]
-        slot.position = SCNVector3(0, 3, -13.3)
-        deckNode.addChildNode(slot)
-        gunSlotNode = slot
-
-        let gunLabel = PanelSceneBuilder.labelNode("LIGHT GUN", size: 12, color: NSColor(calibratedWhite: 0.5, alpha: 1), weight: .semibold)
-        gunLabel.position = SCNVector3(0, -38, -13.6)
-        deckNode.addChildNode(gunLabel)
-        gunSlotLabel = gunLabel
-
-        for choice in [ControlChoice.fightStick, .gamepad] {
+        for choice in choices {
             let label = PanelSceneBuilder.labelNode(choice.title.uppercased(), size: 12, color: NSColor(calibratedWhite: 0.5, alpha: 1), weight: .semibold)
             label.position = SCNVector3(0, -38, -13.6)
             deckNode.addChildNode(label)
-            selectorLabels[choice] = label
-        }
+            var fixtures = [label]
 
-        if let gun = PanelSceneBuilder.sharedGunNode {
-            attachProp(.lightGun, gun)
+            if let nodes = choice.prop.makeNodes() {
+                for fixture in nodes.fixtures {
+                    deckNode.addChildNode(fixture)
+                }
+                fixtures += nodes.fixtures
+                propContainers[choice] = nodes.prop
+                propMaterials[choice] = nodes.glowMaterials
+                deckNode.addChildNode(nodes.prop)
+            }
+            slotFixtures[choice] = fixtures
         }
-        let (stick, stickMaterials) = PanelSceneBuilder.fightStickProp()
-        attachProp(.fightStick, stick, materials: stickMaterials)
-        let (pad, padMaterials) = PanelSceneBuilder.gamepadProp()
-        attachProp(.gamepad, pad, materials: padMaterials)
-    }
-
-    /// Mounts a docked controller prop on the deck and glows it when
-    /// selected. The gun's OBJ materials come from its meshes; primitive
-    /// props pass their materials explicitly.
-    private func attachProp(_ choice: ControlChoice, _ container: SCNNode, materials: [SCNMaterial]? = nil) {
-        let glowMaterials = materials ?? container.childNodes
-            .flatMap { $0.childNodes }
-            .flatMap { $0.geometry?.materials ?? [] }
-        propContainers[choice] = container
-        propMaterials[choice] = glowMaterials
-        deckNode.addChildNode(container)
         updateProjection()
-        restorePropPose(choice, animated: false)
+        for choice in choices {
+            restorePropPose(choice, animated: false)
+        }
     }
 
     /// Selects or deselects a docked controller: the prop lifts toward the
@@ -362,18 +358,9 @@ final class CabinetPanelSceneView: SCNView {
             SCNTransaction.animationDuration = 0.18
             SCNTransaction.animationTimingFunction = CAMediaTimingFunction(name: .easeOut)
         }
-        let x = container.position.x
         let isSelected = selectedChoice == choice
-        switch choice {
-        case .lightGun:
-            container.position = isSelected
-                ? SCNVector3(x, PanelGeometry.gunCenterY + 1, PanelGeometry.gunCenterZ + 4)
-                : SCNVector3(x, PanelGeometry.gunCenterY, PanelGeometry.gunCenterZ)
-        case .fightStick:
-            container.position = SCNVector3(x, 0, PanelGeometry.fightStickRestZ + (isSelected ? PanelGeometry.selectionLift : 0))
-        case .gamepad:
-            container.position = SCNVector3(x, 0, PanelGeometry.gamepadRestZ + (isSelected ? PanelGeometry.selectionLift : 0))
-        }
+        let pose = choice.prop.pose(selected: isSelected)
+        container.position = SCNVector3(container.position.x, pose.y, pose.z)
         for material in propMaterials[choice] ?? [] {
             material.emission.contents = PanelSceneBuilder.glowColor
             material.emission.intensity = isSelected ? 1.1 : 0
@@ -562,14 +549,13 @@ final class CabinetPanelSceneView: SCNView {
         swapPrevNode.position.x = groupX(.swapPanel(direction: -1))
         swapNextNode.position.x = groupX(.swapPanel(direction: 1))
 
-        for choice in ControlChoice.allCases {
-            let x = PanelLayout.choiceCenterX(choice, width: width, scale: scale)
+        let centers = PanelLayout.choiceCenterXs(for: choices, width: width, scale: scale)
+        for (choice, x) in zip(choices, centers) {
             propContainers[choice]?.position.x = x
-            selectorLabels[choice]?.position.x = x
+            for fixture in slotFixtures[choice] ?? [] {
+                fixture.position.x = x
+            }
         }
-        let gunX = PanelLayout.choiceCenterX(.lightGun, width: width, scale: scale)
-        gunSlotNode?.position.x = gunX
-        gunSlotLabel?.position.x = gunX
 
         // Size the deck slab to cover the whole scene rect after tilt
         // foreshortening, whatever the panel's aspect ratio.

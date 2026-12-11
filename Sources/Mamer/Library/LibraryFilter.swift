@@ -62,9 +62,8 @@ enum LibraryFilter {
         for entry in playable {
             for kind in entry.controllerKinds { controllerCounts[kind, default: 0] += 1 }
         }
-        // Declaration order keeps the cabinet selector buckets (Light Gun,
-        // Fight Stick, Gamepad) first; options without games are dropped
-        // by the renderers.
+        // Declaration order keeps the cabinet selector buckets first;
+        // options without games are dropped by the renderers.
         let controllerOptions = ControllerKind.allCases.compactMap { kind in
             controllerCounts[kind].map { FilterFacet.Option(id: kind.rawValue, title: kind.label, count: $0) }
         }

@@ -120,17 +120,25 @@ final class CabinetFilterViewModelTests: XCTestCase {
 
     func testControlChoicesAreExclusive() {
         var model = CabinetFilterViewModel(facets: facets())
+        let catalog = ControlChoiceCatalog.standard
+        func choice(_ id: String) -> ControlChoice { catalog.choice(withID: id)! }
 
-        model.setControlChoice(.fightStick)
+        model.setControlChoice(choice("fightStick"))
         XCTAssertFalse(model.state.lightGunOnly)
         XCTAssertEqual(model.state.controllers, [.fightPad])
 
         // Switching choices replaces the previous restriction.
-        model.setControlChoice(.gamepad)
+        model.setControlChoice(choice("gamepad"))
         XCTAssertEqual(model.state.controllers, [.gamepad])
 
+        model.setControlChoice(choice("drivingWheel"))
+        XCTAssertEqual(model.state.controllers, [.wheel])
+
+        model.setControlChoice(choice("flightStick"))
+        XCTAssertEqual(model.state.controllers, [.flightStick])
+
         // Light gun uses the dedicated flag and clears controller kinds.
-        model.setControlChoice(.lightGun)
+        model.setControlChoice(choice("lightGun"))
         XCTAssertTrue(model.state.lightGunOnly)
         XCTAssertTrue(model.state.controllers.isEmpty)
 
