@@ -20,7 +20,8 @@ final class DuckStationProvider: EmulatorProvider {
     private let gameDB: DuckStationGameDB
     private let fs: FileSystem
 
-    private nonisolated static let discExtensions: Set<String> = ["cue", "chd", "pbp", "iso", "img", "bin"]
+    /// Disc image formats this backend lists; also what can be dragged in.
+    nonisolated static let discExtensions: Set<String> = ["cue", "chd", "pbp", "iso", "img", "bin"]
 
     init(
         config: EmulatorConfig,

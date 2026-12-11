@@ -17,6 +17,9 @@ final class GameLibrary {
     let infoOverrides: GameInfoOverridesStore
     /// What the info agents found; fills fields the emulator left empty.
     private let fetchedMetadata: FetchedMetadataStore?
+    /// Files the user dragged in; the providers list them, the library
+    /// marks them so they stay out of the duplicate grouping.
+    private let manualMedia: ManualMediaStore?
     private let repository: LibraryRepository
     private let fs: FileSystem
     /// Consoles the configured emulators can produce, independent of scan
@@ -68,6 +71,7 @@ final class GameLibrary {
         favorites: FavoriteStore,
         infoOverrides: GameInfoOverridesStore,
         fetchedMetadata: FetchedMetadataStore? = nil,
+        manualMedia: ManualMediaStore? = nil,
         repository: LibraryRepository,
         fs: FileSystem = DefaultFileSystem(),
         configuredConsoles: [ConsoleCatalog.Console] = [],
@@ -77,6 +81,7 @@ final class GameLibrary {
         self.favorites = favorites
         self.infoOverrides = infoOverrides
         self.fetchedMetadata = fetchedMetadata
+        self.manualMedia = manualMedia
         self.repository = repository
         self.fs = fs
         self.configuredConsoles = configuredConsoles
@@ -186,7 +191,7 @@ final class GameLibrary {
         let generation = state.generation
         provider.loadGames { [weak self] games in
             guard let self, self.scanState?.generation == generation else { return }
-            self.scanState?.record(providerID: providerID, games: games)
+            self.scanState?.record(providerID: providerID, games: self.markingManual(games))
             self.loadNextProvider()
         }
     }
@@ -236,6 +241,80 @@ final class GameLibrary {
     private nonisolated static func union(_ pending: Set<String>?, _ request: Set<String>?) -> Set<String> {
         guard let request, pending != [] else { return [] }
         return (pending ?? []).union(request)
+    }
+
+    // MARK: - Dragged-in media
+
+    /// Marks the provider results the user dragged in.
+    private func markingManual(_ games: [GameDefinition]) -> [GameDefinition] {
+        guard let manualMedia else { return games }
+        return games.map { game in
+            guard manualMedia.contains(path: game.mediaURL.standardizedFileURL.path, emulatorID: game.emulatorID) else { return game }
+            var copy = game
+            copy.isManual = true
+            return copy
+        }
+    }
+
+    /// The configured emulators that can run `url`, for the drop target
+    /// to pick from.
+    func emulators(accepting url: URL) -> [ManualImportPlan.Emulator] {
+        guard manualMedia != nil else { return [] }
+        let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        return providers.compactMap { provider in
+            guard let action = EmulatorProviderFactory.importAction(for: url, isDirectory: isDirectory, emulatorID: provider.id) else {
+                return nil
+            }
+            // Installing needs a provider that can; listing needs none.
+            if action == .install, !(provider is PackageInstallingProvider) { return nil }
+            return ManualImportPlan.Emulator(id: provider.id, displayName: provider.displayName, action: action)
+        }
+    }
+
+    /// One package's install result.
+    struct PackageInstallReport: Sendable {
+        let package: URL
+        let result: Result<PackageInstallOutcome, PackageInstallError>
+    }
+
+    /// Installs dragged-in packages with the emulator's own installer, one
+    /// after another off the main actor, then rescans that emulator so an
+    /// installed game lists. The packages themselves are never listed.
+    func installPackages(
+        _ urls: [URL],
+        emulatorID: String,
+        completion: @escaping @MainActor ([PackageInstallReport]) -> Void
+    ) {
+        guard let installer = (providers.first { $0.id == emulatorID } as? PackageInstallingProvider)?.packageInstaller else {
+            completion(urls.map { PackageInstallReport(package: $0, result: .failure(.launchFailed("no installer for \(emulatorID)"))) })
+            return
+        }
+        BackgroundDiskWork.run({
+            urls.map { url in
+                PackageInstallReport(package: url, result: Result { () throws(PackageInstallError) in try installer.install(url) })
+            }
+        }, then: { [weak self] reports in
+            if reports.contains(where: { if case .success = $0.result { true } else { false } }) {
+                self?.scan(emulatorIDs: [emulatorID])
+            }
+            completion(reports)
+        })
+    }
+
+    /// Adds dragged-in media for one emulator and rescans that emulator,
+    /// so the files list as games of their own.
+    func addManualMedia(_ urls: [URL], emulatorID: String) {
+        guard let manualMedia, !urls.isEmpty else { return }
+        manualMedia.add(urls.map { ManualMedia(path: $0.standardizedFileURL.path, emulatorID: emulatorID) })
+        scan(emulatorIDs: [emulatorID])
+    }
+
+    /// Takes a dragged-in game back out of the library. A file that also
+    /// sits in a scanned directory lists again as scanned.
+    func removeManualGame(_ game: GameDefinition) {
+        guard let manualMedia, game.isManual else { return }
+        manualMedia.remove(ManualMedia(path: game.defaultMediaURL.standardizedFileURL.path, emulatorID: game.emulatorID))
+        scan(emulatorIDs: [game.emulatorID])
     }
 
     /// Drops entries whose id was already seen, keeping the first

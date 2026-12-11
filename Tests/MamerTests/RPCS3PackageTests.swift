@@ -223,3 +223,29 @@ final class RPCS3PackageInstallerTests: XCTestCase {
         XCTAssertNil(RPCS3InstallLog.result(in: "Installing translation", package: package))
     }
 }
+
+// MARK: - Import rule
+
+final class RPCS3ImportRuleTests: XCTestCase {
+    func testRPCS3InstallsPackagesAndListsDiscsAndFolders() {
+        let rpcs3 = BackendID.rpcs3
+        XCTAssertEqual(EmulatorProviderFactory.importAction(for: URL(fileURLWithPath: "/d/x.PKG"), isDirectory: false, emulatorID: rpcs3), .install)
+        XCTAssertEqual(EmulatorProviderFactory.importAction(for: URL(fileURLWithPath: "/d/x.iso"), isDirectory: false, emulatorID: rpcs3), .add)
+        XCTAssertEqual(EmulatorProviderFactory.importAction(for: URL(fileURLWithPath: "/d/BLUS30001"), isDirectory: true, emulatorID: rpcs3), .add)
+        XCTAssertNil(EmulatorProviderFactory.importAction(for: URL(fileURLWithPath: "/d/x.pkg"), isDirectory: false, emulatorID: BackendID.pcsx2))
+        XCTAssertTrue(EmulatorProviderFactory.canImport(URL(fileURLWithPath: "/d/x.pkg"), isDirectory: false, emulatorID: rpcs3))
+    }
+
+    func testPackagesFormTheirOwnInstallBatch() {
+        let pkg = URL(fileURLWithPath: "/d/dlc.pkg")
+        let iso = URL(fileURLWithPath: "/d/game.iso")
+        let plan = ManualImportPlan(urls: [pkg, iso]) { url in
+            let action = EmulatorProviderFactory.importAction(for: url, isDirectory: false, emulatorID: BackendID.rpcs3)
+            return action.map { [ManualImportPlan.Emulator(id: BackendID.rpcs3, displayName: "RPCS3", action: $0)] } ?? []
+        }
+
+        XCTAssertEqual(plan.batches.count, 2)
+        XCTAssertEqual(plan.batches.first { $0.installs }?.urls, [pkg])
+        XCTAssertEqual(plan.batches.first { !$0.installs }?.urls, [iso])
+    }
+}

@@ -140,6 +140,9 @@ struct LaunchServicesFactory {
         /// and the Get Info panel (editor), so per-game edits reach the
         /// next launch without reloading anything.
         let gameMappings: MAMEGameMappingStore
+        /// Files dragged into the library: listed by the providers,
+        /// added and removed through the library.
+        let manualMedia: ManualMediaStore
     }
 
     private func makeStores() -> Stores {
@@ -150,16 +153,18 @@ struct LaunchServicesFactory {
             favorites: favorites,
             infoOverrides: infoOverrides,
             fetchedMetadata: FetchedMetadataStore(paths: config.paths),
-            gameMappings: gameMappings
+            gameMappings: gameMappings,
+            manualMedia: ManualMediaStore(paths: config.paths)
         )
     }
 
     private func makeLibrary(_ stores: Stores) -> GameLibrary {
         GameLibrary(
-            providers: makeProviders(gameMappings: stores.gameMappings),
+            providers: makeProviders(gameMappings: stores.gameMappings, manualMedia: stores.manualMedia),
             favorites: stores.favorites,
             infoOverrides: stores.infoOverrides,
             fetchedMetadata: stores.fetchedMetadata,
+            manualMedia: stores.manualMedia,
             repository: makeLibraryRepository(),
             configuredConsoles: configuredConsoles()
         )
@@ -176,7 +181,7 @@ struct LaunchServicesFactory {
         return repository
     }
 
-    private func makeProviders(gameMappings: MAMEGameMappingStore) -> [EmulatorProvider] {
+    private func makeProviders(gameMappings: MAMEGameMappingStore, manualMedia: ManualMediaStore) -> [EmulatorProvider] {
         let recoilOutput = AppConfigChanges.recoil(config).enabled
         return config.availableEmulators().compactMap {
             EmulatorProviderFactory.make(
@@ -190,7 +195,8 @@ struct LaunchServicesFactory {
                     mameMappings: config.mameMappings,
                     gunCalibration: config.gunCalibration,
                     gameMappings: gameMappings,
-                    reaperBindings: config.reaperBindings
+                    reaperBindings: config.reaperBindings,
+                    manualMedia: manualMedia
                 )
             )
         }

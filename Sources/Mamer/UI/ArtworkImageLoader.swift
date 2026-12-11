@@ -21,7 +21,9 @@ final class ArtworkImageLoader {
     }
 
     func image(for game: GameDefinition) async -> NSImage? {
-        let key = game.id
+        // Keyed by artwork identity, which `forget(gameID:)` callers build
+        // as emulator:shortName; a dragged-in copy shares its art.
+        let key = "\(game.emulatorID):\(game.shortName)"
         if let cached = cache.object(forKey: key as NSString) {
             return cached
         }

@@ -24,7 +24,7 @@ final class PCSX2Provider: EmulatorProvider {
 
     /// Every disc image format PCSX2 opens (its own file dialog list);
     /// cue/bin pairs list once, as the cue.
-    private nonisolated static let discExtensions: Set<String> = ["iso", "chd", "cso", "zso", "img", "gz", "cue", "bin", "mdf"]
+    nonisolated static let discExtensions: Set<String> = ["iso", "chd", "cso", "zso", "img", "gz", "cue", "bin", "mdf"]
 
     init(
         config: EmulatorConfig,

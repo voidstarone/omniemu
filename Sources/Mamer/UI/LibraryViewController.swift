@@ -4,7 +4,7 @@ import AppKit
 /// One instance lives in the main window; a second instance can be hosted
 /// inside the cabinet. Both share the same GameLibrary.
 @MainActor
-final class LibraryViewController: GameGridViewController, LibrarySearchFocusing {
+final class LibraryViewController: GameGridViewController, LibrarySearchFocusing, NSMenuItemValidation {
     private let sidebar = FilterSidebarView()
     private let scrollView = NSScrollView()
     private let statusLabel = NSTextField(labelWithString: "")
@@ -89,7 +89,15 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     }
 
     override func loadView() {
-        let root = NSView()
+        // Files and folders dragged from the Finder become games.
+        let root = FileDropView()
+        root.canAccept = { [weak self] urls in
+            guard let self else { return false }
+            return urls.contains { !self.library.emulators(accepting: $0).isEmpty }
+        }
+        root.onDrop = { [weak self] urls in
+            self?.importDropped(urls) ?? false
+        }
         root.wantsLayer = true
         root.layer?.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1).cgColor
         view = root
@@ -255,6 +263,120 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
 
     @objc func toggleFavorite(_ sender: Any?) {
         toggleFavoriteSelected()
+    }
+
+    /// Library > Remove from Library: only games that were dragged in;
+    /// scanned games come and go with their directories.
+    @objc func removeFromLibrary(_ sender: Any?) {
+        guard let game = selectedGame, game.isManual else { return }
+        library.removeManualGame(game)
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(removeFromLibrary(_:)) {
+            return selectedGame?.isManual == true
+        }
+        return true
+    }
+
+    // MARK: - Dropped files
+
+    /// Adds dropped files as games. Files more than one emulator runs ask
+    /// which one, once per kind of file; files none runs are reported.
+    /// The asking happens after the drop returns, so the Finder drag is
+    /// not held open by a modal alert.
+    private func importDropped(_ urls: [URL]) -> Bool {
+        let plan = ManualImportPlan(urls: urls) { [library] in library.emulators(accepting: $0) }
+        guard !plan.isEmpty else { return false }
+        DispatchQueue.main.async { [weak self] in
+            self?.carryOut(plan)
+        }
+        return true
+    }
+
+    private func carryOut(_ plan: ManualImportPlan) {
+        for batch in plan.batches {
+            guard let emulatorID = batch.needsChoice ? chooseEmulator(for: batch) : batch.emulators.first?.id else {
+                continue
+            }
+            if batch.installs {
+                install(batch.urls, emulatorID: emulatorID)
+            } else {
+                library.addManualMedia(batch.urls, emulatorID: emulatorID)
+            }
+        }
+        if !plan.unsupported.isEmpty {
+            let alert = NSAlert()
+            alert.messageText = "No configured emulator runs these files"
+            alert.informativeText = plan.unsupported.map(\.lastPathComponent).joined(separator: "\n")
+            alert.runModal()
+        }
+    }
+
+    /// Dropped packages install into the emulator after a confirmation;
+    /// a game they hold lists once the install finished.
+    private func install(_ packages: [URL], emulatorID: String) {
+        let name = library.emulators(accepting: packages[0]).first { $0.id == emulatorID }?.displayName ?? emulatorID
+        let alert = NSAlert()
+        alert.messageText = "Install into \(name)?"
+        alert.informativeText = packages.map(\.lastPathComponent).joined(separator: "\n")
+            + "\n\n\(name) opens while it installs and closes when done. Licences (.rap) next to a package are copied too."
+        alert.addButton(withTitle: "Install")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        library.installPackages(packages, emulatorID: emulatorID) { [weak self] reports in
+            self?.reportInstalls(reports, emulatorName: name)
+        }
+    }
+
+    /// The library game a package belongs to, by title ID ("BCES00001"
+    /// matches the serial "BCES-00001").
+    private func libraryTitle(forTitleID titleID: String?) -> String? {
+        guard let titleID else { return nil }
+        let wanted = titleID.replacingOccurrences(of: "-", with: "").uppercased()
+        return library.entries.first { game in
+            game.serial.map { $0.replacingOccurrences(of: "-", with: "").uppercased() } == wanted
+        }?.title
+    }
+
+    private func reportInstalls(_ reports: [GameLibrary.PackageInstallReport], emulatorName: String) {
+        var lines: [String] = []
+        var failed = false
+        for report in reports {
+            switch report.result {
+            case .success(let outcome):
+                lines.append(PackageInstallSummary.text(
+                    for: outcome,
+                    gameTitle: libraryTitle(forTitleID: outcome.package.titleID),
+                    emulatorName: emulatorName
+                ))
+            case .failure(let error):
+                failed = true
+                lines.append(error.localizedDescription)
+            }
+        }
+        let alert = NSAlert()
+        alert.alertStyle = failed ? .warning : .informational
+        alert.messageText = failed ? "\(emulatorName) could not install everything" : "Installed into \(emulatorName)"
+        alert.informativeText = lines.joined(separator: "\n\n")
+        alert.runModal()
+    }
+
+    /// Asks which emulator runs a batch; nil when cancelled.
+    private func chooseEmulator(for batch: ManualImportPlan.Batch) -> String? {
+        let alert = NSAlert()
+        alert.messageText = "Which emulator should run \(batch.urls.count == 1 ? "this game" : "these games")?"
+        alert.informativeText = batch.urls.map(\.lastPathComponent).joined(separator: "\n")
+        let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 240, height: 26))
+        for emulator in batch.emulators {
+            popup.addItem(withTitle: emulator.displayName)
+            popup.lastItem?.representedObject = emulator.id
+        }
+        alert.accessoryView = popup
+        alert.addButton(withTitle: "Add")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        return popup.selectedItem?.representedObject as? String
     }
 
     /// Library > Search: puts the keyboard in the sidebar's search field.

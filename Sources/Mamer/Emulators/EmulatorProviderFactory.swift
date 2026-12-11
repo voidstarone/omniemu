@@ -18,6 +18,9 @@ enum EmulatorProviderFactory {
         var gunCalibration: [Int: GunCalibrationConfig]?
         var gameMappings: MAMEGameMappingStore
         var reaperBindings: ReaperBindingConfig?
+        /// Media the user dragged into the library; each provider lists
+        /// its own share besides its scanned directories.
+        var manualMedia: ManualMediaSource?
 
         /// Main-actor isolated because the defaults construct main-actor
         /// types (`MAMEGameMappingStore`); every call site already runs on
@@ -29,7 +32,8 @@ enum EmulatorProviderFactory {
              mameMappings: MAMEMappingConfig? = nil,
              gunCalibration: [Int: GunCalibrationConfig]? = nil,
              gameMappings: MAMEGameMappingStore = MAMEGameMappingStore(),
-             reaperBindings: ReaperBindingConfig? = nil) {
+             reaperBindings: ReaperBindingConfig? = nil,
+             manualMedia: ManualMediaSource? = nil) {
             self.recoilOutput = recoilOutput
             self.paths = paths
             self.allowCategoryDownload = allowCategoryDownload
@@ -37,6 +41,15 @@ enum EmulatorProviderFactory {
             self.gunCalibration = gunCalibration
             self.gameMappings = gameMappings
             self.reaperBindings = reaperBindings
+            self.manualMedia = manualMedia
+        }
+
+        /// The scanner a provider lists with: the directory scan plus the
+        /// dragged-in media, or nil (the provider's default) without any.
+        func mediaScanner(for emulatorID: String) -> MediaScanning? {
+            guard let manualMedia else { return nil }
+            let fs = DefaultFileSystem()
+            return ManualMediaScanner(base: MediaScannerImpl(fs: fs), emulatorID: emulatorID, source: manualMedia, fs: fs)
         }
     }
 
@@ -63,6 +76,8 @@ enum EmulatorProviderFactory {
         /// directory groups; console backends declare their one console;
         /// playlist-driven backends return [] (cannot be enumerated).
         let configuredConsoles: (_ softwareListMachines: [String], _ hasArcadeDirectories: Bool) -> [ConsoleCatalog.Console]
+        /// What can be dragged into the library for this backend.
+        var imports = MediaImportRule.none
     }
 
     /// Behavior keyed by the same ids as `knownBackends`.
@@ -73,6 +88,7 @@ enum EmulatorProviderFactory {
                 config: config,
                 recoilOutput: deps.recoilOutput,
                 paths: deps.paths,
+                mediaScanner: deps.mediaScanner(for: BackendID.mame),
                 allowCategoryDownload: deps.allowCategoryDownload,
                 mameMappings: deps.mameMappings,
                 gunCalibration: deps.gunCalibration,
@@ -92,16 +108,19 @@ enum EmulatorProviderFactory {
                 }
             }
             return consoles
-        }),
-        BackendID.pcsx2: BackendBehavior(makeProvider: { config, _ in
-            PCSX2Provider(config: config)
-        }, configuredConsoles: { _, _ in [PCSX2Provider.console] }),
-        BackendID.duckStation: BackendBehavior(makeProvider: { config, _ in
-            DuckStationProvider(config: config)
-        }, configuredConsoles: { _, _ in [DuckStationProvider.console] }),
-        BackendID.rpcs3: BackendBehavior(makeProvider: { config, _ in
-            RPCS3Provider(config: config)
-        }, configuredConsoles: { _, _ in [RPCS3Provider.console] }),
+        }, imports: MediaImportRule(extensions: ["zip"])),
+        BackendID.pcsx2: BackendBehavior(makeProvider: { config, deps in
+            PCSX2Provider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.pcsx2))
+        }, configuredConsoles: { _, _ in [PCSX2Provider.console] },
+        imports: MediaImportRule(extensions: PCSX2Provider.discExtensions)),
+        BackendID.duckStation: BackendBehavior(makeProvider: { config, deps in
+            DuckStationProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.duckStation))
+        }, configuredConsoles: { _, _ in [DuckStationProvider.console] },
+        imports: MediaImportRule(extensions: DuckStationProvider.discExtensions)),
+        BackendID.rpcs3: BackendBehavior(makeProvider: { config, deps in
+            RPCS3Provider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.rpcs3))
+        }, configuredConsoles: { _, _ in [RPCS3Provider.console] },
+        imports: MediaImportRule(extensions: ["iso"], folders: true, installExtensions: ["pkg"])),
         BackendID.retroArch: BackendBehavior(makeProvider: { config, _ in
             RetroArchProvider(config: config)
         }, configuredConsoles: { _, _ in [] }),
@@ -114,6 +133,19 @@ enum EmulatorProviderFactory {
             return nil
         }
         return behavior.makeProvider(config, dependencies)
+    }
+
+    /// Whether `url` can be dragged into the library for this backend.
+    static func canImport(_ url: URL, isDirectory: Bool, emulatorID: String) -> Bool {
+        importAction(for: url, isDirectory: isDirectory, emulatorID: emulatorID) != nil
+    }
+
+    /// What dragging `url` into the library does for this backend; nil
+    /// when the backend does not take it.
+    static func importAction(for url: URL, isDirectory: Bool, emulatorID: String) -> MediaImportAction? {
+        MainActor.assumeIsolated {
+            behaviors[emulatorID]?.imports.action(for: url, isDirectory: isDirectory)
+        }
     }
 
     /// Consoles a configuration of this backend can produce, through the
