@@ -88,6 +88,9 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         libraryMenu.addItem(withTitle: "Launch Game", action: #selector(LibraryViewController.launchSelectedGame(_:)), keyEquivalent: "\r")
         libraryMenu.addItem(withTitle: "Toggle Favorite", action: #selector(LibraryViewController.toggleFavorite(_:)), keyEquivalent: "d")
         libraryMenu.addItem(withTitle: "Get Info", action: #selector(LibraryViewController.showGameInfo(_:)), keyEquivalent: "i")
+        let revealItem = NSMenuItem(title: "Show in Finder", action: #selector(LibraryViewController.showInFinder(_:)), keyEquivalent: "R")
+        revealItem.keyEquivalentModifierMask = [.command, .shift]
+        libraryMenu.addItem(revealItem)
         libraryMenu.addItem(withTitle: "Remove from Library", action: #selector(LibraryViewController.removeFromLibrary(_:)), keyEquivalent: "")
         libraryMenu.addItem(.separator())
         libraryMenu.addItem(withTitle: "Search", action: #selector(LibrarySearchFocusing.focusSearch(_:)), keyEquivalent: "f")

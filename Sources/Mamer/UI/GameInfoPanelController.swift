@@ -15,6 +15,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// these. Read on every `present(game:)` so a Preferences save is
     /// reflected the next time the panel is shown.
     private let systemMappings: () -> MAMEMappingConfig
+    private let fileRevealer: FileRevealing
     private var game: GameDefinition?
     /// True while fields are populated from the game; suppresses saves.
     private var isLoading = false
@@ -24,6 +25,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// Which disc or copy launches, for games the library grouped from
     /// several files; its grid row is hidden for single-file games.
     private let mediaPopup = NSPopUpButton()
+    /// The file the game loads, by name, beside its Show in Finder button.
+    private let fileLabel = NSTextField(labelWithString: "")
+    private let showInFinderButton = NSButton(title: "Show in Finder", target: nil, action: nil)
     private var mediaRow: NSGridRow?
     private let yearField = NSTextField()
     private let genrePopup = NSPopUpButton()
@@ -66,8 +70,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         overrides: GameInfoOverridesStore,
         metadataEditor: GameMetadataEditing,
         gameMappings: MAMEGameMappingStore,
+        fileRevealer: FileRevealing,
         systemMappingsProvider: @escaping () -> MAMEMappingConfig
     ) {
+        self.fileRevealer = fileRevealer
         self.overrides = overrides
         self.metadataEditor = metadataEditor
         self.gameMappings = gameMappings
@@ -126,6 +132,22 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         }
         mediaPopup.selectItem(at: menu.selectedIndex)
         mediaRow?.isHidden = !menu.isChoosable
+        populateFile()
+    }
+
+    /// The disc or copy the Load menu has chosen; the default copy when
+    /// the menu has no choice stored.
+    private var loadedFileURL: URL? {
+        guard let game else { return nil }
+        return (mediaPopup.selectedItem?.representedObject as? String).map { URL(fileURLWithPath: $0) }
+            ?? game.defaultMediaURL
+    }
+
+    private func populateFile() {
+        let url = loadedFileURL
+        fileLabel.stringValue = url?.lastPathComponent ?? ""
+        fileLabel.toolTip = url?.path
+        showInFinderButton.isEnabled = url.map(fileRevealer.canReveal) ?? false
     }
 
     private func populateYearGenre(_ game: GameDefinition, override: GameInfoOverrides) {
@@ -262,6 +284,14 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         yearField.identifier = FieldID.year
         textEditHandlers[FieldID.year] = { [weak self] in self?.saveYear() }
 
+        fileLabel.lineBreakMode = .byTruncatingMiddle
+        fileLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        showInFinderButton.target = self
+        showInFinderButton.action = #selector(showInFinder)
+        showInFinderButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        let fileRow = NSStackView(views: [fileLabel, showInFinderButton])
+        fileRow.spacing = 8
+
         mediaPopup.target = self
         mediaPopup.action = #selector(mediaChanged)
         mediaPopup.translatesAutoresizingMaskIntoConstraints = false
@@ -334,6 +364,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [subtitleLabel],
             [separator()],
             [fieldLabel("Load"), mediaPopup],
+            [fieldLabel("File"), fileRow],
             [fieldLabel("Year"), yearField],
             [fieldLabel("Genre"), genrePopup],
             [genreHint],
@@ -571,6 +602,11 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     @objc private func mediaChanged() {
         let path = mediaPopup.selectedItem?.representedObject as? String
         save { $0.mediaPath = path }
+        populateFile()
+    }
+
+    @objc private func showInFinder() {
+        loadedFileURL.map(fileRevealer.reveal)
     }
 
     @objc private func genreChanged() {

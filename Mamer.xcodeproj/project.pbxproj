@@ -150,6 +150,7 @@
 		533D2895F33F24144C37C45D /* OnGunCalibrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E86BB47576C2292C917AE841 /* OnGunCalibrationTests.swift */; };
 		53EA5791630D3199AD14AD27 /* ProcessLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8544FB2F9BB96FE64F02A099 /* ProcessLauncher.swift */; };
 		5471343DEF262ED8BBA6AC9D /* MAMEGameMappingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2704ED175A34526F0EC7A44 /* MAMEGameMappingStore.swift */; };
+		53A8C8BD479CB94A18303A2A /* FinderRevealTargetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3730E73D622ABB81E74D37E7 /* FinderRevealTargetTests.swift */; };
 		54D1EFAA768CFBD0758C23A6 /* GameIndexStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE072B1B3EDAC9C1DE24F062 /* GameIndexStoreTests.swift */; };
 		564E8C485F8C17BFAF284883 /* com.tlee.MamerGunHID.dext in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 448987C5F3C944D7BDDAFF6F /* com.tlee.MamerGunHID.dext */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		572017C509FAAFA2A0A525D5 /* MediaScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EC047B2C6DE4071924BA581 /* MediaScanner.swift */; };
@@ -294,6 +295,7 @@
 		ACF978B3697C27BF5C213D56 /* PointerDeviceClassifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AC1459C1302FCD9AC4D02A8 /* PointerDeviceClassifier.swift */; };
 		AD5F1FD2CF0025BD67614C51 /* MAMEVersionResolverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9444F55DB5C8B4BE81336DB5 /* MAMEVersionResolverTests.swift */; };
 		ADA72884046716936AEDCD60 /* PressCoalescerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 029901BF3E498248BF36529E /* PressCoalescerTests.swift */; };
+		ACD246F093D1F1B6FE1485B8 /* FinderRevealer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A786E56BFD9D200B32E7770E /* FinderRevealer.swift */; };
 		ADE271A688314693F30EC9D2 /* MamerGunHIDVirtualDevice.iig in Sources */ = {isa = PBXBuildFile; fileRef = 49FC91FA569B07B954A45973 /* MamerGunHIDVirtualDevice.iig */; };
 		AEFC124D1CD2D7741EDC65D5 /* SourcesEmulatorListSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81557FFC1DC75DBCAB7E7F10 /* SourcesEmulatorListSection.swift */; };
 		AF5701269C3640AF1F01DF9C /* DiscSubfolderScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FF7B6C297F2022C544918BC /* DiscSubfolderScanTests.swift */; };
@@ -715,6 +717,7 @@
 		3987E0323F264F1A11616040 /* GunWatchdogCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunWatchdogCore.swift; sourceTree = "<group>"; };
 		39F09691F70D82DF2BF679CC /* ControllersGunDeviceSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllersGunDeviceSelection.swift; sourceTree = "<group>"; };
 		3A27A3E2AF85543C8BD45C96 /* StrictMemoryFS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrictMemoryFS.swift; sourceTree = "<group>"; };
+		3730E73D622ABB81E74D37E7 /* FinderRevealTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderRevealTargetTests.swift; sourceTree = "<group>"; };
 		3AAADE515DC53AAC6366B0D7 /* MAMEOutputParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MAMEOutputParserTests.swift; sourceTree = "<group>"; };
 		3AE4B065F6EE4D7D3CD14E24 /* RPCS3PackageInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RPCS3PackageInstaller.swift; sourceTree = "<group>"; };
 		3B23EBCCC22776FA51451B9E /* LibretroThumbnailsAgent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibretroThumbnailsAgent.swift; sourceTree = "<group>"; };
@@ -887,6 +890,7 @@
 		AA0F28F705683204DF7FDFB5 /* CursorOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorOverlayView.swift; sourceTree = "<group>"; };
 		AA3F8C216F4646CB299A1089 /* PCSX2ControllerDBTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCSX2ControllerDBTests.swift; sourceTree = "<group>"; };
 		AB561C5E0ED35B6D8B79B91A /* EmulatorProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorProvider.swift; sourceTree = "<group>"; };
+		A786E56BFD9D200B32E7770E /* FinderRevealer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderRevealer.swift; sourceTree = "<group>"; };
 		AB5FAC8DE9722E0516AC1C21 /* GunDeviceSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunDeviceSelectionTests.swift; sourceTree = "<group>"; };
 		ABCF53C2C1AC907B358EF45F /* BackendID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendID.swift; sourceTree = "<group>"; };
 		AC49BA5093CED9161F4504D6 /* LibraryRepositoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryRepositoryTests.swift; sourceTree = "<group>"; };
@@ -1579,6 +1583,7 @@
 				A178BCD4697D405E901C4B2B /* GameLibraryScanTests.swift */,
 				D0C95B326DBF5A773CAC1473 /* GameNamingTests.swift */,
 				1BE22322D7796125D6416001 /* GamepadControllerTests.swift */,
+				3730E73D622ABB81E74D37E7 /* FinderRevealTargetTests.swift */,
 				3CCAECA95E2E81A917318143 /* GamepadElementClassifierTests.swift */,
 				4D740B2EE9F6E3868B044A32 /* GameSearchTests.swift */,
 				38DF012D9AD82FFBCE12BA4D /* GameTileLayoutTests.swift */,
@@ -1758,6 +1763,7 @@
 				AC8DB8A096EAC570A0E4A977 /* LibrarySearchFocusing.swift */,
 				3B5E06015F1121D307BF74F9 /* LibraryStatusLine.swift */,
 				5B7FA3DFCA269F68AAD969C1 /* LibraryViewController.swift */,
+				A786E56BFD9D200B32E7770E /* FinderRevealer.swift */,
 				EFD3C1F2740CBB9C87697677 /* MainWindowController.swift */,
 				759E2A038C1F40344B946EC8 /* MatchSearchController.swift */,
 				504619B325B3799ED89CCF01 /* MetadataSourceList.swift */,
@@ -2233,6 +2239,7 @@
 				31D00AA775398DEA31B6E01B /* GameLibraryScanTests.swift in Sources */,
 				706790533A0638FF30AB50A3 /* GameNamingTests.swift in Sources */,
 				A712689A22494B0AF64E76A5 /* GameSearchTests.swift in Sources */,
+				53A8C8BD479CB94A18303A2A /* FinderRevealTargetTests.swift in Sources */,
 				E24E085A5E60F2DB50E6212D /* GameTileLayoutTests.swift in Sources */,
 				F3140E8C83972E8EEE6E5CFC /* GamepadControllerTests.swift in Sources */,
 				4014ECFCC22EC386B1B8ABCC /* GamepadElementClassifierTests.swift in Sources */,
@@ -2470,6 +2477,7 @@
 				A87C397025581CE596011D50 /* GameLaunchService.swift in Sources */,
 				094B54BFD41CC2F07B27BEC2 /* GameLauncher.swift in Sources */,
 				4FC9D1E56A161B3030794D1B /* GameLibrary.swift in Sources */,
+				ACD246F093D1F1B6FE1485B8 /* FinderRevealer.swift in Sources */,
 				81E96B640B48A7F4CD89602B /* GameMedia.swift in Sources */,
 				D3CAB3F66996B6CC47249624 /* GamePosterView.swift in Sources */,
 				0FBB22512EF14881F471EB33 /* GameSearch.swift in Sources */,

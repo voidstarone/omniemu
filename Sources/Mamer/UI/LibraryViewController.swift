@@ -4,7 +4,7 @@ import AppKit
 /// One instance lives in the main window; a second instance can be hosted
 /// inside the cabinet. Both share the same GameLibrary.
 @MainActor
-final class LibraryViewController: GameGridViewController, LibrarySearchFocusing, NSMenuItemValidation {
+final class LibraryViewController: GameGridViewController, LibrarySearchFocusing, NSMenuItemValidation, NSMenuDelegate {
     private let sidebar = FilterSidebarView()
     private let scrollView = NSScrollView()
     private let statusLabel = NSTextField(labelWithString: "")
@@ -23,6 +23,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     var systemMappingsProvider: () -> MAMEMappingConfig
     /// Artwork and metadata actions behind the Get Info panel.
     private let metadataEditor: GameMetadataEditing
+    /// Shows game files in the Finder (context menu, Library menu, Get Info).
+    private let fileRevealer: FileRevealing
     /// Token for the artwork notification this class registers; removed in
     /// `tearDown()`.
     private var artworkObserver: (any NSObjectProtocol)?
@@ -35,6 +37,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
                 overrides: library.infoOverrides,
                 metadataEditor: metadataEditor,
                 gameMappings: gameMappings,
+                fileRevealer: fileRevealer,
                 systemMappingsProvider: { [weak self] in
                     self?.systemMappingsProvider() ?? MAMEMappingConfig()
                 }
@@ -50,9 +53,11 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         metadataEditor: GameMetadataEditing,
         gameMappings: MAMEGameMappingStore,
         systemMappings: MAMEMappingConfig,
-        systemMappingsProvider: (() -> MAMEMappingConfig)? = nil
+        systemMappingsProvider: (() -> MAMEMappingConfig)? = nil,
+        fileRevealer: FileRevealing = WorkspaceFileRevealerImpl()
     ) {
         self.metadataEditor = metadataEditor
+        self.fileRevealer = fileRevealer
         self.gameMappings = gameMappings
         if let systemMappingsProvider {
             self.systemMappingsProvider = systemMappingsProvider
@@ -135,6 +140,9 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             lineSpacing: 22,
             background: NSColor(calibratedWhite: 0.09, alpha: 1)
         )
+        let contextMenu = NSMenu()
+        contextMenu.delegate = self
+        collectionView.menu = contextMenu
         root.addSubview(scrollView)
 
         // Overlay for empty/scanning state.
@@ -272,11 +280,55 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         library.removeManualGame(game)
     }
 
+    /// Library > Show in Finder: the file the game boots, or the nearest
+    /// folder above it when the file has moved since the last scan.
+    @objc func showInFinder(_ sender: Any?) {
+        guard let game = selectedGame else { return }
+        fileRevealer.reveal(game.mediaURL)
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        if menuItem.action == #selector(removeFromLibrary(_:)) {
+        switch menuItem.action {
+        case #selector(removeFromLibrary(_:)):
             return selectedGame?.isManual == true
+        case #selector(showInFinder(_:)):
+            return selectedGame.map { fileRevealer.canReveal($0.mediaURL) } ?? false
+        default:
+            return true
         }
-        return true
+    }
+
+    // MARK: - Context menu
+
+    /// Right-clicking a tile selects it, as in the Finder, and offers the
+    /// Library menu's game actions; empty space offers none.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard let event = NSApp.currentEvent,
+              let indexPath = collectionView.indexPathForItem(at: collectionView.convert(event.locationInWindow, from: nil)),
+              indexPath.item < visibleGames.count
+        else { return }
+        if collectionView.selectionIndexPaths != [indexPath] {
+            collectionView.selectionIndexPaths = [indexPath]
+            selectionDidChange()
+        }
+        let game = visibleGames[indexPath.item]
+        let items: [NSMenuItem?] = [
+            contextItem("Launch Game", #selector(launchSelectedGame(_:))),
+            contextItem(game.isFavorite ? "Remove from Favorites" : "Add to Favorites", #selector(toggleFavorite(_:))),
+            nil,
+            contextItem("Get Info", #selector(showGameInfo(_:))),
+            contextItem("Show in Finder", #selector(showInFinder(_:))),
+        ] + (game.isManual ? [nil, contextItem("Remove from Library", #selector(removeFromLibrary(_:)))] : [])
+        for item in items {
+            menu.addItem(item ?? .separator())
+        }
+    }
+
+    private func contextItem(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
     }
 
     // MARK: - Dropped files
