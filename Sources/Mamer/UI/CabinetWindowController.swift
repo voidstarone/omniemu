@@ -65,6 +65,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     private var panelControlCoalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(
         window: CabinetWindowController.triggerCoalesceWindow
     )
+    /// Coins inserted at the cabinet, handed to the next game that takes
+    /// them.
+    private var coinBank = CoinBank()
     /// Currently mounted bezel panel; P swaps it.
     private var panelKind: CabinetPanelKind = .controls
     /// Docked controllers the control-selector panel offers; Settings can
@@ -130,6 +133,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         window.onSwitchPanel = { [weak self] in
             self?.switchPanel()
         }
+        window.onInsertCoin = { [weak self] in
+            self?.apply(.insertCoin)
+        }
 
         buildContent()
         window.onEscape = { [weak self] in self?.exit() }
@@ -157,6 +163,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         libraryVC.onSwitchPanel = { [weak self] in
             self?.switchPanel()
         }
+        libraryVC.onInsertCoin = { [weak self] in
+            self?.apply(.insertCoin)
+        }
 
         overlay = CursorOverlayView(frame: bezel.bounds)
         overlay.autoresizingMask = [.width, .height]
@@ -179,11 +188,11 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
         // Painted panel controls behave like their physical equivalents:
         // the d-pad like a gamepad d-pad, the arrows like grid page scroll.
-        bezel.onPanelControl = { [weak self] control in
-            self?.handlePanelControl(control)
+        bezel.onPanelControl = { [weak self] control, time in
+            self?.handlePanelControl(control, pressedAt: time)
         }
-        bezel.onSelectorPress = { [weak self] choice, point in
-            self?.handleSelectorPress(choice, at: point)
+        bezel.onSelectorPress = { [weak self] choice, point, time in
+            self?.handleSelectorPress(choice, at: point, pressedAt: time)
         }
         bezel.controlChoices = controlChoices
         bezel.panelKind = panelKind
@@ -481,6 +490,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
             libraryVC.toggleFavoriteSelected()
         case .switchPanel(let dx):
             switchPanel(direction: dx)
+        case .insertCoin:
+            insertCoin()
         case .exitCabinet:
             exit()
         case .activateFilterChip:
@@ -491,6 +502,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
             if let pointInView {
                 _ = libraryVC.scrollFilterStrip(dx: dx, atPointInView: pointInView)
             }
+        case .select(let game):
+            libraryVC.select(game)
         case .launch(let game):
             launch(game)
         case .none:
@@ -502,9 +515,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
     /// Routes a painted panel control (mouse click or gun hit) like its
     /// physical equivalent, dropping the duplicate activation one press
-    /// produces (OS click plus cursor trigger).
-    private func handlePanelControl(_ control: CabinetBezelView.PanelControl) {
-        guard panelControlCoalescer.accept(control) else { return }
+    /// produces (OS click plus cursor trigger). `time` is the input's own
+    /// timestamp, so an echo delivered late still coalesces. The press
+    /// animates here, once, whichever path delivered it.
+    private func handlePanelControl(_ control: CabinetBezelView.PanelControl, pressedAt time: TimeInterval?) {
+        guard panelControlCoalescer.accept(control, at: time) else { return }
+        bezel.flashControl(control)
         // Panel presses interpret through the same router as gamepad
         // buttons, so select behaves exactly like A or a mouse click on
         // whatever is focused.
@@ -527,8 +543,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// click or gun trigger, coalesced like the other panel inputs). Toggles
     /// that choice: selecting it restricts the grid to its games, pressing
     /// it again clears the filter. Choices are mutually exclusive.
-    private func handleSelectorPress(_ choice: ControlChoice, at point: NSPoint) {
-        guard selectorCoalescer.accept(point) else { return }
+    private func handleSelectorPress(_ choice: ControlChoice, at point: NSPoint, pressedAt time: TimeInterval?) {
+        guard selectorCoalescer.accept(point, at: time) else { return }
 
         let selected = bezel.selectedChoice == choice ? nil : choice
         bezel.setSelected(selected)
@@ -574,8 +590,33 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
     // MARK: - Launch
 
+    /// Inserted coins go with the game when its backend has a coin
+    /// mechanism (MAME arcade machines); otherwise they stay in the bank
+    /// for the next game that does.
     private func launch(_ game: GameDefinition) {
-        launchService.launch(game, lightGuns: true, context: .cabinet)
+        let credits = launchService.acceptsCoins(for: game) ? coinBank.credits : 0
+        let started = launchService.launch(game, lightGuns: true, context: .cabinet, credits: credits)
+        if started, credits > 0 {
+            coinBank.withdrawAll()
+            bezel.setCredits(coinBank.credits)
+        }
+    }
+
+    // MARK: - Coins
+
+    /// Drops a coin into the cabinet's coin slot: one more credit for the
+    /// next arcade game launched. The token animation plays on the
+    /// controls panel; other panels have no slot, so the marquee reports
+    /// the count instead.
+    private func insertCoin() {
+        guard coinBank.insert() else {
+            flashMarquee("Coin box full")
+            return
+        }
+        bezel.insertCoin(showingCredits: coinBank.credits)
+        if panelKind != .controls {
+            flashMarquee("Credits: \(coinBank.credits)")
+        }
     }
 
     // MARK: - Sinden border
@@ -678,23 +719,22 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         // Coalesce triggers that land at the same spot within a press's
         // lifetime so a toggle (favourites chip, filter chip) is not
         // switched on and straight back off.
-        guard triggerCoalescer.accept(point) else { return }
+        guard triggerCoalescer.accept(point, at: cursor.triggerTime) else { return }
 
         overlay.noteTrigger(cursor)
 
         switch resolveHit(atOverlayPoint: point) {
         case .panelControl(let control):
-            bezel.flashControl(control)
-            handlePanelControl(control)
+            handlePanelControl(control, pressedAt: cursor.triggerTime)
         case .selector(let choice):
-            handleSelectorPress(choice, at: point)
+            handleSelectorPress(choice, at: point, pressedAt: cursor.triggerTime)
         case .deck:
             break
         case .library(let inView, let hit):
             NSLog("Mamer gun trigger: id=%@ name=%@ x=%.4f y=%.4f -> viewPoint=(%.0f, %.0f) window=%@",
                   String(cursor.id), cursor.name, cursor.x, cursor.y, inView.x, inView.y,
                   window.map { NSStringFromRect($0.frame) } ?? "none")
-            apply(inputRouter.action(forGunHit: hit), atPointInView: inView)
+            apply(inputRouter.action(forGunHit: hit, selectedGame: libraryVC.selectedGame), atPointInView: inView)
         }
     }
 
@@ -726,6 +766,8 @@ final class CabinetWindow: NSWindow {
     /// first responder (the grid's collection view) does not reliably
     /// forward unhandled keys up to the view controllers.
     var onSwitchPanel: (() -> Void)?
+    /// 5 inserts a coin, the same key MAME uses for coin 1.
+    var onInsertCoin: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -745,6 +787,10 @@ final class CabinetWindow: NSWindow {
         }
         if event.keyCode == 35 { // P — swap the cabinet panel
             onSwitchPanel?()
+            return
+        }
+        if event.keyCode == 23, !event.isARepeat { // 5 — insert a coin
+            onInsertCoin?()
             return
         }
         super.keyDown(with: event)

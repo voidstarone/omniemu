@@ -44,8 +44,9 @@ final class CabinetPanelSceneViewTests: XCTestCase {
         }
 
         let rects = view.projectedRects(in: view.bounds)
-        // d-pad (4) + scroll arrows (2) + select (1) + swap chevrons (2).
-        XCTAssertEqual(rects.count, 9)
+        // d-pad (4) + scroll arrows (2) + select (1) + swap chevrons (2)
+        // + coin slot (1).
+        XCTAssertEqual(rects.count, 10)
 
         for (control, rect) in rects {
             var hit = false
@@ -130,5 +131,41 @@ final class CabinetPanelSceneViewTests: XCTestCase {
                 XCTAssertNotNil(world, "\(choice.id) prop mounted")
             }
         }
+    }
+
+    // MARK: - Coin slot
+
+    func testCoinSlotSitsAtTheMiddleOfTheControlsDeck() {
+        let bounds = NSRect(x: 0, y: 0, width: 1200, height: 120)
+        let view = CabinetPanelSceneView(frame: bounds)
+        XCTAssertEqual(view.control(at: NSPoint(x: bounds.midX, y: bounds.midY), in: bounds), .insertCoin)
+        view.setKind(.controlSelector)
+        XCTAssertNotEqual(view.control(at: NSPoint(x: bounds.midX, y: bounds.midY), in: bounds), .insertCoin)
+    }
+
+    func testSetCreditsShowsOnTheCounterImmediately() {
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        XCTAssertEqual(view.displayedCredits, 0)
+        view.setCredits(4)
+        XCTAssertEqual(view.displayedCredits, 4)
+    }
+
+    /// The counter must not tick the moment the coin is inserted: it waits
+    /// for the token to drop through the slot.
+    func testInsertedCoinDoesNotTickTheCounterStraightAway() {
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        view.insertCoin(showingCredits: 1)
+        XCTAssertEqual(view.displayedCredits, 0)
+    }
+
+    func testCreditsSurviveAPanelSwap() {
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        view.setCredits(2)
+        view.setKind(.controlSelector)
+        XCTAssertNil(view.displayedCredits)
+        // A coin inserted with no slot mounted still counts.
+        view.insertCoin(showingCredits: 3)
+        view.setKind(.controls)
+        XCTAssertEqual(view.displayedCredits, 3)
     }
 }

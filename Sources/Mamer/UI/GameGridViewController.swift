@@ -34,6 +34,12 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     /// Whether launches from this screen pass light-gun configuration.
     var launchLightGuns: Bool { false }
 
+    /// Whether mouse clicks on the grid select (and double clicks launch)
+    /// natively. A screen that routes clicks through its own input path
+    /// turns this off so the two cannot both act on one press; keyboard
+    /// selection is unaffected.
+    var handlesMouseClicks: Bool { true }
+
     /// Configures the shared grid's layout, data source, delegate, and scroll
     /// view. Subclasses add the scroll view (and any surrounding chrome).
     func installCollectionView(
@@ -98,7 +104,9 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         visibleGames = games
         collectionView.reloadData()
         if let previous, let index = visibleGames.firstIndex(where: { $0.id == previous.id }) {
-            collectionView.selectItems(at: [IndexPath(item: index, section: 0)], scrollPosition: [])
+            // Assigning replaces the selection; `selectItems(at:)` from
+            // code would add to whatever survived the reload.
+            collectionView.selectionIndexPaths = [IndexPath(item: index, section: 0)]
         }
     }
 
@@ -183,10 +191,24 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         guard let cell = item as? GameCellView else { return item }
         let game = visibleGames[indexPath.item]
         cell.configure(game: game, loader: artworkLoader)
-        cell.onDoubleClick = { [weak self] in
+        cell.onDoubleClick = handlesMouseClicks ? { [weak self] in
             self?.launch(game)
-        }
+        } : nil
         return cell
+    }
+
+    func collectionView(
+        _ collectionView: NSCollectionView,
+        shouldSelectItemsAt indexPaths: Set<IndexPath>
+    ) -> Set<IndexPath> {
+        guard !handlesMouseClicks, let event = NSApp.currentEvent else { return indexPaths }
+        switch event.type {
+        case .leftMouseDown, .leftMouseUp, .leftMouseDragged,
+             .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+            return []
+        default:
+            return indexPaths
+        }
     }
 
     func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {

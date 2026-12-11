@@ -78,6 +78,10 @@ enum PanelSceneBuilder {
         case .swapPanel:
             width = PanelGeometry.swapWidth + 12
             height = PanelGeometry.swapHeight + 12
+        case .insertCoin:
+            // The coin slot builds its own strip (`CoinSlotNode`).
+            width = PanelGeometry.coinStripWidth
+            height = PanelGeometry.coinStripHeight
         }
         let node = SCNNode(geometry: SCNBox(width: width, height: height, length: 10, chamferRadius: 5))
         node.geometry?.materials = [wellMaterial()]

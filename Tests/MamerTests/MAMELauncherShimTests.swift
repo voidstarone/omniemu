@@ -213,4 +213,93 @@ final class MAMELauncherShimTests: XCTestCase {
 
         XCTAssertFalse(fs.fileExists(atPath: firstLink.path), "the running game's shim is the one cleaned up")
     }
+
+    // MARK: - Coins
+
+    private func arcadeGame(_ shortName: String = "galaga") -> GameDefinition {
+        .fixture(shortName: shortName, consoleKey: MAMELauncher.arcadeConsoleKey)
+    }
+
+    private func coinScriptPath(in fs: FakeFS) -> String {
+        fs.temporaryDirectory
+            .appendingPathComponent(MAMECoinScript.directoryName, isDirectory: true)
+            .appendingPathComponent(MAMECoinScript.fileName).path
+    }
+
+    func testLaunchWithCreditsPassesTheCoinScript() {
+        let fs = FakeFS()
+        let process = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+
+        XCTAssertTrue(launcher.launch(arcadeGame(), lightGuns: false, credits: 3))
+
+        let path = coinScriptPath(in: fs)
+        let index = process.lastArguments.firstIndex(of: "-autoboot_script")
+        XCTAssertEqual(index.map { process.lastArguments[$0 + 1] }, path)
+        XCTAssertEqual(fs.string(atPath: path), MAMECoinScript.contents(credits: 3))
+    }
+
+    func testCoinScriptIsRemovedWhenTheGameExits() {
+        let fs = FakeFS()
+        let process = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        launcher.launch(arcadeGame(), lightGuns: false, credits: 2)
+        XCTAssertTrue(fs.fileExists(atPath: coinScriptPath(in: fs)))
+
+        launcher.terminate()
+
+        XCTAssertFalse(fs.fileExists(atPath: coinScriptPath(in: fs)))
+    }
+
+    func testLaunchWithoutCreditsPassesNoCoinScript() {
+        let fs = FakeFS()
+        let process = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+
+        launcher.launch(arcadeGame(), lightGuns: false)
+
+        XCTAssertFalse(process.lastArguments.contains("-autoboot_script"))
+        XCTAssertFalse(fs.fileExists(atPath: coinScriptPath(in: fs)))
+    }
+
+    func testCreditsFromAnEarlierLaunchDoNotCarryOver() {
+        let fs = FakeFS()
+        let process = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        launcher.launch(arcadeGame(), lightGuns: false, credits: 2)
+        launcher.terminate()
+
+        launcher.launch(arcadeGame(), lightGuns: false)
+
+        XCTAssertFalse(process.lastArguments.contains("-autoboot_script"))
+    }
+
+    func testOnlyArcadeGamesAcceptCoins() {
+        let fs = FakeFS()
+        let process = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        let console = GameDefinition.fixture(shortName: "sonic", consoleKey: "megadriv")
+
+        XCTAssertTrue(launcher.acceptsCoins(for: arcadeGame()))
+        XCTAssertFalse(launcher.acceptsCoins(for: console))
+
+        launcher.launch(console, lightGuns: false, credits: 5)
+        XCTAssertFalse(process.lastArguments.contains("-autoboot_script"))
+    }
+
+    func testUserAutobootScriptWinsOverTheCoinScript() {
+        let fs = FakeFS()
+        let process = FakeProcessLauncher()
+        let launcher = MAMELauncher(
+            executable: "/usr/bin/mame",
+            extraArgs: ["-autoboot_script", "/user/own.lua"],
+            processLauncher: process,
+            fileSystem: fs
+        )
+
+        launcher.launch(arcadeGame(), lightGuns: false, credits: 1)
+
+        XCTAssertEqual(process.lastArguments.filter { $0 == "-autoboot_script" }.count, 1)
+        XCTAssertTrue(process.lastArguments.contains("/user/own.lua"))
+    }
 }

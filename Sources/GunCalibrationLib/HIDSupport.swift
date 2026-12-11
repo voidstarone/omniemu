@@ -12,14 +12,33 @@ public struct HIDValueSnapshot: Sendable {
     /// Element's logical range, so absolute axes can be normalized.
     public let logicalMin: Int
     public let logicalMax: Int
+    /// When the device reported the value, in seconds of system uptime
+    /// (the clock `ProcessInfo.systemUptime` and `NSEvent.timestamp` use),
+    /// so consumers can order it against other input however late the
+    /// main actor gets to it.
+    public let uptime: TimeInterval
 
-    public init(cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int, logicalMin: Int = 0, logicalMax: Int = 0) {
+    public init(
+        cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int,
+        logicalMin: Int = 0, logicalMax: Int = 0,
+        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) {
         self.cookie = cookie
         self.usagePage = usagePage
         self.usage = usage
         self.intValue = intValue
         self.logicalMin = logicalMin
         self.logicalMax = logicalMax
+        self.uptime = uptime
+    }
+
+    /// Converts an IOHIDValue timestamp (mach absolute time) to seconds of
+    /// system uptime.
+    public static func uptime(fromMachTime machTime: UInt64) -> TimeInterval {
+        var timebase = mach_timebase_info_data_t()
+        mach_timebase_info(&timebase)
+        let nanoseconds = Double(machTime) * Double(timebase.numer) / Double(timebase.denom)
+        return nanoseconds / 1_000_000_000
     }
 
     /// Value mapped onto 0...1 by the logical range; nil without a range.
@@ -97,7 +116,8 @@ public final class HIDDeviceSession<Owner: AnyObject> {
                 usage: IOHIDElementGetUsage(element),
                 intValue: IOHIDValueGetIntegerValue(value),
                 logicalMin: IOHIDElementGetLogicalMin(element),
-                logicalMax: IOHIDElementGetLogicalMax(element)
+                logicalMax: IOHIDElementGetLogicalMax(element),
+                uptime: HIDValueSnapshot.uptime(fromMachTime: IOHIDValueGetTimeStamp(value))
             )
             Task { @MainActor in box.onValue(owner, snapshot) }
         }, Unmanaged.passUnretained(box).toOpaque())

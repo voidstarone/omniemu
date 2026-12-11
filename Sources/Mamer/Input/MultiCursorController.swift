@@ -15,17 +15,21 @@ struct CursorState: Identifiable, Sendable {
     /// Set once when a button transitions to pressed; cleared after the
     /// consumer observes it.
     var triggerArmed: Bool
+    /// When the armed press happened, in seconds of system uptime (the
+    /// input's own timestamp, not when it was polled); nil when unarmed.
+    var triggerTime: TimeInterval?
     /// Player number read from the gun's own switch (1 or 2); nil until
     /// classified.
     var player: Int?
 
-    init(id: UInt64, name: String, x: Double = 0.5, y: Double = 0.5, buttons: UInt32 = 0, triggerArmed: Bool = false, player: Int? = nil) {
+    init(id: UInt64, name: String, x: Double = 0.5, y: Double = 0.5, buttons: UInt32 = 0, triggerArmed: Bool = false, triggerTime: TimeInterval? = nil, player: Int? = nil) {
         self.id = id
         self.name = name
         self.x = x
         self.y = y
         self.buttons = buttons
         self.triggerArmed = triggerArmed
+        self.triggerTime = triggerTime
         self.player = player
     }
 }

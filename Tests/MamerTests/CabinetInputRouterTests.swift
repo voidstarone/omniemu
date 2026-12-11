@@ -28,6 +28,15 @@ final class CabinetInputRouterTests: XCTestCase {
         XCTAssertEqual(router.action(forButton: 99, filterModeActive: false), .none)
     }
 
+    func testBackButtonAndCoinSlotInsertACoin() {
+        let router = CabinetInputRouter()
+
+        XCTAssertEqual(router.action(forButton: 7, filterModeActive: false), .insertCoin)
+        XCTAssertEqual(router.action(forButton: 7, filterModeActive: true), .insertCoin)
+        XCTAssertEqual(router.action(forPanelControl: .insertCoin, filterModeActive: false), .insertCoin)
+        XCTAssertEqual(router.action(forPanelControl: .insertCoin, filterModeActive: true), .insertCoin)
+    }
+
     func testDpadMovesImmediatelyThenRepeatsAfterInterval() {
         var router = CabinetInputRouter()
 
@@ -122,9 +131,24 @@ final class CabinetInputRouterTests: XCTestCase {
         let router = CabinetInputRouter()
         let galaga = game()
 
-        XCTAssertEqual(router.action(forGunHit: .filterChip), .activateFilterChip)
-        XCTAssertEqual(router.action(forGunHit: .game(galaga)), .launch(galaga))
-        XCTAssertEqual(router.action(forGunHit: .miss), .none)
+        XCTAssertEqual(router.action(forGunHit: .filterChip, selectedGame: nil), .activateFilterChip)
+        XCTAssertEqual(router.action(forGunHit: .miss, selectedGame: galaga), .none)
+    }
+
+    func testGunHitOnUnselectedGameSelectsIt() {
+        let router = CabinetInputRouter()
+        let galaga = game()
+        let other = game("other")
+
+        XCTAssertEqual(router.action(forGunHit: .game(galaga), selectedGame: nil), .select(galaga))
+        XCTAssertEqual(router.action(forGunHit: .game(galaga), selectedGame: other), .select(galaga))
+    }
+
+    func testGunHitOnSelectedGameLaunchesIt() {
+        let router = CabinetInputRouter()
+        let galaga = game()
+
+        XCTAssertEqual(router.action(forGunHit: .game(galaga), selectedGame: galaga), .launch(galaga))
     }
 
     func testPanelSelectMatchesMouseClickSemantics() {

@@ -15,7 +15,7 @@ final class PanelLayoutTests: XCTestCase {
     }
 
     func testControlsPerPanelKind() {
-        XCTAssertEqual(PanelLayout.controls(for: .controls).count, 9)
+        XCTAssertEqual(PanelLayout.controls(for: .controls).count, 10)
         XCTAssertEqual(PanelLayout.controls(for: .controlSelector).count, 2)
     }
 

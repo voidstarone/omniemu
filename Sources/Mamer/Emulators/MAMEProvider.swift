@@ -216,7 +216,7 @@ final class MAMEProvider: EmulatorProvider {
             systemTitle: systemTitle,
             emulatorID: id,
             mediaURL: media.url,
-            consoleKey: "arcade",
+            consoleKey: MAMELauncher.arcadeConsoleKey,
             consoleTitle: "Arcade",
             isLightGun: meta.lightgun,
             isBios: meta.isBios,

@@ -27,8 +27,14 @@ struct PressCoalescer<Press> {
     /// Returns true when `press` is new and should be handled, recording it
     /// as the reference for later echoes. Returns false (recording nothing)
     /// for a duplicate.
-    mutating func accept(_ press: Press) -> Bool {
-        let now = clock()
+    ///
+    /// `time` is when the press physically happened (an event or HID report
+    /// timestamp, in seconds of system uptime). Pass it whenever the input
+    /// carries one: a handler that stalls the main thread (a grid reload, a
+    /// panel rebuild) delays the echo's delivery well past `window`, but not
+    /// its timestamp. Without it the injected clock stands in.
+    mutating func accept(_ press: Press, at time: TimeInterval? = nil) -> Bool {
+        let now = time ?? clock()
         if let last, now - last.time < window, isDuplicate(press, last.press) {
             return false
         }

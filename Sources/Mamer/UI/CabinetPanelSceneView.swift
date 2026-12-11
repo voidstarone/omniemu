@@ -5,7 +5,8 @@ import SceneKit
 /// furniture it mounts depends on `kind`:
 ///
 /// - `.controls`: a d-pad and up/down scroll arrows as physical buttons on
-///   a deck slab tilted up toward the viewer, like a real cabinet.
+///   a deck slab tilted up toward the viewer, like a real cabinet, with
+///   the coin slot (`CoinSlotNode`) between them.
 /// - `.controlSelector`: the injected `choices` docked in evenly spaced
 ///   deck slots, each drawn by its own `SelectorProp`; pressing one
 ///   filters the grid to that controller's games, pressing it again
@@ -25,12 +26,15 @@ final class CabinetPanelSceneView: SCNView {
     /// Panel height the geometry constants are authored for.
     static let referencePanelHeight: CGFloat = PanelGeometry.referencePanelHeight
 
-    /// Fired on a mouse press over a control.
-    var onControl: ((CabinetBezelView.PanelControl) -> Void)?
+    /// Fired on a mouse press over a control, with the event's timestamp
+    /// so the owner can coalesce the duplicate activations one press
+    /// produces. The owner animates the press once it accepts it.
+    var onControl: ((CabinetBezelView.PanelControl, TimeInterval) -> Void)?
     /// Fired when a docked controller choice is pressed (mouse click or gun
-    /// trigger). The point arrives in window coordinates so the owner can
-    /// coalesce the duplicate triggers one press produces.
-    var onSelectorPress: ((ControlChoice, NSPoint) -> Void)?
+    /// trigger). The point arrives in window coordinates, with the event's
+    /// timestamp, so the owner can coalesce the duplicate triggers one
+    /// press produces.
+    var onSelectorPress: ((ControlChoice, NSPoint, TimeInterval) -> Void)?
 
     /// Panel furniture currently mounted.
     private(set) var kind: CabinetPanelKind = .controls
@@ -54,6 +58,11 @@ final class CabinetPanelSceneView: SCNView {
     private var deckSlab: SCNBox?
     private var p1Label: SCNNode?
     private var p2Label: SCNNode?
+    /// The coin mechanism, mounted only on the controls panel.
+    private var coinSlot: CoinSlotNode?
+    /// Credits the coin counter shows; kept here so a remounted panel
+    /// comes back with the right count.
+    private var credits = 0
     /// Docked controller props keyed by choice, built by each choice's
     /// `SelectorProp`.
     private var propContainers: [ControlChoice: SCNNode] = [:]
@@ -114,12 +123,11 @@ final class CabinetPanelSceneView: SCNView {
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if kind == .controlSelector, let choice = selectorHit(at: point, in: bounds) {
-            onSelectorPress?(choice, event.locationInWindow)
+            onSelectorPress?(choice, event.locationInWindow, event.timestamp)
             return
         }
         guard let control = control(at: point, in: bounds) else { return }
-        press(control)
-        onControl?(control)
+        onControl?(control, event.timestamp)
     }
 
     override func layout() {
@@ -166,7 +174,10 @@ final class CabinetPanelSceneView: SCNView {
     /// `updateProjection`. Lets tests pin the rendered placement against
     /// the analytic hit rects.
     func worldPosition(of control: CabinetBezelView.PanelControl) -> SIMD3<Float>? {
-        nodes[control]?.simdWorldPosition
+        if control == .insertCoin {
+            return coinSlot?.node.simdWorldPosition
+        }
+        return nodes[control]?.simdWorldPosition
     }
 
     /// Scene world position of a docked controller prop, when mounted.
@@ -225,6 +236,7 @@ final class CabinetPanelSceneView: SCNView {
         deckSlab = nil
         p1Label = nil
         p2Label = nil
+        coinSlot = nil
         propContainers = [:]
         propMaterials = [:]
         slotFixtures = [:]
@@ -265,17 +277,32 @@ final class CabinetPanelSceneView: SCNView {
         deckNode.addChildNode(p2Label!)
     }
 
-    /// Center coin slot strip, painted-style on the deck.
+    /// Coin slot strip at the middle of the deck.
     private func buildCoinSlot() {
-        let strip = SCNNode(geometry: SCNBox(width: 160, height: 32, length: 1.5, chamferRadius: 3))
-        strip.geometry?.materials = [SCNMaterial()]
-        strip.geometry?.firstMaterial?.diffuse.contents = NSColor(calibratedWhite: 0.05, alpha: 0.9)
-        strip.position = SCNVector3(0, 0, -13.25)
-        deckNode.addChildNode(strip)
-        let coinLabel = PanelSceneBuilder.labelNode("INSERT COIN", size: 12, color: NSColor(calibratedWhite: 0.55, alpha: 1), weight: .semibold)
-        coinLabel.position = SCNVector3(0, 0, -12.4)
-        deckNode.addChildNode(coinLabel)
+        let slot = CoinSlotNode()
+        slot.setCredits(credits)
+        deckNode.addChildNode(slot.node)
+        coinSlot = slot
     }
+
+    // MARK: - Coins
+
+    /// Tosses a token into the coin slot; the counter reaches `credits`
+    /// when it lands. With no coin slot mounted only the count is kept.
+    func insertCoin(showingCredits credits: Int) {
+        self.credits = credits
+        coinSlot?.insertCoin(showing: credits)
+    }
+
+    /// Shows `credits` on the coin counter right away.
+    func setCredits(_ credits: Int) {
+        self.credits = credits
+        coinSlot?.setCredits(credits)
+    }
+
+    /// Credits the mounted coin counter currently shows; nil when the
+    /// mounted panel has no coin slot.
+    var displayedCredits: Int? { coinSlot?.displayedCredits }
 
     // MARK: - Control selector (docked controllers)
 
@@ -548,6 +575,7 @@ final class CabinetPanelSceneView: SCNView {
         selectNode.position.x = groupX(.select)
         swapPrevNode.position.x = groupX(.swapPanel(direction: -1))
         swapNextNode.position.x = groupX(.swapPanel(direction: 1))
+        coinSlot?.node.position.x = groupX(.insertCoin)
 
         let centers = PanelLayout.choiceCenterXs(for: choices, width: width, scale: scale)
         for (choice, x) in zip(choices, centers) {

@@ -41,6 +41,11 @@ enum PanelGeometry {
     static let swapNextXFraction: CGFloat = 0.90
     static let swapWidth: CGFloat = 20
     static let swapHeight: CGFloat = 16
+    /// Coin slot strip at the middle of the controls deck, in reference
+    /// units; the whole strip answers a click or shot.
+    static let coinSlotXFraction: CGFloat = 0.5
+    static let coinStripWidth: CGFloat = 150
+    static let coinStripHeight: CGFloat = 32
 
     /// Control-selector slots: the mounted docked controllers spread
     /// evenly across this span of the panel width (fractions from the left
@@ -165,6 +170,7 @@ enum PanelLayout {
                 .scroll(direction: -1),
                 .scroll(direction: 1),
                 .select,
+                .insertCoin,
             ]
         }
         return controls
@@ -184,6 +190,8 @@ enum PanelLayout {
         case .swapPanel(let direction):
             let fraction = direction < 0 ? PanelGeometry.swapPrevXFraction : PanelGeometry.swapNextXFraction
             return (fraction - 0.5) * width
+        case .insertCoin:
+            return (PanelGeometry.coinSlotXFraction - 0.5) * width
         }
     }
 
@@ -239,6 +247,13 @@ enum PanelLayout {
                 y: -PanelGeometry.swapHeight / 2,
                 width: PanelGeometry.swapWidth,
                 height: PanelGeometry.swapHeight
+            )
+        case .insertCoin:
+            return CGRect(
+                x: -PanelGeometry.coinStripWidth / 2,
+                y: -PanelGeometry.coinStripHeight / 2,
+                width: PanelGeometry.coinStripWidth,
+                height: PanelGeometry.coinStripHeight
             )
         }
     }

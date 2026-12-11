@@ -26,8 +26,21 @@ final class GameLaunchService {
         self.library = library
     }
 
+    /// Whether a launch of `game` can take the cabinet's inserted coins.
+    func acceptsCoins(for game: GameDefinition) -> Bool {
+        coinLauncher(for: game) != nil
+    }
+
+    private func coinLauncher(for game: GameDefinition) -> CoinAcceptingLauncher? {
+        guard let launcher = library.launcher(for: game.emulatorID) as? CoinAcceptingLauncher,
+              launcher.acceptsCoins(for: game) else { return nil }
+        return launcher
+    }
+
+    /// `credits` are coins inserted at the cabinet; they reach the game
+    /// only when `acceptsCoins(for:)` is true for it.
     @discardableResult
-    func launch(_ game: GameDefinition, lightGuns: Bool, context: Context) -> Bool {
+    func launch(_ game: GameDefinition, lightGuns: Bool, context: Context, credits: Int = 0) -> Bool {
         guard game.available else {
             NSLog("Mamer launch blocked: %@ (%@) media volume not mounted", game.title, game.shortName)
             return false
@@ -51,7 +64,12 @@ final class GameLaunchService {
             NSLog("Mamer launch: %@ (%@) guns=%@", game.title, game.shortName, lightGuns ? "yes" : "no")
         }
 
-        let started = launcher.launch(game, lightGuns: lightGuns)
+        let started: Bool
+        if credits > 0, let coinLauncher = coinLauncher(for: game) {
+            started = coinLauncher.launch(game, lightGuns: lightGuns, credits: credits)
+        } else {
+            started = launcher.launch(game, lightGuns: lightGuns)
+        }
         if started, let pid = launcher.launchedPID {
             onDidLaunch?(game, context, pid)
         }

@@ -18,6 +18,8 @@ final class CabinetBezelView: NSView {
         case select
         /// Swaps to the previous bezel panel (-1) or the next (+1).
         case swapPanel(direction: Int)
+        /// The coin slot: drops a token in and adds a credit.
+        case insertCoin
     }
 
     /// The title shown in the marquee.
@@ -32,14 +34,15 @@ final class CabinetBezelView: NSView {
         didSet { needsDisplay = true }
     }
 
-    /// Fired when a painted panel control is pressed (mouse click or gun
-    /// hit). The window controller routes it like the physical equivalents.
-    var onPanelControl: ((PanelControl) -> Void)?
+    /// Fired when a painted panel control is clicked, with the event's
+    /// timestamp for coalescing upstream. The window controller routes it
+    /// like the physical equivalents and animates the press.
+    var onPanelControl: ((PanelControl, TimeInterval) -> Void)?
 
-    /// Fired when a docked controller choice is pressed (mouse click or gun
-    /// hit). The point arrives in window coordinates for trigger coalescing
-    /// upstream.
-    var onSelectorPress: ((ControlChoice, NSPoint) -> Void)?
+    /// Fired when a docked controller choice is clicked. The point arrives
+    /// in window coordinates, with the event's timestamp, for trigger
+    /// coalescing upstream.
+    var onSelectorPress: ((ControlChoice, NSPoint, TimeInterval) -> Void)?
 
     /// Which panel the bezel mounts. Swapping rebuilds the 3D panel scene.
     var panelKind: CabinetPanelKind = .controls {
@@ -74,11 +77,11 @@ final class CabinetBezelView: NSView {
         // with the painted cabinet.
         wantsLayer = true
         addSubview(panelScene)
-        panelScene.onControl = { [weak self] control in
-            self?.onPanelControl?(control)
+        panelScene.onControl = { [weak self] control, time in
+            self?.onPanelControl?(control, time)
         }
-        panelScene.onSelectorPress = { [weak self] choice, point in
-            self?.onSelectorPress?(choice, point)
+        panelScene.onSelectorPress = { [weak self] choice, point, time in
+            self?.onSelectorPress?(choice, point, time)
         }
     }
 
@@ -284,8 +287,19 @@ final class CabinetBezelView: NSView {
         panelScene.flash(choice)
     }
 
-    /// Presses the 3D button so gun shots (which deliver no mouse events)
-    /// still read visually.
+    /// Tosses a token into the coin slot; the counter reaches `credits`
+    /// when it lands. A no-op while the mounted panel has no coin slot.
+    func insertCoin(showingCredits credits: Int) {
+        panelScene.insertCoin(showingCredits: credits)
+    }
+
+    /// Shows `credits` on the coin counter right away.
+    func setCredits(_ credits: Int) {
+        panelScene.setCredits(credits)
+    }
+
+    /// Presses the 3D button. The window controller calls it once per
+    /// accepted press, whether a click or a gun shot delivered it.
     func flashControl(_ control: PanelControl) {
         panelScene.press(control)
     }

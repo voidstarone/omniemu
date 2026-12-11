@@ -41,6 +41,8 @@ final class CursorDeviceTracker {
         /// Set on a primary-button press and consumed by `pollTriggers`;
         /// kept on the record so axis updates between frames cannot clear it.
         var triggerArmed = false
+        /// Device report time of the press that armed the trigger.
+        var triggerTime: TimeInterval?
         /// Owns the device's open/close and callback lifecycle.
         var session: HIDDeviceSession<CursorDeviceTracker>?
         /// Player number from the gun's switch (1/2), nil until observed
@@ -152,6 +154,7 @@ final class CursorDeviceTracker {
         devices.values.sorted(by: { $0.id < $1.id }).map { record in
             CursorState(id: record.id, name: record.name, x: record.x, y: record.y,
                         buttons: record.buttons, triggerArmed: record.triggerArmed,
+                        triggerTime: record.triggerArmed ? record.triggerTime : nil,
                         player: record.player)
         }
     }
@@ -397,7 +400,7 @@ final class CursorDeviceTracker {
         case .axis(let axis):
             applyCallbackAxis(axis, raw: snapshot.intValue, of: record)
         case .button(let number):
-            applyButton(number, pressed: snapshot.intValue != 0, of: record)
+            applyButton(number, pressed: snapshot.intValue != 0, at: snapshot.uptime, of: record)
         case .otherButton, .keyboard, .other:
             break
         }
@@ -428,7 +431,7 @@ final class CursorDeviceTracker {
         logFirstInput(record)
     }
 
-    private func applyButton(_ number: UInt32, pressed: Bool, of record: DeviceRecord) {
+    private func applyButton(_ number: UInt32, pressed: Bool, at time: TimeInterval, of record: DeviceRecord) {
         let bit: UInt32 = 1 << (number - 1)
         guard pressed else {
             record.buttons &= ~bit
@@ -441,6 +444,7 @@ final class CursorDeviceTracker {
         // event, so snapshot rebuilds stay pure.
         guard number == PointerInputKind.triggerButton else { return }
         record.triggerArmed = true
+        record.triggerTime = time
         if PointerAttachPolicy.isGun(pid: record.pid) {
             onGunTriggerPressed?(GunTriggerEvent(id: record.id, pid: record.pid, player: record.player))
         }

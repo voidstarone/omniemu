@@ -23,6 +23,8 @@ final class SystemCursorTracker {
     private var position: (x: Double, y: Double) = (0.5, 0.5)
     private var buttons: UInt32 = 0
     private var armed = false
+    /// Event timestamp of the click that armed the trigger.
+    private var armedTime: TimeInterval?
     private var active = false
     private var didLogPosition = false
 
@@ -30,7 +32,8 @@ final class SystemCursorTracker {
     var cursorState: CursorState? {
         guard active else { return nil }
         return CursorState(id: 0, name: "System Mouse", x: position.x, y: position.y,
-                           buttons: buttons, triggerArmed: armed)
+                           buttons: buttons, triggerArmed: armed,
+                           triggerTime: armed ? armedTime : nil)
     }
 
     func start() {
@@ -57,6 +60,7 @@ final class SystemCursorTracker {
                     if self.deviceCursorsPresent() == false {
                         self.buttons |= 1 << UInt32(event.buttonNumber)
                         self.armed = true
+                        self.armedTime = event.timestamp
                     }
                     self.updatePosition()
                 case .leftMouseUp, .rightMouseUp, .otherMouseUp:

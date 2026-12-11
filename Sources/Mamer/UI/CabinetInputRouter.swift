@@ -22,9 +22,13 @@ struct CabinetInputRouter: Sendable {
         case toggleFavorite
         case exitCabinet
         case activateFilterChip
+        /// Selects a game without launching it.
+        case select(GameDefinition)
         case launch(GameDefinition)
         /// Swaps the mounted bezel panel: -1 previous, +1 next.
         case switchPanel(dx: Int)
+        /// Drops a coin into the cabinet's coin slot.
+        case insertCoin
         case none
     }
 
@@ -35,11 +39,12 @@ struct CabinetInputRouter: Sendable {
         case miss
     }
 
-    // XInput numbering: A = 1, B = 2, X = 3, Start = 8.
+    // XInput numbering: A = 1, B = 2, X = 3, Back = 7, Start = 8.
     enum Button {
         static let a = 1
         static let b = 2
         static let x = 3
+        static let back = 7
         static let start = 8
     }
 
@@ -59,6 +64,9 @@ struct CabinetInputRouter: Sendable {
             return .exitCabinet
         case Button.x:
             return .toggleFavorite
+        case Button.back:
+            // Back/Select is the coin button, as on most arcade pads.
+            return .insertCoin
         default:
             return .none
         }
@@ -100,11 +108,15 @@ struct CabinetInputRouter: Sendable {
         return action
     }
 
-    func action(forGunHit hit: GunHit) -> Action {
+    /// A shot or click on a game takes two presses: the first selects it,
+    /// a second on the already-selected game launches it. `selectedGame`
+    /// is the grid's selection before this press.
+    func action(forGunHit hit: GunHit, selectedGame: GameDefinition?) -> Action {
         switch hit {
         case .filterChip: return .activateFilterChip
         case .filterScroll(let dx): return .scrollFilter(dx: dx)
-        case .game(let game): return .launch(game)
+        case .game(let game):
+            return game.id == selectedGame?.id ? .launch(game) : .select(game)
         case .miss: return .none
         }
     }
@@ -129,6 +141,8 @@ struct CabinetInputRouter: Sendable {
             return action(forButton: Button.a, filterModeActive: filterModeActive)
         case .swapPanel(let direction):
             return .switchPanel(dx: direction)
+        case .insertCoin:
+            return .insertCoin
         }
     }
 

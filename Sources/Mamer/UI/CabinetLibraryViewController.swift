@@ -27,6 +27,11 @@ final class CabinetLibraryViewController: GameGridViewController {
 
     override var launchLightGuns: Bool { true }
 
+    /// Clicks reach the grid as cursor triggers (the System Mouse or a
+    /// gun), which the cabinet window controller turns into select-then-
+    /// launch; native selection would pre-empt that decision.
+    override var handlesMouseClicks: Bool { false }
+
     /// Fired when the cabinet user presses B on the keyboard; the cabinet
     /// window controller toggles the manual Sinden border override.
     var onToggleSindenBorder: (() -> Void)?
@@ -34,6 +39,7 @@ final class CabinetLibraryViewController: GameGridViewController {
     /// Fired when the cabinet user presses P; the cabinet window controller
     /// swaps the bezel panel.
     var onSwitchPanel: (() -> Void)?
+    var onInsertCoin: (() -> Void)?
 
     override func loadView() {
         // Constraint-based content. The cabinet window controller pins this
@@ -248,35 +254,48 @@ final class CabinetLibraryViewController: GameGridViewController {
         gridScrollView.reflectScrolledClipView(clipView)
     }
 
-    /// Moves the selection by grid steps and keeps it scrolled into view.
+    /// Moves the selection one grid step and keeps it scrolled into view.
     /// A held d-pad direction is expected to call this repeatedly.
     func moveSelection(dx: Int, dy: Int) {
-        guard !visibleGames.isEmpty else { return }
+        guard let next = GridNavigation.nextIndex(
+            from: selectedIndex,
+            dx: dx,
+            dy: dy,
+            columns: displayedColumnCount,
+            count: visibleGames.count
+        ) else { return }
+        selectItem(at: next)
+    }
 
-        let columns = Self.gridMetrics.columnCount(forWidth: collectionView.bounds.width)
-
-        let current = selectedIndex ?? -1
-        let next: Int
-        if dy != 0 {
-            if current < 0 {
-                next = dy > 0 ? 0 : visibleGames.count - 1
-            } else {
-                // dpad.y is +1 for up; row-major items count downward.
-                next = current - dy * columns
-            }
-        } else if dx != 0 {
-            if current < 0 {
-                next = dx > 0 ? 0 : visibleGames.count - 1
-            } else {
-                next = current + dx
-            }
-        } else {
-            return
+    /// Items per row as the grid is actually laid out: the items sharing
+    /// the first item's row. Falls back to the metrics' arithmetic before
+    /// the first layout pass.
+    private var displayedColumnCount: Int {
+        let fallback = Self.gridMetrics.columnCount(forWidth: collectionView.bounds.width)
+        guard let firstRow = collectionView.layoutAttributesForItem(at: IndexPath(item: 0, section: 0))?.frame.minY else {
+            return fallback
         }
+        var columns = 0
+        while columns < visibleGames.count,
+              let frame = collectionView.layoutAttributesForItem(at: IndexPath(item: columns, section: 0))?.frame,
+              abs(frame.minY - firstRow) < 1 {
+            columns += 1
+        }
+        return columns > 0 ? columns : fallback
+    }
 
-        guard next >= 0 && next < visibleGames.count else { return }
-        let path = IndexPath(item: next, section: 0)
-        collectionView.selectItems(at: [path], scrollPosition: [])
+    /// Selects `game` and scrolls it into view; a no-op when it is not
+    /// visible.
+    func select(_ game: GameDefinition) {
+        guard let index = visibleGames.firstIndex(where: { $0.id == game.id }) else { return }
+        selectItem(at: index)
+    }
+
+    private func selectItem(at index: Int) {
+        let path = IndexPath(item: index, section: 0)
+        // Replace the selection: `selectItems(at:)` called from code adds
+        // to it, whatever `allowsMultipleSelection` says.
+        collectionView.selectionIndexPaths = [path]
         collectionView.scrollToItems(at: [path], scrollPosition: [.nearestHorizontalEdge, .nearestVerticalEdge])
         onSelectionChange?(selectedGame)
     }
@@ -297,6 +316,8 @@ final class CabinetLibraryViewController: GameGridViewController {
             onToggleSindenBorder?()
         case 35: // P — swap the cabinet panel
             onSwitchPanel?()
+        case 23 where !event.isARepeat: // 5 — insert a coin (MAME's coin 1 key)
+            onInsertCoin?()
         default:
             super.keyDown(with: event)
         }

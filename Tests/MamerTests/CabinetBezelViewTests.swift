@@ -45,8 +45,16 @@ final class CabinetBezelViewTests: XCTestCase {
         let bezel = makeBezel()
         let panel = bezel.cabinetRects.panel
 
-        XCTAssertNil(bezel.panelControl(at: NSPoint(x: panel.midX, y: panel.midY)))
+        // Bare deck between the coin slot and the scroll arrows.
+        XCTAssertNil(bezel.panelControl(at: NSPoint(x: panel.minX + panel.width * 0.61, y: panel.midY)))
         XCTAssertNil(bezel.panelControl(at: NSPoint(x: 10, y: 10)))
+    }
+
+    func testCoinSlotHitRegionIsTheMiddleOfTheDeck() {
+        let bezel = makeBezel()
+        let panel = bezel.cabinetRects.panel
+
+        XCTAssertEqual(bezel.panelControl(at: NSPoint(x: panel.midX, y: panel.midY)), .insertCoin)
     }
 
     /// Headless windows never dispatch mouse events, so the tests verify the
@@ -84,7 +92,7 @@ final class CabinetBezelViewTests: XCTestCase {
         let window = bezel.window!
 
         var fired: CabinetBezelView.PanelControl?
-        bezel.onPanelControl = { fired = $0 }
+        bezel.onPanelControl = { control, _ in fired = control }
 
         let controls = bezel.cabinetRects.panel.insetBy(dx: 10, dy: 8)
         let downArm = NSPoint(x: controls.minX + controls.width * 0.28, y: controls.midY - 20)
@@ -101,7 +109,7 @@ final class CabinetBezelViewTests: XCTestCase {
         let window = bezel.window!
 
         var fired: CabinetBezelView.PanelControl?
-        bezel.onPanelControl = { fired = $0 }
+        bezel.onPanelControl = { control, _ in fired = control }
 
         let controls = bezel.cabinetRects.panel.insetBy(dx: 10, dy: 8)
         let downArrow = NSPoint(x: controls.minX + controls.width * 0.72, y: controls.midY - 18)
@@ -116,7 +124,8 @@ final class CabinetBezelViewTests: XCTestCase {
         let (bezel, _) = makeHostedBezel()
 
         let controls = bezel.cabinetRects.panel.insetBy(dx: 10, dy: 8)
-        let empty = NSPoint(x: controls.midX, y: controls.midY)
+        // Bare deck between the coin slot and the scroll arrows.
+        let empty = NSPoint(x: controls.minX + controls.width * 0.61, y: controls.midY)
         XCTAssertTrue(bezel.hitTest(empty) === bezel)
     }
 }

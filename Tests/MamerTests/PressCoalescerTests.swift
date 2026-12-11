@@ -56,4 +56,24 @@ final class PressCoalescerTests: XCTestCase {
         clock.now += 0.05
         XCTAssertTrue(coalescer.accept(.select), "a different control in between resets the reference")
     }
+
+    func testEchoDeliveredLateStillCoalescesByInputTime() {
+        let clock = Clock()
+        var coalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(window: 0.12) { clock.now }
+
+        XCTAssertTrue(coalescer.accept(.swapPanel(direction: 1), at: 100))
+        // The handler stalled the main thread; the echo is handled 0.4 s
+        // later but carries the same physical press time.
+        clock.now = 100.4
+        XCTAssertFalse(coalescer.accept(.swapPanel(direction: 1), at: 100.005))
+    }
+
+    func testDistinctPressesByInputTimeAreAccepted() {
+        let clock = Clock()
+        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24) { clock.now }
+
+        XCTAssertTrue(coalescer.accept(CGPoint(x: 0, y: 0), at: 100))
+        clock.now = 100.4
+        XCTAssertTrue(coalescer.accept(CGPoint(x: 0, y: 0), at: 100.3))
+    }
 }
