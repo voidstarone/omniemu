@@ -10,6 +10,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     private let statusLabel = NSTextField(labelWithString: "")
     private let countLabel = NSTextField(labelWithString: "")
     private let overlayLabel = NSTextField(labelWithString: "")
+    private let scanBar = LibraryScanProgressBar()
 
     /// Called when the cabinet toggle button is pressed.
     var onCabinetToggle: (() -> Void)?
@@ -54,7 +55,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         gameMappings: MAMEGameMappingStore,
         systemMappings: MAMEMappingConfig,
         systemMappingsProvider: (() -> MAMEMappingConfig)? = nil,
-        fileRevealer: FileRevealing = WorkspaceFileRevealerImpl()
+        fileRevealer: FileRevealing = WorkspaceFileRevealerImpl(),
+        scanProgress: LibraryScanProgress? = nil
     ) {
         self.metadataEditor = metadataEditor
         self.fileRevealer = fileRevealer
@@ -64,7 +66,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         } else {
             self.systemMappingsProvider = { systemMappings }
         }
-        super.init(library: library, favorites: favorites, artworkLoader: artworkLoader)
+        super.init(library: library, favorites: favorites, artworkLoader: artworkLoader, scanProgress: scanProgress)
         artworkObserver = NotificationCenter.default.addObserver(
             forName: .artworkDownloaded,
             object: nil,
@@ -131,6 +133,10 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         countLabel.translatesAutoresizingMaskIntoConstraints = false
         statusBar.addSubview(countLabel)
 
+        // Scan progress, above the status bar; zero height when idle.
+        scanBar.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(scanBar)
+
         // Grid.
         installCollectionView(
             in: scrollView,
@@ -193,7 +199,11 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             scrollView.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: root.topAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: scanBar.topAnchor),
+
+            scanBar.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            scanBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            scanBar.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
             overlayLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             overlayLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
@@ -228,6 +238,10 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     override func favoritesDidChange() {
         reloadSidebar()
         applyFilter()
+    }
+
+    override func scanSummaryDidChange(_ summary: LibraryScanSummary) {
+        scanBar.render(LibraryScanProgressText.bar(for: summary))
     }
 
     /// Rebuilds the sidebar facet stacks (options and counts). Called only

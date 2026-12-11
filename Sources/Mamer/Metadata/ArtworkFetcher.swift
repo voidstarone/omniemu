@@ -50,6 +50,8 @@ actor ArtworkFetcher {
     /// Runs after an image landed on disk, with the emulator id and short
     /// name.
     private let onSaved: (@Sendable (String, String) async -> Void)?
+    /// Told as each game of a reported batch starts and finishes.
+    private let progress: (any MetadataWorkReporting)?
     /// Games no agent has an image for; not asked again this session.
     private var failed: Set<String> = []
     /// Chain of in-flight batches; each call appends to it so batches run
@@ -63,32 +65,54 @@ actor ArtworkFetcher {
         resolver: ArtworkResolver? = nil,
         paths: AppPaths = .defaultPaths(),
         fs: FileSystem = DefaultFileSystem(),
-        onSaved: (@Sendable (String, String) async -> Void)? = nil
+        onSaved: (@Sendable (String, String) async -> Void)? = nil,
+        progress: (any MetadataWorkReporting)? = nil
     ) {
         self.agents = agents
         self.http = http
         self.resolver = resolver
         self.store = ArtworkFileStore(directory: paths.downloadedArtworkDirectory, fs: fs)
         self.onSaved = onSaved
+        self.progress = progress
     }
 
     /// Enqueues downloads for every game that has no local artwork yet.
     /// Returns immediately; the batch runs after any earlier batch finishes.
+    /// Each game is reported to `progress` as it starts and finishes.
     func fetchMissing(for requests: [ArtworkRequest]) {
         enqueue { fetcher in
             for request in requests {
-                await fetcher.downloadIfMissing(request)
+                await fetcher.reporting(request.game.id) {
+                    await fetcher.downloadIfMissing(request)
+                }
             }
         }
     }
 
+    /// The requests `fetchMissing` would download for now: no local
+    /// artwork, and not already known to have none.
+    func needingDownload(_ requests: [ArtworkRequest]) -> [ArtworkRequest] {
+        requests.filter(needsDownload)
+    }
+
     /// Downloads the game's artwork again, replacing a downloaded image.
-    /// The old image stays when no agent has one.
-    func refresh(_ request: ArtworkRequest) {
+    /// The old image stays when no agent has one. `reportsProgress` tells
+    /// `progress` about it, for a refresh queued there.
+    func refresh(_ request: ArtworkRequest, reportsProgress: Bool = false) {
         enqueue { fetcher in
             await fetcher.forgetFailure(of: request.game)
-            await fetcher.download(request)
+            if reportsProgress {
+                await fetcher.reporting(request.game.id) { await fetcher.download(request) }
+            } else {
+                await fetcher.download(request)
+            }
         }
+    }
+
+    private func reporting(_ gameID: String, _ work: () async -> Void) async {
+        await progress?.begin(gameID, stage: .artwork)
+        await work()
+        await progress?.finish(gameID, stage: .artwork)
     }
 
     /// Lets the next `fetchMissing` ask again about games no agent had an
@@ -116,11 +140,15 @@ actor ArtworkFetcher {
     }
 
     private func downloadIfMissing(_ request: ArtworkRequest) async {
-        let game = request.game
-        guard !game.isBios else { return } // bios roms have no artwork
-        guard !failed.contains(game.id) else { return }
-        guard resolver?.url(emulatorID: game.emulatorID, shortName: game.shortName) == nil else { return }
+        guard needsDownload(request) else { return }
         await download(request)
+    }
+
+    private func needsDownload(_ request: ArtworkRequest) -> Bool {
+        let game = request.game
+        guard !game.isBios else { return false } // bios roms have no artwork
+        guard !failed.contains(game.id) else { return false }
+        return resolver?.url(emulatorID: game.emulatorID, shortName: game.shortName) == nil
     }
 
     private func download(_ request: ArtworkRequest) async {

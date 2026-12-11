@@ -39,6 +39,12 @@ final class MetadataServices: GameMetadataEditing {
     private let fs: FileSystem
     private let changes: ArtworkChangeBroadcaster
     private var lookup: Lookup
+    /// Told which games wait for and go through metadata work, for the
+    /// library's progress display.
+    private let progress: (any MetadataWorkReporting)?
+    /// Games already reported as queued for auto-matching with this
+    /// lookup; its matcher searches each game once.
+    private var autoMatchReported: Set<String> = []
 
     /// Everything built from one config.
     private struct Lookup {
@@ -58,7 +64,8 @@ final class MetadataServices: GameMetadataEditing {
         fetchedMetadata: FetchedMetadataStore,
         http: HTTPClient? = nil,
         sources: MetadataSourceServices? = nil,
-        fs: FileSystem = DefaultFileSystem()
+        fs: FileSystem = DefaultFileSystem(),
+        progress: (any MetadataWorkReporting)? = nil
     ) {
         // The web, plus the games' own files for the agents that read them.
         let http = http ?? LocalMediaHTTPClient(fs: fs)
@@ -66,6 +73,7 @@ final class MetadataServices: GameMetadataEditing {
         self.fetchedMetadata = fetchedMetadata
         self.http = http
         self.fs = fs
+        self.progress = progress
         let sources = sources ?? .standard(cacheDirectory: config.paths.cacheDirectory, fs: fs)
         self.sources = sources
         accounts = MetadataAccountsImpl(
@@ -83,7 +91,8 @@ final class MetadataServices: GameMetadataEditing {
             sources: sources,
             fs: fs,
             changes: changes,
-            fetchedMetadata: fetchedMetadata
+            fetchedMetadata: fetchedMetadata,
+            progress: progress
         )
     }
 
@@ -98,8 +107,10 @@ final class MetadataServices: GameMetadataEditing {
             sources: sources,
             fs: fs,
             changes: changes,
-            fetchedMetadata: fetchedMetadata
+            fetchedMetadata: fetchedMetadata,
+            progress: progress
         )
+        autoMatchReported = []
     }
 
     /// Starts background downloads of missing artwork and metadata, then
@@ -111,14 +122,23 @@ final class MetadataServices: GameMetadataEditing {
         let infoRequests = games.filter { !$0.isBios }.map(infoRequest)
         let unmatched = games.filter { !$0.isBios && infoOverrides.overrides(for: $0.id).matchName == nil }
         let lookup = lookup
+        let matching = Set(unmatched.map(\.id).filter { autoMatchReported.insert($0).inserted })
+        let progress = progress
         Task {
             if retryingFailures {
                 await lookup.artworkFetcher.forgetFailures()
                 await lookup.infoFetcher.forgetAsked()
             }
-            await lookup.artworkFetcher.fetchMissing(for: artworkRequests)
-            await lookup.infoFetcher.fetchMissing(for: infoRequests)
-            await autoMatch(unmatched, using: lookup)
+            // Only the games with work left are passed on, so each queued
+            // game is reported finished by the stage that took it.
+            let artwork = await lookup.artworkFetcher.needingDownload(artworkRequests)
+            let info = await lookup.infoFetcher.needingLookup(infoRequests)
+            progress?.queue(artwork.map(\.game.id), for: .artwork)
+            progress?.queue(info.map(\.game.id), for: .info)
+            progress?.queue(unmatched.map(\.id).filter(matching.contains), for: .matching)
+            await lookup.artworkFetcher.fetchMissing(for: artwork)
+            await lookup.infoFetcher.fetchMissing(for: info)
+            await autoMatch(unmatched, reporting: matching, using: lookup)
         }
     }
 
@@ -127,21 +147,31 @@ final class MetadataServices: GameMetadataEditing {
     /// again so the match's highest-priority image (box art first, see
     /// `ArtworkKind.matchedPriority`) replaces the downloaded one. Games
     /// the user matched meanwhile are left alone.
-    private func autoMatch(_ games: [GameDefinition], using lookup: Lookup) async {
+    /// `reporting` are the games queued with `progress` for matching;
+    /// a match queues their artwork and info refresh before the matching
+    /// finishes, so the tile goes on waiting rather than flashing ready.
+    private func autoMatch(_ games: [GameDefinition], reporting: Set<String> = [], using lookup: Lookup) async {
         var matched: [String: GameInfoOverrides] = [:]
         var matchedGames: [GameDefinition] = []
         for game in games {
+            let reports = reporting.contains(game.id)
+            if reports { progress?.begin(game.id, stage: .matching) }
+            defer { if reports { progress?.finish(game.id, stage: .matching) } }
             guard let candidate = await lookup.autoMatcher.match(game) else { continue }
             let current = infoOverrides.overrides(for: game.id)
             guard current.matchName == nil else { continue }
             matched[game.id] = AutoMatchPolicy.applying(candidate, to: current)
             matchedGames.append(game)
+            if reports {
+                progress?.queue([game.id], for: .artwork)
+                progress?.queue([game.id], for: .info)
+            }
         }
         guard !matched.isEmpty else { return }
         NSLog("Metadata: matched %d games automatically", matched.count)
         infoOverrides.setAll(matched)
         for game in matchedGames {
-            refreshMetadata(for: game)
+            refresh(game, reportsProgress: reporting.contains(game.id))
         }
     }
 
@@ -186,13 +216,18 @@ final class MetadataServices: GameMetadataEditing {
     }
 
     func refreshMetadata(for game: GameDefinition) {
+        refresh(game, reportsProgress: false)
+    }
+
+    /// `reportsProgress` for a refresh already queued with `progress`.
+    private func refresh(_ game: GameDefinition, reportsProgress: Bool) {
         let artwork = artworkRequest(for: game)
         var info = infoRequest(for: game)
         info.answeredAgentIDs = []
         let lookup = lookup
         Task {
-            await lookup.artworkFetcher.refresh(artwork)
-            await lookup.infoFetcher.refresh(info)
+            await lookup.artworkFetcher.refresh(artwork, reportsProgress: reportsProgress)
+            await lookup.infoFetcher.refresh(info, reportsProgress: reportsProgress)
         }
     }
 
@@ -226,7 +261,8 @@ final class MetadataServices: GameMetadataEditing {
         sources: MetadataSourceServices,
         fs: FileSystem,
         changes: ArtworkChangeBroadcaster,
-        fetchedMetadata: FetchedMetadataStore
+        fetchedMetadata: FetchedMetadataStore,
+        progress: (any MetadataWorkReporting)?
     ) -> Lookup {
         let catalog = MetadataAgentCatalog.standard(thumbnailSystems: config.thumbnailSystems, http: http, sources: sources)
         let settings = config.metadataAgents
@@ -244,11 +280,13 @@ final class MetadataServices: GameMetadataEditing {
                 fs: fs,
                 onSaved: { emulatorID, shortName in
                     await changes.artworkChanged(emulatorID: emulatorID, shortName: shortName)
-                }
+                },
+                progress: progress
             ),
             infoFetcher: GameInfoFetcher(
                 agents: catalog.infoAgents(settings),
-                deliver: { records in await fetchedMetadata.record(records) }
+                deliver: { records in await fetchedMetadata.record(records) },
+                progress: progress
             ),
             customArtwork: ArtworkFileStore(directory: config.paths.customArtworkDirectory, fs: fs),
             gallery: ArtworkGallery(agents: artworkAgents, http: http, includedArt: catalog.includedArtworkAgents),

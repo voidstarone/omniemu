@@ -24,6 +24,9 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     }
     private var libraryObserverToken: UUID?
     private var favoritesObserverToken: UUID?
+    /// Queued and in-progress marks for the tiles; nil shows none.
+    let scanProgress: LibraryScanProgress?
+    private var scanProgressObserverToken: UUID?
 
     /// Notified when the selected game changes.
     var onSelectionChange: ((GameDefinition?) -> Void)?
@@ -31,10 +34,16 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     /// that applies to this screen.
     var onLaunch: ((GameDefinition, Bool) -> Void)?
 
-    init(library: GameLibrary, favorites: FavoriteStore, artworkLoader: ArtworkImageLoader) {
+    init(
+        library: GameLibrary,
+        favorites: FavoriteStore,
+        artworkLoader: ArtworkImageLoader,
+        scanProgress: LibraryScanProgress? = nil
+    ) {
         self.library = library
         self.favorites = favorites
         self.artworkLoader = artworkLoader
+        self.scanProgress = scanProgress
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -95,12 +104,34 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         favoritesObserverToken = favorites.addObserver { [weak self] in
             self?.favoritesDidChange()
         }
+        scanProgressObserverToken = scanProgress?.addObserver { [weak self] change in
+            self?.scanProgressChanged(change)
+        }
         libraryDidChange()
+        if let scanProgress {
+            scanSummaryDidChange(scanProgress.summary)
+        }
     }
 
     /// Override to refresh screen-specific chrome.
     func libraryDidChange() {}
     func favoritesDidChange() {}
+    /// Override to show the overall scan progress.
+    func scanSummaryDidChange(_ summary: LibraryScanSummary) {}
+
+    /// Updates only the on-screen tiles whose state changed; tiles that
+    /// scroll in later pick up their state when they are configured.
+    private func scanProgressChanged(_ change: LibraryScanChange) {
+        if let scanProgress, !change.changedGameIDs.isEmpty {
+            for indexPath in collectionView.indexPathsForVisibleItems() where indexPath.item < visibleGames.count {
+                let id = visibleGames[indexPath.item].id
+                guard change.changedGameIDs.contains(id),
+                      let cell = collectionView.item(at: indexPath) as? GameCellView else { continue }
+                cell.setWorkState(scanProgress.state(for: id), animated: true)
+            }
+        }
+        scanSummaryDidChange(change.summary)
+    }
 
     /// Removes the observers this class registered before release. Call
     /// from the owner on the main actor; `deinit` must not hop onto the main
@@ -114,6 +145,10 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         if let favoritesObserverToken {
             favorites.removeObserver(favoritesObserverToken)
             self.favoritesObserverToken = nil
+        }
+        if let scanProgressObserverToken {
+            scanProgress?.removeObserver(scanProgressObserverToken)
+            self.scanProgressObserverToken = nil
         }
     }
 
@@ -209,7 +244,13 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         let item = collectionView.makeItem(withIdentifier: GameCellView.identifier, for: indexPath)
         guard let cell = item as? GameCellView else { return item }
         let game = visibleGames[indexPath.item]
-        cell.configure(game: game, loader: artworkLoader, style: tileStyle, captions: tileCaptions)
+        cell.configure(
+            game: game,
+            loader: artworkLoader,
+            style: tileStyle,
+            captions: tileCaptions,
+            workState: scanProgress?.state(for: game.id)
+        )
         cell.onDoubleClick = handlesMouseClicks ? { [weak self] in
             self?.launch(game)
         } : nil

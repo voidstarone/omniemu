@@ -78,10 +78,12 @@ struct LaunchServicesFactory {
 
         let stores = makeStores()
         let library = makeLibrary(stores)
+        let scanProgress = makeScanProgress(observing: library)
         let metadata = MetadataServices(
             config: config,
             infoOverrides: stores.infoOverrides,
-            fetchedMetadata: stores.fetchedMetadata
+            fetchedMetadata: stores.fetchedMetadata,
+            progress: scanProgress
         )
         let launchService = GameLaunchService(library: library)
 
@@ -90,7 +92,13 @@ struct LaunchServicesFactory {
         cursors.start()
         let gunSerial = makeGunSerial(feedingFrom: cursors)
 
-        let libraryController = makeLibraryController(library: library, stores: stores, metadata: metadata, launchService: launchService)
+        let libraryController = makeLibraryController(
+            library: library,
+            stores: stores,
+            metadata: metadata,
+            launchService: launchService,
+            scanProgress: scanProgress
+        )
         let mainWindowController = makeMainWindow(libraryController)
         let cabinetController = makeCabinet(
             library: library,
@@ -98,7 +106,8 @@ struct LaunchServicesFactory {
             metadata: metadata,
             launchService: launchService,
             cursors: cursors,
-            mainWindowController: mainWindowController
+            mainWindowController: mainWindowController,
+            scanProgress: scanProgress
         )
 
         let gameSession = GameSessionCoordinator(
@@ -214,6 +223,18 @@ struct LaunchServicesFactory {
         }
     }
 
+    /// The scan and metadata progress both library screens show. The
+    /// media walk is reported from the library's own scanning flag; the
+    /// metadata services report the per-game work.
+    private func makeScanProgress(observing library: GameLibrary) -> LibraryScanProgressImpl {
+        let progress = LibraryScanProgressImpl()
+        library.addObserver { [weak library, weak progress] in
+            guard let library else { return }
+            progress?.setScanningFiles(library.isScanning)
+        }
+        return progress
+    }
+
     private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
         let currentConfig = hooks.currentConfig
         return LibraryVolumePrompt(library: library, paths: config.paths) {
@@ -275,7 +296,8 @@ struct LaunchServicesFactory {
         library: GameLibrary,
         stores: Stores,
         metadata: MetadataServices,
-        launchService: GameLaunchService
+        launchService: GameLaunchService,
+        scanProgress: LibraryScanProgress
     ) -> LibraryViewController {
         let libraryController = LibraryViewController(
             library: library,
@@ -283,7 +305,8 @@ struct LaunchServicesFactory {
             artworkLoader: metadata.loader,
             metadataEditor: metadata,
             gameMappings: stores.gameMappings,
-            systemMappings: config.mameMappings ?? MAMEMappingConfig()
+            systemMappings: config.mameMappings ?? MAMEMappingConfig(),
+            scanProgress: scanProgress
         )
         libraryController.tileCaptions = config.gameTileCaptions
         libraryController.onLaunch = { [weak launchService] game, lightGuns in
@@ -307,7 +330,8 @@ struct LaunchServicesFactory {
         metadata: MetadataServices,
         launchService: GameLaunchService,
         cursors: MultiCursorController,
-        mainWindowController: MainWindowController
+        mainWindowController: MainWindowController,
+        scanProgress: LibraryScanProgress
     ) -> CabinetWindowController {
         let toggleSindenMode = hooks.toggleSindenMode
         let cabinet = CabinetWindowController(
@@ -322,7 +346,8 @@ struct LaunchServicesFactory {
             gunDaemonEnabled: config.gunDaemonEnabled,
             gunCalibration: config.gunCalibration,
             controlChoices: controlChoices.visible(hiding: config.hiddenControlChoiceIDs),
-            tileCaptions: config.gameTileCaptions
+            tileCaptions: config.gameTileCaptions,
+            scanProgress: scanProgress
         )
         // Cabinet mode is the only window on screen, and the memory is
         // left set when Mamer quits from it, so the next launch returns

@@ -81,6 +81,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// Details shown under each grid title; Settings can change them
     /// while the cabinet is open.
     private var tileCaptions: GameTileCaptions
+    /// Queued and in-progress marks on the grid's tiles. The cabinet has
+    /// no status bar, so the overall progress bar stays on the desktop.
+    private let scanProgress: LibraryScanProgress?
     /// Duplicate triggers from one physical press land within this window
     /// and within `triggerCoalesceRadius` points of each other.
     private static let triggerCoalesceWindow: TimeInterval = 0.12
@@ -108,6 +111,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
         controlChoices: [ControlChoice] = [],
         tileCaptions: GameTileCaptions = GameTileCaptions(),
+        scanProgress: LibraryScanProgress? = nil,
         gamepad: any CabinetGamepad = GamepadController(),
         inputRouter: CabinetInputRouter = CabinetInputRouter(),
         cursorVisibility: any CursorVisibility = CursorVisibilityImpl()
@@ -124,6 +128,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         self.gunCalibration = gunCalibration
         self.controlChoices = controlChoices
         self.tileCaptions = tileCaptions
+        self.scanProgress = scanProgress
         self.gamepad = gamepad
         self.inputRouter = inputRouter
         self.cursorVisibility = cursorVisibility
@@ -167,7 +172,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         bezel = CabinetBezelView(frame: (window?.contentView?.bounds ?? .zero))
         bezel.autoresizingMask = [.width, .height]
 
-        libraryVC = CabinetLibraryViewController(library: library, favorites: favorites, artworkLoader: artworkLoader)
+        libraryVC = CabinetLibraryViewController(
+            library: library,
+            favorites: favorites,
+            artworkLoader: artworkLoader,
+            scanProgress: scanProgress
+        )
         libraryVC.tileCaptions = tileCaptions
         libraryVC.onSelectionChange = { [weak self] game in
             self?.bezel.marqueeText = game?.title ?? ""

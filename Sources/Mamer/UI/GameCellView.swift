@@ -46,6 +46,10 @@ final class GameCellView: NSCollectionViewItem {
         doubleClick.numberOfClicksRequired = 2
         doubleClick.delaysPrimaryMouseButtonEvents = false
         root.addGestureRecognizer(doubleClick)
+        // One VoiceOver element per tile: the title, with the scan state
+        // as its value while the game has work outstanding.
+        root.setAccessibilityElement(true)
+        root.setAccessibilityRole(.group)
         return root
     }
 
@@ -95,7 +99,8 @@ final class GameCellView: NSCollectionViewItem {
         game: GameDefinition,
         loader: ArtworkImageLoader,
         style: GameTileStyle,
-        captions: GameTileCaptions
+        captions: GameTileCaptions,
+        workState: GameWorkState? = nil
     ) {
         // Bump the generation and clear the old artwork here rather than
         // relying on AppKit to call prepareForReuse first.
@@ -117,12 +122,22 @@ final class GameCellView: NSCollectionViewItem {
         titleLabel.textColor = dimmed ? .tertiaryLabelColor : .labelColor
         subtitleLabel.textColor = dimmed ? .quaternaryLabelColor : .secondaryLabelColor
         posterView.alphaValue = dimmed ? 0.35 : 1
+        // A reused cell shows the new game's state at once, not a fade.
+        view.setAccessibilityLabel(game.title)
+        setWorkState(workState, animated: false)
 
         artworkLoadTask = Task { [weak self] in
             let image = await loader.image(for: game)
             guard !Task.isCancelled, let self, self.loadGeneration == generation else { return }
             self.posterView.image = image
         }
+    }
+
+    /// Shows the game's library-scan state over its artwork and tells
+    /// VoiceOver about it.
+    func setWorkState(_ state: GameWorkState?, animated: Bool) {
+        posterView.setWorkState(state, animated: animated)
+        view.setAccessibilityValue(LibraryScanProgressText.accessibilityValue(for: state))
     }
 
     private func apply(_ style: GameTileStyle) {
@@ -133,6 +148,7 @@ final class GameCellView: NSCollectionViewItem {
         subtitleLabel.font = style.subtitleFont
         posterView.cornerRadius = style.cornerRadius
         posterView.badgeFontSize = style.titleFontSize + 1
+        posterView.usesLargeOverlay = style.artHeight > GameTileStyle.desktop.artHeight
     }
 
     @objc private func doubleClicked(_ sender: NSClickGestureRecognizer) {
@@ -149,6 +165,7 @@ final class GameCellView: NSCollectionViewItem {
         posterView.image = nil
         posterView.showsFavorite = false
         posterView.showsLightGun = false
+        setWorkState(nil, animated: false)
     }
 
     override var isSelected: Bool {

@@ -12,6 +12,8 @@ final class GamePosterView: NSView {
     private let selectionLayer = CAShapeLayer()
     private let starLabel = NSTextField(labelWithString: "★")
     private let gunLabel = NSTextField(labelWithString: "🔫")
+    /// Queued / updating mark over the artwork during a library scan.
+    private let workOverlay = GameTileWorkOverlayView()
 
     var image: NSImage? {
         didSet {
@@ -35,6 +37,20 @@ final class GamePosterView: NSView {
 
     var cornerRadius: CGFloat = 5 {
         didSet { needsLayout = true }
+    }
+
+    var workState: GameWorkState? { workOverlay.state }
+
+    /// Marks the artwork as waiting for or going through metadata work;
+    /// nil when the game is ready.
+    func setWorkState(_ state: GameWorkState?, animated: Bool) {
+        workOverlay.setState(state, animated: animated)
+    }
+
+    /// Larger overlay contents for big (cabinet) tiles.
+    var usesLargeOverlay: Bool {
+        get { workOverlay.isLarge }
+        set { workOverlay.isLarge = newValue }
     }
 
     var badgeFontSize: CGFloat = 13 {
@@ -68,6 +84,9 @@ final class GamePosterView: NSView {
         selectionLayer.lineWidth = Self.selectionWidth
         selectionLayer.isHidden = true
         layer?.addSublayer(selectionLayer)
+
+        // Below the badges, so stars and gun markers stay readable.
+        addSubview(workOverlay)
 
         // Badges sit on the artwork, so a shadow keeps them legible on
         // light covers.
@@ -120,6 +139,8 @@ final class GamePosterView: NSView {
         selectionLayer.strokeColor = NSColor.controlAccentColor.cgColor
         CATransaction.commit()
 
+        workOverlay.frame = art
+        workOverlay.cornerRadius = cornerRadius
         layoutBadges(around: art)
     }
 
