@@ -1,8 +1,10 @@
 import AppKit
 
 /// First-launch setup wizard. Explains that emulators, game files and BIOS
-/// files must already be installed, detects what is on the machine, and lets
-/// the user pick which emulators Mamer uses. The result is saved to the
+/// files must already be installed, detects what is on the machine, lets
+/// the user pick which emulators Mamer uses, then sets up light guns (the
+/// driver, the watchdog and Input Monitoring). The light gun page can be
+/// skipped only while no gun is plugged in. The result is saved to the
 /// config, marking setup complete so the wizard never shows again.
 @MainActor
 final class SetupWizardWindowController: NSWindowController {
@@ -12,6 +14,7 @@ final class SetupWizardWindowController: NSWindowController {
     /// Tells the user the setup could not be saved; injectable so tests do
     /// not block on a modal alert.
     private let presentSaveFailure: @MainActor (Error) -> Void
+    private let lightGuns: LightGunSetupController
 
     /// Emulator backends the wizard knows about, in display order. Read from
     /// the provider factory so the backend registry stays one source.
@@ -32,23 +35,33 @@ final class SetupWizardWindowController: NSWindowController {
     /// Choices the user unchecked; re-detection keeps them unchecked.
     private var previouslyUnchecked: Set<String> = []
 
+    private enum Page {
+        case welcome
+        case emulators
+        case lightGuns
+    }
+
     private let pageContainer = NSView()
     private var welcomePage: NSView!
     private var emulatorsPage: NSView!
+    private let lightGunsPage = LightGunSetupPageView()
+    private var currentPage: Page = .welcome
     private let continueButton = NSButton()
     private let backButton = NSButton()
-    private let finishButton = NSButton()
+    private let emulatorsContinueButton = NSButton()
     private let chooseMAMEButton = NSButton()
 
     init(
         config: AppConfig,
         fs: FileSystem = DefaultFileSystem(),
         presentSaveFailure: @escaping @MainActor (Error) -> Void = SetupWizardWindowController.presentSaveFailureAlert,
+        lightGuns: LightGunSetupController,
         onComplete: @escaping @MainActor (AppConfig) -> Void
     ) {
         self.baseConfig = config
         self.fs = fs
         self.presentSaveFailure = presentSaveFailure
+        self.lightGuns = lightGuns
         self.onComplete = onComplete
 
         let window = NSWindow(
@@ -64,7 +77,8 @@ final class SetupWizardWindowController: NSWindowController {
         welcomePage = buildWelcome()
         buildContent()
         rebuildEmulatorsPage()
-        showWelcome()
+        wireLightGunsPage()
+        show(.welcome)
         window.center()
     }
 
@@ -88,28 +102,33 @@ final class SetupWizardWindowController: NSWindowController {
         ])
     }
 
-    private func showWelcome() {
-        guard let window else { return }
-        if emulatorsPage.superview != nil {
-            emulatorsPage.removeFromSuperview()
+    private func view(for page: Page) -> NSView {
+        switch page {
+        case .welcome: return welcomePage
+        case .emulators: return emulatorsPage
+        case .lightGuns: return lightGunsPage
         }
-        if welcomePage.superview == nil {
-            pageContainer.addSubview(welcomePage)
-            pin(welcomePage, to: pageContainer)
-        }
-        window.title = "Mamer Setup"
     }
 
-    private func showEmulators() {
+    private func show(_ page: Page) {
         guard let window else { return }
-        if welcomePage.superview != nil {
-            welcomePage.removeFromSuperview()
+        view(for: currentPage).removeFromSuperview()
+        currentPage = page
+        let pageView = view(for: page)
+        pageContainer.addSubview(pageView)
+        pin(pageView, to: pageContainer)
+        switch page {
+        case .welcome: window.title = "Mamer Setup"
+        case .emulators: window.title = "Choose Emulators"
+        case .lightGuns: window.title = "Light Guns"
         }
-        if emulatorsPage.superview == nil {
-            pageContainer.addSubview(emulatorsPage)
-            pin(emulatorsPage, to: pageContainer)
+        // Approvals in System Settings and guns being plugged in arrive
+        // without notification: poll only while the page is on screen.
+        if page == .lightGuns {
+            lightGuns.startMonitoring()
+        } else {
+            lightGuns.stopMonitoring()
         }
-        window.title = "Choose Emulators"
     }
 
     private func pin(_ view: NSView, to container: NSView) {
@@ -176,7 +195,7 @@ final class SetupWizardWindowController: NSWindowController {
     private func rebuildEmulatorsPage() {
         rows = Self.detect(customMAME: customMAME, previouslyUnchecked: previouslyUnchecked, fs: fs)
         let page = makeEmulatorsPage()
-        let wasVisible = emulatorsPage?.superview != nil
+        let wasVisible = currentPage == .emulators && emulatorsPage?.superview != nil
         emulatorsPage?.removeFromSuperview()
         emulatorsPage = page
         if wasVisible {
@@ -244,13 +263,13 @@ final class SetupWizardWindowController: NSWindowController {
         backButton.target = self
         backButton.action = #selector(backTapped)
 
-        finishButton.title = "Finish"
-        finishButton.keyEquivalent = "\r"
-        finishButton.bezelStyle = .rounded
-        finishButton.target = self
-        finishButton.action = #selector(finishTapped)
+        emulatorsContinueButton.title = "Continue"
+        emulatorsContinueButton.keyEquivalent = "\r"
+        emulatorsContinueButton.bezelStyle = .rounded
+        emulatorsContinueButton.target = self
+        emulatorsContinueButton.action = #selector(emulatorsContinueTapped)
 
-        let footer = NSStackView(views: [rescanButton, NSView(), backButton, finishButton])
+        let footer = NSStackView(views: [rescanButton, NSView(), backButton, emulatorsContinueButton])
         footer.orientation = .horizontal
         footer.spacing = 12
         footer.distribution = .fill
@@ -321,15 +340,31 @@ final class SetupWizardWindowController: NSWindowController {
         return box
     }
 
+    // MARK: - Light guns page
+
+    private func wireLightGunsPage() {
+        lightGunsPage.onBack = { [weak self] in self?.show(.emulators) }
+        lightGunsPage.onSkip = { [weak self] in self?.skipLightGuns() }
+        lightGunsPage.onFinish = { [weak self] in self?.finish() }
+        lightGunsPage.onEnabledChanged = { [weak self] in self?.lightGuns.setUserEnabled($0) }
+        lightGunsPage.onAction = { [weak self] in self?.lightGuns.perform($0) }
+        lightGuns.onChange = { [weak self] in self?.lightGunsPage.render($0) }
+        lightGunsPage.render(lightGuns.status)
+    }
+
     // MARK: - Actions
 
     @objc private func continueTapped() {
         rebuildEmulatorsPage()
-        showEmulators()
+        show(.emulators)
     }
 
     @objc private func backTapped() {
-        showWelcome()
+        show(.welcome)
+    }
+
+    @objc private func emulatorsContinueTapped() {
+        show(.lightGuns)
     }
 
     @objc private func rescanTapped() {
@@ -367,19 +402,33 @@ final class SetupWizardWindowController: NSWindowController {
         rebuildEmulatorsPage()
     }
 
-    @objc private func finishTapped() {
-        finish()
+    /// Finishes without light guns. Offered only while no gun is plugged in.
+    func skipLightGuns() {
+        guard lightGuns.status.canSkip else { return }
+        save(lightGunsEnabled: false)
+    }
+
+    /// Finishes with the light gun choice on the page. With a gun plugged
+    /// in, refuses until every light gun step is done.
+    func finish() {
+        guard lightGuns.status.canFinish else { return }
+        save(lightGunsEnabled: lightGuns.status.enabled)
     }
 
     /// Saves the choices and hands the config on. A failed save keeps the
     /// wizard open: completing anyway would silently discard the setup and
     /// show the wizard again on the next launch.
-    func finish() {
+    private func save(lightGunsEnabled: Bool) {
         let choices = SetupSelection.choices(
             detected: rows.map { (id: $0.id, config: $0.config) },
             unchecked: previouslyUnchecked
         )
-        let updated = SetupSelection.apply(base: baseConfig, selected: choices.selected, disabledIDs: choices.disabledIDs)
+        let updated = SetupSelection.apply(
+            base: baseConfig,
+            selected: choices.selected,
+            disabledIDs: choices.disabledIDs,
+            lightGunsEnabled: lightGunsEnabled
+        )
         do {
             try updated.save(fs: fs)
         } catch {
@@ -387,6 +436,7 @@ final class SetupWizardWindowController: NSWindowController {
             presentSaveFailure(error)
             return
         }
+        lightGuns.stopMonitoring()
         // Finish first: closing the wizard while it is the only window
         // would terminate the app (last-window-closed policy) before the
         // main window exists.
@@ -428,12 +478,22 @@ enum SetupSelection {
     }
 
     /// Keeps the selected emulator configs, records detected-but-unchecked
-    /// backends as disabled so auto-detection does not resurrect them, and
-    /// marks setup complete so the wizard never shows again.
-    nonisolated static func apply(base: AppConfig, selected: [EmulatorConfig], disabledIDs: [String]) -> AppConfig {
+    /// backends as disabled so auto-detection does not resurrect them,
+    /// turns the light gun pipeline on when set up, and marks setup
+    /// complete so the wizard never shows again. Skipping light guns leaves
+    /// the saved light gun setting alone.
+    nonisolated static func apply(
+        base: AppConfig,
+        selected: [EmulatorConfig],
+        disabledIDs: [String],
+        lightGunsEnabled: Bool = false
+    ) -> AppConfig {
         var config = base
         config.emulators = selected
         config.disabledEmulatorIDs = Array(Set(config.disabledEmulatorIDs).union(disabledIDs)).sorted()
+        if lightGunsEnabled {
+            config.gunDaemonEnabled = true
+        }
         config.setupCompleted = true
         return config
     }

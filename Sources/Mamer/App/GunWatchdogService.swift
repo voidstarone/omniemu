@@ -29,6 +29,10 @@ protocol GunWatchdogService {
     func registerIfNeeded() -> GunWatchdogStatus
     @discardableResult
     func unregister() -> GunWatchdogStatus
+    /// The daemon's state as launchd reports it now, without registering:
+    /// what a setup screen polls while the user approves it in System
+    /// Settings. Nil when the daemon has not been registered.
+    func currentStatus() -> GunWatchdogStatus?
 }
 
 /// The launchd registration surface of `SMAppService`, so the status
@@ -83,6 +87,15 @@ final class GunWatchdogServiceImpl: GunWatchdogService {
             return .registered
         } catch {
             return registrationFailed(error)
+        }
+    }
+
+    func currentStatus() -> GunWatchdogStatus? {
+        switch daemon.status {
+        case .enabled: return .alreadyEnabled
+        case .requiresApproval: return .requiresApproval
+        case .notRegistered, .notFound: return nil
+        @unknown default: return nil
         }
     }
 

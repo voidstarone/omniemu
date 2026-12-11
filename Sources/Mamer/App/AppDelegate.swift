@@ -58,11 +58,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// First run: the wizard explains the prerequisites (emulators, BIOS
     /// files and game folders must already be installed), detects what is on
-    /// the machine, and saves the user's choices back to the config before
+    /// the machine, sets up light guns, and saves the user's choices back to the config before
     /// the main window appears.
     private func showSetupWizard() {
         guard let config else { return }
-        let wizard = SetupWizardWindowController(config: config, onComplete: { [weak self] updated in
+        let lightGuns = LightGunSetupController(
+            detector: ConnectedGunDetectorImpl(),
+            inputMonitoring: InputMonitoringPermissionImpl(),
+            driver: GunDaemonClient(),
+            watchdog: watchdog,
+            settings: SystemSettingsOpenerImpl()
+        )
+        let wizard = SetupWizardWindowController(config: config, lightGuns: lightGuns, onComplete: { [weak self] updated in
             guard let self else { return }
             self.config = updated
             self.finishLaunching()

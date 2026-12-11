@@ -97,6 +97,7 @@ final class SetupWizardTests: XCTestCase {
             config: baseConfig(),
             fs: WriteFailingFS(),
             presentSaveFailure: { outcome.reported = $0 },
+            lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }
         )
 
@@ -113,6 +114,7 @@ final class SetupWizardTests: XCTestCase {
             config: baseConfig(),
             fs: FakeFS(),
             presentSaveFailure: { outcome.reported = $0 },
+            lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }
         )
 
@@ -120,6 +122,53 @@ final class SetupWizardTests: XCTestCase {
 
         XCTAssertNil(outcome.reported)
         XCTAssertEqual(outcome.completed?.setupCompleted, true)
+    }
+
+    @MainActor
+    func testConnectedGunBlocksSkipAndFinishUntilSetUp() {
+        let outcome = WizardOutcome()
+        let harness = LightGunSetupHarness()
+        harness.detector.connected = true
+        harness.driver.stateAfterStart = .needsApproval
+        let wizard = SetupWizardWindowController(
+            config: baseConfig(),
+            fs: FakeFS(),
+            presentSaveFailure: { outcome.reported = $0 },
+            lightGuns: harness.controller,
+            onComplete: { outcome.completed = $0 }
+        )
+        harness.controller.refresh()
+
+        wizard.skipLightGuns()
+        wizard.finish()
+        XCTAssertNil(outcome.completed, "a connected gun must be set up before leaving")
+
+        harness.driver.state = .activated
+        harness.controller.refresh()
+        wizard.finish()
+        XCTAssertEqual(outcome.completed?.gunDaemonEnabled, true)
+    }
+
+    @MainActor
+    func testSkippingLightGunsWithoutAGunLeavesThemOff() {
+        let outcome = WizardOutcome()
+        let wizard = SetupWizardWindowController(
+            config: baseConfig(),
+            fs: FakeFS(),
+            presentSaveFailure: { outcome.reported = $0 },
+            lightGuns: LightGunSetupHarness().controller,
+            onComplete: { outcome.completed = $0 }
+        )
+
+        wizard.skipLightGuns()
+
+        XCTAssertEqual(outcome.completed?.setupCompleted, true)
+        XCTAssertEqual(outcome.completed?.gunDaemonEnabled, false)
+    }
+
+    func testApplyTurnsLightGunsOnOnlyWhenSetUp() {
+        XCTAssertTrue(SetupSelection.apply(base: baseConfig(), selected: [], disabledIDs: [], lightGunsEnabled: true).gunDaemonEnabled)
+        XCTAssertFalse(SetupSelection.apply(base: baseConfig(), selected: [], disabledIDs: []).gunDaemonEnabled)
     }
 
     // MARK: - Legacy config decoding
