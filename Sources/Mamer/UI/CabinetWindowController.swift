@@ -36,6 +36,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// True once exit() started; the full-screen exit transition is async,
     /// so repeated Esc presses must not toggle full-screen again.
     private var isExiting = false
+    /// Keeps the window inside its full-screen Space; set up in `init`.
+    private var fullScreenGuard: CabinetFullScreenGuard!
     private let gamepad: any CabinetGamepad
     /// Virtual-HID mode: excludes the daemon-seized real guns from
     /// gamepad navigation candidates.
@@ -133,13 +135,19 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         // A real full-screen Space: hides the dock and menu bar and gives
         // cabinet mode its own Space to swipe into, instead of a borderless
         // window floating over the desktop.
-        window.collectionBehavior = [.fullScreenPrimary, .canJoinAllSpaces]
+        // Not `.canJoinAllSpaces`: a window that failed to go full screen
+        // would then float over every desktop Space.
+        window.collectionBehavior = [.fullScreenPrimary, .moveToActiveSpace]
         // mouseMoved events are only delivered to windows that accept them;
         // MultiCursorController's local monitor uses them to track the
         // system cursor in cabinet mode.
         window.acceptsMouseMovedEvents = true
         super.init(window: window)
         window.delegate = self
+        fullScreenGuard = CabinetFullScreenGuard(window: window)
+        fullScreenGuard.onGiveUp = { [weak self] in
+            self?.exit()
+        }
         window.onSwitchPanel = { [weak self] in
             self?.switchPanel()
         }
@@ -253,13 +261,14 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         }
         bezel.marqueeText = libraryVC.selectedGame?.title ?? ""
         onEnter?()
+        // Activate first: AppKit ignores a full-screen request from an
+        // inactive app (relaunching straight into cabinet mode).
+        NSApp.activate(ignoringOtherApps: true)
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
-        // Move into a dedicated full-screen Space; covers dock and menu bar.
-        if !window.styleMask.contains(.fullScreen) {
-            window.toggleFullScreen(nil)
-        }
-        NSApp.activate(ignoringOtherApps: true)
+        // Move into a dedicated full-screen Space; covers dock and menu
+        // bar. The guard keeps the window invisible until then.
+        fullScreenGuard.enter()
         menuTracking = false
         observeMenuTracking()
         updateCursorVisibility()
@@ -328,6 +337,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// Shared by `exit()` and a full-screen exit AppKit started on its own.
     private func beginExit() {
         isExiting = true
+        fullScreenGuard.cancel()
         NSLog("Mamer cabinet exit: fullscreen=%@", window?.styleMask.contains(.fullScreen) == true ? "yes" : "no")
         // Leave the filter strip and search behind too: on re-entry A must
         // launch the highlighted game, not activate a still-focused chip.
@@ -402,7 +412,17 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
     /// Guard against Escape arriving while the entry transition is still
     /// running: the window would otherwise land in an empty Space.
+    @objc func windowWillEnterFullScreen(_ notification: Notification) {
+        fullScreenGuard.windowWillEnterFullScreen()
+    }
+
+    @objc func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        guard !isExiting else { return }
+        fullScreenGuard.windowDidFailToEnterFullScreen()
+    }
+
     @objc func windowDidEnterFullScreen(_ notification: Notification) {
+        fullScreenGuard.windowDidEnterFullScreen()
         if isExiting {
             window?.toggleFullScreen(nil)
         }
@@ -724,6 +744,9 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// Restores cabinet navigation once the game exits.
     func restoreAfterGame() {
         window?.makeKeyAndOrderFront(nil)
+        if isActive, !isExiting {
+            fullScreenGuard.ensureFullScreen()
+        }
         gamepad.start()
     }
 
@@ -734,6 +757,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     func tearDown() {
         bezelLoadTask?.cancel()
         bezelLoadTask = nil
+        fullScreenGuard?.cancel()
         marqueeRestoreTask?.cancel()
         marqueeRestoreTask = nil
         releaseInputResources()
