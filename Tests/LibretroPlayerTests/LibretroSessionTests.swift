@@ -73,6 +73,25 @@ final class LibretroSessionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: saveFile), Data([1, 2, 3]))
     }
 
+    func testShortSaveLoadsOnlyWhereTheCoreAnnouncesTooMuch() throws {
+        var options = try options()
+        let first = try LibretroSession(options: options)
+        for _ in 0 ..< 3 { _ = first.runFrame() }
+        try first.close()
+        let full = try Data(contentsOf: saveFile)
+        try full.dropLast().write(to: saveFile)
+        XCTAssertThrowsError(try LibretroSession(options: options))
+
+        options.allowsShortSaves = true
+        let second = try LibretroSession(options: options)
+        _ = second.runFrame()
+        try second.close()
+        XCTAssertEqual(try Data(contentsOf: saveFile).first, 4)
+
+        try (full + [0]).write(to: saveFile)
+        XCTAssertThrowsError(try LibretroSession(options: options), "a longer one would lose data")
+    }
+
     func testGunAndDeviceReachTheCore() throws {
         var options = try options()
         options.devices = [1: 262]

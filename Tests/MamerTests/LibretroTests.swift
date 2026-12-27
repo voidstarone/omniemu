@@ -84,6 +84,11 @@ final class LibretroGameIdentifierTests: XCTestCase {
         XCTAssertNil(console("x/a.chd", optional: all), "could be any of them")
         XCTAssertEqual(console("x/a.chd", optional: ["dreamcast"]), "dreamcast")
         XCTAssertEqual(console("x/a.gdi", optional: all), "dreamcast")
+        XCTAssertEqual(console("Mega-CD/a.iso", optional: all), "segacd")
+        XCTAssertEqual(console("mastersystem/a.sg", optional: all), "sg1000")
+        XCTAssertEqual(console("a.gg", optional: all), "gamegear")
+        XCTAssertEqual(console("a.gba", optional: all), "gba")
+        XCTAssertNil(console("a.sms"))
         XCTAssertEqual(console("a.zip", zip: [member("Game.z64", size: 8_388_608)], optional: all), "n64")
     }
 
@@ -120,7 +125,10 @@ final class LibretroProviderTests: XCTestCase {
         picked: [PickedConsole] = []
     ) -> LibretroProvider {
         let fs = FakeFS()
-        files.forEach { fs.addFile($0.hasPrefix("/") ? $0 : "/games/\($0)") }
+        for file in files.map({ $0.hasPrefix("/") ? $0 : "/games/\($0)" }) {
+            fs.addFile(file)
+            fs.addDir((file as NSString).deletingLastPathComponent)
+        }
         return LibretroProvider(
             config: EmulatorConfig(
                 id: BackendID.libretro,
@@ -210,6 +218,24 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertEqual(gunArguments(console: "psx", title: "Tekken 3", isLightGun: false), [
             "--device", "0=517", "--device", "1=517", "--option", "beetle_psx_hw_analog_toggle=enabled",
         ])
+    }
+
+    func testOnlyGameBoyAdvanceMayHaveShortSaves() {
+        XCTAssertEqual(gunArguments(console: "gba", title: "Metroid", isLightGun: false), ["--short-saves"])
+        XCTAssertEqual(gunArguments(console: "gb", title: "Tetris", isLightGun: false), [])
+    }
+
+    func testSegasOtherConsolesTakeTheirOwnGuns() {
+        XCTAssertEqual(gunArguments(console: "sms", title: "Rescue Mission"), ["--guns", "--device", "0=260"])
+        XCTAssertFalse(LightGunCatalog.isLightGun(consoleKey: "sg1000", title: "Safari Hunt"), "played with the joystick")
+        XCTAssertEqual(gunArguments(console: "segacd", title: "Snatcher").prefix(3), ["--guns", "--device", "1=772"])
+        XCTAssertEqual(gunArguments(console: "segacd", title: "Corpse Killer").prefix(3), ["--guns", "--device", "1=516"])
+    }
+
+    func testBIOSFoldersHoldNoGames() async {
+        let picked = PickedConsole(key: "sms", mediaDirectories: [], sourceEmulatorIDs: [])
+        let listed = await games(of: provider(files: ["/games/games/Alex Kidd.sms", "/games/bios/boot.sms"], picked: [picked]))
+        XCTAssertEqual(listed, ["sms/Alex Kidd"])
     }
 
     func testLaunchPassesCoreGameAndPerConsoleSaves() {

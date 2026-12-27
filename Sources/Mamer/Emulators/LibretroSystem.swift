@@ -21,12 +21,16 @@ struct LibretroSystem: Equatable, Sendable {
     /// Folder names collections use for the console's games. Disc images
     /// look alike from outside, so for them the folder decides.
     var folderNames: Set<String> = []
+    /// Saves may be shorter than the core announces at first.
+    var hasShortSaves = false
     /// What is plugged into the console, libretro device id by port.
     var devices: [Int: Int] = [:]
     /// Core options that differ from the core's defaults.
     var options: [String: String] = [:]
     /// The console's own BIOS files, by region; one of them is enough.
     var firmware: [LibretroFirmware] = []
+
+    private static let genesisPlusGX = LibretroCoreID(name: "genesis_plus_gx", displayName: "Genesis Plus GX")
 
     /// The consoles every built-in player runs.
     static let standard: [LibretroSystem] = {
@@ -35,14 +39,14 @@ struct LibretroSystem: Equatable, Sendable {
             make("nes", LibretroCoreID(name: "nestopia", displayName: "Nestopia"), ["nes", "unf", "unif"]),
             make("snes", LibretroCoreID(name: "snes9x", displayName: "Snes9x"), ["sfc", "smc"]),
             // .bin is left out: it is mostly disc tracks.
-            make("genesis", LibretroCoreID(name: "genesis_plus_gx", displayName: "Genesis Plus GX"), ["md", "gen", "smd"]),
+            make("genesis", genesisPlusGX, ["md", "gen", "smd"]),
             make("gb", gambatte, ["gb"]),
             make("gbc", gambatte, ["gbc"]),
         ].compactMap { $0 }
     }()
 
-    /// The 3D consoles, each off until the user picks the player for it: their cores
-    /// are large, and standalone emulators cover some of them too.
+    /// Consoles that stay off until the user picks the player for them:
+    /// other emulators cover many, and the 3D ones' cores are large.
     static let optional: [LibretroSystem] = [
         // The core's GPU renderer draws nothing on macOS; Angrylion draws
         // on the CPU, exactly as the console did.
@@ -79,6 +83,30 @@ struct LibretroSystem: Equatable, Sendable {
         },
         make("psp", LibretroCoreID(name: "ppsspp", displayName: "PPSSPP", supportFolder: "PPSSPP"), ["iso", "cso", "pbp", "chd"]) {
             $0.folderNames = ["psp", "playstationportable", "sonypsp"]
+        },
+        make("gba", LibretroCoreID(name: "mgba", displayName: "mGBA"), ["gba"]) {
+            $0.folderNames = ["gba", "gameboyadvance"]
+            $0.hasShortSaves = true
+        },
+        make("sms", genesisPlusGX, ["sms"]) {
+            $0.folderNames = ["sms", "mastersystem", "segamastersystem"]
+        },
+        make("gamegear", genesisPlusGX, ["gg"]) {
+            $0.folderNames = ["gamegear", "segagamegear", "gg"]
+        },
+        make("sg1000", genesisPlusGX, ["sg"]) {
+            $0.folderNames = ["sg1000", "segasg1000"]
+        },
+        make("segacd", genesisPlusGX, ["cue", "chd", "iso"]) {
+            $0.folderNames = ["segacd", "megacd", "segamegacd", "segacdmegacd", "megacdsegacd"]
+            // The console's own memory holds only a few games' saves.
+            $0.options = ["genesis_plus_gx_system_bram": "per game", "genesis_plus_gx_cart_bram": "per game"]
+            $0.firmware = [
+                ("bios_CD_U.bin", "2efd74e3232ff260e371b99f84024f7f"),
+                ("bios_CD_U.bin", "854b9150240a198070150e4566ae1290"),
+                ("bios_CD_E.bin", "e66fa1dc5820d254611fdcdba0662372"),
+                ("bios_CD_J.bin", "278a9397d192149e84e820ac621a8edd"),
+            ].map { LibretroFirmware(fileName: $0.0, md5: $0.1, size: 128 * 1024) }
         },
     ].compactMap { $0 }
 

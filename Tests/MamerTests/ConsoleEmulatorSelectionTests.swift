@@ -32,7 +32,9 @@ final class ConsoleEmulatorSelectionTests: XCTestCase {
 
     func testOffersConsolesWithMoreThanOneWayToGo() throws {
         let choices = selection([:]).choices
-        XCTAssertEqual(choices.map(\.console.key), ["psx", "psp", "n64", "saturn", "dreamcast"])
+        XCTAssertEqual(choices.map(\.console.key), [
+            "psx", "psp", "gba", "n64", "sms", "sg1000", "gamegear", "segacd", "saturn", "dreamcast",
+        ])
         let psx = try XCTUnwrap(choices.first)
         XCTAssertEqual(psx.emulators.map(\.id), [BackendID.duckStation, BackendID.libretro])
         XCTAssertTrue(psx.runsUnpicked)

@@ -23,7 +23,7 @@ public struct PlayerOptions: Equatable, Sendable {
         usage: MamerPlayer --core <core.dylib> --game <file>
                            [--saves <directory>] [--states <directory>] [--system <directory>]
                            [--device <port>=<libretro device>]... [--option <key>=<value>]...
-                           [--guns] [--zapper] [--gun-start-is-b] [--resume] [--windowed]
+                           [--guns] [--zapper] [--gun-start-is-b] [--short-saves] [--resume] [--windowed]
         """
 
     public var core: URL
@@ -47,6 +47,9 @@ public struct PlayerOptions: Equatable, Sendable {
     public var gunsAreZappers = false
     /// The console's gun has no Start button; games take its B button for it.
     public var gunStartIsB = false
+    /// The core claims room for the largest save until it has seen which
+    /// kind the game uses, so a shorter save is not a damaged one.
+    public var allowsShortSaves = false
     /// Continue from the suspended state.
     public var resumes = false
 
@@ -77,6 +80,7 @@ public struct PlayerOptions: Equatable, Sendable {
             case "--guns": usesGuns = true
             case "--zapper": gunsAreZappers = true
             case "--gun-start-is-b": gunStartIsB = true
+            case "--short-saves": allowsShortSaves = true
             case "--resume": resumes = true
             case "--windowed":
                 windowed = true

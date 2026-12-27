@@ -31,6 +31,17 @@ enum LightGunCatalog {
             "darkside chronicles", "dead space extraction", "dead space - extraction",
             "gunblade", "target terror", "link's crossbow training",
         ],
+        "sms": [
+            "safari hunt", "marksman shooting", "trap shooting", "shooting gallery",
+            "rescue mission", "gangster town", "wanted", "assault city",
+            "operation wolf", "missile defense 3-d", "space gun", "laser ghost",
+            "rambo iii",
+        ],
+        "segacd": [
+            "lethal enforcers", "snatcher", "corpse killer", "crime patrol",
+            "mad dog mccree", "mad dog ii", "who shot johnny rock",
+            "ground zero texas",
+        ],
         "saturn": [
             "virtua cop", "house of the dead", "area 51", "maximum force",
             "crypt killer", "die hard trilogy", "chaos control",

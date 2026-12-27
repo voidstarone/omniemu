@@ -26,7 +26,7 @@ final class ConsolesTabView: NSView {
         rows.alignment = .leading
         rows.spacing = 8
 
-        let note = NSTextField(wrappingLabelWithString: "Automatic lists a console's games from every emulator set up for it. Pick one emulator and only its games are listed. \(LibretroSystem.optional.map(\.console.title).formatted(.list(type: .and))) run in the \(LibretroProvider.builtInName) only once you pick it; it finds games in its own folders and in those of emulators made for the console alone. Changes apply after restarting Mamer.")
+        let note = NSTextField(wrappingLabelWithString: "Automatic lists a console's games from every emulator set up for it. Pick one emulator and only its games are listed. The \(LibretroProvider.builtInName) runs some consoles only once you pick it here; it finds games in its own folders and in those of emulators made for the console alone. Changes apply after restarting Mamer.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
 

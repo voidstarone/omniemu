@@ -6,6 +6,8 @@ import Foundation
 struct LibretroFirmware: Equatable, Sendable {
     let fileName: String
     let md5: String
+    /// In bytes. Only files this large are read, which spares hashing games.
+    var size = 512 * 1024
 }
 
 /// The BIOS files in the player's system folder. Mamer ships and downloads
@@ -18,9 +20,6 @@ protocol LibretroFirmwareStore: Sendable {
 }
 
 struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
-    /// Every BIOS the player uses is this large, which spares hashing games.
-    private static let size = 512 * 1024
-
     let directory: URL
 
     func isReady(_ system: LibretroSystem) -> Bool {
@@ -31,14 +30,15 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
         var missing = system.firmware.filter { !isInstalled($0) }
         var searched: Set<URL> = []
         for folder in directories.flatMap(Self.searchFolders) where !missing.isEmpty && searched.insert(folder).inserted {
-            for file in Self.candidates(in: folder) {
+            for file in Self.candidates(in: folder, sizes: Set(missing.map(\.size))) {
                 guard let contents = try? Data(contentsOf: file) else { continue }
                 let md5 = Insecure.MD5.hash(data: contents).map { String(format: "%02x", $0) }.joined()
-                guard let match = missing.firstIndex(where: { $0.md5 == md5 }) else { continue }
+                guard let match = missing.first(where: { $0.md5 == md5 }) else { continue }
                 do {
                     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                    try contents.write(to: url(of: missing[match]), options: .atomic)
-                    missing.remove(at: match)
+                    try contents.write(to: url(of: match), options: .atomic)
+                    // Another version may go by the same file name.
+                    missing.removeAll { $0.fileName == match.fileName }
                 } catch {
                     NSLog("Mamer: cannot copy the BIOS %@: %@", file.path, error.localizedDescription)
                 }
@@ -55,9 +55,11 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
         ]
     }
 
-    private static func candidates(in folder: URL) -> [URL] {
+    private static func candidates(in folder: URL, sizes: Set<Int>) -> [URL] {
         let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])
-        return (files ?? []).filter { (try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize) == size }
+        return (files ?? []).filter { file in
+            (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(sizes.contains) ?? false
+        }
     }
 
     private func isInstalled(_ firmware: LibretroFirmware) -> Bool {

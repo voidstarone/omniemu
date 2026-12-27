@@ -82,7 +82,7 @@ final class LibretroProvider: EmulatorProvider {
                 extensions: Self.extensions(of: systems),
                 label: Self.builtInName,
                 directoryKind: "media",
-                subfolders: .oneLevel
+                subfolders: SubfolderScan(depth: 1) { $0.lastPathComponent.lowercased() == "bios" }
             )
             .compactMap { media in
                 identifier.system(of: media.url, group: media.directory.group, among: systems)
@@ -169,6 +169,7 @@ final class LibretroLauncher: LaunchReadinessChecking {
                     + ["--core", core.path, "--game", game.mediaURL.path]
                     + ["--saves", folders.saves(for: game).path, "--states", folders.states(for: game).path]
                     + ["--system", folders.system.path]
+                    + (system.hasShortSaves ? ["--short-saves"] : [])
                     + (gun?.arguments ?? [])
                     + LibretroLightGun.portArguments(
                         devices: system.devices.merging(gun?.devices ?? [:]) { _, gun in gun },

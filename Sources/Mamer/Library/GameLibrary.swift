@@ -54,8 +54,8 @@ final class GameLibrary {
     /// or what an entry holds (2: MAME device and BIOS roms no longer
     /// list; 3: more PS3 light-gun games are marked;
     /// 4: so are NES, SNES and Genesis ones; 5: and Saturn and Dreamcast
-    /// ones), so a library stored under the old rules rescans at launch.
-    nonisolated static let scanRevision = 5
+    /// ones; 6: and Master System and Sega CD ones), so a library stored under the old rules rescans at launch.
+    nonisolated static let scanRevision = 6
     /// Scan revision for entries whose rules are not known.
     nonisolated static let unknownScanRevision = 0
 

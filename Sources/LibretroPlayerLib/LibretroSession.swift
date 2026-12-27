@@ -25,6 +25,7 @@ public final class LibretroSession {
 
     /// The port of the first gun; the second one's follows it.
     private let firstGunPort: Int
+    private let allowsShortSaves: Bool
 
     private let core: LibretroCore
     private let environment: LibretroEnvironment
@@ -38,6 +39,7 @@ public final class LibretroSession {
     public init(options: PlayerOptions) throws {
         guard Self.active == nil else { throw LibretroError.anotherSessionRunning }
         firstGunPort = Self.firstGunPort(among: options.devices)
+        allowsShortSaves = options.allowsShortSaves
         core = try LibretroCore(opening: options.core)
         let version = core.apiVersion()
         guard version == UInt32(RETRO_API_VERSION) else { throw LibretroError.unsupportedAPI(version) }
@@ -208,7 +210,7 @@ public final class LibretroSession {
             saves.setBaseline(Data(memory))
             return
         }
-        guard saved.count == memory.count else {
+        guard saved.count == memory.count || (allowsShortSaves && saved.count < memory.count) else {
             throw LibretroError.saveSizeMismatch(
                 file: saves.file.path,
                 expected: memory.count,

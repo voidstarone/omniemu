@@ -27,6 +27,8 @@ struct LibretroLightGun: Equatable, Sendable {
         options: ["snes9x_justifier1_crosshair": "0", "snes9x_justifier2_crosshair": "0"]
     )
     private static let menacer = LibretroLightGun(devices: [1: 516], options: [:])
+    /// The Master System takes it in the first port; the pad moves over.
+    private static let phaser = LibretroLightGun(devices: [0: 260], options: [:])
     private static let genesisJustifiers = LibretroLightGun(devices: [1: 772], options: [:])
 
     /// The core's guns see light only in what its software renderer draws.
@@ -50,6 +52,8 @@ struct LibretroLightGun: Equatable, Sendable {
         case "nes": return zapper
         case "snes": return isKonami ? snesJustifiers : superScope
         case "genesis": return isKonami ? genesisJustifiers : menacer
+        case "segacd": return isKonami || title.localizedCaseInsensitiveContains("snatcher") ? genesisJustifiers : menacer
+        case "sms": return phaser
         case "psx": return takesOnlyJustifier(title) ? playStationJustifier : gunCon
         case "saturn": return stunner
         case "dreamcast": return dreamcastGun

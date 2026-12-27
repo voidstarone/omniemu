@@ -67,6 +67,7 @@ enum LaunchBoxPlatforms {
         "genesis": "Sega Genesis",
         "sms": "Sega Master System",
         "gamegear": "Sega Game Gear",
+        "sg1000": "Sega SG-1000",
         "segacd": "Sega CD",
         "saturn": "Sega Saturn",
         "dreamcast": "Sega Dreamcast",

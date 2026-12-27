@@ -31,6 +31,7 @@ enum ConsoleCatalog {
         ("Nintendo - Wii", DolphinProvider.wii),
         ("Sega - Mega Drive - Genesis", Console(key: "genesis", title: "Sega Genesis")),
         ("Sega - Master System - Mark III", Console(key: "sms", title: "Sega Master System")),
+        ("Sega - SG-1000", Console(key: "sg1000", title: "Sega SG-1000")),
         ("Sega - Game Gear", Console(key: "gamegear", title: "Sega Game Gear")),
         ("Sega - Mega-CD - Sega CD", Console(key: "segacd", title: "Sega CD")),
         ("Sega - Saturn", Console(key: "saturn", title: "Sega Saturn")),
