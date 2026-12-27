@@ -10,6 +10,15 @@ enum PrefsLayout {
         return column
     }
 
+    /// A column whose cells are edited in place on one line, scrolling
+    /// sideways for text longer than the cell.
+    @MainActor static func makeEditableColumn(identifier: String, title: String, width: CGFloat) -> NSTableColumn {
+        let column = makeColumn(identifier: identifier, title: title, width: width)
+        column.isEditable = true
+        (column.dataCell as? NSCell)?.isScrollable = true
+        return column
+    }
+
     @MainActor static func makeScrollView(for table: NSTableView) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.translatesAutoresizingMaskIntoConstraints = false
@@ -68,5 +77,20 @@ enum PrefsLayout {
         stack.addArrangedSubview(view)
         view.translatesAutoresizingMaskIntoConstraints = false
         view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+    }
+}
+
+extension NSTableView {
+    /// Starts editing the double-clicked cell.
+    func editClickedCell() {
+        guard clickedRow >= 0, clickedColumn >= 0 else { return }
+        editColumn(clickedColumn, row: clickedRow, with: nil, select: true)
+    }
+
+    /// Stores a cell edit still in progress. Buttons do not take focus, so
+    /// without this a row change would leave the edit on the wrong row.
+    func commitCellEdit() {
+        guard currentEditor() != nil else { return }
+        window?.makeFirstResponder(self)
     }
 }

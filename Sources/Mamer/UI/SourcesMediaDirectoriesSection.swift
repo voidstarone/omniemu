@@ -1,8 +1,8 @@
 import AppKit
 
 /// The media directory table of the Game Sources tab with its Add/Remove
-/// buttons: lists the selected emulator's directories and edits the Group
-/// hint in place. The tab lays the controls out.
+/// buttons: lists the selected emulator's directories and edits their path
+/// and Group hint in place. The tab lays the controls out.
 @MainActor
 final class SourcesMediaDirectoriesSection: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let table = NSTableView()
@@ -10,7 +10,7 @@ final class SourcesMediaDirectoriesSection: NSObject, NSTableViewDataSource, NST
     let removeButton = NSButton()
     /// Asks the user for directories, starting at the given path.
     var chooseDirectories: ((_ message: String, _ startingAt: String?) -> [URL])?
-    /// Runs after the directories or a group hint changed.
+    /// Runs after the directories, a path or a group hint changed.
     var onEdit: (() -> Void)?
 
     private let draft: SourcesEmulatorDraft
@@ -24,11 +24,9 @@ final class SourcesMediaDirectoriesSection: NSObject, NSTableViewDataSource, NST
         table.allowsMultipleSelection = false
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.target = self
-        table.doubleAction = #selector(beginEditingGroup(_:))
-        let pathColumn = PrefsLayout.makeColumn(identifier: SourcesEmulatorDraft.MediaColumn.path.rawValue, title: "Path", width: 360)
-        pathColumn.isEditable = false
-        let groupColumn = PrefsLayout.makeColumn(identifier: SourcesEmulatorDraft.MediaColumn.group.rawValue, title: "Group", width: 110)
-        groupColumn.isEditable = true
+        table.doubleAction = #selector(beginEditingCell(_:))
+        let pathColumn = PrefsLayout.makeEditableColumn(identifier: SourcesEmulatorDraft.MediaColumn.path.rawValue, title: "Path", width: 360)
+        let groupColumn = PrefsLayout.makeEditableColumn(identifier: SourcesEmulatorDraft.MediaColumn.group.rawValue, title: "Group", width: 110)
         table.addTableColumn(pathColumn)
         table.addTableColumn(groupColumn)
         PrefsLayout.configureButton(addButton, title: "Add Directory…", target: self, action: #selector(addDirectory(_:)))
@@ -54,6 +52,7 @@ final class SourcesMediaDirectoriesSection: NSObject, NSTableViewDataSource, NST
 
     @objc private func addDirectory(_ sender: NSButton) {
         guard draft.selectedIndex != nil else { return }
+        table.commitCellEdit()
         let start = draft.mediaDirectories.last?.path
         let urls = chooseDirectories?("Choose media directories", start) ?? []
         guard let lastRow = draft.addMediaDirectories(urls.map(\.path)) else { return }
@@ -64,21 +63,15 @@ final class SourcesMediaDirectoriesSection: NSObject, NSTableViewDataSource, NST
     }
 
     @objc private func removeDirectory(_ sender: NSButton) {
+        table.commitCellEdit()
         guard table.selectedRow >= 0, draft.removeMediaDirectory(at: table.selectedRow) else { return }
         table.reloadData()
         onEdit?()
         updateButtonStates()
     }
 
-    /// Double-clicking a media row starts editing the Group hint cell.
-    @objc private func beginEditingGroup(_ sender: Any?) {
-        guard table.selectedRow >= 0,
-              let groupColumn = table.tableColumns.firstIndex(where: {
-                  $0.identifier.rawValue == SourcesEmulatorDraft.MediaColumn.group.rawValue
-              }) else {
-            return
-        }
-        table.editColumn(groupColumn, row: table.selectedRow, with: nil, select: true)
+    @objc private func beginEditingCell(_ sender: Any?) {
+        table.editClickedCell()
     }
 
     // MARK: - NSTableViewDataSource / NSTableViewDelegate
@@ -92,13 +85,18 @@ final class SourcesMediaDirectoriesSection: NSObject, NSTableViewDataSource, NST
     }
 
     func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
-        guard tableColumn?.identifier.rawValue == SourcesEmulatorDraft.MediaColumn.group.rawValue,
-              draft.setMediaGroup(object as? String, at: row) else { return }
-        onEdit?()
+        let text = object as? String
+        let changed: Bool
+        switch tableColumn.flatMap({ SourcesEmulatorDraft.MediaColumn(rawValue: $0.identifier.rawValue) }) {
+        case .path: changed = draft.setMediaPath(text, at: row)
+        case .group: changed = draft.setMediaGroup(text, at: row)
+        case nil: changed = false
+        }
+        if changed { onEdit?() }
     }
 
     func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
-        tableColumn?.identifier.rawValue == SourcesEmulatorDraft.MediaColumn.group.rawValue
+        true
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {

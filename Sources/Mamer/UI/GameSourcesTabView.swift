@@ -121,7 +121,7 @@ final class GameSourcesTabView: NSView, NSTextFieldDelegate {
         mediaButtons.alignment = .centerY
         mediaButtons.spacing = 8
         mediaButtons.translatesAutoresizingMaskIntoConstraints = false
-        let mediaHint = NSTextField(wrappingLabelWithString: "Double-click the Group cell to edit the system hint. Removing a directory only removes it from the config; files on disk are untouched.")
+        let mediaHint = NSTextField(wrappingLabelWithString: "Double-click a path or group (the system hint) to edit it. Removing a directory only removes it from the config; files on disk are untouched.")
         mediaHint.font = .systemFont(ofSize: 11)
         mediaHint.textColor = .secondaryLabelColor
         mediaHint.translatesAutoresizingMaskIntoConstraints = false
