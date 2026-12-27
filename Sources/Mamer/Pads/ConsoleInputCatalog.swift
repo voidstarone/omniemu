@@ -7,24 +7,22 @@ struct ConsoleInput: Equatable, Identifiable, Sendable {
     /// for sticks ("stick_left.up").
     let id: String
     let label: String
-    /// The control of the console's model this belongs to; nil for inputs
-    /// a later controller of the same console added.
-    let controlID: String?
+    /// The control of the console's model this belongs to.
+    let controlID: String
 }
 
 /// Pad controls per console input. An empty list means "nothing"; a
 /// missing input means "same as the layer below".
 typealias PadBindings = [String: [PadControl]]
 
-/// The rebindable inputs of each console and the layout every pad starts
-/// with. Button names in emulators are the adapters' business.
+/// The rebindable inputs of each console's controller and the layout every
+/// pad starts with. Keys are the controllers' (`ConsoleControllerCatalog`). Button names in emulators are the adapters' business.
 enum ConsoleInputCatalog {
     static func inputs(forConsoleKey key: String) -> [ConsoleInput] {
         let model = ConsoleControllerCatalog.controller(forConsoleKey: key)
-        let onModel = (model?.controls ?? []).filter { !systemButtons.contains($0.id) }.flatMap { control in
+        return (model?.controls ?? []).filter { !systemButtons.contains($0.id) }.flatMap { control in
             control.inputs.map { ConsoleInput(id: $0.id, label: $0.label, controlID: control.id) }
         }
-        return onModel + (additions[key] ?? [])
     }
 
     static func defaultBindings(forConsoleKey key: String) -> PadBindings {
@@ -35,14 +33,6 @@ enum ConsoleInputCatalog {
     /// Buttons that belong to the console rather than the game; emulators
     /// keep their own binding for them.
     private static let systemButtons: Set<String> = ["button_ps", "button_analog"]
-
-    /// The PlayStation shipped without sticks; the DualShock added them.
-    private static let additions: [String: [ConsoleInput]] = [
-        "psx": [("stick_left", "Left Stick"), ("stick_right", "Right Stick")].flatMap { id, label in
-            ControllerModelDescriptor.Control(id: id, label: label, nodeNames: [], kind: .pressableStick)
-                .inputs.map { ConsoleInput(id: $0.id, label: "DualShock \($0.label)", controlID: nil) }
-        },
-    ]
 
     /// Inputs named alike sit in the same place on every console.
     private static let common: PadBindings = [

@@ -8,7 +8,8 @@ import Foundation
 /// values: a console's buttons do not line up one to one with a gamepad's.
 enum ConsoleControllerCatalog {
     struct Entry: Sendable {
-        /// `ConsoleCatalog.Console` keys this controller belongs to.
+        /// `ConsoleCatalog.Console` keys this controller belongs to, or a
+        /// key of its own for a console's alternative controller.
         let consoleKeys: [String]
         let model: ControllerModelDescriptor
     }
@@ -16,6 +17,24 @@ enum ConsoleControllerCatalog {
     /// The controller to show for a console, or nil for an unknown console.
     static func controller(forConsoleKey key: String) -> ControllerModelDescriptor? {
         entries.first { $0.consoleKeys.contains(key) }?.model
+    }
+
+    /// The PlayStation's original controller, without sticks.
+    static let digitalPlayStationKey = "psx-digital"
+
+    /// Consoles that came with different controllers, the usual one first.
+    /// The usual one goes by the console's own key. Keys are saved in
+    /// layouts: do not rename them.
+    private static let choices = ["psx": ["psx", digitalPlayStationKey]]
+
+    /// Keys of the controllers a console can be played with.
+    static func controllerKeys(forConsoleKey key: String) -> [String] {
+        choices[key] ?? [key]
+    }
+
+    /// Whether a key is a console's other controller, not its usual one.
+    static func isAlternative(_ controllerKey: String) -> Bool {
+        choices.values.contains { $0.dropFirst().contains(controllerKey) }
     }
 
     private typealias Control = ControllerModelDescriptor.Control
@@ -72,8 +91,14 @@ enum ConsoleControllerCatalog {
             ] + buttons("Start", "Coin"),
             restAngle: ControllerViewAngle(yaw: 20, pitch: 25)
         )),
+        // Same shape and controls as the DualShock 2.
         Entry(consoleKeys: ["psx"], model: ControllerModelDescriptor(
-            displayName: "PlayStation Controller",
+            displayName: "DualShock (analog)",
+            resourceName: "pad_ps2",
+            controls: dpad + playStationButtons + buttons("Analog") + twinSticks
+        )),
+        Entry(consoleKeys: [digitalPlayStationKey], model: ControllerModelDescriptor(
+            displayName: "PlayStation Controller (digital)",
             resourceName: "pad_psx",
             controls: dpad + playStationButtons
         )),

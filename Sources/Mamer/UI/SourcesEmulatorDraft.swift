@@ -163,6 +163,26 @@ final class SourcesEmulatorDraft {
         return true
     }
 
+    /// Stores an edited path. False when nothing changed: the row does not
+    /// exist, or the text is blank (Remove is how a directory goes away).
+    @discardableResult
+    func setMediaPath(_ text: String?, at row: Int) -> Bool {
+        guard let index = selectedIndex,
+              emulators[index].mediaDirectories.indices.contains(row),
+              let path = Self.editedPath(text, replacing: emulators[index].mediaDirectories[row].path)
+        else { return false }
+        emulators[index].mediaDirectories[row].path = path
+        return true
+    }
+
+    /// The path an edit of `current` stores: trimmed and tilde-expanded,
+    /// nil when that is blank or no change.
+    private nonisolated static func editedPath(_ text: String?, replacing current: String) -> String? {
+        guard let text, text != current else { return nil }
+        let path = PreferencesModel.expandPath(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        return path.isEmpty || path == current ? nil : path
+    }
+
     /// Stores an edited group hint; blank text clears it. False when the
     /// row does not exist.
     @discardableResult
@@ -200,6 +220,18 @@ final class SourcesEmulatorDraft {
         guard let index = selectedIndex,
               emulators[index].artworkDirectories.indices.contains(row) else { return false }
         emulators[index].artworkDirectories.remove(at: row)
+        return true
+    }
+
+    /// Stores an edited path; false when nothing changed (see
+    /// `setMediaPath`).
+    @discardableResult
+    func setArtworkPath(_ text: String?, at row: Int) -> Bool {
+        guard let index = selectedIndex,
+              emulators[index].artworkDirectories.indices.contains(row),
+              let path = Self.editedPath(text, replacing: emulators[index].artworkDirectories[row])
+        else { return false }
+        emulators[index].artworkDirectories[row] = path
         return true
     }
 

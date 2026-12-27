@@ -1,8 +1,8 @@
 import AppKit
 
 /// The artwork directory table of the Game Sources tab with its
-/// Add/Remove buttons, listing the selected emulator's directories. The
-/// tab lays the controls out.
+/// Add/Remove buttons, listing the selected emulator's directories and
+/// editing their paths in place. The tab lays the controls out.
 @MainActor
 final class SourcesArtworkDirectoriesSection: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     let table = NSTableView()
@@ -23,9 +23,10 @@ final class SourcesArtworkDirectoriesSection: NSObject, NSTableViewDataSource, N
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = false
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        let column = PrefsLayout.makeColumn(identifier: "path", title: "Path", width: 420)
-        column.isEditable = false
+        let column = PrefsLayout.makeEditableColumn(identifier: "path", title: "Path", width: 420)
         table.addTableColumn(column)
+        table.target = self
+        table.doubleAction = #selector(beginEditingCell(_:))
         PrefsLayout.configureButton(addButton, title: "Add Directory…", target: self, action: #selector(addDirectory(_:)))
         PrefsLayout.configureButton(removeButton, title: "Remove", target: self, action: #selector(removeDirectory(_:)))
     }
@@ -49,6 +50,7 @@ final class SourcesArtworkDirectoriesSection: NSObject, NSTableViewDataSource, N
 
     @objc private func addDirectory(_ sender: NSButton) {
         guard draft.selectedIndex != nil else { return }
+        table.commitCellEdit()
         let start = draft.artworkDirectories.last
         let urls = chooseDirectories?("Choose artwork directories", start) ?? []
         guard let lastRow = draft.addArtworkDirectories(urls.map(\.path)) else { return }
@@ -59,10 +61,15 @@ final class SourcesArtworkDirectoriesSection: NSObject, NSTableViewDataSource, N
     }
 
     @objc private func removeDirectory(_ sender: NSButton) {
+        table.commitCellEdit()
         guard table.selectedRow >= 0, draft.removeArtworkDirectory(at: table.selectedRow) else { return }
         table.reloadData()
         onEdit?()
         updateButtonStates()
+    }
+
+    @objc private func beginEditingCell(_ sender: Any?) {
+        table.editClickedCell()
     }
 
     // MARK: - NSTableViewDataSource / NSTableViewDelegate
@@ -75,8 +82,12 @@ final class SourcesArtworkDirectoriesSection: NSObject, NSTableViewDataSource, N
         draft.artworkValue(row: row)
     }
 
+    func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
+        if draft.setArtworkPath(object as? String, at: row) { onEdit?() }
+    }
+
     func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
-        false
+        true
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {

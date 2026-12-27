@@ -3,6 +3,9 @@ import Foundation
 /// One player's pad and layout for the game being launched.
 struct PlayerPad: Equatable, Sendable {
     let player: Int
+    /// The console controller the pad stands in for
+    /// (`ConsoleControllerCatalog`).
+    let controllerKey: String
     let pad: ConnectedPad
     /// Player number the emulator gives the pad when it numbers pads
     /// itself.
@@ -45,12 +48,14 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
             to: pads
         ).map { player, position in
             let pad = pads[position]
+            let controllerKey = store.controllerKey(for: scope, player: player)
             return PlayerPad(
                 player: player,
+                controllerKey: controllerKey,
                 pad: pad,
                 index: indexes[position],
                 nameOrdinal: pads[...position].filter { $0.isGamepad && $0.name == pad.name }.count,
-                bindings: store.bindings(for: scope, player: player, family: pad.reference.family)
+                bindings: store.bindings(for: scope.playedWith(controllerKey), player: player, family: pad.reference.family)
             )
         }
     }

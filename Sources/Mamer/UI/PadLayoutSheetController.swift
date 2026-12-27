@@ -11,11 +11,11 @@ final class PadLayoutSheetController: NSViewController {
         let scope: PadLayoutScope
         let title: String
         let playerCount: Int
-        let consoleModel: ControllerModelDescriptor
     }
 
     private struct EditorKey: Hashable {
         let player: Int
+        let controllerKey: String
         let family: PadFamily
     }
 
@@ -28,6 +28,8 @@ final class PadLayoutSheetController: NSViewController {
     // MARK: Draft
 
     private var chosenPads: [Int: PadReference]
+    /// Each player's console controller, by `ConsoleControllerCatalog` key.
+    private var controllerKeys: [Int: String]
     private var editors: [EditorKey: PadLayoutEditor] = [:]
     private var connected: [PadReference] = []
     private(set) var player = 1
@@ -42,7 +44,12 @@ final class PadLayoutSheetController: NSViewController {
 
     private let playerControl = NSSegmentedControl()
     private let padPopup = NSPopUpButton()
-    private let consoleView: ControllerModelView
+    /// Shown for consoles that came with more than one controller.
+    private let controllerPopup = NSPopUpButton()
+    private let consoleHolder = NSView()
+    private let consoleCaption = NSTextField(labelWithString: "")
+    private var consoleView: ControllerModelView?
+    private var consoleViewKey: String?
     private let padHolder = NSView()
     private let padCaption = NSTextField(labelWithString: "")
     private var padView: ControllerModelView?
@@ -66,7 +73,9 @@ final class PadLayoutSheetController: NSViewController {
         self.listPads = listPads
         self.onSave = onSave
         chosenPads = (1...subject.playerCount).reduce(into: [:]) { $0[$1] = store.pad(forPlayer: $1) }
-        consoleView = ControllerModelView(descriptor: subject.consoleModel)
+        controllerKeys = (1...subject.playerCount).reduce(into: [:]) {
+            $0[$1] = store.controllerKey(for: subject.scope, player: $1)
+        }
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -78,19 +87,29 @@ final class PadLayoutSheetController: NSViewController {
 
     private var pad: PadReference? { chosenPads[player] }
 
+    private var controllerKey: String { controllerKeys[player] ?? subject.scope.consoleKey }
+    private var controllerChoices: [String] {
+        ConsoleControllerCatalog.controllerKeys(forConsoleKey: subject.scope.consoleKey)
+    }
+
+    private static func name(ofController key: String) -> String {
+        ConsoleControllerCatalog.controller(forConsoleKey: key)?.displayName ?? key
+    }
+
     var editor: PadLayoutEditor? {
         get {
             guard let pad else { return nil }
-            let key = EditorKey(player: player, family: pad.family)
+            let key = EditorKey(player: player, controllerKey: controllerKey, family: pad.family)
+            let scope = subject.scope.playedWith(controllerKey)
             return editors[key] ?? PadLayoutEditor(
-                inputs: ConsoleInputCatalog.inputs(forConsoleKey: subject.scope.consoleKey),
-                inherited: store.inherited(by: subject.scope, player: player, family: pad.family),
-                bindings: store.bindings(for: subject.scope, player: player, family: pad.family)
+                inputs: ConsoleInputCatalog.inputs(forConsoleKey: controllerKey),
+                inherited: store.inherited(by: scope, player: player, family: pad.family),
+                bindings: store.bindings(for: scope, player: player, family: pad.family)
             )
         }
         set {
             guard let pad, let newValue else { return }
-            editors[EditorKey(player: player, family: pad.family)] = newValue
+            editors[EditorKey(player: player, controllerKey: controllerKey, family: pad.family)] = newValue
         }
     }
 
@@ -108,12 +127,19 @@ final class PadLayoutSheetController: NSViewController {
         padPopup.target = self
         padPopup.action = #selector(padChosen(_:))
         padPopup.setAccessibilityLabel("Pad this player uses")
+        controllerPopup.addItems(withTitles: controllerChoices.map(Self.name(ofController:)))
+        controllerPopup.target = self
+        controllerPopup.action = #selector(controllerChosen(_:))
+        controllerPopup.setAccessibilityLabel("Console controller this player has")
         let top = NSStackView(views: [playerControl, NSTextField(labelWithString: "uses"), padPopup])
+        if controllerChoices.count > 1 {
+            top.addArrangedSubview(NSTextField(labelWithString: "as"))
+            top.addArrangedSubview(controllerPopup)
+        }
         top.spacing = 8
 
-        consoleView.onSelect = { [weak self] in self?.consoleControlClicked($0) }
         let models = NSStackView(views: [
-            Self.column(NSTextField(labelWithString: subject.consoleModel.displayName), consoleView),
+            Self.column(consoleCaption, consoleHolder),
             Self.column(padCaption, padHolder),
         ])
         models.distribution = .fillEqually
@@ -154,7 +180,7 @@ final class PadLayoutSheetController: NSViewController {
             stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             stack.bottomAnchor.constraint(equalTo: container.bottomAnchor),
             stack.widthAnchor.constraint(equalToConstant: 860),
-            consoleView.heightAnchor.constraint(equalToConstant: 270),
+            consoleHolder.heightAnchor.constraint(equalToConstant: 270),
             padHolder.heightAnchor.constraint(equalToConstant: 270),
             scroll.heightAnchor.constraint(equalToConstant: 200),
         ] + [models, statusLabel, scroll, bottom].map {
@@ -190,7 +216,7 @@ final class PadLayoutSheetController: NSViewController {
     }
 
     private func buildTable() {
-        for (id, title, width) in [("input", subject.consoleModel.displayName, 330.0), ("pad", "Pad", 420.0)] {
+        for (id, title, width) in [("input", "", 330.0), ("pad", "Pad", 420.0)] {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
             column.title = title
             column.width = width
@@ -265,9 +291,44 @@ final class PadLayoutSheetController: NSViewController {
     private func reloadPlayer() {
         capture = nil
         previouslyPressed = []
+        // Without a pad the emulator's own settings decide this too.
+        controllerPopup.isEnabled = pad != nil
+        controllerPopup.selectItem(at: controllerChoices.firstIndex(of: controllerKey) ?? 0)
+        showConsoleModel()
         showPadModel()
         table.reloadData()
         select(editor?.inputs.first { $0 == selectedInput }, capturing: false)
+    }
+
+    func chooseController(_ key: String) {
+        controllerKeys[player] = key
+        reloadPlayer()
+    }
+
+    private func showConsoleModel() {
+        guard consoleViewKey != controllerKey,
+              let descriptor = ConsoleControllerCatalog.controller(forConsoleKey: controllerKey) else { return }
+        consoleViewKey = controllerKey
+        consoleCaption.stringValue = descriptor.displayName
+        table.tableColumns.first?.title = descriptor.displayName
+        table.headerView?.needsDisplay = true
+        consoleView?.removeFromSuperview()
+        consoleView = Self.fill(consoleHolder, with: descriptor) { [weak self] in self?.consoleControlClicked($0) }
+    }
+
+    private static func fill(
+        _ holder: NSView, with descriptor: ControllerModelDescriptor, onSelect: @escaping (String) -> Void
+    ) -> ControllerModelView {
+        let model = ControllerModelView(descriptor: descriptor)
+        model.onSelect = onSelect
+        holder.addSubview(model)
+        NSLayoutConstraint.activate([
+            model.topAnchor.constraint(equalTo: holder.topAnchor),
+            model.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+            model.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+            model.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
+        ])
+        return model
     }
 
     private func showPadModel() {
@@ -277,23 +338,14 @@ final class PadLayoutSheetController: NSViewController {
         padView = nil
         padViewFamily = pad?.family
         guard let pad else { return }
-        let model = ControllerModelView(descriptor: pad.family.model)
-        model.onSelect = { [weak self] in self?.padControlClicked($0) }
-        padHolder.addSubview(model)
-        NSLayoutConstraint.activate([
-            model.topAnchor.constraint(equalTo: padHolder.topAnchor),
-            model.bottomAnchor.constraint(equalTo: padHolder.bottomAnchor),
-            model.leadingAnchor.constraint(equalTo: padHolder.leadingAnchor),
-            model.trailingAnchor.constraint(equalTo: padHolder.trailingAnchor),
-        ])
-        padView = model
+        padView = Self.fill(padHolder, with: pad.family.model) { [weak self] in self?.padControlClicked($0) }
     }
 
     /// Selects an input everywhere it shows, and waits for a press.
     func select(_ input: ConsoleInput?, capturing: Bool = true) {
         selectedInput = input
         capture = capturing && input != nil && pad != nil ? .replacing : nil
-        consoleView.selectedControlID = input?.controlID
+        consoleView?.selectedControlID = input?.controlID
         let first = input.flatMap { editor?.controls(for: $0).first }
         padView?.selectedControlID = first.flatMap { pad?.family.model.control(forInputID: $0.rawValue)?.id }
         if let row = input.flatMap({ input in editor?.inputs.firstIndex(of: input) }) {
@@ -320,7 +372,7 @@ final class PadLayoutSheetController: NSViewController {
                 : "Choose the pad Player \(player) uses."
         }
         guard let input = selectedInput else {
-            return "Click a button on the \(subject.consoleModel.displayName). Buttons you press on the pad light up on both."
+            return "Click a button on the \(Self.name(ofController: controllerKey)). Buttons you press on the pad light up on both."
         }
         switch capture {
         case .replacing: return "\(input.label): press a button on the \(pad.name), or click it on the model."
@@ -350,7 +402,7 @@ final class PadLayoutSheetController: NSViewController {
         guard let pad, let editor else { return }
         let pressed = state.pressed[pad.family] ?? []
         padView?.pressedControlIDs = Set(pressed.compactMap { pad.family.model.control(forInputID: $0.rawValue)?.id })
-        consoleView.pressedControlIDs = Set(pressed.flatMap(editor.inputs(workedBy:)).compactMap(\.controlID))
+        consoleView?.pressedControlIDs = Set(pressed.flatMap(editor.inputs(workedBy:)).map(\.controlID))
         let fresh = pressed.subtracting(previouslyPressed)
         previouslyPressed = pressed
         if capture != nil, let control = PadControl.allCases.first(where: fresh.contains) {
@@ -359,6 +411,7 @@ final class PadLayoutSheetController: NSViewController {
     }
 
     private func consoleControlClicked(_ id: String) {
+        guard let consoleView else { return }
         let inputs = editor?.inputs.filter { $0.controlID == id } ?? []
         choose(from: inputs.map { ($0.label, $0) }, over: consoleView) { [weak self] in self?.select($0) }
     }
@@ -411,6 +464,11 @@ final class PadLayoutSheetController: NSViewController {
         choose(padChoices.indices.contains(index) ? padChoices[index] : nil)
     }
 
+    @objc private func controllerChosen(_ sender: NSPopUpButton) {
+        guard controllerChoices.indices.contains(sender.indexOfSelectedItem) else { return }
+        chooseController(controllerChoices[sender.indexOfSelectedItem])
+    }
+
     @objc private func addAnother(_ sender: Any?) {
         capture = .adding
         refreshStatus()
@@ -423,19 +481,26 @@ final class PadLayoutSheetController: NSViewController {
         select(input, capturing: false)
     }
 
-    @objc private func restore(_ sender: Any?) {
+    /// A game goes back to its system's controller as well as its layout.
+    @objc func restore(_ sender: Any?) {
         editor?.restore()
-        table.reloadData()
-        select(selectedInput, capturing: false)
+        if case .game = subject.scope {
+            controllerKeys[player] = store.inheritedControllerKey(by: subject.scope, player: player)
+            editor?.restore()
+        }
+        reloadPlayer()
     }
 
     @objc func save(_ sender: Any?) {
         for player in 1...subject.playerCount {
             let pad = chosenPads[player]
             if pad != store.pad(forPlayer: player) { store.setPad(pad, forPlayer: player) }
+            controllerKeys[player].map { store.setControllerKey($0, for: subject.scope, player: player) }
         }
         for (key, editor) in editors {
-            store.setBindings(editor.bindings, for: subject.scope, player: key.player, family: key.family)
+            store.setBindings(
+                editor.bindings, for: subject.scope.playedWith(key.controllerKey), player: key.player, family: key.family
+            )
         }
         onSave()
         close()

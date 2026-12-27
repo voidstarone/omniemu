@@ -16,7 +16,7 @@ enum TestPads {
         _ player: Int, _ pad: ConnectedPad, index: Int = 0, console: String, changes: PadBindings = [:]
     ) -> PlayerPad {
         PlayerPad(
-            player: player, pad: pad, index: index, nameOrdinal: 1,
+            player: player, controllerKey: console, pad: pad, index: index, nameOrdinal: 1,
             bindings: ConsoleInputCatalog.defaultBindings(forConsoleKey: console).merging(changes) { _, new in new }
         )
     }
@@ -42,7 +42,7 @@ final class PadLayoutTests: XCTestCase {
     /// way round every input needs a name in its emulator.
     func testEveryRebindableInputHasADefaultAndAnEmulatorName() {
         let names: [String: Set<String>] = [
-            "psx": Set(DuckStationPadConfig.section.inputNames.keys),
+            "psx": Set(SDLPadSection.dualShockInputNames.keys),
             "ps2": Set(PCSX2PadConfigWriter.section.inputNames.keys),
             "ps3": Set(RPCS3PadProfiles.inputNames.keys),
         ]
@@ -82,6 +82,48 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertTrue(reloaded.hasChanges(for: game))
         reloaded.setBindings(reloaded.inherited(by: game, player: 1, family: .dualSense), for: game, player: 1, family: .dualSense)
         XCTAssertFalse(reloaded.hasChanges(for: game))
+    }
+
+    /// The PlayStation came with two controllers; each has its own layout,
+    /// chosen per player for the system and, where it differs, per game.
+    func testPlayStationControllerIsChosenPerSystemAndGame() {
+        let fs = FakeFS()
+        let store = PadLayoutStore(paths: paths, fs: fs)
+        let system = PadLayoutScope.console(key: "psx"), game = PadLayoutScope.game(id: "duckstation:g", consoleKey: "psx")
+        let digital = ConsoleControllerCatalog.digitalPlayStationKey
+        XCTAssertEqual(store.controllerKey(for: game, player: 1), "psx", "the DualShock is the usual one")
+        XCTAssertNotNil(store.bindings(for: game.playedWith("psx"), player: 1, family: .dualSense)["stick_left.up"])
+        XCTAssertNil(store.bindings(for: game.playedWith(digital), player: 1, family: .dualSense)["stick_left.up"])
+
+        store.setControllerKey(digital, for: system, player: 1)
+        XCTAssertEqual(store.controllerKey(for: game, player: 1), digital)
+        XCTAssertEqual(store.controllerKey(for: game, player: 2), "psx")
+        XCTAssertFalse(store.hasChanges(for: game))
+        store.setControllerKey("psx", for: game, player: 1)
+
+        var bindings = store.bindings(for: game.playedWith(digital), player: 1, family: .dualSense)
+        bindings["dpad_up"] = [.dpadUp, .leftStickUp]
+        store.setBindings(bindings, for: game.playedWith(digital), player: 1, family: .dualSense)
+
+        let reloaded = PadLayoutStore(paths: paths, fs: fs)
+        XCTAssertEqual(reloaded.controllerKey(for: system, player: 1), digital)
+        XCTAssertEqual(reloaded.controllerKey(for: game, player: 1), "psx")
+        XCTAssertEqual(reloaded.bindings(for: game, player: 1, family: .dualSense)["dpad_up"], [.dpadUp])
+        XCTAssertEqual(
+            reloaded.bindings(for: game.playedWith(digital), player: 1, family: .dualSense)["dpad_up"], [.dpadUp, .leftStickUp]
+        )
+        reloaded.setControllerKey(digital, for: game, player: 1)
+        XCTAssertTrue(reloaded.hasChanges(for: game), "the game's digital layout is still its own")
+    }
+
+    /// Files saved before there was a choice of controller still load.
+    func testLayoutsWithoutControllerChoicesLoad() {
+        let fs = FakeFS()
+        fs.write("/support/pad-layouts.json", """
+        {"pads":{},"games":{},"consoles":{"psx":{"1":{"dualSense":{"button_cross":["north"]}}}}}
+        """)
+        let store = PadLayoutStore(paths: paths, fs: fs)
+        XCTAssertEqual(store.bindings(for: .console(key: "psx"), player: 1, family: .dualSense)["button_cross"], [.north])
     }
 
     func testAPadBelongsToOnePlayer() {
@@ -236,6 +278,22 @@ final class PadConfigWriterTests: XCTestCase {
         XCTAssertFalse(fs.fileExists(atPath: file))
     }
 
+    func testDuckStationPlugsInTheChosenController() {
+        let global = "[Pad1]\nType = AnalogController\nLUp = SDL-old/-LeftY\n[Pad2]\nType = DigitalController\n"
+        let text = DuckStationPadConfig.sections(
+            players: [
+                TestPads.player(1, TestPads.dualSense, console: ConsoleControllerCatalog.digitalPlayStationKey),
+                TestPads.player(2, TestPads.dualShock4, console: "psx"),
+            ],
+            globalSettings: global
+        ).joined(separator: "\n\n")
+        XCTAssertEqual(value("Type", inSection: "Pad1", of: text), ["DigitalController"])
+        XCTAssertEqual(value("LUp", inSection: "Pad1", of: text), [])
+        XCTAssertEqual(value("Up", inSection: "Pad1", of: text).count, 1)
+        XCTAssertEqual(value("Type", inSection: "Pad2", of: text), ["AnalogController"])
+        XCTAssertEqual(value("LUp", inSection: "Pad2", of: text).count, 1)
+    }
+
     /// DuckStation ignores a game file's bindings without the switch.
     func testDuckStationGunFileTurnsItsControllersOn() {
         let text = DuckStationGunConfigWriter.iniText(gun: .gunCon)
@@ -372,9 +430,8 @@ final class PadLayoutSheetTests: XCTestCase {
         )
         let monitor = FakePadMonitor()
         let scope = PadLayoutScope.console(key: "psx")
-        let model = try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: "psx"))
         let sheet = PadLayoutSheetController(
-            subject: .init(scope: scope, title: "T", playerCount: 2, consoleModel: model),
+            subject: .init(scope: scope, title: "T", playerCount: 2),
             store: store, monitor: monitor, listPads: { [] }
         )
         _ = sheet.view
@@ -392,5 +449,38 @@ final class PadLayoutSheetTests: XCTestCase {
         sheet.save(nil)
         XCTAssertEqual(store.pad(forPlayer: 1), TestPads.dualSense.reference)
         XCTAssertEqual(store.bindings(for: scope, player: 1, family: .dualSense)["button_cross"], [.north])
+    }
+
+    func testSwitchingThePlayStationControllerSwapsInputsAndGoesBackToTheSystems() throws {
+        let store = PadLayoutStore(
+            paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")), fs: FakeFS()
+        )
+        store.setPad(TestPads.dualSense.reference, forPlayer: 1)
+        let scope = PadLayoutScope.game(id: "duckstation:g", consoleKey: "psx")
+        let digital = ConsoleControllerCatalog.digitalPlayStationKey
+        func makeSheet() -> PadLayoutSheetController {
+            let sheet = PadLayoutSheetController(
+                subject: .init(scope: scope, title: "T", playerCount: 2),
+                store: store, monitor: FakePadMonitor(), listPads: { [] }
+            )
+            _ = sheet.view
+            return sheet
+        }
+        let sheet = makeSheet()
+        let stick = try XCTUnwrap(sheet.editor?.inputs.first { $0.id == "stick_left.up" })
+        XCTAssertEqual(stick.controlID, "stick_left", "the sticks are on the model")
+        sheet.select(stick)
+        sheet.chooseController(digital)
+        XCTAssertEqual(sheet.editor?.inputs.contains { $0.id.hasPrefix("stick") }, false)
+        XCTAssertNil(sheet.selectedInput, "the digital pad has no such input")
+        XCTAssertEqual(store.controllerKey(for: scope, player: 1), "psx", "nothing is stored before Save")
+        sheet.save(nil)
+        XCTAssertEqual(store.controllerKey(for: scope, player: 1), digital)
+
+        let again = makeSheet()
+        again.restore(nil)
+        again.save(nil)
+        XCTAssertEqual(store.controllerKey(for: scope, player: 1), "psx")
+        XCTAssertFalse(store.hasChanges(for: scope))
     }
 }

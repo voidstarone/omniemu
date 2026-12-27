@@ -471,6 +471,8 @@ extension PreferencesWindowController: NSWindowDelegate {
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // A table cell marks the window dirty only once its edit is stored.
+        ((sender.firstResponder as? NSText)?.delegate as? NSTableView)?.commitCellEdit()
         guard isDirty else { return true }
         let alert = NSAlert()
         alert.alertStyle = .warning

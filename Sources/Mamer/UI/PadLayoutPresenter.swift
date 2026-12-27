@@ -31,7 +31,7 @@ final class PadLayoutPresenter {
     /// One line on how a game's layout relates to its system's.
     func summary(for game: GameDefinition) -> String {
         store.hasChanges(for: .game(id: game.id, consoleKey: game.consoleKey))
-            ? "This game has its own button changes."
+            ? "This game has its own controller changes."
             : "Uses the \(game.consoleTitle) layout from Preferences."
     }
 
@@ -54,11 +54,10 @@ final class PadLayoutPresenter {
     private func present(
         _ scope: PadLayoutScope, title: String, emulator: PadEmulator, on window: NSWindow, onSave: @escaping () -> Void = {}
     ) {
-        guard let model = ConsoleControllerCatalog.controller(forConsoleKey: scope.consoleKey),
-              let executable = executables[emulator.id] else { return }
+        guard let executable = executables[emulator.id] else { return }
         let finder = finder
         let sheet = PadLayoutSheetController(
-            subject: .init(scope: scope, title: title, playerCount: emulator.playerCount, consoleModel: model),
+            subject: .init(scope: scope, title: title, playerCount: emulator.playerCount),
             store: store,
             listPads: { await Task.detached { finder.pads(seenBy: emulator, executable: executable) }.value },
             onSave: onSave

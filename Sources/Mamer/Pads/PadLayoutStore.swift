@@ -11,6 +11,23 @@ enum PadLayoutScope: Equatable, Sendable {
         case .console(let key), .game(_, let key): return key
         }
     }
+
+    /// The same scope for one of its console's controllers.
+    func playedWith(_ controllerKey: String) -> PadLayoutScope {
+        switch self {
+        case .console: return .console(key: controllerKey)
+        case .game(let id, _): return .game(id: id, consoleKey: controllerKey)
+        }
+    }
+
+    /// What the scope is saved under. The usual controller's layouts go by
+    /// the game's own id.
+    fileprivate var id: String {
+        switch self {
+        case .console(let key): return key
+        case .game(let id, let key): return ConsoleControllerCatalog.isAlternative(key) ? "\(id)/\(key)" : id
+        }
+    }
 }
 
 /// Remembers which pad each player uses and how every kind of pad is laid
@@ -25,6 +42,10 @@ final class PadLayoutStore {
         var consoles: [String: [String: [String: PadBindings]]] = [:]
         /// Game id, then player, then pad family.
         var games: [String: [String: [String: PadBindings]]] = [:]
+        /// Console key or game id, then player: the console controller
+        /// they play with, where it is not the inherited one. Optional
+        /// because files written before it existed lack it.
+        var controllers: [String: [String: String]]?
     }
 
     private let file: JSONFileStore<Stored>
@@ -60,7 +81,36 @@ final class PadLayoutStore {
         file.save(stored)
     }
 
+    // MARK: - Console controllers
+
+    /// Which of the console's controllers a player plays with: the usual
+    /// one, unless the system or the game says otherwise.
+    func controllerKey(for scope: PadLayoutScope, player: Int) -> String {
+        let own = stored.controllers?[scope.id]?[String(player)]
+        let known = ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey)
+        return own.flatMap { known.contains($0) ? $0 : nil } ?? inheritedControllerKey(by: scope, player: player)
+    }
+
+    func inheritedControllerKey(by scope: PadLayoutScope, player: Int) -> String {
+        switch scope {
+        case .console(let key): return key
+        case .game(_, let key): return controllerKey(for: .console(key: key), player: player)
+        }
+    }
+
+    func setControllerKey(_ key: String, for scope: PadLayoutScope, player: Int) {
+        let own = key == inheritedControllerKey(by: scope, player: player) ? nil : key
+        guard own != stored.controllers?[scope.id]?[String(player)] else { return }
+        var controllers = stored.controllers ?? [:]
+        controllers[scope.id, default: [:]][String(player)] = own
+        controllers = controllers.filter { !$0.value.isEmpty }
+        stored.controllers = controllers.isEmpty ? nil : controllers
+        file.save(stored)
+    }
+
     // MARK: - Layouts
+    // Each console controller has a layout of its own: pass the scope's
+    // `playedWith` the controller.
 
     /// The full layout in force: defaults, then system, then game.
     func bindings(for scope: PadLayoutScope, player: Int, family: PadFamily) -> PadBindings {
@@ -80,7 +130,10 @@ final class PadLayoutStore {
 
     /// Whether `scope` changes anything of its own for any player.
     func hasChanges(for scope: PadLayoutScope) -> Bool {
-        layouts(for: scope).values.contains { !$0.isEmpty }
+        stored.controllers?[scope.id] != nil
+            || ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey).contains {
+                !layouts(for: scope.playedWith($0)).isEmpty
+            }
     }
 
     /// Saves a full layout as its differences from the inherited one.
@@ -92,7 +145,7 @@ final class PadLayoutStore {
         layouts = layouts.filter { !$0.value.isEmpty }
         switch scope {
         case .console(let key): stored.consoles[key] = layouts.isEmpty ? nil : layouts
-        case .game(let id, _): stored.games[id] = layouts.isEmpty ? nil : layouts
+        case .game: stored.games[scope.id] = layouts.isEmpty ? nil : layouts
         }
         file.save(stored)
     }
@@ -104,7 +157,7 @@ final class PadLayoutStore {
     private func layouts(for scope: PadLayoutScope) -> [String: [String: PadBindings]] {
         switch scope {
         case .console(let key): return stored.consoles[key] ?? [:]
-        case .game(let id, _): return stored.games[id] ?? [:]
+        case .game: return stored.games[scope.id] ?? [:]
         }
     }
 }
