@@ -68,7 +68,11 @@ struct MatchSearchCatalog: Sendable {
     /// emulators' own, then GameTDB's PS3 list, which has PSN titles; then
     /// the DOS catalogs (libretro's dat, the Total DOS Collection); then
     /// the libretro image names for every platform.
-    static func standard(config: AppConfig, http: HTTPClient, fs: FileSystem) -> MatchSearchCatalog {
+    static func standard(
+        config: AppConfig,
+        http: HTTPClient,
+        fs: FileSystem
+    ) -> MatchSearchCatalog {
         let executable = { (id: String) in config.emulators.first { $0.id == id }?.executable }
         var sources: [MatchSearchSource] = []
         if let pcsx2 = executable(BackendID.pcsx2) {
