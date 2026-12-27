@@ -29,11 +29,13 @@ struct LibretroLightGun: Equatable, Sendable {
     private static let menacer = LibretroLightGun(devices: [1: 516], options: [:])
     private static let genesisJustifiers = LibretroLightGun(devices: [1: 772], options: [:])
 
-    private static let gunCon = LibretroLightGun(
-        devices: [0: 260, 1: 260],
-        options: ["swanstation_Controller_ShowCrosshair": "false"],
-        startIsB: true
-    )
+    /// The core's guns see light only in what its software renderer draws.
+    private static let playStationOptions = [
+        "beetle_psx_hw_gun_cursor": "off",
+        "beetle_psx_hw_renderer": "software",
+    ]
+    private static let gunCon = LibretroLightGun(devices: [0: 260, 1: 260], options: playStationOptions, startIsB: true)
+    private static let playStationJustifier = LibretroLightGun(devices: [0: 516, 1: 516], options: playStationOptions)
     private static let stunner = LibretroLightGun(
         devices: [0: 516, 1: 516],
         options: ["beetle_saturn_virtuagun_crosshair": "Off", "beetle_saturn_virtuagun_input": "Lightgun"]
@@ -48,11 +50,19 @@ struct LibretroLightGun: Equatable, Sendable {
         case "nes": return zapper
         case "snes": return isKonami ? snesJustifiers : superScope
         case "genesis": return isKonami ? genesisJustifiers : menacer
-        case "psx": return gunCon
+        case "psx": return takesOnlyJustifier(title) ? playStationJustifier : gunCon
         case "saturn": return stunner
         case "dreamcast": return dreamcastGun
         default: return nil
         }
+    }
+
+    /// PlayStation games that do not know Namco's GunCon.
+    private static func takesOnlyJustifier(_ title: String) -> Bool {
+        // The sequel, unlike the first trilogy, takes a GunCon.
+        guard !title.localizedCaseInsensitiveContains("die hard trilogy 2") else { return false }
+        return ["lethal enforcers", "die hard trilogy", "area 51", "crypt killer", "horned owl"]
+            .contains { title.localizedCaseInsensitiveContains($0) }
     }
 
     /// The player's flags for the gun itself; its ports and options join

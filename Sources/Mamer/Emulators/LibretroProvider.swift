@@ -77,7 +77,7 @@ final class LibretroProvider: EmulatorProvider {
         // (often network) I/O: run it off the main actor.
         BackgroundDiskWork.run({
             var seen = Set<String>()
-            let games = scanner.scan(
+            return scanner.scan(
                 directories: directories,
                 extensions: Self.extensions(of: systems),
                 label: Self.builtInName,
@@ -90,18 +90,21 @@ final class LibretroProvider: EmulatorProvider {
             }
             // A game kept both zipped and plain lists once.
             .filter { seen.insert($0.shortName).inserted }
-            for system in systems where games.contains(where: { $0.consoleKey == system.console.key }) {
-                firmware.collect(for: system, near: directories.map {
-                    URL(fileURLWithPath: ($0.path as NSString).expandingTildeInPath, isDirectory: true)
-                })
-            }
-            return games
         }, then: { games in
             // Fetched now so the first launch does not have to wait.
             for core in Set(games.compactMap { LibretroSystem.system(forConsoleKey: $0.consoleKey)?.core }) {
                 cores.install(core)
             }
             completion(games)
+            // Reading a folder of BIOS files off a network drive can take
+            // longer than a scan may, so it follows the list.
+            BackgroundDiskWork.run({
+                for system in systems where games.contains(where: { $0.consoleKey == system.console.key }) {
+                    firmware.collect(for: system, near: directories.map {
+                        URL(fileURLWithPath: ($0.path as NSString).expandingTildeInPath, isDirectory: true)
+                    })
+                }
+            }, then: { _ in })
         })
     }
 

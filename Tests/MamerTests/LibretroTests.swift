@@ -180,7 +180,7 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     func testMissingBIOSBlocksTheLaunch() throws {
-        cores.installed = ["swanstation"]
+        cores.installed = ["mednafen_psx_hw"]
         let game = GameDefinition.fixture(emulatorID: BackendID.libretro, consoleKey: "psx")
         let blocked = try XCTUnwrap(provider(firmware: FakeFirmware(ready: false)).launcher as? LaunchReadinessChecking)
         XCTAssertTrue(blocked.launchProblem(for: game)?.contains("BIOS") ?? false)
@@ -189,10 +189,17 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     func testDiscConsolesTakeGunsInTheFirstPorts() {
-        XCTAssertEqual(gunArguments(console: "psx", title: "Time Crisis"), [
-            "--guns", "--gun-start-is-b", "--device", "0=260", "--device", "1=260",
-            "--option", "swanstation_Controller_ShowCrosshair=false",
-        ])
+        let options = [
+            "--option", "beetle_psx_hw_analog_toggle=enabled",
+            "--option", "beetle_psx_hw_gun_cursor=off",
+            "--option", "beetle_psx_hw_renderer=software",
+        ]
+        let gunCon = ["--guns", "--gun-start-is-b", "--device", "0=260", "--device", "1=260"] + options
+        let justifier = ["--guns", "--device", "0=516", "--device", "1=516"] + options
+        XCTAssertEqual(gunArguments(console: "psx", title: "Time Crisis"), gunCon)
+        XCTAssertEqual(gunArguments(console: "psx", title: "Die Hard Trilogy 2 - Viva Las Vegas"), gunCon)
+        XCTAssertEqual(gunArguments(console: "psx", title: "Die Hard Trilogy"), justifier)
+        XCTAssertEqual(gunArguments(console: "psx", title: "Lethal Enforcers I & II"), justifier)
         XCTAssertEqual(gunArguments(console: "dreamcast", title: "Virtua Cop 2"), [
             "--guns", "--device", "0=4", "--device", "1=4", "--device", "2=1", "--device", "3=1",
             "--option", "reicast_per_content_vmus=All VMUs",
@@ -201,7 +208,7 @@ final class LibretroProviderTests: XCTestCase {
             "--guns", "--device", "0=516", "--device", "1=516",
         ])
         XCTAssertEqual(gunArguments(console: "psx", title: "Tekken 3", isLightGun: false), [
-            "--device", "0=261", "--device", "1=261",
+            "--device", "0=517", "--device", "1=517", "--option", "beetle_psx_hw_analog_toggle=enabled",
         ])
     }
 

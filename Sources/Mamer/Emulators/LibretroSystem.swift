@@ -50,10 +50,13 @@ struct LibretroSystem: Equatable, Sendable {
             $0.folderNames = ["n64", "nintendo64"]
             $0.options = ["mupen64plus-rdp-plugin": "angrylion", "mupen64plus-rsp-plugin": "cxd4"]
         },
-        make("psx", LibretroCoreID(name: "swanstation", displayName: "SwanStation"), ["cue", "chd", "pbp"]) {
+        // SwanStation is faster but aims both guns at one spot.
+        make("psx", LibretroCoreID(name: "mednafen_psx_hw", displayName: "Beetle PSX HW"), ["cue", "chd", "pbp"]) {
             $0.folderNames = ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
-            // Pads with sticks, which act as the d-pad in older games.
-            $0.devices = [0: 261, 1: 261]
+            // DualShocks that start digital, as real ones do; games that
+            // read the sticks turn them on.
+            $0.devices = [0: 517, 1: 517]
+            $0.options = ["beetle_psx_hw_analog_toggle": "enabled"]
             $0.firmware = [
                 LibretroFirmware(fileName: "scph5500.bin", md5: "8dd7d5296a650fac7319bce665a6a53c"),
                 LibretroFirmware(fileName: "scph5501.bin", md5: "490f666e1afb15b7362b406ed1cea246"),
