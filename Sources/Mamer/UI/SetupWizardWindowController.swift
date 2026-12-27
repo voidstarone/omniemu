@@ -243,7 +243,7 @@ final class SetupWizardWindowController: NSWindowController {
         let title = NSTextField(labelWithString: "Detected emulators")
         title.font = .systemFont(ofSize: 22, weight: .bold)
 
-        let subtitle = NSTextField(wrappingLabelWithString: "Choose the emulators Mamer should use. Missing ones can be installed later and added in Preferences.")
+        let subtitle = NSTextField(wrappingLabelWithString: "Choose the emulators Mamer should use. Missing ones can be installed later and set up in Preferences → Platforms.")
         subtitle.font = .systemFont(ofSize: 13)
         subtitle.textColor = .secondaryLabelColor
 
@@ -489,7 +489,10 @@ enum SetupSelection {
         lightGunsEnabled: Bool = false
     ) -> AppConfig {
         var config = base
+        // On first launch the platforms are those of everything detected.
+        if !base.setupCompleted { config.platforms = [] }
         config.emulators = selected
+        config.adoptFolders()
         config.disabledEmulatorIDs = Array(Set(config.disabledEmulatorIDs).union(disabledIDs)).sorted()
         if lightGunsEnabled {
             config.gunDaemonEnabled = true

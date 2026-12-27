@@ -110,6 +110,15 @@ enum PreferencesModel {
         return copy
     }
 
+    /// Expands "~" in a platform's folders.
+    static func normalizedPlatform(_ platform: PlatformConfig) -> PlatformConfig {
+        PlatformConfig(
+            key: platform.key,
+            gameDirectories: platform.gameDirectories.map(expandPath),
+            artworkDirectories: platform.artworkDirectories.map(expandPath)
+        )
+    }
+
     /// Disabled keeps the existing settings (gun slots, screen mode, host
     /// and port) with `enabled` off, so turning recoil off and on again
     /// loses nothing; the host and port fields are not read. nil — the
@@ -217,7 +226,7 @@ enum PreferencesModel {
         return MAMEDeviceAssignment(player1Index: p1, player2Index: p2)
     }
 
-    /// One line per game source whose executable is unset or unusable.
+    /// One line per emulator whose executable is unset or unusable.
     /// `isExecutable` is injected so the rule is testable without files.
     static func executableIssues(
         emulators: [EmulatorConfig],

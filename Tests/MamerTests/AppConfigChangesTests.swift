@@ -50,6 +50,14 @@ final class AppConfigChangesTests: XCTestCase {
         XCTAssertTrue(UnappliedChange.between(launched: config(), current: current).contains(.gameSources))
     }
 
+    func testPlatformFolderEditsNeedARestartAndARescan() {
+        var next = config()
+        next.platforms = [PlatformConfig(key: "arcade", gameDirectories: ["/sets"], artworkDirectories: ["/snap"])]
+
+        XCTAssertEqual(UnappliedChange.between(launched: config(), current: next), [.gameSources, .artworkPreviews])
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
+    }
+
     func testCabinetScreenNeedsARestart() {
         var current = config()
         current.cabinetScreenIndex = 1

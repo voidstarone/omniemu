@@ -5,6 +5,8 @@ import Foundation
 enum PreferencesConfigBuilder {
     /// The values the Preferences tabs edit: one typed draft per tab.
     struct Draft {
+        /// Nil keeps the saved platforms.
+        var platforms: [PlatformConfig]?
         var emulators: [EmulatorConfig]
         var directories: DirectoriesDraft
         var features: FeaturesDraft
@@ -60,6 +62,7 @@ enum PreferencesConfigBuilder {
             .union(saved.emulators.map(\.id).filter { !draftIDs.contains($0) })
             .sorted()
         config.emulators = draft.emulators.map { PreferencesModel.normalizedEmulator($0) }
+        config.platforms = (draft.platforms ?? saved.platforms).map { PreferencesModel.normalizedPlatform($0) }
 
         config.downloadArtwork = features.downloadArtwork
         config.pinSystemCursor = features.pinSystemCursor

@@ -5,10 +5,11 @@ import Foundation
 /// without windows, services or hardware.
 enum AppConfigChanges {
     /// Game sources the emulator providers were built from: backend ids,
-    /// executables, launch arguments, media/artwork folders and which
+    /// executables, launch arguments, the platforms' folders and which
     /// emulator runs which console.
     static func gameSourcesChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {
         !emulatorConfigsMatch(previous.emulators, next.emulators)
+            || previous.platforms != next.platforms
             || previous.consoleEmulators != next.consoleEmulators
     }
 
@@ -56,7 +57,7 @@ enum AppConfigChanges {
 
     /// Per-emulator artwork folders, first entry per backend id winning.
     static func artworkDirectories(_ config: AppConfig) -> [String: [String]] {
-        Dictionary(config.emulators.map { ($0.id, $0.artworkDirectories) }, uniquingKeysWith: { first, _ in first })
+        Dictionary(config.emulatorsWithPlatformFolders.map { ($0.id, $0.artworkDirectories) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// A nil recoil config means disabled.
@@ -125,7 +126,7 @@ enum UnappliedChange: String, CaseIterable, Equatable, Sendable {
     var summary: String {
         switch self {
         case .gameSources:
-            return "Game source changes (emulators, executables, folders, arguments) apply after restart; rescans use the launch-time emulators."
+            return "Platform changes (folders, emulators, executables, arguments) apply after restart; rescans use the launch-time emulators."
         case .cabinetScreen:
             return "The cabinet screen applies after restart."
         case .dataLocations:

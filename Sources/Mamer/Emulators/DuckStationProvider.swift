@@ -6,7 +6,7 @@ import Foundation
 @MainActor
 final class DuckStationProvider: EmulatorProvider {
     /// The console this backend produces; the filter sidebar and
-    /// `ConsoleCatalog.configuredConsoles` read it, so the title lives here
+    /// `EmulatorBackend` read it, so the title lives here
     /// alone.
     nonisolated static let console = ConsoleCatalog.Console(key: "psx", title: "PlayStation")
 
@@ -170,7 +170,7 @@ extension EmulatorBackend {
                 padLayouts: deps.padLayouts,
                 resuming: deps.resuming
             )
-        }, configuredConsoles: { _, _ in [DuckStationProvider.console] },
+        }, consoles: [DuckStationProvider.console],
         imports: MediaImportRule(extensions: DuckStationProvider.discExtensions)
     )
 }

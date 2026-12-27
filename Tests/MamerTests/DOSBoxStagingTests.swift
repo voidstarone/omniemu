@@ -242,7 +242,7 @@ final class DOSBoxStagingProviderTests: XCTestCase {
     func testDOSConsoleKnowsItsThumbnailDirectory() {
         XCTAssertEqual(ConsoleCatalog.directoryName(forConsoleKey: "dos"), "DOS")
         XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: BackendID.dosboxStaging, softwareListMachines: [], hasArcadeDirectories: false),
+            EmulatorBackend.dosboxStaging.consoles,
             [DOSBoxStagingProvider.console]
         )
     }

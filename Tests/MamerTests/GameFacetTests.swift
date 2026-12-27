@@ -242,38 +242,4 @@ final class GameFacetTests: XCTestCase {
         XCTAssertEqual(facets[0].options.map(\.id), ["arcade"])
         XCTAssertEqual(facets[0].options.map(\.count), [1])
     }
-
-    func testConfiguredConsolesForEmulator() {
-        XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: "pcsx2", softwareListMachines: [], hasArcadeDirectories: false)
-                .map(\.key),
-            ["ps2"]
-        )
-        XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: "duckstation", softwareListMachines: [], hasArcadeDirectories: false)
-                .map(\.key),
-            ["psx"]
-        )
-        XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: "rpcs3", softwareListMachines: [], hasArcadeDirectories: false)
-                .map(\.key),
-            ["ps3"]
-        )
-        XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: "mame", softwareListMachines: ["megadriv", "c64"], hasArcadeDirectories: true)
-                .map(\.key),
-            ["arcade", "genesis", "c64"],
-            "arcade only when an ungrouped rom directory exists; known softlists map to catalog consoles"
-        )
-        XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: "mame", softwareListMachines: ["megadriv"], hasArcadeDirectories: false)
-                .map(\.key),
-            ["genesis"]
-        )
-        XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: "retroarch", softwareListMachines: [], hasArcadeDirectories: false),
-            [],
-            "retroarch consoles come from playlists at scan time"
-        )
-    }
 }

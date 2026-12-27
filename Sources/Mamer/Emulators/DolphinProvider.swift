@@ -104,7 +104,7 @@ extension EmulatorBackend {
         displayName: "Dolphin",
         makeProvider: { config, deps in
             DolphinProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.dolphin))
-        }, configuredConsoles: { _, _ in [DolphinProvider.gameCube, DolphinProvider.wii] },
+        }, consoles: [DolphinProvider.gameCube, DolphinProvider.wii],
         imports: MediaImportRule(extensions: DolphinProvider.discExtensions)
     )
 }

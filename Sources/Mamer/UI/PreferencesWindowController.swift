@@ -5,15 +5,14 @@ import AppKit
 /// tab owns its controls and reports edits upward, so this controller only
 /// changes when window policy changes.
 @MainActor
-final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate, ConsolesTabViewDelegate {
+final class PreferencesWindowController: NSWindowController, PlatformsTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate {
     private let onApply: @MainActor (AppConfig) -> Void
     private let onSyncMedia: @MainActor () -> Void
 
     private var savedConfig: AppConfig
     private var isDirty = false
 
-    private let sourcesTab = GameSourcesTabView()
-    private let consolesTab = ConsolesTabView()
+    private let platformsTab = PlatformsTabView()
     private let directoriesTab = DirectoriesTabView()
     private let controllersTab = ControllersTabView()
     private let featuresTab = FeaturesTabView()
@@ -113,8 +112,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private func buildContent() {
         guard let window else { return }
 
-        sourcesTab.delegate = self
-        consolesTab.delegate = self
+        platformsTab.delegate = self
         directoriesTab.delegate = self
         controllersTab.delegate = self
         featuresTab.delegate = self
@@ -144,15 +142,10 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         // give it a plausible size now; constraints correct it later.
         tabView.frame = NSRect(x: 0, y: 0, width: 940, height: 520)
 
-        let sourcesItem = NSTabViewItem(identifier: "sources")
-        sourcesItem.label = "Game Sources"
-        sourcesItem.view = sourcesTab
-        tabView.addTabViewItem(sourcesItem)
-
-        let consolesItem = NSTabViewItem(identifier: "consoles")
-        consolesItem.label = "Consoles"
-        consolesItem.view = VerticalScrollContainer(content: consolesTab)
-        tabView.addTabViewItem(consolesItem)
+        let platformsItem = NSTabViewItem(identifier: "platforms")
+        platformsItem.label = "Platforms"
+        platformsItem.view = platformsTab
+        tabView.addTabViewItem(platformsItem)
 
         let directoriesItem = NSTabViewItem(identifier: "directories")
         directoriesItem.label = "Directories"
@@ -255,8 +248,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     // MARK: - Loading
 
     private func loadFromSavedConfig() {
-        sourcesTab.setEmulators(savedConfig.emulators)
-        consolesTab.load(picks: savedConfig.consoleEmulators, emulators: savedConfig.emulators)
+        platformsTab.load(config: savedConfig)
         directoriesTab.load(paths: savedConfig.paths)
         controllersTab.load(config: savedConfig)
         featuresTab.load(config: savedConfig)
@@ -296,7 +288,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             let config = try buildConfig()
             try config.save()
             savedConfig = config
-            sourcesTab.setEmulators(config.emulators)
+            platformsTab.load(config: config)
             setDirty(false)
             saveStatusLabel.stringValue = "Saved"
             onApply(config)
@@ -315,20 +307,21 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         try PreferencesConfigBuilder.build(
             saved: savedConfig,
             draft: PreferencesConfigBuilder.Draft(
-                emulators: sourcesTab.emulators,
+                platforms: platformsTab.draft.platforms,
+                emulators: platformsTab.draft.emulators,
                 directories: directoriesTab.draft,
                 features: featuresTab.draft,
                 controllers: controllersTab.draft,
                 cabinet: cabinetTab.draft,
                 metadataSources: metadataSourcesTab.draft,
-                consoleEmulators: consolesTab.draft
+                consoleEmulators: platformsTab.draft.picks
             )
         )
     }
 
     private func executableIssues() -> [String] {
         PreferencesModel.executableIssues(
-            emulators: sourcesTab.emulators,
+            emulators: platformsTab.draft.emulators,
             isExecutable: { FileManager.default.isExecutableFile(atPath: $0) }
         )
     }
@@ -336,7 +329,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private func confirmSavingIssues(_ issues: [String]) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Some game sources have no usable executable"
+        alert.messageText = "Some emulators have no usable executable"
         alert.informativeText = issues.joined(separator: "\n") + "\n\nSave anyway? You can fix these paths later."
         alert.addButton(withTitle: "Save Anyway")
         alert.addButton(withTitle: "Cancel")
@@ -359,11 +352,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     // MARK: - Tab delegates
 
-    func sourcesTabMarkDirty() {
-        consolesTab.setEmulators(sourcesTab.emulators)
-        markDirty()
-    }
-    func consolesTabMarkDirty() { markDirty() }
+    func platformsTabMarkDirty() { markDirty() }
     func directoriesTabMarkDirty() { markDirty() }
     func controllersTabMarkDirty() { markDirty() }
     func featuresTabMarkDirty() { markDirty() }
@@ -399,36 +388,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         }
     }
 
-    func sourcesTabConfirmExecutableBeforeAdd(_ path: String) -> Bool {
-        if !path.isEmpty, FileManager.default.isExecutableFile(atPath: path) {
-            return true
-        }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        if path.isEmpty {
-            alert.messageText = "No executable selected"
-            alert.informativeText = "Mamer can add this game source, but it will not scan or launch until you set an executable path."
-        } else {
-            alert.messageText = "Executable not found"
-            alert.informativeText = "\(path) does not exist or is not executable. Add the source anyway?"
-        }
-        alert.addButton(withTitle: "Add Anyway")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    func sourcesTabConfirmDuplicateBackend(_ backendID: String) -> Bool {
-        guard sourcesTab.emulators.contains(where: { $0.id == backendID }) else { return true }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Duplicate backend id"
-        alert.informativeText = "Another game source already uses the “\(backendID)” backend. Mamer allows this, but both entries share the same backend id and the library will merge them."
-        alert.addButton(withTitle: "Add Anyway")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    func sourcesTabChooseExecutable(initialPath: String) -> String? {
+    func platformsTabChooseExecutable(initialPath: String) -> String? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -444,7 +404,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         return url.path
     }
 
-    func sourcesTabChooseDirectories(message: String, startingAt path: String?) -> [URL] {
+    func platformsTabChooseDirectories(message: String, startingAt path: String?) -> [URL] {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -456,10 +416,6 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             panel.directoryURL = URL(fileURLWithPath: PreferencesModel.expandPath(path))
         }
         return panel.runModal() == .OK ? panel.urls : []
-    }
-
-    func sourcesTabPresentAlert(title: String, message: String, style: NSAlert.Style) {
-        presentAlert(title: title, message: message, style: style)
     }
 }
 

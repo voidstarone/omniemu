@@ -7,7 +7,7 @@ import Foundation
 @MainActor
 final class PCSX2Provider: EmulatorProvider {
     /// The console this backend produces; the filter sidebar and
-    /// `ConsoleCatalog.configuredConsoles` read it, so the title lives here
+    /// `EmulatorBackend` read it, so the title lives here
     /// alone.
     nonisolated static let console = ConsoleCatalog.Console(key: "ps2", title: "PlayStation 2")
 
@@ -194,7 +194,7 @@ extension EmulatorBackend {
                 padLayouts: deps.padLayouts,
                 resuming: deps.resuming
             )
-        }, configuredConsoles: { _, _ in [PCSX2Provider.console] },
+        }, consoles: [PCSX2Provider.console],
         imports: MediaImportRule(extensions: PCSX2Provider.discExtensions)
     )
 }

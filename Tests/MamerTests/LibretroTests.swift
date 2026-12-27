@@ -120,6 +120,7 @@ final class LibretroProviderTests: XCTestCase {
 
     private func provider(
         files: [String] = [],
+        folders: [MediaDirectoryConfig] = [],
         zips: StubZips = StubZips(),
         firmware: FakeFirmware = FakeFirmware(),
         picked: [PickedConsole] = []
@@ -134,7 +135,7 @@ final class LibretroProviderTests: XCTestCase {
                 id: BackendID.libretro,
                 displayName: "Built-in Player",
                 executable: "/fake/MamerPlayer",
-                mediaDirectories: [MediaDirectoryConfig(path: "/games")]
+                mediaDirectories: folders + [MediaDirectoryConfig(path: "/games")]
             ),
             folders: LibretroPlayerFolders(paths: paths),
             cores: cores,
@@ -174,16 +175,15 @@ final class LibretroProviderTests: XCTestCase {
         }
     }
 
-    func testListsAPickedConsoleFromItsOtherEmulatorsFolders() async {
+    func testListsAPickedConsoleFromItsPlatformFolder() async {
         let files = ["/discs/Tekken 3.chd", "/games/Contra.nes"]
         let unpicked = await games(of: provider(files: files))
         XCTAssertEqual(unpicked, ["nes/Contra"])
         let picked = PickedConsole(
             key: "psx",
-            mediaDirectories: [MediaDirectoryConfig(path: "/discs")],
             sourceEmulatorIDs: [BackendID.duckStation]
         )
-        let listed = await games(of: provider(files: files, picked: [picked]))
+        let listed = await games(of: provider(files: files, folders: [MediaDirectoryConfig(path: "/discs", group: "psx")], picked: [picked]))
         XCTAssertEqual(listed, ["psx/Tekken 3", "nes/Contra"])
     }
 
@@ -233,7 +233,7 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     func testBIOSFoldersHoldNoGames() async {
-        let picked = PickedConsole(key: "sms", mediaDirectories: [], sourceEmulatorIDs: [])
+        let picked = PickedConsole(key: "sms", sourceEmulatorIDs: [])
         let listed = await games(of: provider(files: ["/games/games/Alex Kidd.sms", "/games/bios/boot.sms"], picked: [picked]))
         XCTAssertEqual(listed, ["sms/Alex Kidd"])
     }

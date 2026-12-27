@@ -150,8 +150,13 @@ extension EmulatorBackend {
         displayName: "RetroArch",
         makeProvider: { config, deps in
             RetroArchProvider(config: config, resuming: deps.resuming)
-        }, configuredConsoles: { _, _ in [] },
+        }, consoles: [],
         // Whatever its playlists hold.
-        unlistedConsoles: ConsoleCatalog.all
+        unlistedConsoles: ConsoleCatalog.all,
+        scansPlatformFolders: false,
+        ownFolders: OwnFolders(
+            title: "Playlist folders",
+            hint: "RetroArch's games come from its playlists (.lpl files), which can cover several platforms. It does not scan a platform's own game folders."
+        )
     )
 }

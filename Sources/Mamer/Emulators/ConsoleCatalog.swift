@@ -52,6 +52,16 @@ enum ConsoleCatalog {
         byLibretroName.map(\.1)
     }
 
+    static func isKnown(_ key: String) -> Bool {
+        all.contains { $0.key == key }
+    }
+
+    /// The console with `key`; one named after the key when the catalog has
+    /// none (MAME software lists).
+    static func console(forKey key: String) -> Console {
+        all.first { $0.key == key } ?? Console(key: key, title: GameDefinition.prettySystem(key))
+    }
+
     /// Console for a libretro system directory name, e.g. from a RetroArch
     /// playlist file name or db_name.
     static func console(forLibretroName name: String) -> Console? {
@@ -97,23 +107,10 @@ enum ConsoleCatalog {
             .flatMap { console(forLibretroName: $0.1) }
     }
 
-    /// Consoles a configured emulator can produce, regardless of whether any
-    /// games are currently scanned. The sidebar lists these with a zero count
-    /// so a console that is set up but has no games yet still appears.
-    /// RetroArch is playlist-driven and cannot be enumerated up front.
-    /// `softwareListMachines` and `hasArcadeDirectories` describe a MAME
-    /// config; other backends ignore them. Delegates to each backend's
-    /// descriptor in EmulatorProviderFactory, so the per-backend list logic
-    /// lives with the backend identity.
-    static func configuredConsoles(
-        emulatorID: String,
-        softwareListMachines: [String],
-        hasArcadeDirectories: Bool
-    ) -> [Console] {
-        EmulatorProviderFactory.configuredConsoles(
-            emulatorID: emulatorID,
-            softwareListMachines: softwareListMachines,
-            hasArcadeDirectories: hasArcadeDirectories
-        )
+    /// MAME's software-list machine for a console, "megadriv" for "genesis".
+    static func mameSoftwareList(forConsoleKey key: String) -> String? {
+        directoryName(forConsoleKey: key).flatMap { name in
+            mameSoftwareListToLibretro.first { $0.1 == name }?.0
+        }
     }
 }

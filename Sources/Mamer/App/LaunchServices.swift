@@ -221,7 +221,11 @@ struct LaunchServicesFactory {
     }
 
     private func makeLibrary(_ stores: Stores, suspension: Suspension) -> GameLibrary {
-        let consoleEmulators = ConsoleEmulatorSelection(picks: config.consoleEmulators, emulators: config.availableEmulators())
+        let consoleEmulators = ConsoleEmulatorSelection(
+            picks: config.consoleEmulators,
+            emulators: config.availableEmulators(),
+            platforms: config.platforms
+        )
         return GameLibrary(
             providers: makeProviders(
                 gameMappings: stores.gameMappings,
@@ -235,7 +239,7 @@ struct LaunchServicesFactory {
             fetchedMetadata: stores.fetchedMetadata,
             manualMedia: stores.manualMedia,
             repository: makeLibraryRepository(),
-            configuredConsoles: configuredConsoles() + consoleEmulators.addedConsoles,
+            configuredConsoles: config.emulatorSelection.runnablePlatforms,
             consoleEmulators: consoleEmulators
         )
     }
@@ -261,7 +265,7 @@ struct LaunchServicesFactory {
         let recoilOutput = AppConfigChanges.recoil(config).enabled
         return config.availableEmulators().compactMap {
             EmulatorProviderFactory.make(
-                config: $0,
+                config: consoleEmulators.addingPlatformFolders(to: $0),
                 dependencies: EmulatorProviderFactory.Dependencies(
                     recoilOutput: recoilOutput,
                     paths: config.paths,
@@ -283,18 +287,6 @@ struct LaunchServicesFactory {
         }
     }
 
-    /// Every console a configured emulator can produce, so the sidebar lists
-    /// set-up consoles even before any games scan for them.
-    private func configuredConsoles() -> [ConsoleCatalog.Console] {
-        config.emulators.flatMap { emulator in
-            ConsoleCatalog.configuredConsoles(
-                emulatorID: emulator.id,
-                softwareListMachines: emulator.mediaDirectories.compactMap(\.group),
-                hasArcadeDirectories: emulator.mediaDirectories.contains { $0.group == nil }
-            )
-        }
-    }
-
     /// The scan and metadata progress both library screens show. The
     /// media walk is reported from the library's own scanning flag; the
     /// metadata services report the per-game work.
@@ -310,7 +302,7 @@ struct LaunchServicesFactory {
     private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
         let currentConfig = hooks.currentConfig
         return LibraryVolumePrompt(library: library, paths: config.paths) {
-            currentConfig()?.emulators ?? []
+            currentConfig()?.emulatorsWithPlatformFolders ?? []
         }
     }
 

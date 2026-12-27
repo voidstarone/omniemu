@@ -34,6 +34,19 @@ final class SetupWizardTests: XCTestCase {
         XCTAssertTrue(updated.setupCompleted)
     }
 
+    func testApplyListsThePlatformsOfTheChosenEmulatorsOnly() {
+        var pcsx2 = emulator("pcsx2")
+        pcsx2.mediaDirectories = [MediaDirectoryConfig(path: "/ps2")]
+        var base = baseConfig(emulators: [emulator("rpcs3")])
+        base.setupCompleted = false
+        base.platforms = [PlatformConfig(key: "ps3")]
+
+        let updated = SetupSelection.apply(base: base, selected: [pcsx2], disabledIDs: ["rpcs3"])
+
+        XCTAssertEqual(updated.platforms, [PlatformConfig(key: "ps2", gameDirectories: ["/ps2"])])
+        XCTAssertEqual(updated.emulators[0].mediaDirectories, [])
+    }
+
     func testApplyPreservesOtherConfigFields() {
         var base = baseConfig()
         base.downloadArtwork = true

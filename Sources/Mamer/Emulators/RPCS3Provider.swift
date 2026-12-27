@@ -7,7 +7,7 @@ import Foundation
 @MainActor
 final class RPCS3Provider: PackageInstallingProvider {
     /// The console this backend produces; the filter sidebar and
-    /// `ConsoleCatalog.configuredConsoles` read it, so the title lives here
+    /// `EmulatorBackend` read it, so the title lives here
     /// alone.
     nonisolated static let console = ConsoleCatalog.Console(key: "ps3", title: "PlayStation 3")
 
@@ -256,7 +256,7 @@ extension EmulatorBackend {
                 mediaScanner: deps.mediaScanner(for: BackendID.rpcs3),
                 padLayouts: deps.padLayouts
             )
-        }, configuredConsoles: { _, _ in [RPCS3Provider.console] },
+        }, consoles: [RPCS3Provider.console],
         imports: MediaImportRule(extensions: ["iso"], folders: true, installExtensions: ["pkg"])
     )
 }

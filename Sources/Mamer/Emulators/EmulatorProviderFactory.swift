@@ -102,15 +102,4 @@ enum EmulatorProviderFactory {
     static func importAction(for url: URL, isDirectory: Bool, emulatorID: String) -> MediaImportAction? {
         EmulatorBackend.backend(id: emulatorID)?.imports.action(for: url, isDirectory: isDirectory)
     }
-
-    /// Consoles a configuration of this backend can produce, through the
-    /// backend's own descriptor (ConsoleCatalog delegates here so the list
-    /// logic lives next to the backend identity).
-    static func configuredConsoles(
-        emulatorID: String,
-        softwareListMachines: [String],
-        hasArcadeDirectories: Bool
-    ) -> [ConsoleCatalog.Console] {
-        EmulatorBackend.backend(id: emulatorID)?.configuredConsoles(softwareListMachines, hasArcadeDirectories) ?? []
-    }
 }

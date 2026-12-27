@@ -79,6 +79,18 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         XCTAssertEqual(built.gunCalibration, saved.gunCalibration, "Apply & Save must not erase aim calibration")
     }
 
+    func testSavingStoresThePlatforms() throws {
+        let saved = savedConfig()
+        var draft = draft(for: saved)
+        draft.platforms = [PlatformConfig(key: "psx", gameDirectories: ["~/ps1"])]
+        draft.consoleEmulators = ["psx": "libretro"]
+
+        let built = try PreferencesConfigBuilder.build(saved: saved, draft: draft)
+
+        XCTAssertEqual(built.platforms, [PlatformConfig(key: "psx", gameDirectories: [NSHomeDirectory() + "/ps1"])])
+        XCTAssertEqual(built.consoleEmulators, ["psx": "libretro"])
+    }
+
     func testSavingKeepsFieldsTheWindowDoesNotEdit() throws {
         let saved = savedConfig()
 

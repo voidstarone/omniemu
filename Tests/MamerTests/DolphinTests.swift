@@ -171,7 +171,7 @@ final class DolphinProviderTests: XCTestCase {
 
     func testBothConsolesAreConfiguredAndHaveThumbnails() {
         XCTAssertEqual(
-            ConsoleCatalog.configuredConsoles(emulatorID: BackendID.dolphin, softwareListMachines: [], hasArcadeDirectories: false),
+            EmulatorBackend.dolphin.consoles,
             [DolphinProvider.gameCube, DolphinProvider.wii]
         )
         XCTAssertEqual(ConsoleCatalog.directoryName(forConsoleKey: "gamecube"), "Nintendo - GameCube")

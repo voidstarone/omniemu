@@ -18,6 +18,7 @@ final class AppConfigRoundTripTests: XCTestCase {
                 artworkDirectories: ["/art"], extraArgs: ["-x"], lightgunExtraArgs: ["-y"]
             )],
             disabledEmulatorIDs: ["rpcs3"],
+            platforms: [PlatformConfig(key: "arcade", gameDirectories: ["/sets"], artworkDirectories: ["/snap"])],
             consoleEmulators: ["psx": "libretro"],
             setupCompleted: false,
             cabinetScreenIndex: 2,

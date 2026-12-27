@@ -73,6 +73,46 @@ enum PrefsLayout {
         return row
     }
 
+    /// Small secondary text that wraps.
+    @MainActor static func hintLabel(_ text: String) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: 11)
+        label.textColor = .secondaryLabelColor
+        label.isSelectable = false
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
+    }
+
+    @MainActor static func column(spacing: CGFloat = 8) -> NSStackView {
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = spacing
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        return stack
+    }
+
+    @MainActor static func buttonRow(_ buttons: [NSButton]) -> NSStackView {
+        let row = NSStackView(views: buttons)
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        row.translatesAutoresizingMaskIntoConstraints = false
+        return row
+    }
+
+    /// Fills `container` with `view` from the top; the container may be
+    /// taller.
+    @MainActor static func pin(_ view: NSView, to container: NSView, inset: CGFloat = 0) {
+        container.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: container.topAnchor, constant: inset),
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: inset),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -inset),
+            view.bottomAnchor.constraint(lessThanOrEqualTo: container.bottomAnchor, constant: -inset),
+        ])
+    }
+
     @MainActor static func addFullWidth(_ view: NSView, to stack: NSStackView) {
         stack.addArrangedSubview(view)
         view.translatesAutoresizingMaskIntoConstraints = false

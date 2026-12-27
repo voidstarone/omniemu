@@ -13,7 +13,7 @@ import Foundation
 @MainActor
 final class DOSBoxStagingProvider: EmulatorProvider {
     /// The console this backend produces; the filter sidebar and
-    /// `ConsoleCatalog.configuredConsoles` read it, so the title lives here
+    /// `EmulatorBackend` read it, so the title lives here
     /// alone.
     nonisolated static let console = ConsoleCatalog.Console(key: "dos", title: "MS-DOS")
 
@@ -190,7 +190,7 @@ extension EmulatorBackend {
                 identificationCache: DOSIdentificationCacheImpl(cacheDirectory: deps.paths.cacheDirectory),
                 mediaScanner: deps.mediaScanner(for: BackendID.dosboxStaging)
             )
-        }, configuredConsoles: { _, _ in [DOSBoxStagingProvider.console] },
+        }, consoles: [DOSBoxStagingProvider.console],
         imports: MediaImportRule(extensions: DOSBoxStagingProvider.archiveExtensions, folders: true)
     )
 }

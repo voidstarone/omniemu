@@ -38,7 +38,7 @@ final class LibretroProvider: EmulatorProvider {
         processLauncher: ProcessLaunching = ProcessLauncherImpl()
     ) {
         self.displayName = config.displayName
-        self.mediaDirectories = Self.directories(own: config.mediaDirectories, picked: pickedConsoles)
+        self.mediaDirectories = config.mediaDirectories
         self.cores = cores
         let firmware = firmware ?? LibretroFirmwareStoreImpl(directory: folders.system)
         self.firmware = firmware
@@ -53,16 +53,6 @@ final class LibretroProvider: EmulatorProvider {
             resuming: resuming,
             processLauncher: processLauncher
         )
-    }
-
-    /// Folders of emulators made for a picked console hold that console's
-    /// games, whatever they are called.
-    private static func directories(own: [MediaDirectoryConfig], picked: [PickedConsole]) -> [MediaDirectoryConfig] {
-        let shared = picked.flatMap { console in
-            console.mediaDirectories.map { MediaDirectoryConfig(path: $0.path, group: console.key) }
-        }
-        let sharedPaths = Set(shared.map(\.path))
-        return shared + own.filter { !sharedPaths.contains($0.path) }
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -224,10 +214,17 @@ extension EmulatorBackend {
                 pickedConsoles: deps.pickedConsoles,
                 resuming: deps.resuming
             )
-        }, configuredConsoles: { _, _ in LibretroSystem.standard.map(\.console) },
+        }, consoles: LibretroSystem.standard.map(\.console),
+        bundledExecutable: { EmulatorDetector.builtInPlayer.path },
         imports: MediaImportRule(extensions: LibretroProvider.gameExtensions),
         optionalConsoles: LibretroSystem.optional.map {
             EmulatorBackend.OptionalConsole(console: $0.console, importExtensions: $0.extensions)
-        }
+        },
+        ownFolders: OwnFolders(
+            title: "Folders with games for several platforms",
+            hint: "The player tells the platform from the file type, and for disc images from the name of the folder they are in."
+        ),
+        // Disc images look alike; the platform's folder settles it.
+        folderGroups: FolderGroups(group: { $0 }, consoleKey: { ConsoleCatalog.isKnown($0) ? $0 : nil })
     )
 }

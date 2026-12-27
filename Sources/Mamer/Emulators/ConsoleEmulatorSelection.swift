@@ -3,92 +3,80 @@ import Foundation
 /// A console the user picked an emulator for, as that emulator sees it.
 struct PickedConsole: Equatable, Sendable {
     let key: String
-    /// Folders of the emulators made for this console alone, so its games
-    /// need not be set up twice.
-    let mediaDirectories: [MediaDirectoryConfig]
-    /// Those emulators.
+    /// Emulators made for this console alone; what was dragged in for them
+    /// comes along.
     let sourceEmulatorIDs: [String]
 }
 
-/// A console the user can pick an emulator for.
-struct ConsoleEmulatorChoice: Equatable, Sendable {
-    struct Emulator: Equatable, Sendable {
-        let id: String
-        let displayName: String
-    }
-
-    let console: ConsoleCatalog.Console
-    let emulators: [Emulator]
-    /// Some emulator runs the console without being picked.
-    let runsUnpicked: Bool
-}
-
-/// Which emulator runs which console. A console without a pick lists the
-/// games of every emulator that runs it by itself; one with a pick lists
-/// that emulator's only. Knows emulators by their descriptors alone.
+/// Which emulator runs which console, and so scans the platform's folders.
+/// A console with a pick lists that emulator's games only. One without runs
+/// in the first emulator that needs no picking, and also lists the games
+/// other emulators find by themselves (RetroArch's playlists). Knows
+/// emulators by their descriptors alone.
 struct ConsoleEmulatorSelection: Sendable {
     /// The picks that hold, emulator id by console key. A pick whose
     /// emulator is gone, or cannot run the console, does not.
     let picks: [String: String]
-    /// Every console with more than one way to go, in catalog order.
-    let choices: [ConsoleEmulatorChoice]
+    private let platforms: [PlatformConfig]
     private let sources: [Source]
 
     /// One set-up emulator and what it runs.
     private struct Source: Sendable {
-        let config: EmulatorConfig
+        let id: String
         let backend: EmulatorBackend
-        let configured: [String]
-
-        func runsUnpicked(_ key: String) -> Bool {
-            configured.contains(key) || backend.unlistedConsoles.contains { $0.key == key }
-        }
-
-        func isOptional(_ key: String) -> Bool {
-            backend.optionalConsoles.contains { $0.console.key == key }
-        }
     }
 
     static let automatic = ConsoleEmulatorSelection(picks: [:], emulators: [])
 
-    init(picks: [String: String], emulators: [EmulatorConfig], backends: [EmulatorBackend] = EmulatorBackend.all) {
+    init(
+        picks: [String: String],
+        emulators: [EmulatorConfig],
+        platforms: [PlatformConfig] = [],
+        backends: [EmulatorBackend] = EmulatorBackend.all
+    ) {
         let sources = emulators.compactMap { config in
-            backends.first { $0.id == config.id }.map {
-                Source(config: config, backend: $0, configured: $0.configuredConsoles(of: config).map(\.key))
-            }
-        }
-        let choices = Self.consoles(of: sources).compactMap { console -> ConsoleEmulatorChoice? in
-            let key = console.key
-            let able = sources.filter { $0.runsUnpicked(key) || $0.isOptional(key) }
-            var seen = Set<String>()
-            let candidates = able
-                .filter { seen.insert($0.config.id).inserted }
-                .map { ConsoleEmulatorChoice.Emulator(id: $0.config.id, displayName: $0.config.displayName) }
-            guard candidates.count > 1 || able.contains(where: { $0.isOptional(key) }) else { return nil }
-            return ConsoleEmulatorChoice(
-                console: console,
-                emulators: candidates,
-                runsUnpicked: able.contains { $0.runsUnpicked(key) }
-            )
+            backends.first { $0.id == config.id }.map { Source(id: config.id, backend: $0) }
         }
         self.sources = sources
-        self.choices = choices
+        self.platforms = platforms
         self.picks = picks.filter { key, emulatorID in
-            choices.contains { $0.console.key == key && $0.emulators.contains { $0.id == emulatorID } }
+            sources.contains { $0.id == emulatorID && $0.backend.canRun(key) }
         }
     }
 
-    /// Consoles any source runs: the catalog's in its order, then others.
-    private static func consoles(of sources: [Source]) -> [ConsoleCatalog.Console] {
-        let able = sources.flatMap { source in
-            source.backend.configuredConsoles(of: source.config)
-                + source.backend.unlistedConsoles
-                + source.backend.optionalConsoles.map(\.console)
+    /// The emulator that runs a console nobody was picked for.
+    func defaultEmulatorID(for consoleKey: String) -> String? {
+        sources.first { $0.backend.runsByDefault(consoleKey) }?.id
+    }
+
+    /// The emulator that runs a platform's games; nil when it needs a pick.
+    func emulatorID(for consoleKey: String) -> String? {
+        picks[consoleKey] ?? defaultEmulatorID(for: consoleKey)
+    }
+
+    /// `config` with the folders of the platforms it runs before its own.
+    func addingPlatformFolders(to config: EmulatorConfig) -> EmulatorConfig {
+        guard let backend = sources.first(where: { $0.id == config.id })?.backend else { return config }
+        var result = config
+        let run = platforms.filter { emulatorID(for: $0.key) == config.id }
+        if backend.scansPlatformFolders {
+            let directories = run.flatMap { platform in
+                platform.gameDirectories.map {
+                    MediaDirectoryConfig(path: $0, group: backend.folderGroups.group(platform.key))
+                }
+            }
+            result.mediaDirectories = Self.unique(directories + config.mediaDirectories)
         }
-        let keys = Set(able.map(\.key))
-        let known = ConsoleCatalog.all.filter { keys.contains($0.key) }
-        var seen = Set(known.map(\.key))
-        return known + able.filter { seen.insert($0.key).inserted }
+        let listed = platforms.filter {
+            lists(consoleKey: $0.key, emulatorID: config.id) && (backend.runsUnpicked($0.key) || picks[$0.key] == config.id)
+        }
+        result.artworkDirectories = Self.unique(config.artworkDirectories + listed.flatMap(\.artworkDirectories))
+        return result
+    }
+
+    private static func unique<Element: Hashable>(_ elements: [Element]) -> [Element] {
+        var seen = Set<Element>()
+        return elements.filter { seen.insert($0).inserted }
     }
 
     /// Whether the library lists `emulatorID`'s games for a console.
@@ -99,42 +87,40 @@ struct ConsoleEmulatorSelection: Sendable {
     /// The consoles picked for `emulatorID`, ordered by key.
     func pickedConsoles(for emulatorID: String) -> [PickedConsole] {
         picks.filter { $0.value == emulatorID }.keys.sorted().map { key in
-            let dedicated = sources.filter { $0.config.id != emulatorID && $0.configured == [key] }
-            return PickedConsole(
-                key: key,
-                mediaDirectories: dedicated.flatMap(\.config.mediaDirectories),
-                sourceEmulatorIDs: dedicated.map(\.config.id)
-            )
+            let dedicated = sources.filter { $0.id != emulatorID && $0.backend.consoles.map(\.key) == [key] }
+            return PickedConsole(key: key, sourceEmulatorIDs: dedicated.map(\.id))
         }
     }
 
-    /// Picked consoles no emulator lists by itself, for the sidebar.
-    var addedConsoles: [ConsoleCatalog.Console] {
-        choices.filter { choice in
-            picks[choice.console.key] != nil && !sources.contains { $0.configured.contains(choice.console.key) }
-        }.map(\.console)
+    /// The platforms some emulator runs, for the sidebar.
+    var runnablePlatforms: [ConsoleCatalog.Console] {
+        platforms.filter { emulatorID(for: $0.key) != nil }.map(\.console)
     }
 
     /// What dragging `url` into the library does for `emulatorID`; nil when
     /// it does not take it, or when all its consoles went to others.
     func importAction(for url: URL, isDirectory: Bool, emulatorID: String) -> MediaImportAction? {
-        guard let backend = sources.first(where: { $0.config.id == emulatorID })?.backend
+        guard let backend = sources.first(where: { $0.id == emulatorID })?.backend
                 ?? EmulatorBackend.backend(id: emulatorID) else { return nil }
-        let configured = sources.filter { $0.config.id == emulatorID }.flatMap(\.configured)
-        let listed = configured.filter { lists(consoleKey: $0, emulatorID: emulatorID) }
-        var rule = configured.isEmpty || !listed.isEmpty ? backend.imports : .none
+        let isListed = backend.consoles.isEmpty
+            || backend.consoles.contains { lists(consoleKey: $0.key, emulatorID: emulatorID) }
+        var rule = isListed ? backend.imports : .none
         for optional in backend.optionalConsoles where picks[optional.console.key] == emulatorID {
             rule.extensions.formUnion(optional.importExtensions)
         }
         return rule.action(for: url, isDirectory: isDirectory)
     }
 
-    /// Changes with the picks and stays the same between launches (Swift's
-    /// own hashes do not); 0 without any.
+    /// Changes with the picks and the platforms' folders, so the library
+    /// rescans at the launch after either was edited. Stays the same
+    /// between launches (Swift's own hashes do not); 0 without any.
     var fingerprint: Int {
-        guard !picks.isEmpty else { return 0 }
-        let text = picks.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: ";")
-        let hash = text.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 }
-        return Int(hash)
+        let picked = picks.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        let folders = platforms.filter { !$0.gameDirectories.isEmpty }
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key):\($0.gameDirectories.joined(separator: "|"))" }
+        let text = (picked + folders).joined(separator: ";")
+        guard !text.isEmpty else { return 0 }
+        return Int(text.utf8.reduce(UInt32(2_166_136_261)) { ($0 ^ UInt32($1)) &* 16_777_619 })
     }
 }

@@ -1,0 +1,256 @@
+import Foundation
+
+/// The text fields of a platform's Emulator tab. Each case owns how its
+/// text reads from and writes to an `EmulatorConfig`, so the view
+/// dispatches on the field's identifier instead of scanning fields.
+enum EmulatorDetailField: String, CaseIterable {
+    case displayName
+    case executable
+    case extraArgs
+    case lightgunArgs
+
+    /// The text the field shows for an emulator.
+    func text(for emulator: EmulatorConfig) -> String {
+        switch self {
+        case .displayName: return emulator.displayName
+        case .executable: return emulator.executable
+        case .extraArgs: return PreferencesModel.formatArguments(emulator.extraArgs)
+        case .lightgunArgs: return PreferencesModel.formatArguments(emulator.lightgunExtraArgs)
+        }
+    }
+
+    /// Writes the field's live text into the emulator.
+    func apply(_ text: String, to emulator: inout EmulatorConfig) {
+        switch self {
+        case .displayName: emulator.displayName = text
+        case .executable: emulator.executable = text
+        case .extraArgs: emulator.extraArgs = PreferencesModel.parseArguments(text)
+        case .lightgunArgs: emulator.lightgunExtraArgs = PreferencesModel.parseArguments(text)
+        }
+    }
+
+    /// The text the field should show once editing ends, when it differs
+    /// from what was typed: the executable path has "~" expanded.
+    func committedText(for text: String) -> String? {
+        guard self == .executable else { return nil }
+        let expanded = PreferencesModel.expandPath(text)
+        guard !expanded.isEmpty, expanded != text else { return nil }
+        return expanded
+    }
+}
+
+/// An emulator the Emulator tab offers for a platform.
+struct EmulatorOption: Equatable {
+    let id: String
+    let displayName: String
+    /// False for one Mamer supports but has no settings for yet.
+    let isSetUp: Bool
+}
+
+/// What the Platforms tab edits: the platforms, which emulator runs each,
+/// and the emulators themselves. AppKit-free, so the editing rules are unit
+/// tested without a window.
+@MainActor
+final class PlatformsDraft {
+    private(set) var platforms: [PlatformConfig] = []
+    private(set) var emulators: [EmulatorConfig] = []
+    /// The user's picks, emulator id by console key. Picks that do not hold
+    /// now are kept: their emulator may come back.
+    private(set) var picks: [String: String] = [:]
+    private(set) var selectedKey: String?
+
+    /// Platform table column identifiers.
+    enum Column: String {
+        case platform
+        case emulator
+        case folders
+    }
+
+    func load(platforms: [PlatformConfig], emulators: [EmulatorConfig], picks: [String: String]) {
+        self.platforms = Self.sorted(platforms)
+        self.emulators = emulators
+        self.picks = picks
+        if selectedPlatform == nil { selectedKey = self.platforms.first?.key }
+    }
+
+    private static func sorted(_ platforms: [PlatformConfig]) -> [PlatformConfig] {
+        platforms.sorted { $0.console.title.localizedStandardCompare($1.console.title) == .orderedAscending }
+    }
+
+    private var selection: ConsoleEmulatorSelection {
+        ConsoleEmulatorSelection(picks: picks, emulators: emulators, platforms: platforms)
+    }
+
+    // MARK: - Platforms
+
+    var selectedIndex: Int? { platforms.firstIndex { $0.key == selectedKey } }
+    var selectedPlatform: PlatformConfig? { selectedIndex.map { platforms[$0] } }
+
+    /// Selects a row; an out-of-range one clears the selection.
+    func select(row: Int) {
+        selectedKey = platforms.indices.contains(row) ? platforms[row].key : nil
+    }
+
+    /// Consoles that can still be added, by title.
+    var addableConsoles: [ConsoleCatalog.Console] {
+        ConsoleCatalog.all
+            .filter { console in !platforms.contains { $0.key == console.key } }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    /// Adds a platform, or finds the one already there, and selects it.
+    /// `name` is a console key or the name of a MAME software list; false
+    /// when blank.
+    @discardableResult
+    func addPlatform(_ name: String) -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !name.isEmpty else { return false }
+        let key = ConsoleCatalog.isKnown(name) ? name : ConsoleCatalog.console(forMAMESoftwareList: name)?.key ?? name
+        if !platforms.contains(where: { $0.key == key }) {
+            platforms = Self.sorted(platforms + [PlatformConfig(key: key)])
+        }
+        selectedKey = key
+        return true
+    }
+
+    /// Removes the selected platform with its pick and selects a neighbour.
+    @discardableResult
+    func removeSelectedPlatform() -> Bool {
+        guard let index = selectedIndex else { return false }
+        picks[platforms.remove(at: index).key] = nil
+        selectedKey = platforms.isEmpty ? nil : platforms[min(index, platforms.count - 1)].key
+        return true
+    }
+
+    func value(row: Int, column: String) -> String? {
+        guard platforms.indices.contains(row), let column = Column(rawValue: column) else { return nil }
+        let platform = platforms[row]
+        switch column {
+        case .platform: return platform.console.title
+        case .emulator: return emulator(running: platform.key)?.displayName ?? "None"
+        case .folders: return String(platform.gameDirectories.count)
+        }
+    }
+
+    // MARK: - Folders of the selected platform
+
+    var gameDirectories: [String] {
+        get { selectedPlatform?.gameDirectories ?? [] }
+        set { selectedIndex.map { platforms[$0].gameDirectories = newValue } }
+    }
+
+    var artworkDirectories: [String] {
+        get { selectedPlatform?.artworkDirectories ?? [] }
+        set { selectedIndex.map { platforms[$0].artworkDirectories = newValue } }
+    }
+
+    // MARK: - Emulator of the selected platform
+
+    private func emulator(running key: String) -> EmulatorConfig? {
+        selection.emulatorID(for: key).flatMap { id in emulators.first { $0.id == id } }
+    }
+
+    /// The emulator that runs the selected platform.
+    var currentEmulator: EmulatorConfig? {
+        selectedKey.flatMap(emulator(running:))
+    }
+
+    var currentBackend: EmulatorBackend? {
+        currentEmulator.flatMap { EmulatorBackend.backend(id: $0.id) }
+    }
+
+    /// The pick for the selected platform, while it holds.
+    var currentPick: String? { selectedKey.flatMap { selection.picks[$0] } }
+
+    /// The emulator the selected platform runs in without a pick.
+    var automaticEmulator: EmulatorConfig? {
+        selectedKey.flatMap { selection.defaultEmulatorID(for: $0) }.flatMap { id in emulators.first { $0.id == id } }
+    }
+
+    /// Every emulator able to run the selected platform, those set up first.
+    var emulatorOptions: [EmulatorOption] {
+        guard let key = selectedKey else { return [] }
+        let options = EmulatorBackend.all.filter { $0.canRun(key) }.map { backend in
+            let emulator = emulators.first { $0.id == backend.id }
+            return EmulatorOption(
+                id: backend.id,
+                displayName: emulator?.displayName ?? backend.displayName,
+                isSetUp: emulator != nil
+            )
+        }
+        return options.filter(\.isSetUp) + options.filter { !$0.isSetUp }
+    }
+
+    /// Picks an emulator for the selected platform; nil goes back to the
+    /// automatic one. One that is not set up yet is added; its executable is
+    /// left for the user to choose unless it ships with Mamer.
+    func pickEmulator(_ id: String?) {
+        guard let key = selectedKey else { return }
+        picks[key] = id
+        guard let id, !emulators.contains(where: { $0.id == id }) else { return }
+        emulators.append(EmulatorConfig(
+            id: id,
+            displayName: PreferencesModel.backendDisplayName(id),
+            executable: EmulatorBackend.backend(id: id)?.bundledExecutable?() ?? ""
+        ))
+    }
+
+    /// Changes the selected platform's emulator, for every platform it runs.
+    func updateCurrentEmulator(_ change: (inout EmulatorConfig) -> Void) {
+        guard let id = currentEmulator?.id, let index = emulators.firstIndex(where: { $0.id == id }) else { return }
+        change(&emulators[index])
+    }
+
+    /// Forgets the selected platform's emulator and the picks for it.
+    func removeCurrentEmulator() {
+        guard let id = currentEmulator?.id else { return }
+        emulators.removeAll { $0.id == id }
+        picks = picks.filter { $0.value != id }
+    }
+
+    /// Titles of the platforms the current emulator runs.
+    var platformsOfCurrentEmulator: [String] {
+        guard let id = currentEmulator?.id else { return [] }
+        let selection = selection
+        return platforms.filter { selection.emulatorID(for: $0.key) == id }.map(\.console.title)
+    }
+
+    /// The current emulator's own folders. A folder keeps its group hint.
+    var ownDirectories: [String] {
+        get { currentEmulator?.mediaDirectories.map(\.path) ?? [] }
+        set {
+            updateCurrentEmulator { emulator in
+                let old = emulator.mediaDirectories
+                emulator.mediaDirectories = newValue.map { path in
+                    old.first { $0.path == path } ?? MediaDirectoryConfig(path: path)
+                }
+            }
+        }
+    }
+
+    var ownArtworkDirectories: [String] {
+        get { currentEmulator?.artworkDirectories ?? [] }
+        set { updateCurrentEmulator { $0.artworkDirectories = newValue } }
+    }
+
+    /// What the choice of emulator means for the selected platform's games.
+    var emulatorExplanation: String {
+        guard let platform = selectedPlatform else { return "" }
+        let title = platform.console.title
+        guard let emulator = currentEmulator, let backend = currentBackend else {
+            return "No emulator runs \(title) games yet. Choose one to list and play them."
+        }
+        let name = emulator.displayName
+        if !backend.scansPlatformFolders {
+            return "\(name) lists the \(title) games in its playlists. It does not use the folders in the Games tab."
+        }
+        if currentPick != nil {
+            return "\(name) runs the games in this platform's folders. \(title) games of other emulators are not listed."
+        }
+        let others = emulators.filter { other in
+            EmulatorBackend.backend(id: other.id)?.unlistedConsoles.contains { $0.key == platform.key } ?? false
+        }.map(\.displayName)
+        let also = others.isEmpty ? "" : " \(title) games in the playlists of \(others.joined(separator: ", ")) are listed too."
+        return "\(name) runs the games in this platform's folders.\(also)"
+    }
+}

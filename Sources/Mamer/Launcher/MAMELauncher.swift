@@ -264,7 +264,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
     }
 
     /// Console key MAME arcade sets carry (see `MAMEProvider`).
-    static let arcadeConsoleKey = "arcade"
+    nonisolated static let arcadeConsoleKey = "arcade"
 
     @discardableResult
     func launch(_ game: GameDefinition, lightGuns: Bool, credits: Int) -> Bool {

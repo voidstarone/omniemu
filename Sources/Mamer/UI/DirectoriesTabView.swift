@@ -50,7 +50,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         syncMediaStatusLabel.textColor = .secondaryLabelColor
         syncMediaStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let syncNote = NSTextField(wrappingLabelWithString: "Rescans the configured game sources and stores the result in the library database (library.sqlite); launch shows the stored library without scanning. Run this (or Library > Rescan Library) after adding or removing game files. Changes to game source paths apply after restarting Mamer.")
+        let syncNote = NSTextField(wrappingLabelWithString: "Rescans the platforms' game folders and stores the result in the library database (library.sqlite); launch shows the stored library without scanning. Run this (or Library > Rescan Library) after adding or removing game files. Changes to game source paths apply after restarting Mamer.")
         syncNote.font = .systemFont(ofSize: 11)
         syncNote.textColor = .secondaryLabelColor
         syncNote.translatesAutoresizingMaskIntoConstraints = false

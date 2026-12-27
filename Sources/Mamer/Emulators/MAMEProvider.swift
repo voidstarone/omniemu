@@ -269,6 +269,9 @@ final class MAMEProvider: EmulatorProvider {
 }
 
 extension EmulatorBackend {
+    private static let arcade = ConsoleCatalog.console(forKey: MAMELauncher.arcadeConsoleKey)
+    private static let discConsoleKeys: Set<String> = ["psx", "saturn", "segacd", "pcenginecd"]
+
     static let mame = EmulatorBackend(
         id: BackendID.mame,
         displayName: "MAME",
@@ -288,19 +291,17 @@ extension EmulatorBackend {
                 suspendScripting: deps.mameSuspendScripting,
                 padLayouts: deps.padLayouts
             )
-        }, configuredConsoles: { softwareListMachines, hasArcadeDirectories in
-            var consoles: [ConsoleCatalog.Console] = []
-            if hasArcadeDirectories {
-                consoles.append(ConsoleCatalog.Console(key: "arcade", title: "Arcade"))
-            }
-            for machine in softwareListMachines {
-                let console = ConsoleCatalog.console(forMAMESoftwareList: machine)
-                    ?? ConsoleCatalog.Console(key: machine, title: GameDefinition.prettySystem(machine))
-                if !consoles.contains(console) {
-                    consoles.append(console)
-                }
-            }
-            return consoles
-        }, imports: MediaImportRule(extensions: ["zip"])
+        }, consoles: [arcade],
+        imports: MediaImportRule(extensions: ["zip"]),
+        // Cartridge software lists; disc ones are not zips, which is all
+        // the provider scans.
+        optionalConsoles: ConsoleCatalog.all
+            .filter { ConsoleCatalog.mameSoftwareList(forConsoleKey: $0.key) != nil && !discConsoleKeys.contains($0.key) }
+            .map { OptionalConsole(console: $0, importExtensions: ["zip"]) },
+        runsUncataloguedConsoles: true,
+        folderGroups: FolderGroups(
+            group: { $0 == arcade.key ? nil : ConsoleCatalog.mameSoftwareList(forConsoleKey: $0) ?? $0 },
+            consoleKey: { ConsoleCatalog.console(forMAMESoftwareList: $0)?.key ?? $0 }
+        )
     )
 }

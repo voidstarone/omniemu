@@ -230,8 +230,10 @@ struct AppConfig: Codable, Sendable {
     /// Backend ids the user removed in Preferences. Auto-detection skips
     /// them so a deliberately removed emulator does not reappear.
     var disabledEmulatorIDs: [String]
-    /// Emulator id by console key, for consoles the user picked one for;
-    /// the others list every emulator's games.
+    /// The platforms the user plays, with their game and artwork folders.
+    var platforms: [PlatformConfig] = []
+    /// Emulator id by console key, for platforms the user picked one for;
+    /// the others run in the emulator that needs no picking.
     var consoleEmulators: [String: String] = [:]
     /// True once the first-launch setup wizard finished. Defaults true so
     /// configs written before the wizard existed are treated as set up.
@@ -338,13 +340,6 @@ struct AppConfig: Codable, Sendable {
                 changed = true
             }
             return changed
-        },
-        // The player ships inside Mamer, so it moves whenever Mamer does.
-        BackendID.libretro: { emulator in
-            let current = EmulatorDetector.builtInPlayer.path
-            guard emulator.executable != current else { return false }
-            emulator.executable = current
-            return true
         },
     ]
 
@@ -494,6 +489,9 @@ struct AppConfig: Codable, Sendable {
             detectMAME: detectMAME
         )
         result.emulators = detected.value
+        // Folders a newly found emulator already knew go to its platforms.
+        let knownIDs = Set(migrated.value.map(\.id))
+        result.adoptFolders { !knownIDs.contains($0.id) }
 
         // nil recoil/sindenBorder stays nil: the documented "nil means
         // disabled" is preserved instead of silently enabling features.
@@ -652,7 +650,7 @@ struct AppConfig: Codable, Sendable {
         // game directories mined from each emulator's own config files.
         emulators += detectEmulators(fs)
 
-        return AppConfig(
+        var config = AppConfig(
             emulators: emulators,
             disabledEmulatorIDs: [],
             setupCompleted: false,
@@ -666,6 +664,8 @@ struct AppConfig: Codable, Sendable {
             paths: paths,
             configDirectory: paths.supportDirectory
         )
+        config.adoptFolders()
+        return config
     }
 
     /// Common libretro-thumbnails system directories for MAME software-list machines.
@@ -735,6 +735,7 @@ extension AppConfig {
     enum CodingKeys: String, CodingKey {
         case emulators
         case disabledEmulatorIDs
+        case platforms
         case consoleEmulators
         case setupCompleted
         case cabinetScreenIndex
@@ -761,8 +762,11 @@ extension AppConfig {
         // Tolerant decoding: a missing or damaged key falls back to its
         // default instead of failing the whole config. Self-repair keeps the
         // rest of the user's settings alive.
-        let wrapped = container.decodeLenient([Failable<EmulatorConfig>].self, forKey: .emulators) ?? []
-        emulators = wrapped.compactMap(\.value)
+        let wrapped = container.decodeLenient([Failable<StoredEmulator>].self, forKey: .emulators) ?? []
+        let stored = wrapped.compactMap(\.value)
+        let storedPlatforms = container.decodeLenient([Failable<PlatformConfig>].self, forKey: .platforms)
+        emulators = stored.map { storedPlatforms == nil ? $0.complete : $0.own }
+        platforms = storedPlatforms?.compactMap(\.value).filter { !$0.key.isEmpty } ?? []
         disabledEmulatorIDs = container.decodeLenient([String].self, forKey: .disabledEmulatorIDs) ?? []
         consoleEmulators = container.decodeLenient([String: String].self, forKey: .consoleEmulators) ?? [:]
         // Configs written before the wizard existed have no key: they were
@@ -786,11 +790,16 @@ extension AppConfig {
         mamePortOverrides = container.decodeLenient(MAMEPortOverrides.self, forKey: .mamePortOverrides) ?? MAMEPortOverrides()
         gunCalibration = container.decodeLenient([Int: GunCalibrationConfig].self, forKey: .gunCalibration)
         paths = container.decodeLenient(AppPaths.self, forKey: .paths) ?? .defaultPaths()
+        // Written before platforms existed, or since by a Mamer that does
+        // not know them: the emulators hold the folders.
+        if storedPlatforms == nil { adoptFolders() }
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(emulators, forKey: .emulators)
+        let stored = zip(emulators, emulatorsWithPlatformFolders).map { StoredEmulator(own: $0, complete: $1) }
+        try container.encode(stored, forKey: .emulators)
+        try container.encode(platforms, forKey: .platforms)
         try container.encode(disabledEmulatorIDs, forKey: .disabledEmulatorIDs)
         if !consoleEmulators.isEmpty {
             try container.encode(consoleEmulators, forKey: .consoleEmulators)
