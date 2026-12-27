@@ -1,17 +1,22 @@
 import AppKit
 
-/// Opens the pad layout sheet for a console or a game, wherever it was
-/// asked for (Preferences, Get Info).
+/// Makes the controls pane for Preferences and opens it for one game from
+/// Get Info.
 @MainActor
 final class PadLayoutPresenter {
     private let store: PadLayoutStore
     private let finder: PadFinder
+    private let watcher: JoystickWatcher
     /// Executables of the set-up emulators, by `BackendID`.
     private let executables: [String: String]
 
-    init(store: PadLayoutStore, finder: PadFinder = PadFinderImpl(), executables: [String: String]) {
+    init(
+        store: PadLayoutStore, finder: PadFinder = MousePadFinderImpl(), watcher: JoystickWatcher = JoystickWatcherImpl(),
+        executables: [String: String]
+    ) {
         self.store = store
         self.finder = finder
+        self.watcher = watcher
         self.executables = executables
     }
 
@@ -31,38 +36,41 @@ final class PadLayoutPresenter {
     /// One line on how a game's layout relates to its system's.
     func summary(for game: GameDefinition) -> String {
         store.hasChanges(for: .game(id: game.id, consoleKey: game.consoleKey))
-            ? "This game has its own button changes."
+            ? "This game has its own controller changes."
             : "Uses the \(game.consoleTitle) layout from Preferences."
     }
 
-    func editConsole(_ console: ConsoleCatalog.Console, on window: NSWindow) {
-        guard let emulator = PadEmulator.all.first(where: {
-            executables[$0.id] != nil && $0.consoleKeys.contains(console.key)
-        }) else { return }
-        present(.console(key: console.key), title: "\(console.title) controllers", emulator: emulator, on: window)
+    /// The pane for all consoles; nil when no emulator that takes layouts
+    /// is set up.
+    func makeControlsPane() -> ControlsPaneController? {
+        let subjects = consoles.compactMap { console in
+            PadEmulator.all.first { executables[$0.id] != nil && $0.consoleKeys.contains(console.key) }
+                .flatMap { subject(.console(key: console.key), title: console.title, emulator: $0) }
+        }
+        return subjects.isEmpty ? nil : ControlsPaneController(subjects: subjects, store: store)
     }
 
-    func editGame(_ game: GameDefinition, on window: NSWindow, onSave: @escaping () -> Void) {
-        guard let emulator = PadEmulator.emulator(id: game.emulatorID, consoleKey: game.consoleKey) else { return }
-        present(
-            .game(id: game.id, consoleKey: game.consoleKey),
-            title: "Controllers for \(game.displayTitle)",
-            emulator: emulator, on: window, onSave: onSave
-        )
+    func editGame(_ game: GameDefinition, on window: NSWindow, onClose: @escaping () -> Void) {
+        guard let emulator = PadEmulator.emulator(id: game.emulatorID, consoleKey: game.consoleKey),
+              let subject = subject(
+                  .game(id: game.id, consoleKey: game.consoleKey), title: game.displayTitle, emulator: emulator
+              ) else { return }
+        let pane = ControlsPaneController(subjects: [subject], store: store)
+        window.beginSheet(NSWindow(contentViewController: GameControlsSheetController(pane: pane, onClose: onClose)))
     }
 
-    private func present(
-        _ scope: PadLayoutScope, title: String, emulator: PadEmulator, on window: NSWindow, onSave: @escaping () -> Void = {}
-    ) {
-        guard let model = ConsoleControllerCatalog.controller(forConsoleKey: scope.consoleKey),
-              let executable = executables[emulator.id] else { return }
-        let finder = finder
-        let sheet = PadLayoutSheetController(
-            subject: .init(scope: scope, title: title, playerCount: emulator.playerCount, consoleModel: model),
-            store: store,
+    private func subject(_ scope: PadLayoutScope, title: String, emulator: PadEmulator) -> ControlsPaneController.Subject? {
+        guard let executable = executables[emulator.id] else { return nil }
+        let finder = finder, watcher = watcher
+        return ControlsPaneController.Subject(
+            scope: scope, title: title, playerCount: emulator.playerCount,
             listPads: { await Task.detached { finder.pads(seenBy: emulator, executable: executable) }.value },
-            onSave: onSave
+            takes: { emulator.takes($0, asController: $1) },
+            takesLayouts: { emulator.takesLayouts(for: $0) },
+            watchJoysticks: { watcher.readings(seenBy: emulator, executable: executable) },
+            realControllers: emulator.realControllers,
+            pairingHelp: emulator.pairingHelp,
+            multitap: emulator.multitaps[scope.consoleKey]
         )
-        window.beginSheet(NSWindow(contentViewController: sheet))
     }
 }

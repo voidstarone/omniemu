@@ -21,8 +21,15 @@ final class RetroArchProvider: EmulatorProvider {
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
         databaseStore: RetroArchDatabaseStore? = nil,
-        resuming: GameResuming? = nil
+        resuming: GameResuming? = nil,
+        paths: AppPaths = .defaultPaths(),
+        padLayouts: PadLaunchLayouts? = nil
     ) {
+        let padConfig = RetroArchPadConfig(
+            settingsFile: RetroArchPadConfig.settingsFile(arguments: config.extraArgs),
+            launchDirectory: paths.supportDirectory.appendingPathComponent("retroarch-launch", isDirectory: true),
+            fileSystem: fs
+        )
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
         self.fs = fs
@@ -38,8 +45,16 @@ final class RetroArchProvider: EmulatorProvider {
                     args += ["-L", core]
                 }
                 args += [game.mediaURL.path]
-                return args
+                // The guns bring their own setup.
+                guard let padLayouts, !(lightGuns && game.isLightGun),
+                      let emulator = PadEmulator.emulator(id: BackendID.retroArch, consoleKey: game.consoleKey) else {
+                    return args
+                }
+                let players = padLayouts.players(for: game, emulator: emulator, executable: config.executable)
+                return padConfig.installForLaunch(of: game, players: players, arguments: args,
+                                                  multitap: padLayouts.multitap(for: game, emulator: emulator, players: players))
             },
+            cleanup: { padConfig.restoreSettings() },
             resuming: resuming
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)

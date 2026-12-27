@@ -8,6 +8,9 @@ import Foundation
 ///
 /// Two pads of one kind still come in either order; nothing PCSX2 offers
 /// tells them apart.
+///
+/// Wheels, joysticks and Wii Remotes also turn up at once, so a player's wheel takes the
+/// place of the early kind: every gamepad is made to wait.
 struct PCSX2PadOrder: Equatable {
     /// The players with the number each pad will get.
     let players: [PlayerPad]
@@ -19,6 +22,14 @@ struct PCSX2PadOrder: Equatable {
     ]
 
     init(players: [PlayerPad]) {
+        let wheels = players.filter { !$0.pad.isGamepad || $0.pad.isWiiRemote }
+        guard wheels.isEmpty else {
+            let arrival = wheels.sorted { $0.index < $1.index }
+                + players.filter { $0.pad.isGamepad && !$0.pad.isWiiRemote }.sorted { $0.index < $1.index }
+            self.players = Self.number(players, by: arrival)
+            hints = Self.driverHints.reduce(into: [:]) { $0[$1.value] = "0" }
+            return
+        }
         let early = players.map(\.pad.reference.family).first { Self.driverHints[$0] != nil }
         guard let early else {
             self.players = players
@@ -28,12 +39,16 @@ struct PCSX2PadOrder: Equatable {
         // Stable: pads of one kind keep the order they were listed in.
         let arrival = players.filter { $0.pad.reference.family == early }.sorted { $0.index < $1.index }
             + players.filter { $0.pad.reference.family != early }.sorted { $0.index < $1.index }
-        self.players = players.map { player in
+        self.players = Self.number(players, by: arrival)
+        hints = Self.driverHints.filter { $0.key != early }.reduce(into: [:]) { $0[$1.value] = "0" }
+    }
+
+    private static func number(_ players: [PlayerPad], by arrival: [PlayerPad]) -> [PlayerPad] {
+        players.map { player in
             var numbered = player
             numbered.index = arrival.firstIndex { $0.player == player.player } ?? player.index
             return numbered
         }
-        hints = Self.driverHints.filter { $0.key != early }.reduce(into: [:]) { $0[$1.value] = "0" }
     }
 }
 
@@ -47,7 +62,8 @@ struct PCSX2PadConfigWriter {
     static let section = SDLPadSection(
         inputNames: SDLPadSection.dualShockInputNames,
         faceNames: ["FaceSouth", "FaceEast", "FaceWest", "FaceNorth"],
-        padTypes: ["DualShock2"]
+        padTypes: ["DualShock2"],
+        joystickPrefix: "Joy"
     )
 
     /// PCSX2's data folder, the parent of `inis`.
@@ -70,13 +86,17 @@ struct PCSX2PadConfigWriter {
     /// Writes both files and returns the arguments that use them; empty
     /// when no player has a pad or the files cannot be written, so the
     /// game starts with the user's own setup.
-    func installForLaunch(serial: String?, players: [PlayerPad]) -> [String] {
+    func installForLaunch(
+        serial: String?, players: [PlayerPad], multitap: MultitapState = .usersOwn
+    ) -> [String] {
         guard !players.isEmpty,
               let settings = reader.read(root.appendingPathComponent("inis/PCSX2.ini")).text else { return [] }
         do {
-            try write(Self.profile(players: players, globalSettings: settings), to: profileURL)
-            let game = EmulatorSetting(section: "EmuCore", key: "InputProfileName", value: Self.profileName)
-            try write(game.applied(to: gameSettings(serial: serial)), to: gameConfigURL)
+            try write(Self.profile(players: players, globalSettings: settings, multitap: multitap), to: profileURL)
+            // PCSX2 reads multitaps with the game's settings, not the profile.
+            let game = [EmulatorSetting(section: "EmuCore", key: "InputProfileName", value: Self.profileName)]
+                + Self.multitapSettings(multitap, players: players)
+            try write(game.reduce(gameSettings(serial: serial)) { $1.applied(to: $0) }, to: gameConfigURL)
         } catch {
             NSLog("Mamer PCSX2: failed to write pad layouts: %@", error.localizedDescription)
             return []
@@ -102,16 +122,35 @@ struct PCSX2PadConfigWriter {
     }
 
     /// An input profile replaces every pad and USB binding, so the ones
-    /// that do not change (light guns included) are copied over.
-    static func profile(players: [PlayerPad], globalSettings: String) -> String {
+    /// that do not change (light guns included) are copied over. A wheel
+    /// takes the place of the player's gun; the pad playing it goes quiet
+    /// as a DualShock, or every pedal would also press L2 or R2.
+    static func profile(
+        players: [PlayerPad], globalSettings: String, multitap: MultitapState = .usersOwn
+    ) -> String {
         let kept = ["Pad"] + (1...8).map { "Pad\($0)" } + (1...2).map { "USB\($0)" }
-        return kept.reduce("") { text, name in
+        let profile = kept.reduce("") { text, name in
             let base = INISectionEditor.body(ofSection: name, in: globalSettings)
-            let player = players.first { name == "Pad\($0.player)" }
-            guard let body = player.map({ section.body(for: $0, device: "SDL-\($0.index)", base: base ?? []) }) ?? base else {
-                return text
+            var body = base
+            if let player = players.first(where: { PlayStationMultitap.pad(forPlayer: $0.player, multitap).map { "Pad\($0)" } == name }) {
+                let quiet = PCSX2Wheel.wheel(forController: player.controllerKey) == nil ? player : player.silenced
+                body = section.body(for: quiet, device: "SDL-\(player.index)", base: base ?? [])
+            } else if let player = players.first(where: { name == "USB\($0.player)" }),
+                      let wheel = PCSX2Wheel.wheel(forController: player.controllerKey) {
+                body = wheel.body(for: player, device: "SDL-\(player.index)")
             }
+            guard let body else { return text }
             return INISectionEditor.replacingSection(name, body: body, in: text)
+        }
+        return multitapSettings(multitap, players: players).reduce(profile) { $1.applied(to: $0) }
+    }
+
+    /// Empty to keep the user's own.
+    private static func multitapSettings(_ state: MultitapState, players: [PlayerPad]) -> [EmulatorSetting] {
+        guard state != .usersOwn else { return [] }
+        let isPlugged = state == .plugged
+        return [isPlugged, isPlugged && PlayStationMultitap.needsSecond(players)].enumerated().map {
+            EmulatorSetting(section: "Pad", key: "MultitapPort\($0 + 1)", value: "\($1)")
         }
     }
 }

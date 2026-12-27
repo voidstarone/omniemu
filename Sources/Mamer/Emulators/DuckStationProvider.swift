@@ -44,6 +44,11 @@ final class DuckStationProvider: EmulatorProvider {
             DuckStationGunType(supportedControllers: gameDB.controllers(serial: serial))
         }, pads: { game in
             padLayouts?.players(for: game, emulator: .duckStation, executable: config.executable) ?? []
+        }, multitap: { game, players in
+            padLayouts?.multitap(
+                for: game, emulator: .duckStation, players: players,
+                isSupported: game.serial.flatMap { gameDB.supportsMultitap(serial: $0) }
+            ) ?? .usersOwn
         })
         self.launcher = ProcessGameLauncher(
             executable: config.executable,

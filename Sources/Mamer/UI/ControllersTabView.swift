@@ -7,7 +7,7 @@ protocol ControllersTabViewDelegate: AnyObject {
     func controllersTabMarkDirty()
 }
 
-/// Controllers tab: the global MAME controls, applied to every MAME game
+/// Light Guns & MAME tab: the global MAME controls, applied to every MAME game
 /// through the ctrlr file's default system. Assigns each player slot to a
 /// MAME lightgun device (GUNCODE_<n>), edits the global port overrides,
 /// lists the games that override controls in Get Info, identifies the
@@ -51,12 +51,6 @@ final class ControllersTabView: NSView {
     private var selectedBackend = BackendID.mame
     /// Global MAME port overrides (the ctrlr file's default system).
     private let portEditor = MAMEPortOverridesEditorView()
-    private let rebindPadButton = NSButton()
-    private let padConsolePopup = NSPopUpButton()
-    /// Opens the pad layout editor; nil before the library services exist.
-    var padLayouts: PadLayoutPresenter? {
-        didSet { reloadPadConsoles() }
-    }
     /// 3D gun above the Reaper control rows; built the first time the
     /// panel opens, because loading the model takes a moment.
     private var reaperModelView: ControllerModelView?
@@ -154,7 +148,6 @@ final class ControllersTabView: NSView {
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        addPadLayoutSection(to: stack)
         PrefsLayout.addFullWidth(secondaryNote("These are the global MAME controls: Mamer writes them to the default system of its ctrlr file (ctrlr/mamer.cfg), so they apply to every MAME game it launches with that file. A game can override devices and ports in its Get Info window (Controls section); anything it does not override uses these settings."), to: stack)
 
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light gun mapping"), to: stack)
@@ -330,33 +323,6 @@ final class ControllersTabView: NSView {
     /// Empty when the popup reads "Unassigned"; otherwise the JOYCODE number.
     private static func stickDevice(of popup: NSPopUpButton) -> String {
         popup.indexOfSelectedItem == 0 ? "" : String(popupRange.lowerBound + popup.indexOfSelectedItem - 1)
-    }
-
-    // MARK: - Gamepad layouts
-
-    /// Layouts are saved by their own sheet at once, not with this
-    /// window's settings.
-    private func addPadLayoutSection(to stack: NSStackView) {
-        padConsolePopup.setAccessibilityLabel("Console")
-        PrefsLayout.configureButton(rebindPadButton, title: "Edit Buttons…", target: self, action: #selector(rebindPadClicked(_:)))
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Gamepads"), to: stack)
-        PrefsLayout.addFullWidth(secondaryNote("Choose the pad each player uses and what its buttons do on each system. A game can have its own changes in its Get Info window. Emulators whose games you play without choosing a pad here keep their own settings."), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("System", controls: [padConsolePopup, rebindPadButton]), to: stack)
-        PrefsLayout.addFullWidth(Self.separator(), to: stack)
-        reloadPadConsoles()
-    }
-
-    private func reloadPadConsoles() {
-        padConsolePopup.removeAllItems()
-        padConsolePopup.addItems(withTitles: padLayouts?.consoles.map(\.title) ?? [])
-        rebindPadButton.isEnabled = padConsolePopup.numberOfItems > 0
-    }
-
-    @objc private func rebindPadClicked(_ sender: NSButton) {
-        guard let window, let padLayouts else { return }
-        let consoles = padLayouts.consoles
-        guard consoles.indices.contains(padConsolePopup.indexOfSelectedItem) else { return }
-        padLayouts.editConsole(consoles[padConsolePopup.indexOfSelectedItem], on: window)
     }
 
     // MARK: - Per-game overrides

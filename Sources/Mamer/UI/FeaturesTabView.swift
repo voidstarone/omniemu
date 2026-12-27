@@ -98,7 +98,7 @@ final class FeaturesTabView: NSView {
         calibrateAimNote.textColor = .secondaryLabelColor
         calibrateAimNote.translatesAutoresizingMaskIntoConstraints = false
 
-        let joyNote = NSTextField(wrappingLabelWithString: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working. Light gun mapping lives in the Controllers tab.")
+        let joyNote = NSTextField(wrappingLabelWithString: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working. Light gun mapping lives in the Light Guns & MAME tab.")
         joyNote.font = .systemFont(ofSize: 11)
         joyNote.textColor = .secondaryLabelColor
         joyNote.translatesAutoresizingMaskIntoConstraints = false

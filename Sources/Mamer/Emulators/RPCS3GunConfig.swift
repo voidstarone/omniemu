@@ -209,6 +209,18 @@ enum YAMLSectionEditor {
         return replacingSection(name, body: body + values.map { "  \($0.key): \($0.value)" }, in: text)
     }
 
+    /// `text` with the top-level entry `key: value` set.
+    static func settingTopLevel(_ key: String, to value: String, in text: String) -> String {
+        var lines = splitLines(text)
+        let line = "\(key): \(value)"
+        if let index = lines.firstIndex(where: { $0.hasPrefix("\(key):") }) {
+            lines[index] = line
+        } else {
+            lines.append(line)
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     private static func splitLines(_ text: String) -> [String] {
         var lines = text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
         while lines.last?.isEmpty == true { lines.removeLast() }

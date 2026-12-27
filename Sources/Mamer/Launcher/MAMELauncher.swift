@@ -63,6 +63,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
         romPath: [String] = [],
         prepareForLaunch: ((GameDefinition) -> Void)? = nil,
         ctrlrApplicable: @escaping (GameDefinition) -> Bool = { _ in false },
+        padArguments: @escaping () -> [String] = { [] },
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
         resuming: GameResuming? = nil,
         suspendScripting: MAMESuspendScripting? = nil,
@@ -105,7 +106,9 @@ final class MAMELauncher: CoinAcceptingLauncher {
                     lightGuns: lightGuns,
                     shimRomPath: shimState.activeShimDir,
                     romPath: paths,
-                    extraArgs: args,
+                    // First, so that the user's own settings win. Guns
+                    // move the pointer, which must not play along.
+                    extraArgs: padArguments().filter { !lightGuns || $0 != MAMEPadPorts.mouseOption } + args,
                     lightgunExtraArgs: lightArgs,
                     ctrlrApplicable: ctrlr,
                     sessionScriptPath: shimState.sessionScript?.path
@@ -119,7 +122,8 @@ final class MAMELauncher: CoinAcceptingLauncher {
                 MAMELauncher.cleanupLaunchFiles(shimState, fileSystem: fs)
             },
             resuming: resuming,
-            processLauncher: processLauncher
+            processLauncher: processLauncher,
+            environmentDecorators: [ProcessGameLauncher.gunControllerDecorator, { SDLWiiRemote.environment(base: $0) }]
         )
     }
 

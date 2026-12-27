@@ -30,6 +30,7 @@ final class PCSX2Provider: EmulatorProvider {
     /// environment built right after.
     private final class LaunchPads {
         var order = PCSX2PadOrder(players: [])
+        var multitap = MultitapState.usersOwn
     }
 
     init(
@@ -59,7 +60,8 @@ final class PCSX2Provider: EmulatorProvider {
                     + (lightGuns ? config.lightgunExtraArgs : [])
                     + padConfigWriter.installForLaunch(
                         serial: game.serial,
-                        players: launchPads.order.players
+                        players: launchPads.order.players,
+                        multitap: launchPads.multitap
                     )
                     + [Self.launchImage(for: game.mediaURL, fs: fs).path]
             },
@@ -68,9 +70,9 @@ final class PCSX2Provider: EmulatorProvider {
                     .merging(launchPads.order.hints) { _, hint in hint }
             },
             prepareForLaunch: { game, _ in
-                launchPads.order = PCSX2PadOrder(
-                    players: padLayouts?.players(for: game, emulator: .pcsx2, executable: config.executable) ?? []
-                )
+                let players = padLayouts?.players(for: game, emulator: .pcsx2, executable: config.executable) ?? []
+                launchPads.multitap = padLayouts?.multitap(for: game, emulator: .pcsx2, players: players) ?? .usersOwn
+                launchPads.order = PCSX2PadOrder(players: PCSX2Wheel.players(players, for: game))
                 // PCSX2 reads its USB ports and controller DB at startup;
                 // both must be current before spawn.
                 gunConfigWriter.install()

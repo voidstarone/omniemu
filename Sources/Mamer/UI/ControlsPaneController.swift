@@ -1,0 +1,709 @@
+import AppKit
+import GameController
+
+/// Sets which pad each player uses and what its buttons do, laid out and
+/// working like OpenEmu's controls preferences (see OpenEmu-LICENSE.txt):
+/// the console's controller on the left; system, player, inputs and pad on
+/// the right. Choose an input on the controller or in the list, press a
+/// button on the pad, and the next input is chosen. Edits are saved as
+/// they are made.
+@MainActor
+final class ControlsPaneController: NSViewController {
+    /// Something whose controls can be set: a console, or one game.
+    struct Subject {
+        let scope: PadLayoutScope
+        let title: String
+        let playerCount: Int
+        /// The pads its emulator would see.
+        let listPads: @Sendable () async -> [ConnectedPad]
+        /// Whether a device can stand in for a console controller.
+        var takes: @Sendable (PadReference, String) -> Bool = { pad, _ in pad.isGamepad }
+        /// Whether what a device's inputs do can be changed.
+        var takesLayouts: @Sendable (PadReference) -> Bool = { _ in true }
+        /// What wheels and joysticks do, numbered as its emulator does.
+        var watchJoysticks: @Sendable () -> AsyncStream<[JoystickReading]> = { AsyncStream { $0.finish() } }
+        /// Real controllers its emulator reads by itself, by the console
+        /// controller they are.
+        var realControllers: [String: RealController] = [:]
+        var pairingHelp: PairingHelp?
+        /// Nil when more than two players need no multitap.
+        var multitap: MultitapPolicy?
+    }
+
+    private enum DefaultsKey {
+        static let console = "controls.lastConsole"
+        static let player = "controls.lastPlayer"
+    }
+
+    private let subjects: [Subject]
+    private let store: PadLayoutStore
+    private let monitor: PadPressMonitor
+    private let mouse: MouseCapture
+    private let defaults: UserDefaults
+
+    private var subject: Subject
+    private var connected: [PadReference] = []
+    private(set) var player = 1
+    private(set) var selectedInput: ConsoleInput?
+    /// Whether the next press joins what works the input already.
+    private var isAdding = false
+    private var reader = PadPressReader()
+    private var isWatchingWindow = false
+    /// What gamepads and joysticks do comes from two places.
+    private var state = PadState()
+    private var tracker = JoystickPressTracker()
+    private var joystickTask: Task<Void, Never>?
+    private let connections = JoystickConnectionObserver()
+    private var refreshTask: Task<Void, Never>?
+    private var isListening = false
+
+    private let stage = ControllerStageView()
+    private let subjectPopup = NSPopUpButton()
+    private let playerPopup = NSPopUpButton()
+    /// Shown for consoles that came with more than one controller.
+    private let controllerPopup = NSPopUpButton()
+    /// Shown to the players who need one.
+    private let multitapPopup = NSPopUpButton()
+    private let list = ControlsListView()
+    private let padPopup = NSPopUpButton()
+    /// Stands in for the list when there is nothing to set.
+    private let note = NSTextField(wrappingLabelWithString: "")
+    private let scroll = NSScrollView()
+    /// Shown while the player uses the mouse.
+    private let mouseButton = NSButton()
+
+    /// - Parameter subjects: at least one; the popup offers them in order.
+    init(
+        subjects: [Subject],
+        store: PadLayoutStore,
+        monitor: PadPressMonitor = PadPressMonitorImpl(),
+        mouse: MouseCapture? = nil,
+        defaults: UserDefaults = .standard
+    ) {
+        precondition(!subjects.isEmpty)
+        self.subjects = subjects
+        self.store = store
+        self.monitor = monitor
+        self.mouse = mouse ?? MouseCaptureImpl()
+        self.defaults = defaults
+        let last = defaults.string(forKey: DefaultsKey.console)
+        subject = subjects.first { $0.scope.consoleKey == last } ?? subjects[0]
+        super.init(nibName: nil, bundle: nil)
+        player = Self.clamp(defaults.integer(forKey: DefaultsKey.player), to: subject)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) not supported")
+    }
+
+    private static func clamp(_ player: Int, to subject: Subject) -> Int {
+        Swift.min(Swift.max(player, 1), subject.playerCount)
+    }
+
+    // MARK: - What is being edited
+
+    private var pad: PadReference? { pad(of: player) }
+
+    private func pad(of player: Int) -> PadReference? {
+        store.pad(forPlayer: player, playing: store.controllerKey(for: subject.scope, player: player))
+    }
+
+    /// The real controller, when it is what the player has.
+    private var realController: RealController? {
+        subject.realControllers[controllerKey].flatMap { $0.reference == pad ? $0 : nil }
+    }
+
+    private var controllerKey: String { store.controllerKey(for: subject.scope, player: player) }
+    private var controllerChoices: [String] {
+        ConsoleControllerCatalog.controllerKeys(forConsoleKey: subject.scope.consoleKey)
+    }
+
+    /// The scope whose layout belongs to the player's console controller.
+    private var layoutScope: PadLayoutScope { subject.scope.playedWith(controllerKey) }
+
+    private var controlList: ControlList {
+        ControlList(inputs: ConsoleInputCatalog.inputs(forConsoleKey: controllerKey))
+    }
+
+    /// Nil while the player has no pad, or none that can be rebound.
+    var editor: PadLayoutEditor? {
+        guard let pad, realController == nil else { return nil }
+        return PadLayoutEditor(
+            inputs: ConsoleInputCatalog.inputs(forConsoleKey: controllerKey),
+            inherited: store.inherited(by: layoutScope, player: player, kind: pad.kind),
+            bindings: store.bindings(for: layoutScope, player: player, kind: pad.kind)
+        )
+    }
+
+    private var takesLayout: Bool { pad.map(subject.takesLayouts) ?? false }
+
+    private func edit(_ change: (inout PadLayoutEditor) -> Void) {
+        guard let pad, takesLayout, var editor else { return }
+        change(&editor)
+        store.setBindings(editor.bindings, for: layoutScope, player: player, kind: pad.kind)
+    }
+
+    // MARK: - View
+
+    override func loadView() {
+        configure(subjectPopup, "System", #selector(subjectChosen(_:)))
+        configure(playerPopup, "Player", #selector(playerChosen(_:)))
+        configure(controllerPopup, "Console controller this player has", #selector(controllerChosen(_:)))
+        configure(multitapPopup, "Whether the console has a multitap", #selector(multitapChosen(_:)))
+        multitapPopup.toolTip = """
+        Players 3 and up need a multitap. It is plugged in only while one of them has a connected pad. Turn it off \
+        for a game that stops answering its controllers.
+        """
+        configure(padPopup, "Pad this player uses", #selector(padChosen(_:)))
+        Self.fill(subjectPopup, with: subjects.map(\.title))
+        subjectPopup.selectItem(at: subjects.firstIndex { $0.scope == subject.scope } ?? 0)
+
+        stage.onSelect = { [weak self] id in self?.select(self?.controlList.inputs.first { $0.id == id }) }
+        list.onClick = { [weak self] in self?.toggle($0) }
+        list.makeMenu = { [weak self] in self?.menu(for: $0) }
+        monitor.onChange = { [weak self] in self?.gamepadsChanged($0) }
+        connections.onChange = { [weak self] in self?.refreshPads() }
+        mouse.onEnd = { [weak self] in self?.mouseEnded($0) }
+        mouseButton.target = self
+        mouseButton.action = #selector(captureMouse(_:))
+        mouseButton.bezelStyle = .rounded
+        mouseButton.controlSize = .small
+
+        let root = ControlsPaneView()
+        root.onEscape = { [weak self] in self?.clearSelected() ?? false }
+        root.onBackgroundClick = { [weak self] in self?.select(nil) }
+        let sidebar = makeSidebar()
+        root.addSubview(stage)
+        root.addSubview(sidebar)
+        NSLayoutConstraint.activate([
+            stage.topAnchor.constraint(equalTo: root.topAnchor),
+            stage.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            stage.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            stage.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            stage.widthAnchor.constraint(greaterThanOrEqualToConstant: 500),
+            stage.heightAnchor.constraint(greaterThanOrEqualToConstant: 330),
+            sidebar.topAnchor.constraint(equalTo: root.topAnchor),
+            sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            sidebar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            sidebar.widthAnchor.constraint(equalToConstant: 260),
+        ])
+        root.frame = NSRect(x: 0, y: 0, width: 760, height: 450)
+        view = root
+        reloadSubject()
+    }
+
+    private func configure(_ popup: NSPopUpButton, _ label: String, _ action: Selector) {
+        popup.target = self
+        popup.action = action
+        popup.setAccessibilityLabel(label)
+        popup.translatesAutoresizingMaskIntoConstraints = false
+        popup.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    /// Fills the menu directly: `addItem(withTitle:)` merges equal titles,
+    /// and two pads of one kind have the same name.
+    private static func fill(_ popup: NSPopUpButton, with titles: [String]) {
+        popup.removeAllItems()
+        for title in titles {
+            popup.menu?.addItem(NSMenuItem(title: title, action: nil, keyEquivalent: ""))
+        }
+    }
+
+    private func makeSidebar() -> NSView {
+        let heading = NSTextField(labelWithString: "Gameplay Buttons")
+        heading.font = .systemFont(ofSize: 11, weight: .semibold)
+        note.font = .systemFont(ofSize: 11)
+        note.textColor = .secondaryLabelColor
+        let content = NSView()
+        for view in [scroll, note] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(view)
+        }
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = list
+        list.autoresizingMask = [.width]
+        let inputLabel = NSTextField(labelWithString: "Input:")
+        inputLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        inputLabel.setContentHuggingPriority(.required, for: .horizontal)
+        let input = NSStackView(views: [inputLabel, padPopup])
+        input.spacing = 6
+
+        let box = NSStackView(views: [
+            playerPopup, controllerPopup, multitapPopup, Self.separator(), heading, content, mouseButton, Self.separator(), input,
+        ])
+        box.orientation = .vertical
+        box.alignment = .leading
+        box.spacing = 8
+        box.edgeInsets = NSEdgeInsets(top: 12, left: 0, bottom: 11, right: 0)
+        box.translatesAutoresizingMaskIntoConstraints = false
+        for view in box.arrangedSubviews {
+            let margin: CGFloat = view === content ? 0 : 14
+            view.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: margin).isActive = true
+            view.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -margin).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: content.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            note.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
+            note.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 14),
+            note.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -14),
+        ])
+        let frame = NSBox()
+        frame.titlePosition = .noTitle
+        frame.contentViewMargins = .zero
+        frame.translatesAutoresizingMaskIntoConstraints = false
+        frame.contentView?.addSubview(box)
+
+        let sidebar = NSVisualEffectView()
+        sidebar.material = .sidebar
+        sidebar.blendingMode = .withinWindow
+        sidebar.translatesAutoresizingMaskIntoConstraints = false
+        let edge = NSBox()
+        edge.boxType = .separator
+        edge.translatesAutoresizingMaskIntoConstraints = false
+        [edge, subjectPopup, frame].forEach(sidebar.addSubview)
+        guard let content = frame.contentView else { return sidebar }
+        NSLayoutConstraint.activate([
+            edge.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            edge.widthAnchor.constraint(equalToConstant: 1),
+            edge.topAnchor.constraint(equalTo: sidebar.topAnchor),
+            edge.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor),
+            subjectPopup.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 14),
+            subjectPopup.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14),
+            subjectPopup.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -14),
+            frame.topAnchor.constraint(equalTo: subjectPopup.bottomAnchor, constant: 14),
+            frame.leadingAnchor.constraint(equalTo: subjectPopup.leadingAnchor),
+            frame.trailingAnchor.constraint(equalTo: subjectPopup.trailingAnchor),
+            frame.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -14),
+            box.topAnchor.constraint(equalTo: content.topAnchor),
+            box.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            box.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            box.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+        ])
+        return sidebar
+    }
+
+    private static func separator() -> NSBox {
+        let separator = NSBox()
+        separator.boxType = .separator
+        return separator
+    }
+
+    // MARK: - Listening to pads
+
+    /// Pads are read only while the window is the key window, so buttons
+    /// pressed for something else change nothing.
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        guard let window = view.window, !isWatchingWindow else { return }
+        isWatchingWindow = true
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: window)
+        center.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
+        center.addObserver(self, selector: #selector(padsChanged), name: .GCControllerDidConnect, object: nil)
+        center.addObserver(self, selector: #selector(padsChanged), name: .GCControllerDidDisconnect, object: nil)
+        connections.start()
+        if window.isKeyWindow { startListening() }
+        refreshPads()
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        NotificationCenter.default.removeObserver(self)
+        isWatchingWindow = false
+        connections.stop()
+        stopListening()
+    }
+
+    @objc private func windowBecameKey() { startListening() }
+    @objc private func windowResignedKey() { stopListening() }
+    @objc private func padsChanged() { refreshPads() }
+
+    private func startListening() {
+        isListening = true
+        monitor.start()
+        watchJoysticks()
+    }
+
+    /// Follows wheels and joysticks while there are any.
+    private func watchJoysticks() {
+        joystickTask?.cancel()
+        joystickTask = nil
+        joysticksChanged([])
+        guard isListening, connected.contains(where: \.isJoystick) else { return }
+        let changes = subject.watchJoysticks()
+        joystickTask = Task { [weak self] in
+            for await readings in changes {
+                guard let self, !Task.isCancelled else { return }
+                self.joysticksChanged(readings)
+            }
+        }
+    }
+
+    private func gamepadsChanged(_ newState: PadState) {
+        state.pressed = newState.pressed
+        padChanged(state)
+    }
+
+    func joysticksChanged(_ readings: [JoystickReading]) {
+        let held = tracker.update(with: readings)
+        guard held != state.joysticks else { return }
+        state.joysticks = held
+        padChanged(state)
+    }
+
+    private func stopListening() {
+        isListening = false
+        mouse.stop()
+        monitor.stop()
+        joystickTask?.cancel()
+        joystickTask = nil
+        state = PadState()
+        tracker = JoystickPressTracker()
+        reader = PadPressReader()
+        stage.pressedControlIDs = []
+        select(nil)
+    }
+
+    /// Asks which pads are connected; the menu fills in when they are known.
+    private func refreshPads() {
+        let asked = subject
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            // Several devices often change at once.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            let pads = await asked.listPads()
+            guard let self, !Task.isCancelled, self.subject.scope == asked.scope else { return }
+            self.show(connected: pads.filter(\.isPlayable).map(\.reference))
+        }
+    }
+
+    func show(connected pads: [PadReference]) {
+        let joysticks = connected.filter(\.isJoystick)
+        connected = pads
+        updateControllerPopupState()
+        reloadPadPopup()
+        if joysticks != pads.filter(\.isJoystick) { watchJoysticks() }
+    }
+
+    // MARK: - Showing
+
+    private func reloadSubject() {
+        Self.fill(playerPopup, with: (1...subject.playerCount).map { "Player \($0)" })
+        reloadPlayer()
+    }
+
+    private func reloadPlayer() {
+        playerPopup.selectItem(at: player - 1)
+        controllerPopup.isHidden = controllerChoices.count < 2
+        Self.fill(controllerPopup, with: controllerChoices.map {
+            ConsoleControllerCatalog.controller(forConsoleKey: $0)?.displayName ?? $0
+        })
+        controllerPopup.selectItem(at: controllerChoices.firstIndex(of: controllerKey) ?? 0)
+        updateControllerPopupState()
+        reloadMultitapPopup()
+        reloadPadPopup()
+
+        let controls = controlList
+        list.show(controls)
+        let real = realController
+        scroll.isHidden = real != nil
+        note.isHidden = real == nil
+        note.stringValue = real?.note ?? ""
+        stage.inputIDs = real == nil ? controls.inputs.map(\.id) : []
+        ConsoleControllerCatalog.controller(forConsoleKey: controllerKey).map(stage.show)
+        select(selectedInput.flatMap { real == nil && controls.inputs.contains($0) ? $0 : nil }, adding: isAdding)
+    }
+
+    private func reloadMultitapPopup() {
+        multitapPopup.isHidden = subject.multitap == nil || player < 3
+        guard let policy = subject.multitap else { return }
+        let titles: [MultitapChoice: String] = [.automatic: "Automatic", .on: "On", .off: "Off"]
+        Self.fill(multitapPopup, with: policy.choices.map { "Multitap: \(titles[$0] ?? "")" })
+        let choice = store.multitap(for: subject.scope) ?? policy.defaultChoice
+        multitapPopup.selectItem(at: policy.choices.firstIndex(of: choice) ?? 0)
+    }
+
+    @objc private func multitapChosen(_ sender: NSPopUpButton) {
+        guard let choices = subject.multitap?.choices, choices.indices.contains(sender.indexOfSelectedItem) else { return }
+        store.setMultitap(choices[sender.indexOfSelectedItem], for: subject.scope)
+    }
+
+    /// Without a pad the emulator's own settings decide the controller too.
+    /// A wheel may be taken for some controllers only, so it opens the menu
+    /// before it is chosen.
+    private func updateControllerPopupState() {
+        controllerPopup.isEnabled = pad != nil || connected.contains { pad in
+            !pad.isGamepad && controllerChoices.contains { subject.takes(pad, $0) }
+        }
+    }
+
+    /// The menu's pads: connected ones that can be the console controller,
+    /// the real one, plus the chosen one when it is away.
+    private var padChoices: [PadReference] {
+        let usable = connected.filter { subject.takes($0, controllerKey) }
+            + [subject.realControllers[controllerKey]?.reference].compactMap { $0 }
+        guard let pad, !usable.contains(where: { $0.isSamePad(as: pad) }) else { return usable }
+        return usable + [pad]
+    }
+
+    private static let pairingTag = -1
+
+    private func reloadPadPopup() {
+        let choices = padChoices
+        Self.fill(padPopup, with: ["Emulator's own settings"] + choices.map { choice in
+            connected.contains { $0.isSamePad(as: choice) } || choice == subject.realControllers[controllerKey]?.reference ? choice.name : "\(choice.name) (not connected)"
+        })
+        padPopup.menu?.insertItem(.separator(), at: 1)
+        if choices.isEmpty {
+            let none = NSMenuItem(title: "No available controllers", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            padPopup.menu?.addItem(none)
+            padPopup.autoenablesItems = false
+        }
+        if let help = subject.pairingHelp {
+            let item = NSMenuItem(title: help.menuTitle, action: nil, keyEquivalent: "")
+            item.tag = Self.pairingTag
+            padPopup.menu?.addItem(.separator())
+            padPopup.menu?.addItem(item)
+        }
+        for (index, _) in choices.enumerated() { padPopup.item(at: index + 2)?.tag = index + 1 }
+        let index = pad.flatMap { pad in choices.firstIndex { $0.isSamePad(as: pad) } }
+        padPopup.selectItem(withTag: index.map { $0 + 1 } ?? 0)
+    }
+
+    /// Chooses an input on the controller and in the list; the next press
+    /// sets it. Nil stops listening for one.
+    func select(_ input: ConsoleInput?, adding: Bool = false) {
+        selectedInput = input
+        isAdding = adding && input != nil
+        stage.selectedInputID = input?.id
+        refreshList()
+        updateMouseButton()
+        if input != nil { view.window?.makeFirstResponder(view) }
+    }
+
+    /// Moving the mouse to its next target would set the input by accident, so
+    /// it is read only after a click here.
+    private func updateMouseButton() {
+        mouseButton.isHidden = pad?.isMouse != true
+        mouseButton.isEnabled = takesLayout && selectedInput != nil
+        mouseButton.title = !takesLayout ? "Set by the emulator"
+            : selectedInput == nil ? "Choose an input to set" : "Click, then move or press"
+    }
+
+    @objc private func captureMouse(_ sender: NSButton) {
+        guard selectedInput != nil else { return }
+        mouseButton.title = "Move or press the mouse…"
+        mouse.start(in: view.window)
+    }
+
+    private func mouseEnded(_ input: MouseInput?) {
+        updateMouseButton()
+        if let input { take(PadPress(kind: .mouse, input: .mouse(input))) }
+    }
+
+    /// Choosing the chosen input again lets go of it.
+    func toggle(_ input: ConsoleInput) {
+        select(input == selectedInput ? nil : input)
+    }
+
+    private func refreshList() {
+        let editor = editor
+        let kind = pad?.kind
+        list.update(selected: selectedInput) { input in
+            guard let editor, let kind else { return .init() }
+            return .init(
+                text: editor.controls(for: input).map(kind.label).joined(separator: ", "),
+                isChanged: editor.isChanged(input)
+            )
+        }
+    }
+
+    // MARK: - Binding
+
+    private func padChanged(_ state: PadState) {
+        showPressed(state)
+        if let press = reader.read(state) { take(press) }
+    }
+
+    /// Gives the chosen input what was pressed for it.
+    private func take(_ press: PadPress) {
+        guard let input = selectedInput, let owner = claimPlayer(for: press.kind) else { return }
+        if owner != player { choosePlayer(owner, keepingSelection: true) }
+        // The other player's console controller may lack the input.
+        guard selectedInput == input else { return }
+        guard !isAdding else {
+            edit { $0.add(press.input, to: input) }
+            return select(nil)
+        }
+        var assigned: [ConsoleInput] = []
+        edit { assigned = $0.assign(press.input, to: input) }
+        // Moving on by itself would confuse VoiceOver.
+        select(NSWorkspace.shared.isVoiceOverEnabled ? input : controlList.input(after: assigned))
+    }
+
+    /// The player whose pad was pressed. A pad nobody uses goes to the
+    /// shown player if they have none, else to the first without one.
+    /// Presses only tell kinds of pads apart, so the shown player comes
+    /// first when several have the same kind.
+    private func claimPlayer(for kind: PadKind) -> Int? {
+        let players = [player] + (1...subject.playerCount).filter { $0 != player }
+        if let owner = players.first(where: { pad(of: $0)?.kind == kind }) { return owner }
+        guard let free = players.first(where: { pad(of: $0) == nil }),
+              let pressed = connected.first(where: { $0.kind == kind }) else { return nil }
+        let key = store.controllerKey(for: subject.scope, player: free)
+        guard subject.takes(pressed, key) else { return nil }
+        store.setPad(pressed, forPlayer: free, playing: key)
+        reloadPlayer()
+        return free
+    }
+
+    private func showPressed(_ state: PadState) {
+        let pressed = pad.map { state.pressed(on: $0.kind) } ?? []
+        let editor = editor
+        stage.pressedControlIDs = Set(pressed.flatMap { editor?.inputs(workedBy: $0) ?? [] }.map(\.controlID))
+    }
+
+    /// False when there is nothing to clear.
+    private func clearSelected() -> Bool {
+        guard let selectedInput else { return false }
+        edit { $0.clear(selectedInput) }
+        refreshList()
+        return true
+    }
+
+    /// Goes back to the defaults, or for a game to its system's layout
+    /// and controller.
+    func restore() {
+        edit { $0.restore() }
+        if case .game = subject.scope {
+            store.setControllerKey(
+                store.inheritedControllerKey(by: subject.scope, player: player), for: subject.scope, player: player
+            )
+            edit { $0.restore() }
+        }
+        selectedInput = nil
+        reloadPlayer()
+    }
+
+    // MARK: - Choices
+
+    func choose(_ reference: PadReference?) {
+        store.setPad(reference, forPlayer: player, playing: controllerKey)
+        reloadPlayer()
+    }
+
+    func chooseController(_ key: String) {
+        store.setControllerKey(key, for: subject.scope, player: player)
+        reloadPlayer()
+    }
+
+    func choosePlayer(_ newPlayer: Int, keepingSelection: Bool = false) {
+        player = Self.clamp(newPlayer, to: subject)
+        defaults.set(player, forKey: DefaultsKey.player)
+        if !keepingSelection { selectedInput = nil }
+        reloadPlayer()
+    }
+
+    @objc private func subjectChosen(_ sender: NSPopUpButton) {
+        guard subjects.indices.contains(sender.indexOfSelectedItem) else { return }
+        subject = subjects[sender.indexOfSelectedItem]
+        defaults.set(subject.scope.consoleKey, forKey: DefaultsKey.console)
+        player = Self.clamp(player, to: subject)
+        selectedInput = nil
+        reloadSubject()
+        refreshPads()
+    }
+
+    @objc private func playerChosen(_ sender: NSPopUpButton) {
+        choosePlayer(sender.indexOfSelectedItem + 1)
+    }
+
+    @objc private func controllerChosen(_ sender: NSPopUpButton) {
+        guard controllerChoices.indices.contains(sender.indexOfSelectedItem) else { return }
+        chooseController(controllerChoices[sender.indexOfSelectedItem])
+    }
+
+    @objc private func padChosen(_ sender: NSPopUpButton) {
+        if sender.selectedTag() == Self.pairingTag {
+            reloadPadPopup()
+            showPairingHelp()
+            return
+        }
+        let index = sender.selectedTag() - 1
+        choose(padChoices.indices.contains(index) ? padChoices[index] : nil)
+    }
+
+    private func showPairingHelp() {
+        guard let help = subject.pairingHelp, let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = help.title
+        alert.informativeText = help.steps
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: help.linkTitle)
+        alert.beginSheetModal(for: window) { response in
+            if response == .alertSecondButtonReturn { NSWorkspace.shared.open(help.link) }
+        }
+    }
+
+    // MARK: - Context menu
+
+    private func menu(for input: ConsoleInput) -> NSMenu? {
+        guard editor != nil, takesLayout else { return nil }
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = input
+            menu.addItem(item)
+        }
+        add("Add Another Button", #selector(addAnother(_:)))
+        add("Clear", #selector(clearFromMenu(_:)))
+        menu.addItem(.separator())
+        if case .game = subject.scope {
+            add("Use System Layout", #selector(restoreFromMenu(_:)))
+        } else {
+            add("Restore All Defaults", #selector(restoreFromMenu(_:)))
+        }
+        return menu
+    }
+
+    @objc private func addAnother(_ sender: NSMenuItem) {
+        select(sender.representedObject as? ConsoleInput, adding: true)
+    }
+
+    @objc private func clearFromMenu(_ sender: NSMenuItem) {
+        guard let input = sender.representedObject as? ConsoleInput else { return }
+        edit { $0.clear(input) }
+        refreshList()
+    }
+
+    @objc private func restoreFromMenu(_ sender: NSMenuItem) { restore() }
+}
+
+/// Takes the pane's Esc key and the clicks nothing else wants.
+@MainActor
+private final class ControlsPaneView: NSView {
+    /// Returns whether the key was used.
+    var onEscape: (() -> Bool)?
+    var onBackgroundClick: (() -> Void)?
+
+    private static let escape: UInt16 = 53
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == Self.escape, onEscape?() == true { return }
+        super.keyDown(with: event)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onBackgroundClick?()
+    }
+}

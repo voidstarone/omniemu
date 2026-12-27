@@ -157,7 +157,9 @@ enum EmulatorProviderFactory {
         }, configuredConsoles: { _, _ in [RPCS3Provider.console] },
         imports: MediaImportRule(extensions: ["iso"], folders: true, installExtensions: ["pkg"])),
         BackendID.retroArch: BackendBehavior(makeProvider: { config, deps in
-            RetroArchProvider(config: config, resuming: deps.resuming)
+            RetroArchProvider(
+                config: config, resuming: deps.resuming, paths: deps.paths, padLayouts: deps.padLayouts
+            )
         }, configuredConsoles: { _, _ in [] }),
         BackendID.dosboxStaging: BackendBehavior(makeProvider: { config, deps in
             DOSBoxStagingProvider(
@@ -170,7 +172,11 @@ enum EmulatorProviderFactory {
         }, configuredConsoles: { _, _ in [DOSBoxStagingProvider.console] },
         imports: MediaImportRule(extensions: DOSBoxStagingProvider.archiveExtensions, folders: true)),
         BackendID.dolphin: BackendBehavior(makeProvider: { config, deps in
-            DolphinProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.dolphin))
+            DolphinProvider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.dolphin),
+                padLayouts: deps.padLayouts
+            )
         }, configuredConsoles: { _, _ in [DolphinProvider.gameCube, DolphinProvider.wii] },
         imports: MediaImportRule(extensions: DolphinProvider.discExtensions)),
     ]

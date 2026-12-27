@@ -11,6 +11,23 @@ enum PadLayoutScope: Equatable, Sendable {
         case .console(let key), .game(_, let key): return key
         }
     }
+
+    /// The same scope for one of its console's controllers.
+    func playedWith(_ controllerKey: String) -> PadLayoutScope {
+        switch self {
+        case .console: return .console(key: controllerKey)
+        case .game(let id, _): return .game(id: id, consoleKey: controllerKey)
+        }
+    }
+
+    /// What the scope is saved under. The usual controller's layouts go by
+    /// the game's own id.
+    fileprivate var id: String {
+        switch self {
+        case .console(let key): return key
+        case .game(let id, let key): return ConsoleControllerCatalog.isAlternative(key) ? "\(id)/\(key)" : id
+        }
+    }
 }
 
 /// Remembers which pad each player uses and how every kind of pad is laid
@@ -21,10 +38,20 @@ final class PadLayoutStore {
     private struct Stored: Codable, Equatable {
         /// Keyed by player number.
         var pads: [String: PadReference] = [:]
-        /// Console key, then player, then pad family.
+        /// Console key, then player, then kind of pad (`PadKind.layoutKey`).
         var consoles: [String: [String: [String: PadBindings]]] = [:]
-        /// Game id, then player, then pad family.
+        /// Game id, then player, then kind of pad (`PadKind.layoutKey`).
         var games: [String: [String: [String: PadBindings]]] = [:]
+        /// Console key or game id, then player: the console controller
+        /// they play with, where it is not the inherited one. Optional
+        /// because files written before it existed lack it.
+        var controllers: [String: [String: String]]?
+        /// Console controller, then player: a wheel, other joystick or
+        /// mouse that stands in for that controller only. Optional like `controllers`.
+        var joysticks: [String: [String: PadReference]]?
+        /// Console key or game id: whether its multitap is used, where that
+        /// is not inherited. Optional like `controllers`.
+        var multitaps: [String: MultitapChoice]?
     }
 
     private let file: JSONFileStore<Stored>
@@ -41,13 +68,19 @@ final class PadLayoutStore {
 
     // MARK: - Pads
 
-    /// The pad a player chose; nil leaves the player to the emulator's
+    /// The gamepad a player chose; nil leaves the player to the emulator's
     /// own settings.
     func pad(forPlayer player: Int) -> PadReference? {
         stored.pads[String(player)]
     }
 
-    var hasPads: Bool { !stored.pads.isEmpty }
+    /// The device a player uses for one console controller: the other device
+    /// chosen for it, else their gamepad.
+    func pad(forPlayer player: Int, playing controllerKey: String) -> PadReference? {
+        stored.joysticks?[controllerKey]?[String(player)] ?? pad(forPlayer: player)
+    }
+
+    var hasPads: Bool { !stored.pads.isEmpty || stored.joysticks != nil }
 
     /// A pad belongs to one player: choosing it takes it from any other.
     /// Pads without a serial number cannot be told apart, so two players
@@ -60,51 +93,123 @@ final class PadLayoutStore {
         file.save(stored)
     }
 
+    /// Chooses the device for one console controller. A gamepad does for
+    /// all of them; a wheel or the mouse only for this one, so the player
+    /// keeps their gamepad for other games.
+    func setPad(_ pad: PadReference?, forPlayer player: Int, playing controllerKey: String) {
+        let joystick = pad.flatMap { $0.isGamepad ? nil : $0 }
+        var joysticks = stored.joysticks ?? [:]
+        if let joystick, joystick.serial != nil {
+            joysticks[controllerKey] = joysticks[controllerKey]?.filter { !$0.value.isSamePad(as: joystick) }
+        }
+        joysticks[controllerKey, default: [:]][String(player)] = joystick
+        joysticks = joysticks.filter { !$0.value.isEmpty }
+        stored.joysticks = joysticks.isEmpty ? nil : joysticks
+        if joystick == nil {
+            setPad(pad, forPlayer: player)
+        } else {
+            file.save(stored)
+        }
+    }
+
+    // MARK: - Console controllers
+
+    /// Which of the console's controllers a player plays with: the usual
+    /// one, unless the system or the game says otherwise.
+    func controllerKey(for scope: PadLayoutScope, player: Int) -> String {
+        let own = stored.controllers?[scope.id]?[String(player)]
+        let known = ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey)
+        return own.flatMap { known.contains($0) ? $0 : nil } ?? inheritedControllerKey(by: scope, player: player)
+    }
+
+    func inheritedControllerKey(by scope: PadLayoutScope, player: Int) -> String {
+        switch scope {
+        case .console(let key): return key
+        case .game(_, let key): return controllerKey(for: .console(key: key), player: player)
+        }
+    }
+
+    func setControllerKey(_ key: String, for scope: PadLayoutScope, player: Int) {
+        let own = key == inheritedControllerKey(by: scope, player: player) ? nil : key
+        guard own != stored.controllers?[scope.id]?[String(player)] else { return }
+        var controllers = stored.controllers ?? [:]
+        controllers[scope.id, default: [:]][String(player)] = own
+        controllers = controllers.filter { !$0.value.isEmpty }
+        stored.controllers = controllers.isEmpty ? nil : controllers
+        file.save(stored)
+    }
+
+    // MARK: - Multitaps
+
+    /// The choice in force; nil when neither the game nor the system has one.
+    func multitap(for scope: PadLayoutScope) -> MultitapChoice? {
+        stored.multitaps?[scope.id] ?? inheritedMultitap(by: scope)
+    }
+
+    private func inheritedMultitap(by scope: PadLayoutScope) -> MultitapChoice? {
+        switch scope {
+        case .console: return nil
+        case .game(_, let key): return multitap(for: .console(key: key))
+        }
+    }
+
+    func setMultitap(_ choice: MultitapChoice, for scope: PadLayoutScope) {
+        var multitaps = stored.multitaps ?? [:]
+        multitaps[scope.id] = choice == inheritedMultitap(by: scope) ? nil : choice
+        stored.multitaps = multitaps.isEmpty ? nil : multitaps
+        file.save(stored)
+    }
+
     // MARK: - Layouts
+    // Each console controller has a layout of its own: pass the scope's
+    // `playedWith` the controller.
 
     /// The full layout in force: defaults, then system, then game.
-    func bindings(for scope: PadLayoutScope, player: Int, family: PadFamily) -> PadBindings {
-        inherited(by: scope, player: player, family: family)
-            .merging(changes(for: scope, player: player, family: family)) { _, own in own }
+    func bindings(for scope: PadLayoutScope, player: Int, kind: PadKind) -> PadBindings {
+        inherited(by: scope, player: player, kind: kind)
+            .merging(changes(for: scope, player: player, kind: kind)) { _, own in own }
     }
 
     /// The layout `scope` starts from before its own changes.
-    func inherited(by scope: PadLayoutScope, player: Int, family: PadFamily) -> PadBindings {
+    func inherited(by scope: PadLayoutScope, player: Int, kind: PadKind) -> PadBindings {
         switch scope {
         case .console(let key):
-            return ConsoleInputCatalog.defaultBindings(forConsoleKey: key)
+            return ConsoleInputCatalog.defaultBindings(forConsoleKey: key, kind: kind)
         case .game(_, let key):
-            return bindings(for: .console(key: key), player: player, family: family)
+            return bindings(for: .console(key: key), player: player, kind: kind)
         }
     }
 
     /// Whether `scope` changes anything of its own for any player.
     func hasChanges(for scope: PadLayoutScope) -> Bool {
-        layouts(for: scope).values.contains { !$0.isEmpty }
+        stored.controllers?[scope.id] != nil || stored.multitaps?[scope.id] != nil
+            || ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey).contains {
+                !layouts(for: scope.playedWith($0)).isEmpty
+            }
     }
 
     /// Saves a full layout as its differences from the inherited one.
-    func setBindings(_ bindings: PadBindings, for scope: PadLayoutScope, player: Int, family: PadFamily) {
-        let inherited = inherited(by: scope, player: player, family: family)
+    func setBindings(_ bindings: PadBindings, for scope: PadLayoutScope, player: Int, kind: PadKind) {
+        let inherited = inherited(by: scope, player: player, kind: kind)
         let changes = bindings.filter { $0.value != inherited[$0.key] }
         var layouts = layouts(for: scope)
-        layouts[String(player), default: [:]][family.rawValue] = changes.isEmpty ? nil : changes
+        layouts[String(player), default: [:]][kind.layoutKey] = changes.isEmpty ? nil : changes
         layouts = layouts.filter { !$0.value.isEmpty }
         switch scope {
         case .console(let key): stored.consoles[key] = layouts.isEmpty ? nil : layouts
-        case .game(let id, _): stored.games[id] = layouts.isEmpty ? nil : layouts
+        case .game: stored.games[scope.id] = layouts.isEmpty ? nil : layouts
         }
         file.save(stored)
     }
 
-    private func changes(for scope: PadLayoutScope, player: Int, family: PadFamily) -> PadBindings {
-        layouts(for: scope)[String(player)]?[family.rawValue] ?? [:]
+    private func changes(for scope: PadLayoutScope, player: Int, kind: PadKind) -> PadBindings {
+        layouts(for: scope)[String(player)]?[kind.layoutKey] ?? [:]
     }
 
     private func layouts(for scope: PadLayoutScope) -> [String: [String: PadBindings]] {
         switch scope {
         case .console(let key): return stored.consoles[key] ?? [:]
-        case .game(let id, _): return stored.games[id] ?? [:]
+        case .game: return stored.games[scope.id] ?? [:]
         }
     }
 }

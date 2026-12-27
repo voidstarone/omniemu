@@ -155,6 +155,9 @@ enum MAMECtrlrConfig {
         /// Generated for whichever pad MAME finds; gives way to a pad the
         /// player chose.
         var isForAnyPad = false
+        /// What moves an analog port step by step; nil leaves MAME's own.
+        var decrement: String?
+        var increment: String?
     }
 
     /// One `<system>` section holding the given port rows.
@@ -190,6 +193,12 @@ enum MAMECtrlrConfig {
             }
         }
         guard addingNewPorts else { return layered }
+        layered += pads.analogRows.map {
+            Port(
+                type: $0.port, sequence: $0.standard.sequence,
+                decrement: $0.decrement?.sequence, increment: $0.increment?.sequence
+            )
+        }
         return layered + pads.portTypes.filter { !done.contains($0) }.compactMap { type in
             pads.sequence(forPort: type, besides: MAMEInputAlternatives()).map { Port(type: type, sequence: $0) }
         }
@@ -203,7 +212,7 @@ enum MAMECtrlrConfig {
     /// and inherits the rest from the default section).
     private static func layer(_ ports: [Port], with overrides: MAMEPortOverrides, addingNewPorts: Bool) -> [Port] {
         var layered = ports.map { port in
-            Port(type: port.type, sequence: overrides[port.type] ?? port.sequence)
+            overrides[port.type].map { Port(type: port.type, sequence: $0) } ?? port
         }
         guard addingNewPorts else { return layered }
         let present = Set(ports.map(\.type))
@@ -416,9 +425,12 @@ enum MAMECtrlrConfig {
     }
 
     private static func render(_ port: Port) -> String {
-        """
+        let steps = [("decrement", port.decrement), ("increment", port.increment)].compactMap { kind, sequence in
+            sequence.map { "\n            <newseq type=\"\(kind)\">\(escapeText($0))</newseq>" }
+        }.joined()
+        return """
         <port type="\(escapeAttribute(port.type))">
-                    <newseq type="standard">\(escapeText(port.sequence))</newseq>
+                    <newseq type="standard">\(escapeText(port.sequence))</newseq>\(steps)
                 </port>
         """
     }

@@ -30,8 +30,8 @@ enum GunSDLIdentity {
     private nonisolated static let padProductID = VirtualGunIdentity.padProductID
     /// IOKit reports 0x0200 for the sticks; the dext pins the same value
     /// on the pads. SDL embeds it in the GUID verbatim.
-    private nonisolated static let deviceVersion = VirtualGunIdentity.deviceVersionNumber
-    private nonisolated static let manufacturer = "Mamer"
+    nonisolated static let deviceVersion = VirtualGunIdentity.deviceVersionNumber
+    nonisolated static let manufacturer = "Mamer"
 
     /// HID product string of a slot's pad.
     nonisolated static func padProductName(slot: Int) -> String {
@@ -79,13 +79,15 @@ enum GunSDLIdentity {
     /// `SDL_CreateJoystickGUID` for a USB device: bus, CRC-16 of
     /// `"<manufacturer> <product>"`, vendor, product, version, as
     /// little-endian u16 hex with zero padding between fields.
-    private nonisolated static func guid(vendorID: Int, productID: Int, product: String) -> String {
+    nonisolated static func guid(
+        vendorID: Int, productID: Int, version: Int = deviceVersion, manufacturer: String = manufacturer, product: String
+    ) -> String {
         let usbBus = 0x03
         let crc = crc16Buypass("\(manufacturer) \(product)")
         func le16(_ value: Int) -> String {
             String(format: "%02x%02x", value & 0xFF, (value >> 8) & 0xFF)
         }
-        return le16(usbBus) + le16(Int(crc)) + le16(vendorID) + "0000" + le16(productID) + "0000" + le16(deviceVersion) + "0000"
+        return le16(usbBus) + le16(Int(crc)) + le16(vendorID) + "0000" + le16(productID) + "0000" + le16(version) + "0000"
     }
 
     /// CRC-16/BUYPASS, the exact algorithm SDL's `SDL_crc16` implements

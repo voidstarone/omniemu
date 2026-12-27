@@ -47,19 +47,23 @@ final class RPCS3Provider: PackageInstallingProvider {
         )
         let gunConfigWriter = dataDirectory.map { RPCS3GunConfigWriter(dataDirectory: $0, fileSystem: fs) }
         let padProfiles = dataDirectory.map { RPCS3PadProfiles(dataDirectory: $0, fileSystem: fs) }
+        let wheelWriter = dataDirectory.map { RPCS3WheelConfigWriter(dataDirectory: $0, fileSystem: fs) }
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "RPCS3",
             buildArguments: { game, lightGuns in
-                Self.launchArguments(
+                let players = padLayouts?.players(for: game, emulator: .rpcs3, executable: config.executable) ?? []
+                return Self.launchArguments(
                     for: game,
                     lightGuns: lightGuns,
                     config: config,
                     gunConfigWriter: gunConfigWriter,
                     padProfiles: padProfiles,
-                    players: padLayouts?.players(for: game, emulator: .rpcs3, executable: config.executable) ?? []
+                    players: wheelWriter?.prepareForLaunch(players: players) ?? players
                 )
-            }
+            },
+            cleanup: { wheelWriter?.restore() },
+            environmentDecorators: [ProcessGameLauncher.gunControllerDecorator, { SDLWiiRemote.environment(base: $0) }]
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
         self.discFiles = discFiles

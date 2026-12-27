@@ -16,7 +16,7 @@ enum TestPads {
         _ player: Int, _ pad: ConnectedPad, index: Int = 0, console: String, changes: PadBindings = [:]
     ) -> PlayerPad {
         PlayerPad(
-            player: player, pad: pad, index: index, nameOrdinal: 1,
+            player: player, controllerKey: console, pad: pad, index: index, nameOrdinal: 1,
             bindings: ConsoleInputCatalog.defaultBindings(forConsoleKey: console).merging(changes) { _, new in new }
         )
     }
@@ -28,6 +28,10 @@ enum TestPads {
             serial: serial, consoleKey: console, isLightGun: isLightGun
         )
     }
+}
+
+private func input(_ id: String, of editor: PadLayoutEditor) throws -> ConsoleInput {
+    try XCTUnwrap(editor.inputs.first { $0.id == id })
 }
 
 @MainActor
@@ -42,7 +46,7 @@ final class PadLayoutTests: XCTestCase {
     /// way round every input needs a name in its emulator.
     func testEveryRebindableInputHasADefaultAndAnEmulatorName() {
         let names: [String: Set<String>] = [
-            "psx": Set(DuckStationPadConfig.section.inputNames.keys),
+            "psx": Set(SDLPadSection.dualShockInputNames.keys),
             "ps2": Set(PCSX2PadConfigWriter.section.inputNames.keys),
             "ps3": Set(RPCS3PadProfiles.inputNames.keys),
         ]
@@ -50,7 +54,11 @@ final class PadLayoutTests: XCTestCase {
             let inputs = ConsoleInputCatalog.inputs(forConsoleKey: key)
             XCTAssertFalse(inputs.isEmpty, key)
             XCTAssertEqual(inputs.count, Set(inputs.map(\.id)).count, key)
-            for (input, controls) in ConsoleInputCatalog.defaultBindings(forConsoleKey: key) {
+            // The Wii's motions outnumber a pad's controls.
+            for (input, controls) in ConsoleInputCatalog.defaultBindings(forConsoleKey: key)
+            where !input.hasPrefix("tilt.") && !input.hasPrefix("swing.") {
+                // The 5200 has more buttons than a pad; these two double others.
+                if key == "a5200", input.hasPrefix("button_fire"), input.hasSuffix("right") { continue }
                 XCTAssertFalse(controls.isEmpty, "\(key) \(input)")
             }
             if let names = names[key] { XCTAssertEqual(Set(inputs.map(\.id)), names, key) }
@@ -84,6 +92,48 @@ final class PadLayoutTests: XCTestCase {
         XCTAssertFalse(reloaded.hasChanges(for: game))
     }
 
+    /// The PlayStation came with two controllers; each has its own layout,
+    /// chosen per player for the system and, where it differs, per game.
+    func testPlayStationControllerIsChosenPerSystemAndGame() {
+        let fs = FakeFS()
+        let store = PadLayoutStore(paths: paths, fs: fs)
+        let system = PadLayoutScope.console(key: "psx"), game = PadLayoutScope.game(id: "duckstation:g", consoleKey: "psx")
+        let digital = ConsoleControllerCatalog.digitalPlayStationKey
+        XCTAssertEqual(store.controllerKey(for: game, player: 1), "psx", "the DualShock is the usual one")
+        XCTAssertNotNil(store.bindings(for: game.playedWith("psx"), player: 1, family: .dualSense)["stick_left.up"])
+        XCTAssertNil(store.bindings(for: game.playedWith(digital), player: 1, family: .dualSense)["stick_left.up"])
+
+        store.setControllerKey(digital, for: system, player: 1)
+        XCTAssertEqual(store.controllerKey(for: game, player: 1), digital)
+        XCTAssertEqual(store.controllerKey(for: game, player: 2), "psx")
+        XCTAssertFalse(store.hasChanges(for: game))
+        store.setControllerKey("psx", for: game, player: 1)
+
+        var bindings = store.bindings(for: game.playedWith(digital), player: 1, family: .dualSense)
+        bindings["dpad_up"] = [.dpadUp, .leftStickUp]
+        store.setBindings(bindings, for: game.playedWith(digital), player: 1, family: .dualSense)
+
+        let reloaded = PadLayoutStore(paths: paths, fs: fs)
+        XCTAssertEqual(reloaded.controllerKey(for: system, player: 1), digital)
+        XCTAssertEqual(reloaded.controllerKey(for: game, player: 1), "psx")
+        XCTAssertEqual(reloaded.bindings(for: game, player: 1, family: .dualSense)["dpad_up"], [.dpadUp])
+        XCTAssertEqual(
+            reloaded.bindings(for: game.playedWith(digital), player: 1, family: .dualSense)["dpad_up"], [.dpadUp, .leftStickUp]
+        )
+        reloaded.setControllerKey(digital, for: game, player: 1)
+        XCTAssertTrue(reloaded.hasChanges(for: game), "the game's digital layout is still its own")
+    }
+
+    /// Files saved before there was a choice of controller still load.
+    func testLayoutsWithoutControllerChoicesLoad() {
+        let fs = FakeFS()
+        fs.write("/support/pad-layouts.json", """
+        {"pads":{},"games":{},"consoles":{"psx":{"1":{"dualSense":{"button_cross":["north"]}}}}}
+        """)
+        let store = PadLayoutStore(paths: paths, fs: fs)
+        XCTAssertEqual(store.bindings(for: .console(key: "psx"), player: 1, family: .dualSense)["button_cross"], [.north])
+    }
+
     func testAPadBelongsToOnePlayer() {
         let store = PadLayoutStore(paths: paths, fs: FakeFS())
         store.setPad(TestPads.dualSense.reference, forPlayer: 1)
@@ -94,22 +144,70 @@ final class PadLayoutTests: XCTestCase {
 
     // MARK: - Editor
 
-    func testBindingSwapsWithTheInputThatLosesItsButton() throws {
-        let inputs = ConsoleInputCatalog.inputs(forConsoleKey: "ps2")
-        let defaults = ConsoleInputCatalog.defaultBindings(forConsoleKey: "ps2")
-        var editor = PadLayoutEditor(inputs: inputs, inherited: defaults, bindings: defaults)
-        let cross = try XCTUnwrap(inputs.first { $0.id == "button_cross" })
-        let circle = try XCTUnwrap(inputs.first { $0.id == "button_circle" })
-        editor.bind(.east, to: cross)
+    private func makeEditor(_ key: String) -> PadLayoutEditor {
+        let defaults = ConsoleInputCatalog.defaultBindings(forConsoleKey: key)
+        return PadLayoutEditor(
+            inputs: ConsoleInputCatalog.inputs(forConsoleKey: key), inherited: defaults, bindings: defaults
+        )
+    }
+
+    func testAssigningTakesTheButtonFromTheInputThatHadIt() throws {
+        var editor = makeEditor("ps2")
+        let cross = try input("button_cross", of: editor), circle = try input("button_circle", of: editor)
+        XCTAssertEqual(editor.assign(.east, to: cross), [cross])
         XCTAssertEqual(editor.controls(for: cross), [.east])
-        XCTAssertEqual(editor.controls(for: circle), [.south])
+        XCTAssertEqual(editor.controls(for: circle), [])
         XCTAssertTrue(editor.isChanged(cross))
-        editor.bind(.leftShoulder, to: cross, adding: true)
+        editor.add(.leftShoulder, to: cross)
         XCTAssertEqual(editor.controls(for: cross), [.east, .leftShoulder])
         editor.clear(cross)
         XCTAssertEqual(editor.controls(for: cross), [])
         editor.restore()
-        XCTAssertEqual(editor.bindings, defaults)
+        XCTAssertEqual(editor.bindings, ConsoleInputCatalog.defaultBindings(forConsoleKey: "ps2"))
+    }
+
+    func testOnePushOfTheDPadSetsAllFourDirections() throws {
+        var editor = makeEditor("ps2")
+        let down = try input("stick_left.down", of: editor)
+        // Directions line up even when another one was asked for.
+        XCTAssertEqual(editor.assign(.dpadUp, to: down).count, 4)
+        XCTAssertEqual(editor.controls(for: try input("stick_left.up", of: editor)), [.dpadUp])
+        XCTAssertEqual(editor.controls(for: down), [.dpadDown])
+        XCTAssertEqual(editor.controls(for: try input("stick_left.right", of: editor)), [.dpadRight])
+        XCTAssertEqual(editor.controls(for: try input("dpad_left", of: editor)), [])
+        XCTAssertEqual(editor.controls(for: try input("stick_left.press", of: editor)), [.leftStickPress])
+    }
+
+    func testOnePushOfAStickSetsTheOppositeDirectionToo() throws {
+        var editor = makeEditor("ps2")
+        let up = try input("dpad_up", of: editor)
+        XCTAssertEqual(editor.assign(.rightStickRight, to: up).map(\.id), ["dpad_up", "dpad_down"])
+        XCTAssertEqual(editor.controls(for: try input("dpad_down", of: editor)), [.rightStickLeft])
+        XCTAssertEqual(editor.controls(for: try input("dpad_left", of: editor)), [.dpadLeft])
+        // Named after a side, but a button.
+        let shoulder = try input("shoulder_left", of: editor)
+        XCTAssertEqual(editor.assign(.leftStickUp, to: shoulder), [shoulder])
+    }
+
+    func testControlListGroupsInputsAndKeepsThemAll() throws {
+        for key in PadEmulator.all.flatMap(\.consoleKeys) {
+            let inputs = ConsoleInputCatalog.inputs(forConsoleKey: key)
+            XCTAssertEqual(Set(ControlList(inputs: inputs).inputs.map(\.id)), Set(inputs.map(\.id)), key)
+        }
+        let list = ControlList(inputs: ConsoleInputCatalog.inputs(forConsoleKey: "ps2"))
+        XCTAssertEqual(list.groups.map(\.headline), ["D-pad", "Left Stick", "Right Stick", nil, nil, nil])
+        XCTAssertEqual(list.groups[1].rows.map(\.label), ["Up", "Down", "Left", "Right", "Press"])
+        XCTAssertNil(list.input(after: [try XCTUnwrap(list.inputs.last)]))
+    }
+
+    func testReaderTakesOnePressAtATime() {
+        var reader = PadPressReader()
+        let south = PadPress(family: .dualSense, control: .south)
+        XCTAssertEqual(reader.read(PadState(pressed: [.dualSense: [.south]])), south)
+        XCTAssertNil(reader.read(PadState(pressed: [.dualSense: [.south, .east]])))
+        XCTAssertNil(reader.read(PadState(pressed: [.dualSense: [.east]])), "ignored until let go")
+        XCTAssertNil(reader.read(PadState()))
+        XCTAssertEqual(reader.read(PadState(pressed: [.dualSense: [.east]]))?.control, .east)
     }
 
     // MARK: - Pads
@@ -234,6 +332,22 @@ final class PadConfigWriterTests: XCTestCase {
         players = []
         writer.prepareForLaunch(of: game, lightGuns: false)
         XCTAssertFalse(fs.fileExists(atPath: file))
+    }
+
+    func testDuckStationPlugsInTheChosenController() {
+        let global = "[Pad1]\nType = AnalogController\nLUp = SDL-old/-LeftY\n[Pad2]\nType = DigitalController\n"
+        let text = DuckStationPadConfig.sections(
+            players: [
+                TestPads.player(1, TestPads.dualSense, console: ConsoleControllerCatalog.digitalPlayStationKey),
+                TestPads.player(2, TestPads.dualShock4, console: "psx"),
+            ],
+            globalSettings: global
+        ).joined(separator: "\n\n")
+        XCTAssertEqual(value("Type", inSection: "Pad1", of: text), ["DigitalController"])
+        XCTAssertEqual(value("LUp", inSection: "Pad1", of: text), [])
+        XCTAssertEqual(value("Up", inSection: "Pad1", of: text).count, 1)
+        XCTAssertEqual(value("Type", inSection: "Pad2", of: text), ["AnalogController"])
+        XCTAssertEqual(value("LUp", inSection: "Pad2", of: text).count, 1)
     }
 
     /// DuckStation ignores a game file's bindings without the switch.
@@ -365,32 +479,123 @@ final class PadLayoutSheetTests: XCTestCase {
         func stop() {}
     }
 
-    func testPickingAnInputAndPressingThePadBindsItOnceAndSaves() throws {
-        let fs = FakeFS()
-        let store = PadLayoutStore(
-            paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")), fs: fs
+    private func makeStore() -> PadLayoutStore {
+        PadLayoutStore(
+            paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")), fs: FakeFS()
         )
-        let monitor = FakePadMonitor()
+    }
+
+    private func makePane(
+        _ scopes: PadLayoutScope..., store: PadLayoutStore, monitor: PadPressMonitor? = nil
+    ) throws -> ControlsPaneController {
+        let name = "PadLayoutTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let pane = ControlsPaneController(
+            subjects: scopes.map { .init(scope: $0, title: "T", playerCount: 2, listPads: { [] }) },
+            store: store, monitor: monitor ?? FakePadMonitor(), defaults: defaults
+        )
+        _ = pane.view
+        return pane
+    }
+
+    func testPressingThePadSavesAtOnceAndMovesToTheNextInput() throws {
+        let store = makeStore(), monitor = FakePadMonitor()
         let scope = PadLayoutScope.console(key: "psx")
-        let model = try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: "psx"))
-        let sheet = PadLayoutSheetController(
-            subject: .init(scope: scope, title: "T", playerCount: 2, consoleModel: model),
-            store: store, monitor: monitor, listPads: { [] }
-        )
-        _ = sheet.view
-        sheet.choose(TestPads.dualSense.reference)
-        let cross = try XCTUnwrap(sheet.editor?.inputs.first { $0.id == "button_cross" })
-        sheet.select(cross)
-        // Another player's kind of pad must not bind anything here.
-        monitor.onChange?(PadState(pressed: [.dualShock4: [.west]]))
-        XCTAssertEqual(sheet.editor?.controls(for: cross), [.south])
-        monitor.onChange?(PadState(pressed: [.dualSense: [.north]]))
-        XCTAssertEqual(sheet.editor?.controls(for: cross), [.north])
-        monitor.onChange?(PadState(pressed: [.dualSense: [.east]]))
-        XCTAssertEqual(sheet.editor?.controls(for: cross), [.north], "trying buttons afterwards changes nothing")
-        XCTAssertNil(store.pad(forPlayer: 1), "nothing is stored before Save")
-        sheet.save(nil)
-        XCTAssertEqual(store.pad(forPlayer: 1), TestPads.dualSense.reference)
+        let pane = try makePane(scope, store: store, monitor: monitor)
+        func press(_ family: PadFamily, _ control: PadControl) {
+            monitor.onChange?(PadState(pressed: [family: [control]]))
+            monitor.onChange?(PadState())
+        }
+        pane.choose(TestPads.dualSense.reference)
+        press(.dualSense, .north)
+        XCTAssertFalse(store.hasChanges(for: scope), "nothing was chosen")
+
+        let cross = try input("button_cross", of: XCTUnwrap(pane.editor))
+        pane.toggle(cross)
+        press(.dualSense, .north)
         XCTAssertEqual(store.bindings(for: scope, player: 1, family: .dualSense)["button_cross"], [.north])
+        XCTAssertEqual(pane.selectedInput?.id, "button_circle")
+
+        // One push sets the whole d-pad and moves past it.
+        pane.select(try input("dpad_up", of: XCTUnwrap(pane.editor)))
+        press(.dualSense, .dpadUp)
+        XCTAssertEqual(pane.selectedInput?.id, "stick_left.up")
+
+        pane.toggle(try XCTUnwrap(pane.selectedInput))
+        XCTAssertNil(pane.selectedInput, "choosing it again lets go")
+    }
+
+    func testPressingAnotherPlayersPadSwitchesToThem() throws {
+        let store = makeStore(), monitor = FakePadMonitor()
+        let scope = PadLayoutScope.console(key: "psx")
+        let pane = try makePane(scope, store: store, monitor: monitor)
+        pane.choose(TestPads.dualSense.reference)
+        let cross = try input("button_cross", of: XCTUnwrap(pane.editor))
+        pane.select(cross)
+        monitor.onChange?(PadState(pressed: [.dualShock4: [.west]]))
+        XCTAssertEqual(pane.player, 1, "that pad is not known to be connected")
+        monitor.onChange?(PadState())
+
+        pane.show(connected: [TestPads.dualSense.reference, TestPads.dualShock4.reference])
+        monitor.onChange?(PadState(pressed: [.dualShock4: [.west]]))
+        XCTAssertEqual(pane.player, 2)
+        XCTAssertEqual(store.pad(forPlayer: 2), TestPads.dualShock4.reference)
+        XCTAssertEqual(store.bindings(for: scope, player: 2, family: .dualShock4)["button_cross"], [.west])
+        XCTAssertEqual(store.bindings(for: scope, player: 1, family: .dualSense)["button_cross"], [.south])
+    }
+
+    func testSwitchingThePlayStationControllerSwapsInputsAndGoesBackToTheSystems() throws {
+        let store = makeStore()
+        store.setPad(TestPads.dualSense.reference, forPlayer: 1)
+        let scope = PadLayoutScope.game(id: "duckstation:g", consoleKey: "psx")
+        let digital = ConsoleControllerCatalog.digitalPlayStationKey
+        let pane = try makePane(scope, store: store)
+        pane.select(try input("stick_left.up", of: XCTUnwrap(pane.editor)))
+        pane.chooseController(digital)
+        XCTAssertEqual(pane.editor?.inputs.contains { $0.id.hasPrefix("stick") }, false)
+        XCTAssertNil(pane.selectedInput, "the digital pad has no such input")
+        XCTAssertEqual(store.controllerKey(for: scope, player: 1), digital)
+        pane.restore()
+        XCTAssertEqual(store.controllerKey(for: scope, player: 1), "psx")
+        XCTAssertFalse(store.hasChanges(for: scope))
+    }
+
+    func testStageFindsInputsWhereTheyAreDrawn() throws {
+        let descriptor = try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: "ps2"))
+        let model = ControllerModelView(descriptor: descriptor)
+        model.translatesAutoresizingMaskIntoConstraints = true
+        model.frame = NSRect(x: 0, y: 0, width: 500, height: 450)
+        let ids = ConsoleInputCatalog.inputs(forConsoleKey: "ps2").map(\.id)
+        for id in ["button_cross", "dpad_left", "stick_left.up", "stick_right.press"] {
+            let point = try XCTUnwrap(model.point(forInputID: id))
+            XCTAssertTrue(model.bounds.contains(point), id)
+            XCTAssertEqual(model.inputID(at: point, among: ids), id)
+        }
+        XCTAssertNil(model.inputID(at: NSPoint(x: 2, y: 2), among: ids), "beside the model")
+    }
+
+    func testWiiControllersSwapInputsAndMotionsLeaveTheButtonsAlone() throws {
+        let store = makeStore()
+        store.setPad(TestPads.dualSense.reference, forPlayer: 1)
+        let scope = PadLayoutScope.console(key: "wii")
+        let pane = try makePane(scope, store: store)
+        for key in ConsoleControllerCatalog.controllerKeys(forConsoleKey: "wii") {
+            pane.chooseController(key)
+            XCTAssertEqual(store.controllerKey(for: scope, player: 1), key)
+            let ids = ConsoleInputCatalog.inputs(forConsoleKey: key).map(\.id)
+            XCTAssertEqual(pane.editor?.inputs.map(\.id), ids)
+
+            let model = ControllerModelView(descriptor: try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: key)))
+            model.translatesAutoresizingMaskIntoConstraints = true
+            model.frame = NSRect(x: 0, y: 0, width: 600, height: 450)
+            for id in ["dpad_up", "dpad_left", "button_a", "button_1", "button_home", "button_plus"] where ids.contains(id) {
+                let point = try XCTUnwrap(model.point(forInputID: id), "\(key) \(id)")
+                XCTAssertEqual(model.inputID(at: point, among: ids), id, key)
+            }
+            for id in ids {
+                XCTAssertNotNil(model.point(forInputID: id), "\(key) \(id)")
+            }
+        }
     }
 }

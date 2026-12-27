@@ -37,11 +37,13 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     var perGameMAMEOverrides: (() -> [String: MAMEGameMapping])? {
         didSet { controllersTab.perGameOverrides = perGameMAMEOverrides }
     }
-    /// Opens the pad layout editor; wired by the app delegate once the
-    /// library services exist.
+    /// Fills the Controls tab; wired by the app delegate once the library
+    /// services exist.
     var padLayouts: PadLayoutPresenter? {
-        didSet { controllersTab.padLayouts = padLayouts }
+        didSet { showControlsPane() }
     }
+    private var controlsPane: ControlsPaneController?
+    private let controlsItem = NSTabViewItem(identifier: "controls")
     /// Opens Mamer's aim-calibration overlay; wired by the app delegate.
     var onCalibrateMAMEAim: (@MainActor () -> Void)?
     /// Runs just before the on-gun calibration screen opens; wired by the
@@ -152,8 +154,12 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         directoriesItem.view = VerticalScrollContainer(content: directoriesTab)
         tabView.addTabViewItem(directoriesItem)
 
+        controlsItem.label = "Controls"
+        showControlsPane()
+        tabView.addTabViewItem(controlsItem)
+
         let controllersItem = NSTabViewItem(identifier: "controllers")
-        controllersItem.label = "Controllers"
+        controllersItem.label = "Light Guns & MAME"
         controllersItem.view = controllersTab
         tabView.addTabViewItem(controllersItem)
 
@@ -189,6 +195,27 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
             footer.heightAnchor.constraint(equalToConstant: 52),
         ])
         window.contentView = container
+    }
+
+    /// The pane saves its edits itself, apart from this window's draft.
+    private func showControlsPane() {
+        controlsPane = padLayouts?.makeControlsPane()
+        controlsItem.view = controlsPane?.view ?? Self.noControlsView()
+    }
+
+    private static func noControlsView() -> NSView {
+        let label = NSTextField(wrappingLabelWithString: "Set up MAME, RetroArch, DuckStation, PCSX2, RPCS3 or Dolphin in Game Sources to choose what gamepad buttons do.")
+        label.alignment = .center
+        label.textColor = .secondaryLabelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let view = NSView()
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            label.widthAnchor.constraint(lessThanOrEqualToConstant: 380),
+        ])
+        return view
     }
 
     /// Keeps the window within the visible part of its screen (menu bar

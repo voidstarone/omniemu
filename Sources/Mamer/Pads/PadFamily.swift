@@ -1,4 +1,6 @@
 import Foundation
+import GunCalibrationLib
+import GunIdentity
 
 /// A kind of gamepad: what it looks like and what its buttons are called.
 /// Layouts are remembered per family, so a player can keep one for each
@@ -43,6 +45,11 @@ struct PadReference: Codable, Equatable, Sendable {
     var serial: String?
     var family: PadFamily
     var name: String
+    /// True for a device without a gamepad's layout, such as a wheel; left
+    /// out for gamepads, as in files written before there were others.
+    var joystickOnly: Bool?
+    /// True for the mouse; left out for everything else.
+    var mouseOnly: Bool?
 
     static func normalizedSerial(_ serial: String?) -> String? {
         let letters = serial?.lowercased().filter { $0.isLetter || $0.isNumber }
@@ -54,8 +61,17 @@ struct PadReference: Codable, Equatable, Sendable {
     }
 
     func isSameModel(as other: PadReference) -> Bool {
-        vendorID == other.vendorID && productID == other.productID
+        vendorID == other.vendorID && productID == other.productID && isMouse == other.isMouse
     }
+}
+
+/// How many inputs a joystick has, and a gamepad's controls among them in
+/// SDL's mapping format.
+struct JoystickShape: Codable, Equatable, Sendable {
+    var axisCount: Int
+    var buttonCount: Int
+    var hatCount: Int
+    var mapping: String?
 }
 
 /// A joystick as one emulator's own SDL library lists it.
@@ -69,6 +85,10 @@ struct ConnectedPad: Codable, Equatable, Sendable {
     /// The player number SDL suggests; negative when it has none.
     var playerIndex: Int
     var isGamepad: Bool
+    /// The pad as a plain joystick, for emulators that address it so.
+    var joystick: JoystickShape?
+    /// True for the Mac's pointer, which is no joystick at all.
+    var isMouse: Bool?
 
     /// Bytes 4-5 and 8-9 of the GUID, little-endian.
     var vendorID: Int { guidWord(atByte: 4) }
@@ -80,15 +100,28 @@ struct ConnectedPad: Codable, Equatable, Sendable {
             productID: productID,
             serial: PadReference.normalizedSerial(serial),
             family: PadFamily(sdlType: type),
-            name: name
+            name: name,
+            joystickOnly: (isGamepad && !isWiiRemote) || isMouse == true ? nil : true,
+            mouseOnly: isMouse
         )
     }
 
-    /// One of the MamerGunHID virtual devices.
+    /// Something a player can play with: a gamepad, the mouse, or any other
+    /// joystick with inputs. Guns are set up elsewhere.
+    var isPlayable: Bool {
+        !isGun && (isGamepad || isMouse == true || joystick.map { $0.axisCount + $0.buttonCount > 0 } == true)
+    }
+
+    /// A gun, or one of the MamerGunHID virtual devices.
     var isGun: Bool {
-        GunSDLIdentity.slots.contains {
+        isGunModel || GunSDLIdentity.slots.contains {
             guid == GunSDLIdentity.stickGuid(slot: $0) || guid == GunSDLIdentity.padGuid(slot: $0)
         }
+    }
+
+    private var isGunModel: Bool {
+        vendorID == Int(PhysicalGunIdentity.vendorID)
+            && GunModel.seizedPIDs.union(GunModel.virtualPIDs).contains(Int32(productID))
     }
 
     private func guidWord(atByte byte: Int) -> Int {

@@ -25,7 +25,8 @@ final class ControllerModelTests: XCTestCase {
             view.translatesAutoresizingMaskIntoConstraints = true
             view.frame = NSRect(x: 0, y: 0, width: 540, height: 360)
             var reachable: [ControllerViewAngle: Set<String>] = [:]
-            for control in descriptor.controls {
+            // Motions belong to no part that could be clicked.
+            for control in descriptor.controls where !control.isMotion {
                 let angle = control.viewAngle ?? descriptor.restAngle
                 view.selectedControlID = control.id
                 if reachable[angle] == nil {
