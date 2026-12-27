@@ -29,6 +29,11 @@ targets:
         embed: true
       - target: MamerGunWatchdog
         embed: true
+      - target: MamerPlayer
+        embed: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
       - sdk: libsqlite3.tbd
     postBuildScripts:
       - name: Embed gun watchdog launchd plist
@@ -238,6 +243,79 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
 
+  # The libretro frontend minus its window, sound and pads. Its C module
+  # (Sources/CLibretro) holds the vendored libretro.h and the parts Swift
+  # cannot express; whatever imports the library needs the include path too.
+  LibretroPlayerLib:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/LibretroPlayerLib
+      - Sources/CLibretro
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: LibretroPlayerLib
+        SWIFT_INSTALL_OBJC_HEADER: NO
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/CLibretro"
+
+  # Plays one game per process. An app of its own, so the Dock, keyboard
+  # focus and gamepads treat it as separate from Mamer.
+  MamerPlayer:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/MamerPlayer
+    dependencies:
+      - target: LibretroPlayerLib
+    settings:
+      base:
+        PRODUCT_NAME: MamerPlayer
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer.Player
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.games
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # Cores are third-party libraries, so library validation is off
+        # here and stays on in Mamer itself.
+        CODE_SIGN_ENTITLEMENTS: Sources/MamerPlayer/MamerPlayer.entitlements
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: KRJ5CMXKT5
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/CLibretro"
+
+  FakeLibretroCore:
+    type: library.dynamic
+    platform: macOS
+    sources:
+      - Tests/FakeLibretroCore
+    settings:
+      base:
+        PRODUCT_NAME: FakeLibretroCore
+        EXECUTABLE_PREFIX: lib
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/Sources/CLibretro"
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        SKIP_INSTALL: YES
+
+  LibretroPlayerTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/LibretroPlayerTests
+    dependencies:
+      - target: LibretroPlayerLib
+      # Opened at run time, as real cores are.
+      - target: FakeLibretroCore
+        link: false
+        embed: false
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/CLibretro"
+
 schemes:
   Mamer:
     build:
@@ -251,6 +329,8 @@ schemes:
         gun-buttons: all
         mamerTests: [test]
         SindenHelperTests: [test]
+        MamerPlayer: all
+        LibretroPlayerTests: [test]
     run:
       config: Release
       executable: Mamer
@@ -259,3 +339,4 @@ schemes:
       targets:
         - mamerTests
         - SindenHelperTests
+        - LibretroPlayerTests

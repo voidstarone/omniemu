@@ -1,0 +1,6 @@
+module CLibretro {
+    header "libretro.h"
+    header "core_log.h"
+    header "audio_ring.h"
+    export *
+}
