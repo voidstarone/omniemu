@@ -267,3 +267,40 @@ final class MAMEProvider: EmulatorProvider {
         GameDefinition.prettySystem(sourceKey(meta))
     }
 }
+
+extension EmulatorBackend {
+    static let mame = EmulatorBackend(
+        id: BackendID.mame,
+        displayName: "MAME",
+        makeProvider: { config, deps in
+            MAMEProvider(
+                config: config,
+                recoilOutput: deps.recoilOutput,
+                paths: deps.paths,
+                mediaScanner: deps.mediaScanner(for: BackendID.mame),
+                allowCategoryDownload: deps.allowCategoryDownload,
+                mameMappings: deps.mameMappings,
+                gunCalibration: deps.gunCalibration,
+                reaperBindings: deps.reaperBindings,
+                globalPorts: deps.mamePortOverrides,
+                gameMappings: deps.gameMappings,
+                resuming: deps.resuming,
+                suspendScripting: deps.mameSuspendScripting,
+                padLayouts: deps.padLayouts
+            )
+        }, configuredConsoles: { softwareListMachines, hasArcadeDirectories in
+            var consoles: [ConsoleCatalog.Console] = []
+            if hasArcadeDirectories {
+                consoles.append(ConsoleCatalog.Console(key: "arcade", title: "Arcade"))
+            }
+            for machine in softwareListMachines {
+                let console = ConsoleCatalog.console(forMAMESoftwareList: machine)
+                    ?? ConsoleCatalog.Console(key: machine, title: GameDefinition.prettySystem(machine))
+                if !consoles.contains(console) {
+                    consoles.append(console)
+                }
+            }
+            return consoles
+        }, imports: MediaImportRule(extensions: ["zip"])
+    )
+}

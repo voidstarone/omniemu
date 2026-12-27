@@ -177,3 +177,20 @@ final class DOSBoxStagingProvider: EmulatorProvider {
         )
     }
 }
+
+extension EmulatorBackend {
+    static let dosboxStaging = EmulatorBackend(
+        id: BackendID.dosboxStaging,
+        displayName: "DOSBox Staging",
+        makeProvider: { config, deps in
+            DOSBoxStagingProvider(
+                config: config,
+                workspace: DOSGameWorkspaceImpl(directory: DOSGameWorkspaceImpl.defaultDirectory(paths: deps.paths)),
+                catalogs: DOSGameCatalogStore.standard(cacheDirectory: deps.paths.cacheDirectory),
+                identificationCache: DOSIdentificationCacheImpl(cacheDirectory: deps.paths.cacheDirectory),
+                mediaScanner: deps.mediaScanner(for: BackendID.dosboxStaging)
+            )
+        }, configuredConsoles: { _, _ in [DOSBoxStagingProvider.console] },
+        imports: MediaImportRule(extensions: DOSBoxStagingProvider.archiveExtensions, folders: true)
+    )
+}

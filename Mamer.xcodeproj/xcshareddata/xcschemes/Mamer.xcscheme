@@ -23,6 +23,20 @@
          </BuildActionEntry>
          <BuildActionEntry
             buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "8176F4B3FAE9ADCCD0C423E0"
+               BuildableName = "LibretroPlayerTests.xctest"
+               BlueprintName = "LibretroPlayerTests"
+               ReferencedContainer = "container:Mamer.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
             buildForRunning = "YES"
             buildForProfiling = "YES"
             buildForArchiving = "YES"
@@ -60,6 +74,20 @@
                BlueprintIdentifier = "2AEA552224448E1F73014C8E"
                BuildableName = "MamerGunWatchdog"
                BlueprintName = "MamerGunWatchdog"
+               ReferencedContainer = "container:Mamer.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "2CE968126D50FBDD496EF562"
+               BuildableName = "MamerPlayer.app"
+               BlueprintName = "MamerPlayer"
                ReferencedContainer = "container:Mamer.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -184,6 +212,17 @@
                BlueprintIdentifier = "54F68B28742866333835FC47"
                BuildableName = "SindenHelperTests.xctest"
                BlueprintName = "SindenHelperTests"
+               ReferencedContainer = "container:Mamer.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "8176F4B3FAE9ADCCD0C423E0"
+               BuildableName = "LibretroPlayerTests.xctest"
+               BlueprintName = "LibretroPlayerTests"
                ReferencedContainer = "container:Mamer.xcodeproj">
             </BuildableReference>
          </TestableReference>

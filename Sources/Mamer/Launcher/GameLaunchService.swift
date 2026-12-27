@@ -19,6 +19,9 @@ final class GameLaunchService {
     /// Runs on the main actor after a successful spawn, with the game
     /// process PID, so owners can attach to the launched window.
     var onDidLaunch: ((GameDefinition, Context, Int32) -> Void)?
+    /// Runs instead of a launch the launcher is not ready for, with the
+    /// reason worded for the user.
+    var onLaunchBlocked: ((String, Context) -> Void)?
     /// Runs when the game exits, including when the process fails to spawn.
     var onGameEnded: ((GameDefinition, Context) -> Void)?
 
@@ -54,6 +57,10 @@ final class GameLaunchService {
         // over another backend's game must not stack a second emulator on
         // top of the running one.
         if library.activeLaunchers.contains(where: { $0.isRunning }) {
+            return false
+        }
+        if let problem = (launcher as? LaunchReadinessChecking)?.launchProblem(for: game) {
+            onLaunchBlocked?(problem, context)
             return false
         }
 

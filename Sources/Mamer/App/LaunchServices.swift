@@ -130,6 +130,7 @@ struct LaunchServicesFactory {
             display: GameOverlayPanelController(artworkLoader: metadata.loader),
             menuShortcuts: EmulatorMenuShortcutReaderImpl(executables: emulatorExecutables()),
             suspension: suspension.games,
+            controls: LibretroGameControlImpl(folders: LibretroPlayerFolders(paths: config.paths)),
             quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
         )
         let gameSession = GameSessionCoordinator(
@@ -212,6 +213,7 @@ struct LaunchServicesFactory {
         }
         let mame = emulatorExecutables()[BackendID.mame].map { MAMESuspendBackendImpl(executable: $0) }
         backends[BackendID.mame] = mame
+        backends[BackendID.libretro] = LibretroSuspendBackendImpl(folders: LibretroPlayerFolders(paths: config.paths))
         return Suspension(
             games: GameSuspensionImpl(backends: backends, store: SuspendedGameStore(paths: config.paths)),
             mameScripting: mame
@@ -219,19 +221,22 @@ struct LaunchServicesFactory {
     }
 
     private func makeLibrary(_ stores: Stores, suspension: Suspension) -> GameLibrary {
-        GameLibrary(
+        let consoleEmulators = ConsoleEmulatorSelection(picks: config.consoleEmulators, emulators: config.availableEmulators())
+        return GameLibrary(
             providers: makeProviders(
                 gameMappings: stores.gameMappings,
                 manualMedia: stores.manualMedia,
                 padLayouts: PadLaunchLayoutsImpl(store: stores.padLayouts),
-                suspension: suspension
+                suspension: suspension,
+                consoleEmulators: consoleEmulators
             ),
             favorites: stores.favorites,
             infoOverrides: stores.infoOverrides,
             fetchedMetadata: stores.fetchedMetadata,
             manualMedia: stores.manualMedia,
             repository: makeLibraryRepository(),
-            configuredConsoles: configuredConsoles()
+            configuredConsoles: configuredConsoles() + consoleEmulators.addedConsoles,
+            consoleEmulators: consoleEmulators
         )
     }
 
@@ -250,7 +255,8 @@ struct LaunchServicesFactory {
         gameMappings: MAMEGameMappingStore,
         manualMedia: ManualMediaStore,
         padLayouts: PadLaunchLayouts,
-        suspension: Suspension
+        suspension: Suspension,
+        consoleEmulators: ConsoleEmulatorSelection
     ) -> [EmulatorProvider] {
         let recoilOutput = AppConfigChanges.recoil(config).enabled
         return config.availableEmulators().compactMap {
@@ -270,7 +276,8 @@ struct LaunchServicesFactory {
                     manualMedia: manualMedia,
                     resuming: suspension.games,
                     mameSuspendScripting: suspension.mameScripting,
-                    padLayouts: padLayouts
+                    padLayouts: padLayouts,
+                    pickedConsoles: consoleEmulators.pickedConsoles(for: $0.id)
                 )
             )
         }

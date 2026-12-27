@@ -31,5 +31,41 @@ enum LightGunCatalog {
             "darkside chronicles", "dead space extraction", "dead space - extraction",
             "gunblade", "target terror", "link's crossbow training",
         ],
+        "sms": [
+            "safari hunt", "marksman shooting", "trap shooting", "shooting gallery",
+            "rescue mission", "gangster town", "wanted", "assault city",
+            "operation wolf", "missile defense 3-d", "space gun", "laser ghost",
+            "rambo iii",
+        ],
+        "segacd": [
+            "lethal enforcers", "snatcher", "corpse killer", "crime patrol",
+            "mad dog mccree", "mad dog ii", "who shot johnny rock",
+            "ground zero texas",
+        ],
+        "saturn": [
+            "virtua cop", "house of the dead", "area 51", "maximum force",
+            "crypt killer", "die hard trilogy", "chaos control",
+            "mechanical violator hakaider", "death crimson",
+        ],
+        "dreamcast": [
+            "house of the dead", "confidential mission", "virtua cop",
+            "death crimson",
+        ],
+        "nes": [
+            "duck hunt", "hogan's alley", "wild gunman", "gumshoe",
+            "operation wolf", "freedom force", "to the earth", "barker bill",
+            "baby boomer", "chiller", "gotcha", "laser invasion",
+            "mechanized attack", "shooting range", "bayou billy", "gun sight",
+        ],
+        "snes": [
+            "super scope 6", "nintendo scope 6", "battle clash", "metal combat",
+            "yoshi's safari", "bazooka blitzkrieg", "operation thunderbolt",
+            "x-zone", "tin star", "lethal enforcers",
+            "t2 - the arcade game", "terminator 2 - the arcade game",
+        ],
+        "genesis": [
+            "menacer", "body count", "lethal enforcers",
+            "t2 - the arcade game", "terminator 2 - the arcade game",
+        ],
     ]
 }

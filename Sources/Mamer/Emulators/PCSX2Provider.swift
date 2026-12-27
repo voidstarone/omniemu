@@ -182,3 +182,19 @@ final class PCSX2Provider: EmulatorProvider {
         return prettified
     }
 }
+
+extension EmulatorBackend {
+    static let pcsx2 = EmulatorBackend(
+        id: BackendID.pcsx2,
+        displayName: "PCSX2",
+        makeProvider: { config, deps in
+            PCSX2Provider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.pcsx2),
+                padLayouts: deps.padLayouts,
+                resuming: deps.resuming
+            )
+        }, configuredConsoles: { _, _ in [PCSX2Provider.console] },
+        imports: MediaImportRule(extensions: PCSX2Provider.discExtensions)
+    )
+}

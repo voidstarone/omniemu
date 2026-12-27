@@ -39,6 +39,7 @@ final class GameLibraryScanTests: XCTestCase {
         cached: [GameDefinition] = [],
         cachedRevision: Int = GameLibrary.scanRevision,
         repository: LibraryRepository? = nil,
+        consoleEmulators: ConsoleEmulatorSelection = .automatic,
         timeout: TimeInterval = GameLibrary.defaultScanTimeout
     ) -> GameLibrary {
         let fs = FakeFS()
@@ -54,6 +55,7 @@ final class GameLibraryScanTests: XCTestCase {
             infoOverrides: GameInfoOverridesStore(paths: paths, fs: fs),
             repository: repository,
             fs: fs,
+            consoleEmulators: consoleEmulators,
             scanTimeout: timeout
         )
     }
@@ -66,6 +68,28 @@ final class GameLibraryScanTests: XCTestCase {
         library.scan()
         XCTAssertFalse(library.isScanning)
         XCTAssertEqual(library.entries.map(\.title), ["alpha", "zeta"])
+    }
+
+    func testPickedEmulatorAloneListsItsConsole() {
+        let emulators = [BackendID.duckStation, BackendID.libretro].map {
+            EmulatorConfig(id: $0, displayName: $0, executable: "/x")
+        }
+        func game(_ id: String) -> GameDefinition {
+            .fixture(shortName: id, emulatorID: id, mediaPath: "/roms/\(id).chd", consoleKey: "psx")
+        }
+        let old = game(BackendID.duckStation)
+        let library = makeLibrary(
+            providers: [
+                FakeProvider(id: BackendID.duckStation, games: [old]),
+                FakeProvider(id: BackendID.libretro, games: [game(BackendID.libretro)]),
+            ],
+            cached: [old],
+            consoleEmulators: ConsoleEmulatorSelection(picks: ["psx": BackendID.libretro], emulators: emulators)
+        )
+        XCTAssertTrue(library.needsLaunchScan, "stored under another choice of emulators")
+        library.scan()
+        XCTAssertEqual(library.entries.map(\.emulatorID), [BackendID.libretro])
+        XCTAssertFalse(library.needsLaunchScan)
     }
 
     func testStoredLibraryPaintsAtInitWithoutAScan() {

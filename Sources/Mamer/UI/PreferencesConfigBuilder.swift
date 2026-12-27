@@ -11,6 +11,8 @@ enum PreferencesConfigBuilder {
         var controllers: ControllersDraft
         var cabinet = CabinetDraft()
         var metadataSources = MetadataAgentSettings()
+        /// Emulator id by console key; nil leaves the saved picks.
+        var consoleEmulators: [String: String]?
     }
 
     /// Starts from the saved config and overwrites only what the window
@@ -70,6 +72,7 @@ enum PreferencesConfigBuilder {
         }
         config.hiddenControlChoiceIDs = draft.cabinet.hiddenControlChoiceIDs
         config.metadataAgents = draft.metadataSources
+        config.consoleEmulators = draft.consoleEmulators ?? saved.consoleEmulators
         // Legacy mouse indices were migrated into `mameMappings` on load;
         // the window has always dropped the stale copy on save.
         config.gunMAME = nil

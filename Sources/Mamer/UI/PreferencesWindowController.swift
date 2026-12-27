@@ -5,7 +5,7 @@ import AppKit
 /// tab owns its controls and reports edits upward, so this controller only
 /// changes when window policy changes.
 @MainActor
-final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate {
+final class PreferencesWindowController: NSWindowController, GameSourcesTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate, ConsolesTabViewDelegate {
     private let onApply: @MainActor (AppConfig) -> Void
     private let onSyncMedia: @MainActor () -> Void
 
@@ -13,6 +13,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     private var isDirty = false
 
     private let sourcesTab = GameSourcesTabView()
+    private let consolesTab = ConsolesTabView()
     private let directoriesTab = DirectoriesTabView()
     private let controllersTab = ControllersTabView()
     private let featuresTab = FeaturesTabView()
@@ -113,6 +114,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         guard let window else { return }
 
         sourcesTab.delegate = self
+        consolesTab.delegate = self
         directoriesTab.delegate = self
         controllersTab.delegate = self
         featuresTab.delegate = self
@@ -146,6 +148,11 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
         sourcesItem.label = "Game Sources"
         sourcesItem.view = sourcesTab
         tabView.addTabViewItem(sourcesItem)
+
+        let consolesItem = NSTabViewItem(identifier: "consoles")
+        consolesItem.label = "Consoles"
+        consolesItem.view = VerticalScrollContainer(content: consolesTab)
+        tabView.addTabViewItem(consolesItem)
 
         let directoriesItem = NSTabViewItem(identifier: "directories")
         directoriesItem.label = "Directories"
@@ -249,6 +256,7 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     private func loadFromSavedConfig() {
         sourcesTab.setEmulators(savedConfig.emulators)
+        consolesTab.load(picks: savedConfig.consoleEmulators, emulators: savedConfig.emulators)
         directoriesTab.load(paths: savedConfig.paths)
         controllersTab.load(config: savedConfig)
         featuresTab.load(config: savedConfig)
@@ -312,7 +320,8 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
                 features: featuresTab.draft,
                 controllers: controllersTab.draft,
                 cabinet: cabinetTab.draft,
-                metadataSources: metadataSourcesTab.draft
+                metadataSources: metadataSourcesTab.draft,
+                consoleEmulators: consolesTab.draft
             )
         )
     }
@@ -350,7 +359,11 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
 
     // MARK: - Tab delegates
 
-    func sourcesTabMarkDirty() { markDirty() }
+    func sourcesTabMarkDirty() {
+        consolesTab.setEmulators(sourcesTab.emulators)
+        markDirty()
+    }
+    func consolesTabMarkDirty() { markDirty() }
     func directoriesTabMarkDirty() { markDirty() }
     func controllersTabMarkDirty() { markDirty() }
     func featuresTabMarkDirty() { markDirty() }

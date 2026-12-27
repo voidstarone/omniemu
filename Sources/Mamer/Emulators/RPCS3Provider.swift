@@ -245,3 +245,18 @@ final class RPCS3Provider: PackageInstallingProvider {
         return nil
     }
 }
+
+extension EmulatorBackend {
+    static let rpcs3 = EmulatorBackend(
+        id: BackendID.rpcs3,
+        displayName: "RPCS3",
+        makeProvider: { config, deps in
+            RPCS3Provider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.rpcs3),
+                padLayouts: deps.padLayouts
+            )
+        }, configuredConsoles: { _, _ in [RPCS3Provider.console] },
+        imports: MediaImportRule(extensions: ["iso"], folders: true, installExtensions: ["pkg"])
+    )
+}

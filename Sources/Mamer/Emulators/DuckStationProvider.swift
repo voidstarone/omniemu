@@ -158,3 +158,19 @@ final class DuckStationProvider: EmulatorProvider {
         return DiscNaming.prettify(media.name)
     }
 }
+
+extension EmulatorBackend {
+    static let duckStation = EmulatorBackend(
+        id: BackendID.duckStation,
+        displayName: "DuckStation",
+        makeProvider: { config, deps in
+            DuckStationProvider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.duckStation),
+                padLayouts: deps.padLayouts,
+                resuming: deps.resuming
+            )
+        }, configuredConsoles: { _, _ in [DuckStationProvider.console] },
+        imports: MediaImportRule(extensions: DuckStationProvider.discExtensions)
+    )
+}

@@ -5,9 +5,11 @@ import Foundation
 /// without windows, services or hardware.
 enum AppConfigChanges {
     /// Game sources the emulator providers were built from: backend ids,
-    /// executables, launch arguments and media/artwork folders.
+    /// executables, launch arguments, media/artwork folders and which
+    /// emulator runs which console.
     static func gameSourcesChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {
         !emulatorConfigsMatch(previous.emulators, next.emulators)
+            || previous.consoleEmulators != next.consoleEmulators
     }
 
     static func pathsChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {

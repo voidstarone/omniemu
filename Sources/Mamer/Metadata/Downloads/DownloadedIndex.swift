@@ -133,8 +133,14 @@ actor DownloadedIndex<Index: Codable & Sendable> {
 }
 
 /// Why a downloaded database could not be turned into an index.
-enum DownloadedIndexError: Error, Equatable {
+enum DownloadedIndexError: LocalizedError, Equatable {
     case download(String)
     case extract(String)
     case parse(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .download(let reason), .extract(let reason), .parse(let reason): reason
+        }
+    }
 }

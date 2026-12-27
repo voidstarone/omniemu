@@ -15,6 +15,8 @@ import Foundation
 ///   them in Preferences.
 /// - Dolphin: `~/Library/Application Support/Dolphin/Config/Dolphin.ini`
 ///   (`[General]` ISOPath entries)
+/// - Built-in player: ships inside Mamer; the user adds game folders in
+///   Preferences.
 enum EmulatorDetector {
     private struct Spec: Sendable {
         let id: String
@@ -126,10 +128,25 @@ enum EmulatorDetector {
         detect(fs: fs, home: defaultHome())
     }
 
-    /// Config entries for every detected emulator under `home`.
-    static func detect(fs: FileSystem, home: URL) -> [EmulatorConfig] {
-        specs.compactMap { spec in
-            guard let executable = executable(for: spec, fs: fs, home: home) else { return nil }
+    /// The player inside the running Mamer.
+    static var builtInPlayer: URL {
+        Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/MamerPlayer.app/Contents/MacOS/MamerPlayer")
+    }
+
+    private static func builtInConfig(player: URL, fs: FileSystem) -> EmulatorConfig? {
+        guard isExecutableFile(player.path, fs: fs) else { return nil }
+        return EmulatorConfig(
+            id: BackendID.libretro,
+            displayName: LibretroProvider.builtInName,
+            executable: player.path
+        )
+    }
+
+    /// Config entries for every detected emulator under `home`, then the
+    /// built-in player.
+    static func detect(fs: FileSystem, home: URL, builtInPlayer: URL = builtInPlayer) -> [EmulatorConfig] {
+        let installed = specs.compactMap { spec -> EmulatorConfig? in
+            guard let executable = Self.executable(for: spec, fs: fs, home: home) else { return nil }
             return EmulatorConfig(
                 id: spec.id,
                 displayName: spec.displayName,
@@ -140,6 +157,7 @@ enum EmulatorDetector {
                 lightgunExtraArgs: spec.lightgunExtraArgs
             )
         }
+        return installed + [builtInConfig(player: builtInPlayer, fs: fs)].compactMap { $0 }
     }
 
     // MARK: - MAME

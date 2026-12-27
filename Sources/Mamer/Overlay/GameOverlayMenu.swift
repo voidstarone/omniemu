@@ -8,25 +8,37 @@ enum GameOverlayCommand: Equatable, Sendable {
     case cancel
 }
 
-/// The overlay's menu state: which entry is selected and whether quitting
-/// still needs its second press. AppKit-free.
+/// The overlay's menu state: which entry is selected and whether an
+/// entry that loses progress still needs its second press. AppKit-free.
 struct GameOverlayMenu: Equatable, Sendable {
     enum Item: Equatable, Sendable {
         case resume
         /// Opens the emulator's own in-game menu.
         case emulatorMenu
+        /// Acts on the game directly and goes back to it.
+        case action(RunningGameAction)
         /// Saves the player's place, quits the game and shows the library.
         case saveAndLeave
         case quit
+
+        fileprivate var needsConfirmation: Bool {
+            switch self {
+            case .quit: true
+            case .action(let action): action.losesProgress
+            case .resume, .emulatorMenu, .saveAndLeave: false
+            }
+        }
     }
 
     let items: [Item]
     private(set) var selection: Item = .resume
-    /// Quitting loses unsaved progress, so it takes two presses.
-    private(set) var isConfirmingQuit = false
+    /// Entries that lose unsaved progress take two presses; true after the
+    /// selected one's first.
+    private(set) var isConfirming = false
 
-    init(hasEmulatorMenu: Bool, canSave: Bool) {
+    init(hasEmulatorMenu: Bool, canSave: Bool, actions: [RunningGameAction] = []) {
         items = [.resume]
+            + actions.map(Item.action)
             + (hasEmulatorMenu ? [.emulatorMenu] : [])
             + (canSave ? [.saveAndLeave] : [])
             + [.quit]
@@ -44,8 +56,8 @@ struct GameOverlayMenu: Equatable, Sendable {
         case .activate:
             return activateSelection()
         case .cancel:
-            guard isConfirmingQuit else { return .resume }
-            isConfirmingQuit = false
+            guard isConfirming else { return .resume }
+            isConfirming = false
         }
         return nil
     }
@@ -53,7 +65,7 @@ struct GameOverlayMenu: Equatable, Sendable {
     mutating func select(_ item: Item) {
         guard item != selection, items.contains(item) else { return }
         selection = item
-        isConfirmingQuit = false
+        isConfirming = false
     }
 
     private mutating func move(by offset: Int) {
@@ -62,8 +74,8 @@ struct GameOverlayMenu: Equatable, Sendable {
     }
 
     private mutating func activateSelection() -> Item? {
-        if selection == .quit, !isConfirmingQuit {
-            isConfirmingQuit = true
+        if selection.needsConfirmation, !isConfirming {
+            isConfirming = true
             return nil
         }
         return selection

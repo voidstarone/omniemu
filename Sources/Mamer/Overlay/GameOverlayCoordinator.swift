@@ -49,6 +49,7 @@ final class GameOverlayCoordinator {
     private let frontmostApp: FrontmostAppObserver
     private let process: GameProcessPausing
     private let suspension: GameSuspending
+    private let controls: RunningGameControlling?
     private let keySender: EmulatorKeySending
     private let ownPID: Int32
     private let schedule: Scheduler
@@ -76,6 +77,7 @@ final class GameOverlayCoordinator {
         display: GameOverlayDisplaying,
         menuShortcuts: EmulatorMenuShortcutReading,
         suspension: GameSuspending,
+        controls: RunningGameControlling? = nil,
         hotKey: GlobalHotKey = ShiftTabHotKeyImpl(),
         homeButton: HomeButtonMonitor = CombinedHomeButtonMonitorImpl(),
         gamepad: GameOverlayGamepadInput = PollingGameOverlayGamepadInputImpl(),
@@ -99,6 +101,7 @@ final class GameOverlayCoordinator {
         self.frontmostApp = frontmostApp
         self.process = process
         self.suspension = suspension
+        self.controls = controls
         self.keySender = keySender
         self.ownPID = ownPID
         self.schedule = schedule
@@ -172,7 +175,8 @@ final class GameOverlayCoordinator {
         guard let session, state == .playing else { return }
         let menu = GameOverlayMenu(
             hasEmulatorMenu: menuShortcuts.hasMenu(emulatorID: session.game.emulatorID),
-            canSave: saveRequestedAt == nil && suspension.canSuspend(session.game)
+            canSave: saveRequestedAt == nil && suspension.canSuspend(session.game),
+            actions: controls?.actions(for: session.game) ?? []
         )
         state = .open(menu)
         display.show(session, menu: menu)
@@ -288,6 +292,10 @@ final class GameOverlayCoordinator {
         case nil: break
         case .resume: thaw()
         case .emulatorMenu: openEmulatorMenu()
+        case .action(let action):
+            guard let session else { return }
+            thaw()
+            controls?.perform(action, on: session.game, pid: session.pid)
         case .saveAndLeave: saveAndLeave()
         case .quit:
             thaw()
