@@ -33,7 +33,8 @@ final class RPCS3Provider: PackageInstallingProvider {
         mediaScanner: MediaScanning? = nil,
         discFiles: DiscFileReading = ISO9660FileReaderImpl(),
         dataDirectory: RPCS3DataDirectory? = .macOSDefault(),
-        packageInstaller: PackageInstalling? = nil
+        packageInstaller: PackageInstalling? = nil,
+        padLayouts: PadLaunchLayouts? = nil
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
@@ -45,11 +46,19 @@ final class RPCS3Provider: PackageInstallingProvider {
             fs: fs
         )
         let gunConfigWriter = dataDirectory.map { RPCS3GunConfigWriter(dataDirectory: $0, fileSystem: fs) }
+        let padProfiles = dataDirectory.map { RPCS3PadProfiles(dataDirectory: $0, fileSystem: fs) }
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "RPCS3",
             buildArguments: { game, lightGuns in
-                Self.launchArguments(for: game, lightGuns: lightGuns, config: config, gunConfigWriter: gunConfigWriter)
+                Self.launchArguments(
+                    for: game,
+                    lightGuns: lightGuns,
+                    config: config,
+                    gunConfigWriter: gunConfigWriter,
+                    padProfiles: padProfiles,
+                    players: padLayouts?.players(for: game, emulator: .rpcs3, executable: config.executable) ?? []
+                )
             }
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
@@ -63,17 +72,22 @@ final class RPCS3Provider: PackageInstallingProvider {
         for game: GameDefinition,
         lightGuns: Bool,
         config: EmulatorConfig,
-        gunConfigWriter: RPCS3GunConfigWriter?
+        gunConfigWriter: RPCS3GunConfigWriter?,
+        padProfiles: RPCS3PadProfiles? = nil,
+        players: [PlayerPad] = []
     ) -> [String] {
         var arguments = config.extraArgs + (lightGuns ? config.lightgunExtraArgs : [])
+        let controllerArguments: [String]
         if lightGuns, game.isLightGun, let gunConfigWriter {
-            let gunArguments = gunConfigWriter.installForLaunch(serial: game.serial)
-            // RPCS3 accepts --input-config only together with --no-gui.
-            if !gunArguments.isEmpty, !arguments.contains("--no-gui") {
-                arguments.append("--no-gui")
-            }
-            arguments += gunArguments
+            controllerArguments = gunConfigWriter.installForLaunch(serial: game.serial, players: players)
+        } else {
+            controllerArguments = padProfiles?.installForLaunch(serial: game.serial, players: players) ?? []
         }
+        // RPCS3 accepts --input-config only together with --no-gui.
+        if !controllerArguments.isEmpty, !arguments.contains("--no-gui") {
+            arguments.append("--no-gui")
+        }
+        arguments += controllerArguments
         return arguments + [game.mediaURL.path]
     }
 

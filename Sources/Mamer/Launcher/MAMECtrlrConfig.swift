@@ -19,7 +19,10 @@ import GunCalibrationLib
 /// - per controller: each player slot binds its own GUNCODE_<n> /
 ///   JOYCODE_<n> index, so USB enumeration order cannot shuffle players;
 /// - per port: user port overrides (`MAMEPortOverrides`) replace the
-///   generated sequence of a port or add ports Mamer does not generate.
+///   generated sequence of a port or add ports Mamer does not generate;
+/// - per pad: players who chose a pad (`MAMEPadPorts`) get its layout for
+///   the launched game instead of the generated gamepad rows, below any
+///   port override. `<mapdevice>` pins each pad to its joystick number.
 ///
 /// Precedence inside a game section, lowest first: rows regenerated for
 /// the kinds the game reassigns, the global port overrides of those same
@@ -47,6 +50,7 @@ enum MAMECtrlrConfig {
         games: [String: MAMEGameMapping] = [:],
         reaperBindings: ReaperBindingConfig = ReaperBindingConfig(),
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
+        pads: MAMEPadPorts = .none,
         fileSystem: FileSystem = DefaultFileSystem()
     ) -> URL? {
         let ctrlrDir = mameDirectory.appendingPathComponent("ctrlr", isDirectory: true)
@@ -55,7 +59,8 @@ enum MAMECtrlrConfig {
             system: system,
             games: games,
             reaperBindings: reaperBindings,
-            globalPorts: globalPorts
+            globalPorts: globalPorts,
+            pads: pads
         )
         do {
             try fileSystem.createDirectory(at: ctrlrDir, withIntermediateDirectories: true)
@@ -99,7 +104,8 @@ enum MAMECtrlrConfig {
         system: MAMEMappingConfig,
         games: [String: MAMEGameMapping],
         reaperBindings: ReaperBindingConfig = ReaperBindingConfig(),
-        globalPorts: MAMEPortOverrides = MAMEPortOverrides()
+        globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
+        pads: MAMEPadPorts = .none
     ) -> String {
         let defaultPorts = generatedPorts(
             assignments: sectionKinds.reduce(into: [:]) { $0[$1] = system.assignment(for: $1) },
@@ -108,7 +114,8 @@ enum MAMECtrlrConfig {
         )
         var sections: [String] = [systemSection(
             name: "default",
-            ports: layer(defaultPorts, with: globalPorts, addingNewPorts: true)
+            pins: pads.pins,
+            ports: layer(layer(defaultPorts, with: pads, addingNewPorts: true), with: globalPorts, addingNewPorts: true)
         )]
         for (name, mapping) in games.sorted(by: { $0.key < $1.key }) where !mapping.isEmpty {
             let regenerated = generatedPorts(
@@ -116,7 +123,8 @@ enum MAMECtrlrConfig {
                 gunSticks: system.gunSticks,
                 reaperBindings: reaperBindings
             )
-            let withGlobal = layer(regenerated, with: globalPorts, addingNewPorts: false)
+            let withPads = layer(regenerated, with: pads, addingNewPorts: false)
+            let withGlobal = layer(withPads, with: globalPorts, addingNewPorts: false)
             sections.append(systemSection(
                 name: name,
                 ports: layer(withGlobal, with: mapping.ports, addingNewPorts: true)
@@ -144,17 +152,47 @@ enum MAMECtrlrConfig {
     private struct Port {
         let type: String
         let sequence: String
+        /// Generated for whichever pad MAME finds; gives way to a pad the
+        /// player chose.
+        var isForAnyPad = false
     }
 
     /// One `<system>` section holding the given port rows.
-    private static func systemSection(name: String, ports: [Port]) -> String {
-        """
+    private static func systemSection(name: String, pins: [MAMEPadPorts.Pin] = [], ports: [Port]) -> String {
+        let devices = pins.map {
+            "            <mapdevice device=\"\(escapeAttribute($0.device))\" controller=\"JOYCODE_\($0.joystick)\" />"
+        }
+        return """
             <system name="\(escapeAttribute(name))">
                 <input>
-        \(ports.map { indentPort(render($0)) }.joined(separator: "\n"))
+        \((devices + ports.map { indentPort(render($0)) }).joined(separator: "\n"))
                 </input>
             </system>
         """
+    }
+
+    /// The players' pads layered over generated rows. A port can be
+    /// generated once per controller kind, and MAME keeps only the last
+    /// row it reads, so a pad's port becomes one row holding all of them.
+    private static func layer(_ ports: [Port], with pads: MAMEPadPorts, addingNewPorts: Bool) -> [Port] {
+        var layered: [Port] = []
+        var done: Set<String> = []
+        for port in ports where !done.contains(port.type) {
+            let others = ports.filter { $0.type == port.type }.reduce(MAMEInputAlternatives()) { all, port in
+                let own = MAMEInputAlternatives(port.sequence)
+                return all.adding(port.isForAnyPad ? own.withoutJoysticks : own)
+            }
+            if let sequence = pads.sequence(forPort: port.type, besides: others) {
+                done.insert(port.type)
+                layered.append(Port(type: port.type, sequence: sequence))
+            } else {
+                layered.append(port)
+            }
+        }
+        guard addingNewPorts else { return layered }
+        return layered + pads.portTypes.filter { !done.contains($0) }.compactMap { type in
+            pads.sequence(forPort: type, besides: MAMEInputAlternatives()).map { Port(type: type, sequence: $0) }
+        }
     }
 
     /// Port overrides layered over generated rows: an overridden port
@@ -189,8 +227,9 @@ enum MAMECtrlrConfig {
             if kind == .lightGun {
                 ports += lightGunPorts(assignment: assignment, gunSticks: gunSticks, reaperBindings: reaperBindings)
             } else if let buttons = stickButtons[kind] {
-                ports += stickPorts(assignment: assignment, player: 1, buttons: buttons)
-                ports += stickPorts(assignment: assignment, player: 2, buttons: buttons)
+                ports += [1, 2].flatMap { stickPorts(assignment: assignment, player: $0, buttons: buttons) }.map {
+                    Port(type: $0.type, sequence: $0.sequence, isForAnyPad: true)
+                }
             }
         }
         return ports

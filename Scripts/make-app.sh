@@ -30,6 +30,7 @@ cp -R "$PRODUCTS/Mamer.app" "$APP"
 # The helpers live next to the app executable, as the old SwiftPM bundle did.
 cp "$PRODUCTS/sinden-helper" "$APP/Contents/MacOS/sinden-helper"
 cp "$PRODUCTS/gun-calibrator" "$APP/Contents/MacOS/gun-calibrator"
+cp "$PRODUCTS/pad-lister" "$APP/Contents/MacOS/pad-lister"
 
 # Sign with a stable identity. Ad-hoc signing gives the app a fresh cdhash
 # on every rebuild, so TCC sees a new app each time and re-prompts.

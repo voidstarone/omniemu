@@ -25,6 +25,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// The global MAME port overrides Get Info shows as what a game's
     /// unlisted ports fall back to.
     private let globalPorts: MAMEPortOverrides
+    /// Opens the pad layout editor from Get Info.
+    private let padLayouts: PadLayoutPresenter?
     /// Artwork and metadata actions behind the Get Info panel.
     private let metadataEditor: GameMetadataEditing
     /// Shows game files in the Finder (context menu, Library menu, Get Info).
@@ -47,7 +49,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
                 },
                 globalPortsProvider: { [weak self] in
                     self?.globalPorts ?? MAMEPortOverrides()
-                }
+                },
+                padLayouts: padLayouts
             )
         }
         infoPanel?.present(game: game)
@@ -62,6 +65,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         systemMappings: MAMEMappingConfig,
         systemMappingsProvider: (() -> MAMEMappingConfig)? = nil,
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
+        padLayouts: PadLayoutPresenter? = nil,
         fileRevealer: FileRevealing = WorkspaceFileRevealerImpl(),
         scanProgress: LibraryScanProgress? = nil
     ) {
@@ -69,6 +73,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         self.fileRevealer = fileRevealer
         self.gameMappings = gameMappings
         self.globalPorts = globalPorts
+        self.padLayouts = padLayouts
         if let systemMappingsProvider {
             self.systemMappingsProvider = systemMappingsProvider
         } else {

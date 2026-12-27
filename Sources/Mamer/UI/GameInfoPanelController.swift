@@ -11,6 +11,8 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// Per-game MAME device assignments (shared with the MAME provider, so
     /// edits here reach the next launch).
     private let gameMappings: MAMEGameMappingStore
+    private let padLayouts: PadLayoutPresenter?
+    private let padLayoutLabel = NSTextField(labelWithString: "")
     /// System-wide assignments shown as placeholders; empty fields inherit
     /// these. Read on every `present(game:)` so a Preferences save is
     /// reflected the next time the panel is shown.
@@ -85,8 +87,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         gameMappings: MAMEGameMappingStore,
         fileRevealer: FileRevealing,
         systemMappingsProvider: @escaping () -> MAMEMappingConfig,
-        globalPortsProvider: @escaping () -> MAMEPortOverrides = { MAMEPortOverrides() }
+        globalPortsProvider: @escaping () -> MAMEPortOverrides = { MAMEPortOverrides() },
+        padLayouts: PadLayoutPresenter? = nil
     ) {
+        self.padLayouts = padLayouts
         self.fileRevealer = fileRevealer
         self.overrides = overrides
         self.metadataEditor = metadataEditor
@@ -247,7 +251,28 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         mappingStack.addArrangedSubview(mappingErrorLabel)
     }
 
-    /// Rebuilds the MAME controls section for the presented game: shown
+    /// The game's pad layout, where its emulator takes one.
+    private func addPadLayoutSection(for game: GameDefinition) {
+        guard let padLayouts, padLayouts.canEdit(game) else { return }
+        let button = NSButton(title: "Edit Button Layout…", target: self, action: #selector(editPadLayout))
+        button.bezelStyle = .rounded
+        padLayoutLabel.stringValue = padLayouts.summary(for: game)
+        controlsStack.addArrangedSubview(separator())
+        controlsStack.addArrangedSubview(sectionLabel("Gamepads"))
+        controlsStack.addArrangedSubview(padLayoutLabel)
+        controlsStack.addArrangedSubview(button)
+    }
+
+    @objc private func editPadLayout() {
+        guard let game, let window, let padLayouts else { return }
+        padLayouts.editGame(game, on: window) { [weak self] in
+            guard let self, self.game?.id == game.id else { return }
+            self.padLayoutLabel.stringValue = padLayouts.summary(for: game)
+        }
+    }
+
+    /// Rebuilds the controls sections for the presented game: its pad
+    /// layout, and the MAME ports, shown
     /// only where `GameInfoPortOverrides.isAvailable(for:)` says per-game
     /// port overrides apply.
     private func rebuildControlsSection(for game: GameDefinition) {
@@ -255,6 +280,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             controlsStack.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
+        addPadLayoutSection(for: game)
         guard GameInfoPortOverrides.isAvailable(for: game) else { return }
 
         let editButton = NSButton(title: "Edit Controls…", target: self, action: #selector(editControls))

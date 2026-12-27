@@ -23,8 +23,10 @@ struct RPCS3GunConfigWriter {
     private let dataDirectory: RPCS3DataDirectory
     private let fileSystem: FileSystem
     private let reader: EmulatorConfigFileReader
+    private let profiles: RPCS3PadProfiles
 
     init(dataDirectory: RPCS3DataDirectory, fileSystem: FileSystem = DefaultFileSystem()) {
+        self.profiles = RPCS3PadProfiles(dataDirectory: dataDirectory, fileSystem: fileSystem)
         self.dataDirectory = dataDirectory
         self.fileSystem = fileSystem
         self.reader = EmulatorConfigFileReader(fileSystem: fileSystem)
@@ -38,18 +40,20 @@ struct RPCS3GunConfigWriter {
     /// Where the launch's pad profile is written; RPCS3 looks profiles up
     /// by name in this folder.
     var inputProfileURL: URL {
-        dataDirectory.root.appendingPathComponent("input_configs/global/\(Self.inputProfileName).yml")
+        profiles.url(ofProfile: Self.inputProfileName)
     }
 
     /// Writes both files and returns the arguments that make RPCS3 use
     /// them; empty (logged) when they could not be written, so the game
     /// still starts with the user's own setup.
-    func installForLaunch(serial: String?) -> [String] {
-        // RPCS3 writes title IDs without the dash ("BCES01070").
-        let titleID = serial.map { $0.uppercased().replacingOccurrences(of: "-", with: "") }
+    /// - Parameter players: the players' own pads, which share the profile
+    ///   with the guns.
+    func installForLaunch(serial: String?, players: [PlayerPad] = []) -> [String] {
+        let titleID = RPCS3PadProfiles.titleID(serial: serial)
         do {
             try write(Self.gameConfig(base: gameSettings(titleID: titleID)), to: gameConfigURL)
-            try write(Self.inputProfile(base: padProfile(titleID: titleID)), to: inputProfileURL)
+            let pads = RPCS3PadProfiles.applying(players, to: profiles.userProfile(titleID: titleID))
+            try write(Self.inputProfile(base: pads), to: inputProfileURL)
         } catch {
             NSLog("Mamer RPCS3: failed to write light gun settings: %@", error.localizedDescription)
             return []
@@ -82,29 +86,6 @@ struct RPCS3GunConfigWriter {
         guard let data = try? fileSystem.readData(from: url),
               let database = try? JSONDecoder().decode(RecommendedSettings.self, from: data) else { return nil }
         return database.games[titleID]?.config
-    }
-
-    /// The user's pad profile for the game, else the active global one.
-    private func padProfile(titleID: String?) -> String {
-        let profiles = dataDirectory.root.appendingPathComponent("input_configs", isDirectory: true)
-        if let titleID,
-           let own = reader.read(profiles.appendingPathComponent("\(titleID)/Default.yml")).text {
-            return own
-        }
-        let active = reader.read(profiles.appendingPathComponent("active_input_configurations.yml")).text
-            .flatMap(Self.activeGlobalProfile) ?? "Default"
-        return reader.read(profiles.appendingPathComponent("global/\(active).yml")).text ?? ""
-    }
-
-    /// The `global:` entry of active_input_configurations.yml.
-    static func activeGlobalProfile(in text: String) -> String? {
-        for line in text.components(separatedBy: "\n") {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard trimmed.hasPrefix("global:") else { continue }
-            let name = trimmed.dropFirst("global:".count).trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
-            return name.isEmpty ? nil : name
-        }
-        return nil
     }
 
     // MARK: - File contents

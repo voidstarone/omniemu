@@ -48,9 +48,9 @@ enum DuckStationGunType: Sendable {
     }
 }
 
-/// Writes DuckStation per-game controller settings for light-gun games:
+/// Writes DuckStation per-game controller settings: for light-gun games
 /// both ports become the gun the game supports, bound to the MamerGunHID
-/// virtual sticks.
+/// virtual sticks; otherwise the players' own pads (`DuckStationPadConfig`).
 ///
 /// DuckStation's light guns have no absolute-pointer binding; the `Relative*`
 /// half-axis bindings map an axis deflection straight to a screen fraction
@@ -75,12 +75,16 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
     private let reader: EmulatorConfigFileReader
     /// The gun a disc serial supports, or nil when it supports none.
     private let gunType: (String) -> DuckStationGunType?
+    /// The players' own pads for a game.
+    private let pads: (GameDefinition) -> [PlayerPad]
 
     init(
         settingsDirectory: URL = DuckStationGunConfigWriter.defaultSettingsDirectory(),
         fileSystem: FileSystem = DefaultFileSystem(),
-        gunType: @escaping (String) -> DuckStationGunType? = { _ in .gunCon }
+        gunType: @escaping (String) -> DuckStationGunType? = { _ in .gunCon },
+        pads: @escaping (GameDefinition) -> [PlayerPad] = { _ in [] }
     ) {
+        self.pads = pads
         self.gunType = gunType
         self.settingsDirectory = settingsDirectory
         self.fileSystem = fileSystem
@@ -102,17 +106,23 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
         write(for: game, lightGuns: lightGuns)
     }
 
-    /// Plugs the game's gun into both ports before a light-gun launch, and
-    /// removes the managed file again when a game launches without guns or
-    /// supports none (so it falls back to the global pad type).
+    /// Plugs the game's gun into both ports before a light-gun launch, or
+    /// else the players' pads. With neither, the managed file is removed
+    /// again, so the game falls back to the global controllers.
     func write(for game: GameDefinition, lightGuns: Bool) {
         guard let serial = game.serial?.uppercased(), !serial.isEmpty else {
-            NSLog("Mamer DuckStation: no serial for %@, cannot write gun settings", game.title)
+            NSLog("Mamer DuckStation: no serial for %@, cannot write controller settings", game.title)
             return
         }
         let url = settingsDirectory.appendingPathComponent("\(serial).ini")
 
-        guard lightGuns, let gun = gunType(serial) else {
+        let text: String
+        if lightGuns, let gun = gunType(serial) {
+            text = Self.iniText(gun: gun)
+        } else if case let players = pads(game), !players.isEmpty {
+            let global = reader.read(settingsDirectory.deletingLastPathComponent().appendingPathComponent("settings.ini"))
+            text = Self.iniText(sections: DuckStationPadConfig.sections(players: players, globalSettings: global.text ?? ""))
+        } else {
             if isManaged(url) {
                 try? fileSystem.removeItem(at: url)
             }
@@ -126,10 +136,10 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
 
         do {
             try fileSystem.createDirectory(at: settingsDirectory, withIntermediateDirectories: true)
-            let data = Data(Self.iniText(gun: gun).utf8)
+            let data = Data(text.utf8)
             try fileSystem.writeData(data, to: url, options: .atomic)
         } catch {
-            NSLog("Mamer DuckStation: failed to write gun settings %@: %@", url.path, error.localizedDescription)
+            NSLog("Mamer DuckStation: failed to write controller settings %@: %@", url.path, error.localizedDescription)
         }
     }
 
@@ -153,11 +163,21 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
             + GunConBindings.aim.map { "\($0.name) = \(device)/\($0.sign)Axis\($0.axis.rawAxis)" }
     }
 
-    /// The complete settings file: the marker, then both ports as the gun
-    /// bound to the virtual sticks (gun 1 is slot 1, gun 2 slot 2), one
-    /// blank line between the sections and no trailing newline.
+    /// Without this switch DuckStation takes a port's type from the game
+    /// file but its bindings from the global one (`GetControllerSettingsLayer`
+    /// in its system.cpp), which leaves a gun with nothing bound.
+    nonisolated static let controllerPortsSection = ["[ControllerPorts]", "UseGameSettingsForController = true"]
+
+    /// The complete settings file with both ports as the gun bound to the
+    /// virtual sticks (gun 1 is slot 1, gun 2 slot 2).
     nonisolated static func iniText(gun: DuckStationGunType) -> String {
-        let sections = ports.map { padSection(slot: $0, gun: gun).joined(separator: "\n") }
-        return managedMarker + "\n" + sections.joined(separator: "\n\n")
+        iniText(sections: [controllerPortsSection.joined(separator: "\n")]
+            + ports.map { padSection(slot: $0, gun: gun).joined(separator: "\n") })
+    }
+
+    /// The marker, then the sections, one blank line between them and no
+    /// trailing newline.
+    nonisolated static func iniText(sections: [String]) -> String {
+        managedMarker + "\n" + sections.joined(separator: "\n\n")
     }
 }

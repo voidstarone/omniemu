@@ -61,7 +61,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
         extraArgs: [String] = [],
         lightgunExtraArgs: [String] = [],
         romPath: [String] = [],
-        prepareForLaunch: (() -> Void)? = nil,
+        prepareForLaunch: ((GameDefinition) -> Void)? = nil,
         ctrlrApplicable: @escaping (GameDefinition) -> Bool = { _ in false },
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
         resuming: GameResuming? = nil,
@@ -114,7 +114,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
             buildEnvironment: { _, _ in
                 MAMELauncher.environment(gunCalibration: calibration)
             },
-            prepareForLaunch: { _, _ in prepareForLaunch?() },
+            prepareForLaunch: { game, _ in prepareForLaunch?(game) },
             cleanup: {
                 MAMELauncher.cleanupLaunchFiles(shimState, fileSystem: fs)
             },

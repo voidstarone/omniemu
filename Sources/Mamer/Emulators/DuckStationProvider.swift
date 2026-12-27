@@ -30,6 +30,7 @@ final class DuckStationProvider: EmulatorProvider {
         metadataReader: DiscMetadataReading? = nil,
         gameDB: DuckStationGameDB? = nil,
         gunConfigurator: EmulatorGunConfigurator? = nil,
+        padLayouts: PadLaunchLayouts? = nil,
         resuming: GameResuming? = nil
     ) {
         self.displayName = config.displayName
@@ -41,6 +42,8 @@ final class DuckStationProvider: EmulatorProvider {
         let gameDB = gameDB ?? DuckStationGameDB(candidates: DuckStationGameDB.standardCandidates(executable: config.executable))
         let configurator = gunConfigurator ?? DuckStationGunConfigWriter(fileSystem: fs, gunType: { serial in
             DuckStationGunType(supportedControllers: gameDB.controllers(serial: serial))
+        }, pads: { game in
+            padLayouts?.players(for: game, emulator: .duckStation, executable: config.executable) ?? []
         })
         self.launcher = ProcessGameLauncher(
             executable: config.executable,

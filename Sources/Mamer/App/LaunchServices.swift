@@ -27,6 +27,8 @@ struct LaunchServices {
     /// Per-game MAME control overrides, shared with the MAME provider and
     /// Get Info; Preferences lists them beside the global controls.
     let gameMappings: MAMEGameMappingStore
+    /// Opens the pad layout editor, for Preferences.
+    let padLayouts: PadLayoutPresenter
 
     /// Never leave an emulator running after Mamer quits. Querying the
     /// launchers covers both the library window path and cabinet mode.
@@ -101,8 +103,13 @@ struct LaunchServicesFactory {
         cursors.start()
         let gunSerial = makeGunSerial(feedingFrom: cursors)
 
+        let padLayouts = PadLayoutPresenter(
+            store: stores.padLayouts,
+            executables: emulatorExecutables().mapValues(\.path)
+        )
         let libraryController = makeLibraryController(
             library: library,
+            padLayouts: padLayouts,
             stores: stores,
             metadata: metadata,
             launchService: launchService,
@@ -152,7 +159,8 @@ struct LaunchServicesFactory {
             gameOverlay: gameOverlay,
             aimCalibration: AimCalibrationFlow(cursors: cursors, gunSerial: gunSerial, hooks: hooks.aimCalibration),
             volumePrompt: makeVolumePrompt(library: library),
-            gameMappings: stores.gameMappings
+            gameMappings: stores.gameMappings,
+            padLayouts: padLayouts
         )
     }
 
@@ -170,6 +178,9 @@ struct LaunchServicesFactory {
         /// Files dragged into the library: listed by the providers,
         /// added and removed through the library.
         let manualMedia: ManualMediaStore
+        /// Players' pads and button layouts: edited in Preferences and Get
+        /// Info, read by the providers at launch.
+        let padLayouts: PadLayoutStore
     }
 
     private func makeStores() -> Stores {
@@ -181,7 +192,8 @@ struct LaunchServicesFactory {
             infoOverrides: infoOverrides,
             fetchedMetadata: FetchedMetadataStore(paths: config.paths),
             gameMappings: gameMappings,
-            manualMedia: ManualMediaStore(paths: config.paths)
+            manualMedia: ManualMediaStore(paths: config.paths),
+            padLayouts: PadLayoutStore(paths: config.paths)
         )
     }
 
@@ -211,6 +223,7 @@ struct LaunchServicesFactory {
             providers: makeProviders(
                 gameMappings: stores.gameMappings,
                 manualMedia: stores.manualMedia,
+                padLayouts: PadLaunchLayoutsImpl(store: stores.padLayouts),
                 suspension: suspension
             ),
             favorites: stores.favorites,
@@ -236,6 +249,7 @@ struct LaunchServicesFactory {
     private func makeProviders(
         gameMappings: MAMEGameMappingStore,
         manualMedia: ManualMediaStore,
+        padLayouts: PadLaunchLayouts,
         suspension: Suspension
     ) -> [EmulatorProvider] {
         let recoilOutput = AppConfigChanges.recoil(config).enabled
@@ -255,7 +269,8 @@ struct LaunchServicesFactory {
                     mamePortOverrides: config.mamePortOverrides,
                     manualMedia: manualMedia,
                     resuming: suspension.games,
-                    mameSuspendScripting: suspension.mameScripting
+                    mameSuspendScripting: suspension.mameScripting,
+                    padLayouts: padLayouts
                 )
             )
         }
@@ -344,6 +359,7 @@ struct LaunchServicesFactory {
 
     private func makeLibraryController(
         library: GameLibrary,
+        padLayouts: PadLayoutPresenter,
         stores: Stores,
         metadata: MetadataServices,
         launchService: GameLaunchService,
@@ -357,6 +373,7 @@ struct LaunchServicesFactory {
             gameMappings: stores.gameMappings,
             systemMappings: config.mameMappings ?? MAMEMappingConfig(),
             globalPorts: config.mamePortOverrides,
+            padLayouts: padLayouts,
             scanProgress: scanProgress
         )
         libraryController.tileCaptions = config.gameTileCaptions

@@ -51,6 +51,17 @@ final class ControllersTabView: NSView {
     private var selectedBackend = BackendID.mame
     /// Global MAME port overrides (the ctrlr file's default system).
     private let portEditor = MAMEPortOverridesEditorView()
+    private let rebindPadButton = NSButton()
+    private let padConsolePopup = NSPopUpButton()
+    /// Opens the pad layout editor; nil before the library services exist.
+    var padLayouts: PadLayoutPresenter? {
+        didSet { reloadPadConsoles() }
+    }
+    /// 3D gun above the Reaper control rows; built the first time the
+    /// panel opens, because loading the model takes a moment.
+    private var reaperModelView: ControllerModelView?
+    /// The Reaper control picked on the 3D gun; its row is tinted.
+    private var selectedReaperControlID: String?
     /// One line per game with per-game overrides; rebuilt on load.
     private let perGameStack = NSStackView()
 
@@ -143,6 +154,7 @@ final class ControllersTabView: NSView {
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
 
+        addPadLayoutSection(to: stack)
         PrefsLayout.addFullWidth(secondaryNote("These are the global MAME controls: Mamer writes them to the default system of its ctrlr file (ctrlr/mamer.cfg), so they apply to every MAME game it launches with that file. A game can override devices and ports in its Get Info window (Controls section); anything it does not override uses these settings."), to: stack)
 
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light gun mapping"), to: stack)
@@ -320,6 +332,33 @@ final class ControllersTabView: NSView {
         popup.indexOfSelectedItem == 0 ? "" : String(popupRange.lowerBound + popup.indexOfSelectedItem - 1)
     }
 
+    // MARK: - Gamepad layouts
+
+    /// Layouts are saved by their own sheet at once, not with this
+    /// window's settings.
+    private func addPadLayoutSection(to stack: NSStackView) {
+        padConsolePopup.setAccessibilityLabel("Console")
+        PrefsLayout.configureButton(rebindPadButton, title: "Edit Buttons…", target: self, action: #selector(rebindPadClicked(_:)))
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Gamepads"), to: stack)
+        PrefsLayout.addFullWidth(secondaryNote("Choose the pad each player uses and what its buttons do on each system. A game can have its own changes in its Get Info window. Emulators whose games you play without choosing a pad here keep their own settings."), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("System", controls: [padConsolePopup, rebindPadButton]), to: stack)
+        PrefsLayout.addFullWidth(Self.separator(), to: stack)
+        reloadPadConsoles()
+    }
+
+    private func reloadPadConsoles() {
+        padConsolePopup.removeAllItems()
+        padConsolePopup.addItems(withTitles: padLayouts?.consoles.map(\.title) ?? [])
+        rebindPadButton.isEnabled = padConsolePopup.numberOfItems > 0
+    }
+
+    @objc private func rebindPadClicked(_ sender: NSButton) {
+        guard let window, let padLayouts else { return }
+        let consoles = padLayouts.consoles
+        guard consoles.indices.contains(padConsolePopup.indexOfSelectedItem) else { return }
+        padLayouts.editConsole(consoles[padConsolePopup.indexOfSelectedItem], on: window)
+    }
+
     // MARK: - Per-game overrides
 
     /// Lists the games with per-game control overrides; editing happens
@@ -445,7 +484,25 @@ final class ControllersTabView: NSView {
     }
 
     @objc private func reaperToggleClicked(_ sender: NSButton) {
+        if sender.state == .on, reaperModelView == nil {
+            reaperModelView = makeReaperModelView()
+            rebuildReaperPanel()
+        }
         reaperBox.isHidden = sender.state != .on
+    }
+
+    private func makeReaperModelView() -> ControllerModelView? {
+        let model = ControllerModelView(descriptor: .rs3Reaper)
+        guard model.hasModel else { return nil }
+        model.onSelect = { [weak self] id in
+            self?.selectedReaperControlID = id
+            self?.rebuildReaperPanel()
+        }
+        NSLayoutConstraint.activate([
+            model.widthAnchor.constraint(equalToConstant: 480),
+            model.heightAnchor.constraint(equalToConstant: 320),
+        ])
+        return model
     }
 
     /// Builds the expandable Reaper panel once: input-mode note, the
@@ -484,6 +541,11 @@ final class ControllersTabView: NSView {
         backendRow.addArrangedSubview(backendPopup)
         panel.addArrangedSubview(backendRow)
 
+        if let reaperModelView {
+            // A control waiting for a press outranks the clicked one.
+            reaperModelView.selectedControlID = capturingControlID ?? selectedReaperControlID
+            panel.addArrangedSubview(reaperModelView)
+        }
         panel.addArrangedSubview(controlGrid())
 
         let portNote = NSTextField(wrappingLabelWithString: backendNote)
@@ -542,7 +604,11 @@ final class ControllersTabView: NSView {
     }
 
     private func controlCells(for control: GunControl, binding: ReaperControlBinding?) -> [NSView] {
-        let name = gridText(control.name, size: 12, weight: .semibold)
+        let isSelected = control.id == (capturingControlID ?? selectedReaperControlID)
+        let name = gridText(
+            control.name, size: 12, weight: .semibold,
+            color: isSelected ? .controlAccentColor : .labelColor
+        )
         name.preferredMaxLayoutWidth = 160
 
         // Default inputs plus the captured raw input when rebound.

@@ -37,6 +37,11 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     var perGameMAMEOverrides: (() -> [String: MAMEGameMapping])? {
         didSet { controllersTab.perGameOverrides = perGameMAMEOverrides }
     }
+    /// Opens the pad layout editor; wired by the app delegate once the
+    /// library services exist.
+    var padLayouts: PadLayoutPresenter? {
+        didSet { controllersTab.padLayouts = padLayouts }
+    }
     /// Opens Mamer's aim-calibration overlay; wired by the app delegate.
     var onCalibrateMAMEAim: (@MainActor () -> Void)?
     /// Runs just before the on-gun calibration screen opens; wired by the

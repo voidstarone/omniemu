@@ -29,7 +29,8 @@ final class MAMEProvider: EmulatorProvider {
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
         gameMappings: MAMEGameMappingStore = MAMEGameMappingStore(),
         resuming: GameResuming? = nil,
-        suspendScripting: MAMESuspendScripting? = nil
+        suspendScripting: MAMESuspendScripting? = nil,
+        padLayouts: PadLaunchLayouts? = nil
     ) {
         self.displayName = config.displayName
         self.executable = config.executable
@@ -44,6 +45,7 @@ final class MAMEProvider: EmulatorProvider {
             gunCalibration: gunCalibration,
             reaperBindings: reaperBindings,
             globalPorts: globalPorts,
+            padLayouts: padLayouts,
             fs: fs
         )
         self.launcher = MAMELauncher(
@@ -61,6 +63,11 @@ final class MAMEProvider: EmulatorProvider {
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
     }
 
+    @MainActor
+    private final class LaunchPads {
+        var players: [PlayerPad] = []
+    }
+
     /// Everything a MAME launch depends on, assembled from the config and
     /// the layered mapping system. Kept out of the provider so init stays a
     /// wiring step instead of mixing policy (what args mean) with assembly
@@ -68,7 +75,7 @@ final class MAMEProvider: EmulatorProvider {
     private struct MAMELaunchPlan {
         let romPath: [String]
         let extraArgs: [String]
-        let prepareAssets: () -> Void
+        let prepareAssets: (GameDefinition) -> Void
         let ctrlrApplicable: (GameDefinition) -> Bool
         let gunCalibration: [Int: GunCalibrationConfig]?
 
@@ -81,6 +88,7 @@ final class MAMEProvider: EmulatorProvider {
             gunCalibration: [Int: GunCalibrationConfig]?,
             reaperBindings: ReaperBindingConfig?,
             globalPorts: MAMEPortOverrides,
+            padLayouts: PadLaunchLayouts?,
             fs: FileSystem
         ) -> MAMELaunchPlan {
             // Arcade rom directories, passed to MAME via -rompath so games
@@ -103,7 +111,11 @@ final class MAMEProvider: EmulatorProvider {
             let mameDirectory = URL(fileURLWithPath: config.executable).deletingLastPathComponent()
             let needsFallbackArtwork = extraArgs.contains("-fallback_artwork")
             let mappingSystem = mameMappings ?? MAMEMappingConfig()
-            let prepareAssets = {
+            // The pads found while preparing a launch, for the arguments
+            // built right after.
+            let launchPads = LaunchPads()
+            let prepareAssets = { (game: GameDefinition) in
+                launchPads.players = padLayouts?.players(for: game, emulator: .mame, executable: config.executable) ?? []
                 if needsFallbackArtwork {
                     FallbackBezelGenerator.ensure(mameDirectory: mameDirectory, fs: fs)
                 }
@@ -113,11 +125,12 @@ final class MAMEProvider: EmulatorProvider {
                     games: gameMappings.snapshot(),
                     reaperBindings: reaperBindings ?? ReaperBindingConfig(),
                     globalPorts: globalPorts,
+                    pads: MAMEPadPorts(players: launchPads.players, gunSticks: mappingSystem.gunSticks),
                     fileSystem: fs
                 )
             }
             let ctrlrApplicable: (GameDefinition) -> Bool = { game in
-                MAMEMappingResolver.applies(
+                !launchPads.players.isEmpty || MAMEMappingResolver.applies(
                     to: game,
                     override: gameMappings.mapping(for: game.shortName),
                     globalPorts: globalPorts

@@ -216,6 +216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.perGameMAMEOverrides = { [weak self] in
             self?.services?.gameMappings.snapshot() ?? [:]
         }
+        controller.padLayouts = services?.padLayouts
         controller.onGunsCalibrated = { [weak self] in
             // The gun's own calibration leaves a small bias; measure it
             // with real shots and correct it per gun.

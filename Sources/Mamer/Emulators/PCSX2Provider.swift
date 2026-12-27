@@ -26,6 +26,12 @@ final class PCSX2Provider: EmulatorProvider {
     /// cue/bin pairs list once, as the cue.
     nonisolated static let discExtensions: Set<String> = ["iso", "chd", "cso", "zso", "img", "gz", "cue", "bin", "mdf"]
 
+    /// The pads found while preparing a launch, for the arguments and
+    /// environment built right after.
+    private final class LaunchPads {
+        var order = PCSX2PadOrder(players: [])
+    }
+
     init(
         config: EmulatorConfig,
         fs: FileSystem = DefaultFileSystem(),
@@ -34,6 +40,8 @@ final class PCSX2Provider: EmulatorProvider {
         gameIndex: GameIndexStore? = nil,
         gunConfigWriter: PCSX2GunConfigWriter = PCSX2GunConfigWriter(),
         controllerDBWriter: PCSX2ControllerDBWriter? = nil,
+        padConfigWriter: PCSX2PadConfigWriter = PCSX2PadConfigWriter(),
+        padLayouts: PadLaunchLayouts? = nil,
         resuming: GameResuming? = nil
     ) {
         let controllerDBWriter = controllerDBWriter ?? PCSX2ControllerDBWriter(
@@ -42,18 +50,27 @@ final class PCSX2Provider: EmulatorProvider {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
         self.fs = fs
+        let launchPads = LaunchPads()
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "PCSX2",
             buildArguments: { game, lightGuns in
                 config.extraArgs
                     + (lightGuns ? config.lightgunExtraArgs : [])
+                    + padConfigWriter.installForLaunch(
+                        serial: game.serial,
+                        players: launchPads.order.players
+                    )
                     + [Self.launchImage(for: game.mediaURL, fs: fs).path]
             },
             buildEnvironment: { _, _ in
                 PCSX2GunConfigWriter.launchEnvironment(base: ProcessInfo.processInfo.environment)
+                    .merging(launchPads.order.hints) { _, hint in hint }
             },
-            prepareForLaunch: { _, _ in
+            prepareForLaunch: { game, _ in
+                launchPads.order = PCSX2PadOrder(
+                    players: padLayouts?.players(for: game, emulator: .pcsx2, executable: config.executable) ?? []
+                )
                 // PCSX2 reads its USB ports and controller DB at startup;
                 // both must be current before spawn.
                 gunConfigWriter.install()

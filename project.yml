@@ -144,6 +144,22 @@ targets:
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
         ENABLE_HARDENED_RUNTIME: YES
 
+  # Asks an emulator's own SDL library which pads it sees. Universal, to
+  # match emulators of either processor type; no hardened runtime, which
+  # would refuse to load another developer's library.
+  pad-lister:
+    type: tool
+    platform: macOS
+    sources:
+      - Sources/PadLister
+    settings:
+      base:
+        PRODUCT_NAME: pad-lister
+        ARCHS: "arm64 x86_64"
+        ONLY_ACTIVE_ARCH: NO
+        CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
+        ENABLE_HARDENED_RUNTIME: NO
+
   gun-buttons:
     type: tool
     platform: macOS
@@ -249,6 +265,7 @@ schemes:
         sinden-helper: all
         gun-calibrator: all
         gun-buttons: all
+        pad-lister: all
         mamerTests: [test]
         SindenHelperTests: [test]
     run:

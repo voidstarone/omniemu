@@ -26,6 +26,8 @@ enum EmulatorProviderFactory {
         /// Continues games left through the in-game overlay.
         var resuming: GameResuming?
         var mameSuspendScripting: MAMESuspendScripting?
+        /// The players' own pads and layouts.
+        var padLayouts: PadLaunchLayouts?
 
         /// Main-actor isolated because the defaults construct main-actor
         /// types (`MAMEGameMappingStore`); every call site already runs on
@@ -41,7 +43,9 @@ enum EmulatorProviderFactory {
              mamePortOverrides: MAMEPortOverrides = MAMEPortOverrides(),
              manualMedia: ManualMediaSource? = nil,
              resuming: GameResuming? = nil,
-             mameSuspendScripting: MAMESuspendScripting? = nil) {
+             mameSuspendScripting: MAMESuspendScripting? = nil,
+             padLayouts: PadLaunchLayouts? = nil) {
+            self.padLayouts = padLayouts
             self.recoilOutput = recoilOutput
             self.paths = paths
             self.allowCategoryDownload = allowCategoryDownload
@@ -109,7 +113,8 @@ enum EmulatorProviderFactory {
                 globalPorts: deps.mamePortOverrides,
                 gameMappings: deps.gameMappings,
                 resuming: deps.resuming,
-                suspendScripting: deps.mameSuspendScripting
+                suspendScripting: deps.mameSuspendScripting,
+                padLayouts: deps.padLayouts
             )
         }, configuredConsoles: { softwareListMachines, hasArcadeDirectories in
             var consoles: [ConsoleCatalog.Console] = []
@@ -126,19 +131,29 @@ enum EmulatorProviderFactory {
             return consoles
         }, imports: MediaImportRule(extensions: ["zip"])),
         BackendID.pcsx2: BackendBehavior(makeProvider: { config, deps in
-            PCSX2Provider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.pcsx2), resuming: deps.resuming)
+            PCSX2Provider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.pcsx2),
+                padLayouts: deps.padLayouts,
+                resuming: deps.resuming
+            )
         }, configuredConsoles: { _, _ in [PCSX2Provider.console] },
         imports: MediaImportRule(extensions: PCSX2Provider.discExtensions)),
         BackendID.duckStation: BackendBehavior(makeProvider: { config, deps in
             DuckStationProvider(
                 config: config,
                 mediaScanner: deps.mediaScanner(for: BackendID.duckStation),
+                padLayouts: deps.padLayouts,
                 resuming: deps.resuming
             )
         }, configuredConsoles: { _, _ in [DuckStationProvider.console] },
         imports: MediaImportRule(extensions: DuckStationProvider.discExtensions)),
         BackendID.rpcs3: BackendBehavior(makeProvider: { config, deps in
-            RPCS3Provider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.rpcs3))
+            RPCS3Provider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.rpcs3),
+                padLayouts: deps.padLayouts
+            )
         }, configuredConsoles: { _, _ in [RPCS3Provider.console] },
         imports: MediaImportRule(extensions: ["iso"], folders: true, installExtensions: ["pkg"])),
         BackendID.retroArch: BackendBehavior(makeProvider: { config, deps in

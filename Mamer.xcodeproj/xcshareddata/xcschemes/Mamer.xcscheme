@@ -127,6 +127,20 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "33CD9F684B44D6CCA7636683"
+               BuildableName = "pad-lister"
+               BlueprintName = "pad-lister"
+               ReferencedContainer = "container:Mamer.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "D62F6FC95DEA2961FA059B7A"
                BuildableName = "sinden-helper"
                BlueprintName = "sinden-helper"
