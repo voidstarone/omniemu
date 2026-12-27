@@ -1,4 +1,5 @@
 import GameController
+import GunIdentity
 import LibretroPlayerLib
 
 /// Reads the connected gamepads, one per player in connection order.
@@ -7,7 +8,19 @@ final class GamepadInput {
     private static let stickThreshold: Float = 0.5
 
     func states() -> [JoypadState] {
-        GCController.controllers().compactMap(\.extendedGamepad).map(Self.state)
+        GCController.controllers()
+            .filter { !Self.isGun($0.vendorName) }
+            .compactMap(\.extendedGamepad)
+            .map(Self.state)
+    }
+
+    /// The gun driver also publishes each gun as a stick and as a pad, for
+    /// other emulators. Counted here, they would push real pads to later
+    /// players.
+    private static func isGun(_ name: String?) -> Bool {
+        VirtualGunIdentity.slots.contains { slot in
+            name == "Mamer Gun \(slot) Stick" || name == "GamePad-\(VirtualGunIdentity.gamePadNumber(slot: slot))"
+        }
     }
 
     /// Buttons map by position: libretro's B is the bottom face button,

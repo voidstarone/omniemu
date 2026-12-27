@@ -12,6 +12,12 @@ public final class LibretroSession {
     public private(set) var frame = VideoFrame()
     /// One pad per player, read by the core on the next frame.
     public var joypads: [JoypadState] = []
+    /// The light guns, aimed relative to the picture.
+    public var guns: [GunState] = []
+
+    /// Consoles take the gun in the second port, beside player one's pad;
+    /// cores read a second gun from the port after it.
+    private static let firstGunPort = 1
 
     private let core: LibretroCore
     private let environment: LibretroEnvironment
@@ -41,7 +47,8 @@ public final class LibretroSession {
         }
         environment = LibretroEnvironment(
             systemDirectory: options.systemDirectory,
-            savesDirectory: options.savesDirectory
+            savesDirectory: options.savesDirectory,
+            coreOptions: options.coreOptions
         )
         saves = BatterySaveStore(directory: options.savesDirectory, game: options.game)
         // Before the core starts, so an unreadable save stops the launch.
@@ -56,6 +63,10 @@ public final class LibretroSession {
             core.deinitialize()
             Self.active = nil
             throw error
+        }
+        // Cores set their ports up while loading, so this comes after.
+        for (port, device) in options.devices.sorted(by: { $0.key < $1.key }) {
+            core.setControllerPortDevice(port, device)
         }
         isOpen = true
     }
@@ -91,6 +102,28 @@ public final class LibretroSession {
     public func saveBattery() throws {
         guard isOpen, let memory = saveMemory else { return }
         try saves.save(Data(memory))
+    }
+
+    /// The whole machine as it is now, for `load(state:)`.
+    public func state() throws -> Data {
+        let size = isOpen ? core.serializeSize() : 0
+        guard size > 0 else { throw LibretroError.statesUnsupported }
+        var state = Data(count: size)
+        guard state.withUnsafeMutableBytes({ core.serialize($0.baseAddress, size) }) else {
+            throw LibretroError.statesUnsupported
+        }
+        return state
+    }
+
+    public func load(state: Data) throws {
+        guard isOpen, state.withUnsafeBytes({ core.unserialize($0.baseAddress, $0.count) }) else {
+            throw LibretroError.stateRejected
+        }
+    }
+
+    /// Presses the console's reset button.
+    public func reset() {
+        if isOpen { core.reset() }
     }
 
     /// Ends the game, saving first. The core shuts down even when saving
@@ -171,8 +204,15 @@ public final class LibretroSession {
     }
 
     fileprivate func inputState(port: UInt32, device: UInt32, id: UInt32) -> Int16 {
-        guard device == UInt32(RETRO_DEVICE_JOYPAD), joypads.indices.contains(Int(port)) else { return 0 }
-        return joypads[Int(port)].value(forID: id)
+        switch Int32(bitPattern: device) {
+        case RETRO_DEVICE_JOYPAD:
+            return joypads.indices.contains(Int(port)) ? joypads[Int(port)].value(forID: id) : 0
+        case RETRO_DEVICE_LIGHTGUN:
+            let gun = Int(port) - Self.firstGunPort
+            return guns.indices.contains(gun) ? guns[gun].value(forID: id) : 0
+        default:
+            return 0
+        }
     }
 }
 

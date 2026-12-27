@@ -24,6 +24,12 @@ enum GameOverlayText {
         switch menu.selection {
         case .resume, .emulatorMenu:
             ""
+        case .action(.saveState):
+            "Replaces the state you saved before. It stays when you quit."
+        case .action(.loadState):
+            "Goes back to the state you saved. Anything since then is lost."
+        case .action(.reset):
+            "Restarts the game from the beginning. Anything since your last save is lost."
         case .saveAndLeave:
             "Saves your place, then quits the game. Launch it again to continue from here."
         case .quit:
@@ -36,14 +42,21 @@ enum GameOverlayText {
         switch item {
         case .resume: "Resume Game"
         case .emulatorMenu: "\(emulator) Menu"
+        case .action(.saveState): "Save State"
+        case .action(.loadState): isConfirming(item, in: menu) ? "Press Again to Load" : "Load State"
+        case .action(.reset): isConfirming(item, in: menu) ? "Press Again to Reset" : "Reset Game"
         case .saveAndLeave: "Save, Quit & Back to Mamer"
         case .quit:
-            if menu.isConfirmingQuit {
+            if isConfirming(item, in: menu) {
                 "Press Again to Quit"
             } else {
                 menu.canSave ? "Quit Without Saving" : "Quit & Back to Mamer"
             }
         }
+    }
+
+    private static func isConfirming(_ item: GameOverlayMenu.Item, in menu: GameOverlayMenu) -> Bool {
+        menu.isConfirming && menu.selection == item
     }
 
     /// "Arcade · 1997", without the year when it is unknown.

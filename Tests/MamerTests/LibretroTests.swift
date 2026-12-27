@@ -1,3 +1,4 @@
+import PlayerControl
 import XCTest
 @testable import mamer
 
@@ -98,7 +99,7 @@ final class LibretroProviderTests: XCTestCase {
                 executable: "/fake/MamerPlayer",
                 mediaDirectories: [MediaDirectoryConfig(path: "/games")]
             ),
-            paths: paths,
+            folders: LibretroPlayerFolders(paths: paths),
             cores: cores,
             fs: fs,
             identifier: LibretroGameIdentifierImpl(zipReader: zips, fileSize: { _ in nil }),
@@ -135,8 +136,45 @@ final class LibretroProviderTests: XCTestCase {
             "--core", "/cores/nestopia_libretro.dylib",
             "--game", "/games/Tetris.zip",
             "--saves", "/support/Player/Saves/nes",
+            "--states", "/support/Player/States/nes",
             "--system", "/support/Player/System",
         ])
+    }
+
+    private func gunArguments(console: String, title: String, isLightGun: Bool = true) -> [String] {
+        cores.installed = ["nestopia", "snes9x", "genesis_plus_gx", "gambatte"]
+        let game = GameDefinition.fixture(
+            title: title,
+            emulatorID: BackendID.libretro,
+            consoleKey: console,
+            isLightGun: isLightGun
+        )
+        XCTAssertTrue(provider().launcher.launch(game, lightGuns: true))
+        return Array(process.arguments?.dropFirst(10) ?? [])
+    }
+
+    func testEachConsoleGetsItsOwnGun() {
+        XCTAssertEqual(gunArguments(console: "nes", title: "Duck Hunt"), [
+            "--guns", "--zapper", "--device", "1=262", "--option", "nestopia_show_crosshair=disabled",
+        ])
+        XCTAssertEqual(gunArguments(console: "snes", title: "Battle Clash"), [
+            "--guns", "--device", "1=260", "--option", "snes9x_superscope_crosshair=0",
+        ])
+        XCTAssertEqual(gunArguments(console: "snes", title: "Lethal Enforcers").prefix(5), [
+            "--guns", "--device", "1=516", "--device", "2=772",
+        ])
+        XCTAssertEqual(gunArguments(console: "genesis", title: "T2 - The Arcade Game"), ["--guns", "--device", "1=516"])
+        XCTAssertEqual(gunArguments(console: "genesis", title: "Lethal Enforcers II"), ["--guns", "--device", "1=772"])
+        XCTAssertEqual(gunArguments(console: "gb", title: "Anything"), [])
+    }
+
+    func testOtherGamesKeepBothPadsInCabinetMode() {
+        XCTAssertEqual(gunArguments(console: "nes", title: "Contra", isLightGun: false), [])
+    }
+
+    func testGunCatalogTellsTheTwoTerminatorsApart() {
+        XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "snes", title: "T2 - The Arcade Game"))
+        XCTAssertFalse(LightGunCatalog.isLightGun(consoleKey: "snes", title: "Terminator 2 - Judgment Day"))
     }
 
     func testMissingCoreBlocksTheLaunchAndIsFetched() throws {
@@ -221,5 +259,49 @@ final class LibretroCoreStoreTests: XCTestCase {
         try await waitUntil { store.failure(of: core) != nil }
         XCTAssertNil(store.installedCore(core))
         XCTAssertTrue(store.failure(of: core)?.contains("503") ?? false)
+    }
+}
+
+@MainActor
+final class LibretroGameControlTests: XCTestCase {
+    private final class Sender: PlayerCommandSending {
+        var sent: [String] = []
+        func send(_ command: PlayerCommand, to pid: Int32) { sent.append("\(command) \(pid)") }
+    }
+
+    private let sender = Sender()
+    private let folders = LibretroPlayerFolders(paths: AppPaths(
+        supportDirectory: URL(fileURLWithPath: "/support", isDirectory: true),
+        cacheDirectory: URL(fileURLWithPath: "/cache", isDirectory: true)
+    ))
+    private let game = GameDefinition.fixture(emulatorID: BackendID.libretro, mediaPath: "/games/Zelda.nes", consoleKey: "nes")
+
+    func testLoadStateIsOfferedOnceThereIsOne() {
+        let fs = FakeFS()
+        let control = LibretroGameControlImpl(folders: folders, sender: sender, fs: fs)
+        XCTAssertEqual(control.actions(for: game), [.saveState, .reset])
+        fs.addFile("/support/Player/States/nes/Zelda.state")
+        XCTAssertEqual(control.actions(for: game), [.saveState, .loadState, .reset])
+        XCTAssertEqual(control.actions(for: .fixture(emulatorID: BackendID.mame)), [])
+        control.perform(.loadState, on: game, pid: 7)
+        XCTAssertEqual(sender.sent, ["loadState 7"])
+    }
+
+    func testSuspendAsksThePlayerAndResumesOnlyWithAState() {
+        let backend = LibretroSuspendBackendImpl(folders: folders, sender: sender)
+        XCTAssertEqual(backend.prepareForLaunch(of: game, resuming: nil), [])
+        XCTAssertEqual(backend.prepareForLaunch(of: game, resuming: URL(fileURLWithPath: "/s")), ["--resume"])
+        backend.requestSuspend(game, pid: 7)
+        XCTAssertEqual(sender.sent, ["suspend 7"])
+    }
+
+    func testCommandsReachTheAddressedProcessOnly() async throws {
+        var received: [PlayerCommand] = []
+        let receiver = PlayerCommandReceiver(pid: 999_001) { received.append($0) }
+        PlayerCommand.reset.send(to: 999_002)
+        PlayerCommand.saveState.send(to: 999_001)
+        for _ in 0 ..< 300 where received.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(received, [.saveState])
+        withExtendedLifetime(receiver) {}
     }
 }

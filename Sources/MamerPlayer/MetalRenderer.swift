@@ -87,7 +87,9 @@ final class MetalRenderer {
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
-        var extent = Self.extent(aspectRatio: aspectRatio, in: layer.drawableSize)
+        let size = layer.drawableSize
+        let covered = PictureFit.extent(aspectRatio: aspectRatio, width: size.width, height: size.height)
+        var extent = SIMD2<Float>(covered)
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&extent, length: MemoryLayout.size(ofValue: extent), index: 0)
         encoder.setFragmentTexture(texture, index: 0)
@@ -95,12 +97,6 @@ final class MetalRenderer {
         encoder.endEncoding()
         commands.present(drawable)
         commands.commit()
-    }
-
-    /// The part of the screen the picture covers, 1 being all of it.
-    private static func extent(aspectRatio: Double, in size: CGSize) -> SIMD2<Float> {
-        let relative = aspectRatio / (size.width / size.height)
-        return relative > 1 ? SIMD2(1, Float(1 / relative)) : SIMD2(Float(relative), 1)
     }
 
     private func upload(_ frame: VideoFrame) -> MTLTexture? {

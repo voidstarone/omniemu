@@ -40,10 +40,6 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
         self.extractor = extractor
     }
 
-    nonisolated static func defaultDirectory(paths: AppPaths) -> URL {
-        paths.supportDirectory.appendingPathComponent("Player/Cores", isDirectory: true)
-    }
-
     nonisolated static func downloadURL(for core: LibretroCoreID) -> URL? {
         URL(string: "https://buildbot.libretro.com/nightly/apple/osx/\(architecture)/latest/\(core.fileName).zip")
     }

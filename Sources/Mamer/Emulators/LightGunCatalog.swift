@@ -31,5 +31,21 @@ enum LightGunCatalog {
             "darkside chronicles", "dead space extraction", "dead space - extraction",
             "gunblade", "target terror", "link's crossbow training",
         ],
+        "nes": [
+            "duck hunt", "hogan's alley", "wild gunman", "gumshoe",
+            "operation wolf", "freedom force", "to the earth", "barker bill",
+            "baby boomer", "chiller", "gotcha", "laser invasion",
+            "mechanized attack", "shooting range", "bayou billy", "gun sight",
+        ],
+        "snes": [
+            "super scope 6", "nintendo scope 6", "battle clash", "metal combat",
+            "yoshi's safari", "bazooka blitzkrieg", "operation thunderbolt",
+            "x-zone", "tin star", "lethal enforcers",
+            "t2 - the arcade game", "terminator 2 - the arcade game",
+        ],
+        "genesis": [
+            "menacer", "body count", "lethal enforcers",
+            "t2 - the arcade game", "terminator 2 - the arcade game",
+        ],
     ]
 }

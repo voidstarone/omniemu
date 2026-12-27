@@ -73,6 +73,45 @@ final class LibretroSessionTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: saveFile), Data([1, 2, 3]))
     }
 
+    func testGunAndDeviceReachTheCore() throws {
+        var options = try options()
+        options.devices = [1: 262]
+        let session = try LibretroSession(options: options)
+        defer { try? session.close() }
+        var gun = GunState(x: 1, y: -1)
+        gun.trigger = true
+        var second = GunState()
+        second.start = true
+        session.guns = [gun, second]
+        _ = session.runFrame()
+        XCTAssertEqual(session.frame.pixels.suffix(4), [262, 0x7FFF, 0x8001, 0b101].map { $0 | 0xFF00_0000 })
+    }
+
+    func testStatesGoBackAndResetStartsOver() throws {
+        let session = try LibretroSession(options: options())
+        for _ in 0 ..< 3 { _ = session.runFrame() }
+        let state = try session.state()
+        for _ in 0 ..< 5 { _ = session.runFrame() }
+        try session.load(state: state)
+        XCTAssertEqual(try session.state().first, 3)
+        XCTAssertThrowsError(try session.load(state: Data([1]))) {
+            XCTAssertEqual($0 as? LibretroError, .stateRejected)
+        }
+        session.reset()
+        XCTAssertEqual(try session.state().first, 0)
+        try session.close()
+        XCTAssertThrowsError(try session.state())
+    }
+
+    func testCoreOptionsOverrideDefaults() throws {
+        var options = try options()
+        options.coreOptions = ["fake_speed": "fast"]
+        let session = try LibretroSession(options: options)
+        defer { try? session.close() }
+        _ = session.runFrame()
+        XCTAssertEqual(session.frame.pixels[1], 0xFF00_0000)
+    }
+
     func testUnreadableGameIsReported() throws {
         let options = try options()
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: options.game.path)

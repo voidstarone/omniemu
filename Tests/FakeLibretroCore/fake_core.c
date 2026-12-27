@@ -3,7 +3,9 @@
 // eight stereo samples. Save memory byte 0 counts the frames run.
 //
 // A game starting with "BAD" is refused; one starting with "END" asks to
-// quit on its first frame.
+// quit on its first frame. With a device in the second port, the second row
+// shows it and its light gun: device, x, y, button bits. The state is the
+// save memory; a reset clears it.
 #include "libretro.h"
 
 #include <string.h>
@@ -22,6 +24,7 @@ static retro_input_state_t input_state;
 static unsigned char save_memory[16];
 static bool ends_at_once;
 static bool option_ok;
+static unsigned gun_port_device;
 
 EXPORT void retro_set_environment(retro_environment_t callback) {
     environment = callback;
@@ -36,7 +39,10 @@ EXPORT void retro_set_audio_sample(retro_audio_sample_t callback) { audio = call
 EXPORT void retro_set_audio_sample_batch(retro_audio_sample_batch_t callback) { audio_batch = callback; }
 EXPORT void retro_set_input_poll(retro_input_poll_t callback) { input_poll = callback; }
 EXPORT void retro_set_input_state(retro_input_state_t callback) { input_state = callback; }
-EXPORT void retro_init(void) { memset(save_memory, 0, sizeof(save_memory)); }
+EXPORT void retro_init(void) {
+    memset(save_memory, 0, sizeof(save_memory));
+    gun_port_device = 0;
+}
 EXPORT void retro_deinit(void) {}
 EXPORT unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 
@@ -77,6 +83,15 @@ EXPORT void retro_run(void) {
     }
     pixels[0] = (uint16_t)input_state(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK);
     pixels[1] = option_ok;
+    if (gun_port_device != 0) {
+        uint32_t *row = pixels + PITCH_PIXELS;
+        row[0] = gun_port_device;
+        row[1] = (uint16_t)input_state(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X);
+        row[2] = (uint16_t)input_state(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y);
+        row[3] = input_state(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TRIGGER)
+            | input_state(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN) << 1
+            | input_state(2, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_START) << 2;
+    }
     video(pixels, WIDTH, HEIGHT, PITCH_PIXELS * sizeof(uint32_t));
 
     int16_t samples[14];
@@ -87,3 +102,16 @@ EXPORT void retro_run(void) {
 
 EXPORT void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? save_memory : NULL; }
 EXPORT size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof(save_memory) : 0; }
+EXPORT void retro_set_controller_port_device(unsigned port, unsigned device) { if (port == 1) gun_port_device = device; }
+EXPORT void retro_reset(void) { memset(save_memory, 0, sizeof(save_memory)); }
+EXPORT size_t retro_serialize_size(void) { return sizeof(save_memory); }
+EXPORT bool retro_serialize(void *data, size_t size) {
+    if (size < sizeof(save_memory)) return false;
+    memcpy(data, save_memory, sizeof(save_memory));
+    return true;
+}
+EXPORT bool retro_unserialize(const void *data, size_t size) {
+    if (size != sizeof(save_memory)) return false;
+    memcpy(save_memory, data, size);
+    return true;
+}

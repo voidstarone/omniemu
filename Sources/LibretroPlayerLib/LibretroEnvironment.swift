@@ -14,8 +14,11 @@ final class LibretroEnvironment {
     private let savesDirectory: CString
     /// The core's options at their default values.
     private var options: [String: CString] = [:]
+    /// Options Mamer sets; they win over the defaults.
+    private let overrides: [String: CString]
 
-    init(systemDirectory: URL, savesDirectory: URL) {
+    init(systemDirectory: URL, savesDirectory: URL, coreOptions: [String: String] = [:]) {
+        overrides = coreOptions.mapValues(CString.init)
         self.systemDirectory = CString(systemDirectory.path)
         self.savesDirectory = CString(savesDirectory.path)
     }
@@ -60,7 +63,10 @@ final class LibretroEnvironment {
             setOptions(data.assumingMemoryBound(to: retro_variable.self))
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE):
             let variable = data.assumingMemoryBound(to: retro_variable.self)
-            let value = variable.pointee.key.flatMap { options[String(cString: $0)] }
+            let value = variable.pointee.key.flatMap { key in
+                let name = String(cString: key)
+                return overrides[name] ?? options[name]
+            }
             variable.pointee.value = value?.pointer
             return value != nil
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE):

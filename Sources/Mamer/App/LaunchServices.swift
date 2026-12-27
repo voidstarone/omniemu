@@ -123,6 +123,7 @@ struct LaunchServicesFactory {
             display: GameOverlayPanelController(artworkLoader: metadata.loader),
             menuShortcuts: EmulatorMenuShortcutReaderImpl(executables: emulatorExecutables()),
             suspension: suspension.games,
+            controls: LibretroGameControlImpl(folders: LibretroPlayerFolders(paths: config.paths)),
             quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
         )
         let gameSession = GameSessionCoordinator(
@@ -200,6 +201,7 @@ struct LaunchServicesFactory {
         }
         let mame = emulatorExecutables()[BackendID.mame].map { MAMESuspendBackendImpl(executable: $0) }
         backends[BackendID.mame] = mame
+        backends[BackendID.libretro] = LibretroSuspendBackendImpl(folders: LibretroPlayerFolders(paths: config.paths))
         return Suspension(
             games: GameSuspensionImpl(backends: backends, store: SuspendedGameStore(paths: config.paths)),
             mameScripting: mame

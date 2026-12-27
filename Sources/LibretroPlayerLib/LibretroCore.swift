@@ -11,6 +11,8 @@ public enum LibretroError: LocalizedError, Equatable {
     case noGameInArchive(String)
     case saveSizeMismatch(file: String, expected: Int, found: Int)
     case anotherSessionRunning
+    case statesUnsupported
+    case stateRejected
 
     public var errorDescription: String? {
         switch self {
@@ -23,6 +25,8 @@ public enum LibretroError: LocalizedError, Equatable {
         case .noGameInArchive(let name): "\(name) holds no game this core can run"
         case .saveSizeMismatch(let file, let expected, let found):
             "the save \(file) has \(found) bytes but the game needs \(expected); move it away to start afresh"
+        case .statesUnsupported: "this core cannot save its state"
+        case .stateRejected: "the core could not load the saved state"
         case .anotherSessionRunning: "a game is already running in this process"
         }
     }
@@ -47,6 +51,11 @@ struct LibretroCore {
     let run: @convention(c) () -> Void
     let getMemoryData: @convention(c) (UInt32) -> UnsafeMutableRawPointer?
     let getMemorySize: @convention(c) (UInt32) -> Int
+    let setControllerPortDevice: @convention(c) (UInt32, UInt32) -> Void
+    let reset: @convention(c) () -> Void
+    let serializeSize: @convention(c) () -> Int
+    let serialize: @convention(c) (UnsafeMutableRawPointer?, Int) -> Bool
+    let unserialize: @convention(c) (UnsafeRawPointer?, Int) -> Bool
 
     init(opening url: URL) throws {
         guard let handle = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else {
@@ -72,5 +81,10 @@ struct LibretroCore {
         run = try symbol("retro_run")
         getMemoryData = try symbol("retro_get_memory_data")
         getMemorySize = try symbol("retro_get_memory_size")
+        setControllerPortDevice = try symbol("retro_set_controller_port_device")
+        reset = try symbol("retro_reset")
+        serializeSize = try symbol("retro_serialize_size")
+        serialize = try symbol("retro_serialize")
+        unserialize = try symbol("retro_unserialize")
     }
 }

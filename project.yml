@@ -25,6 +25,7 @@ targets:
       - target: GunIdentity
       - target: GunCalibrationLib
       - target: GunWatchdogLib
+      - target: PlayerControl
       - target: MamerGunHID
         embed: true
       - target: MamerGunWatchdog
@@ -221,6 +222,7 @@ targets:
       - target: GunCalibrationLib
       - target: OnGunCalibrationLib
       - target: GunWatchdogLib
+      - target: PlayerControl
       - sdk: libsqlite3.tbd
     settings:
       base:
@@ -243,6 +245,17 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
 
+  # What Mamer and MamerPlayer agree on: commands and state file names.
+  PlayerControl:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/PlayerControl
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: PlayerControl
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
   # The libretro frontend minus its window, sound and pads. Its C module
   # (Sources/CLibretro) holds the vendored libretro.h and the parts Swift
   # cannot express; whatever imports the library needs the include path too.
@@ -252,6 +265,9 @@ targets:
     sources:
       - Sources/LibretroPlayerLib
       - Sources/CLibretro
+    dependencies:
+      - target: GunIdentity
+      - target: PlayerControl
     settings:
       base:
         PRODUCT_MODULE_NAME: LibretroPlayerLib
@@ -267,6 +283,8 @@ targets:
       - Sources/MamerPlayer
     dependencies:
       - target: LibretroPlayerLib
+      - target: GunIdentity
+      - target: PlayerControl
     settings:
       base:
         PRODUCT_NAME: MamerPlayer
@@ -305,6 +323,8 @@ targets:
       - Tests/LibretroPlayerTests
     dependencies:
       - target: LibretroPlayerLib
+      - target: GunIdentity
+      - target: PlayerControl
       # Opened at run time, as real cores are.
       - target: FakeLibretroCore
         link: false

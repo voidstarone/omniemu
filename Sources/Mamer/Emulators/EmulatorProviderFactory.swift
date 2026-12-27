@@ -162,9 +162,10 @@ enum EmulatorProviderFactory {
         BackendID.libretro: BackendBehavior(makeProvider: { config, deps in
             LibretroProvider(
                 config: config,
-                paths: deps.paths,
-                cores: LibretroCoreStoreImpl(directory: LibretroCoreStoreImpl.defaultDirectory(paths: deps.paths)),
-                mediaScanner: deps.mediaScanner(for: BackendID.libretro)
+                folders: LibretroPlayerFolders(paths: deps.paths),
+                cores: LibretroCoreStoreImpl(directory: LibretroPlayerFolders(paths: deps.paths).cores),
+                mediaScanner: deps.mediaScanner(for: BackendID.libretro),
+                resuming: deps.resuming
             )
         }, configuredConsoles: { _, _ in LibretroSystem.all.map(\.console) },
         imports: MediaImportRule(extensions: LibretroProvider.gameExtensions)),

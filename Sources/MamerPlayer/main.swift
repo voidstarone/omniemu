@@ -30,7 +30,7 @@ let app = NSApplication.shared
 let delegate: PlayerAppDelegate
 do {
     delegate = PlayerAppDelegate(
-        player: try GamePlayer(session: session),
+        player: try GamePlayer(session: session, options: options),
         title: options.game.deletingPathExtension().lastPathComponent,
         windowed: options.windowed
     )

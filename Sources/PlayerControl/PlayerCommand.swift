@@ -1,0 +1,53 @@
+import Foundation
+
+/// What Mamer can ask a running MamerPlayer to do. Sent as a distributed
+/// notification addressed to one process; a frozen player receives it when
+/// it continues.
+public enum PlayerCommand: String, CaseIterable, Sendable {
+    /// Writes the quick state, or goes back to it.
+    case saveState
+    case loadState
+    case reset
+    /// Writes the suspended state, then quits. The player keeps running
+    /// when the state cannot be written.
+    case suspend
+
+    fileprivate static let notification = Notification.Name("com.tlee.Mamer.Player.command")
+    fileprivate static let key = "command"
+
+    public func send(to pid: Int32) {
+        DistributedNotificationCenter.default().postNotificationName(
+            Self.notification,
+            object: String(pid),
+            userInfo: [Self.key: rawValue],
+            options: .deliverImmediately
+        )
+    }
+}
+
+/// Receives the commands addressed to one process, on the main thread.
+@MainActor
+public final class PlayerCommandReceiver: NSObject {
+    private let onCommand: (PlayerCommand) -> Void
+
+    public init(pid: Int32 = ProcessInfo.processInfo.processIdentifier, onCommand: @escaping (PlayerCommand) -> Void) {
+        self.onCommand = onCommand
+        super.init()
+        // Immediately: the overlay is frontmost when it sends.
+        DistributedNotificationCenter.default().addObserver(
+            self,
+            selector: #selector(received(_:)),
+            name: PlayerCommand.notification,
+            object: String(pid),
+            suspensionBehavior: .deliverImmediately
+        )
+    }
+
+    deinit { DistributedNotificationCenter.default().removeObserver(self) }
+
+    @objc private func received(_ notification: Notification) {
+        guard let name = notification.userInfo?[PlayerCommand.key] as? String,
+              let command = PlayerCommand(rawValue: name) else { return }
+        onCommand(command)
+    }
+}

@@ -1,3 +1,4 @@
+import CLibretro
 import XCTest
 @testable import LibretroPlayerLib
 
@@ -17,6 +18,24 @@ final class PlayerOptionsTests: XCTestCase {
         XCTAssertEqual(full.savesDirectory.path, "/s")
         XCTAssertEqual(full.systemDirectory.path, "/b")
         XCTAssertTrue(full.windowed)
+    }
+
+    func testGunsStatesAndCoreSetup() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c.dylib", "--game", "/g/A.B (U).nes", "--states", "/st", "--guns", "--resume",
+                        "--device", "1=516", "--device", "2=772", "--option", "a=b=c"],
+            support: support
+        )
+        XCTAssertTrue(options.usesGuns)
+        XCTAssertTrue(options.resumes)
+        XCTAssertFalse(options.gunsAreZappers)
+        XCTAssertEqual(options.devices, [1: 516, 2: 772])
+        XCTAssertEqual(options.coreOptions, ["a": "b=c"])
+        XCTAssertEqual(options.stateFiles.quick.path, "/st/A.B (U).state")
+        XCTAssertEqual(options.stateFiles.suspended.path, "/st/A.B (U).suspended.state")
+        XCTAssertThrowsError(try PlayerOptions(arguments: ["--device", "one=2"], support: support)) {
+            XCTAssertEqual($0 as? PlayerOptions.ParseError, .malformed("--device one=2"))
+        }
     }
 
     func testBadArguments() {
@@ -119,5 +138,54 @@ final class VideoFrameTests: XCTestCase {
         XCTAssertEqual(CorePixelFormat.xrgb1555.opaque(0x7FFF), 0xFFFF_FFFF)
         XCTAssertEqual(CorePixelFormat.xrgb1555.opaque(0x03E0), 0xFF00_FF00)
         XCTAssertEqual(CorePixelFormat.xrgb1555.opaque(0x001F), 0xFF00_00FF)
+    }
+}
+
+final class GunStateTests: XCTestCase {
+    private func value(_ gun: GunState, _ id: Int32) -> Int16 { gun.value(forID: UInt32(id)) }
+
+    func testReadsTheVirtualStickReport() throws {
+        // x = 4095, y = 0; trigger, magazine and front barrel; d-pad right.
+        let gun = try XCTUnwrap(GunState(stickReport: [1, 0xFF, 0x0F, 0, 0, 9, 9, 9, 9, 0b0000_1101, 0b0100] as [UInt8]))
+        XCTAssertEqual(gun.x, 1)
+        XCTAssertEqual(gun.y, -1)
+        XCTAssertTrue(gun.trigger && gun.offscreenShot && gun.start)
+        XCTAssertFalse(gun.auxiliaryA || gun.auxiliaryB)
+        XCTAssertEqual(gun.pad, JoypadState([.right]))
+        XCTAssertNil(GunState(stickReport: [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] as [UInt8]))
+        XCTAssertNil(GunState(stickReport: [1, 0, 0] as [UInt8]))
+    }
+
+    func testAimFollowsThePictureInsideItsBlackBars() {
+        // 4:3 on a 16:9 screen covers three quarters of its width.
+        let extent = PictureFit.extent(aspectRatio: 4.0 / 3, width: 1920, height: 1080)
+        XCTAssertEqual(extent, SIMD2(0.75, 1))
+        let edge = GunState(x: 0.75, y: 0.5).aimed(atPictureCovering: extent)
+        XCTAssertEqual(value(edge, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X), 32767)
+        XCTAssertEqual(value(edge, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN), 0)
+        let bar = GunState(x: 0.8, y: 0).aimed(atPictureCovering: extent)
+        XCTAssertEqual(value(bar, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN), 1)
+    }
+
+    func testZapperSwitchClosesBrieflyHoweverLongThePull() {
+        for pull in [\GunState.trigger, \GunState.offscreenShot] {
+            var zapper = ZapperTrigger()
+            var held = GunState()
+            held[keyPath: pull] = true
+            let closed = { (gun: GunState) in
+                self.value(zapper.apply(to: gun), RETRO_DEVICE_ID_LIGHTGUN_TRIGGER) == 1
+            }
+            XCTAssertEqual((0 ..< 5).map { _ in closed(held) }, [true, true, true, false, false])
+            XCTAssertFalse(closed(GunState()))
+            XCTAssertTrue(closed(held))
+        }
+    }
+
+    func testMagazineShootsOffScreenOnEveryCore() {
+        var gun = GunState()
+        gun.offscreenShot = true
+        for id in [RETRO_DEVICE_ID_LIGHTGUN_TRIGGER, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN, RETRO_DEVICE_ID_LIGHTGUN_RELOAD] {
+            XCTAssertEqual(value(gun, id), 1)
+        }
     }
 }

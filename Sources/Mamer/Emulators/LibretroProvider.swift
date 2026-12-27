@@ -21,11 +21,12 @@ final class LibretroProvider: EmulatorProvider {
 
     init(
         config: EmulatorConfig,
-        paths: AppPaths,
+        folders: LibretroPlayerFolders,
         cores: LibretroCoreStore,
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
         identifier: LibretroGameIdentifying = LibretroGameIdentifierImpl(),
+        resuming: GameResuming? = nil,
         processLauncher: ProcessLaunching = ProcessLauncherImpl()
     ) {
         self.displayName = config.displayName
@@ -33,7 +34,13 @@ final class LibretroProvider: EmulatorProvider {
         self.cores = cores
         self.identifier = identifier
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
-        self.launcher = LibretroLauncher(config: config, paths: paths, cores: cores, processLauncher: processLauncher)
+        self.launcher = LibretroLauncher(
+            config: config,
+            folders: folders,
+            cores: cores,
+            resuming: resuming,
+            processLauncher: processLauncher
+        )
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -101,23 +108,33 @@ final class LibretroLauncher: LaunchReadinessChecking {
         set { launcher.onTermination = newValue }
     }
 
-    init(config: EmulatorConfig, paths: AppPaths, cores: LibretroCoreStore, processLauncher: ProcessLaunching) {
+    init(
+        config: EmulatorConfig,
+        folders: LibretroPlayerFolders,
+        cores: LibretroCoreStore,
+        resuming: GameResuming?,
+        processLauncher: ProcessLaunching
+    ) {
         self.cores = cores
-        let support = paths.supportDirectory.appendingPathComponent("Player", isDirectory: true)
         launcher = ProcessGameLauncher(
             executable: config.executable,
             label: LibretroProvider.builtInName,
             buildArguments: { game, lightGuns in
                 guard let system = LibretroSystem.system(forConsoleKey: game.consoleKey),
                       let core = cores.installedCore(system.core) else { return [] }
-                // Saves are named after the game file, so each console
-                // keeps its own folder.
-                let saves = support.appendingPathComponent("Saves/\(game.consoleKey)", isDirectory: true)
+                // Cabinet mode asks for guns in every game; only a gun game
+                // may lose its second pad to one.
+                let gun = lightGuns && game.isLightGun
+                    ? LibretroLightGun.gun(consoleKey: game.consoleKey, title: game.title)
+                    : nil
                 return config.extraArgs
                     + (lightGuns ? config.lightgunExtraArgs : [])
-                    + ["--core", core.path, "--game", game.mediaURL.path, "--saves", saves.path]
-                    + ["--system", support.appendingPathComponent("System", isDirectory: true).path]
+                    + ["--core", core.path, "--game", game.mediaURL.path]
+                    + ["--saves", folders.saves(for: game).path, "--states", folders.states(for: game).path]
+                    + ["--system", folders.system.path]
+                    + (gun?.arguments ?? [])
             },
+            resuming: resuming,
             processLauncher: processLauncher
         )
     }

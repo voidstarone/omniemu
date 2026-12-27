@@ -1,5 +1,6 @@
 import AppKit
 import LibretroPlayerLib
+import QuartzCore
 
 /// Shows the game and reads the keyboard: arrows, X and Z for A and B, S
 /// and A for X and Y, Q and W for the shoulders, Return for Start, right
@@ -16,6 +17,11 @@ final class GameView: NSView {
 
     var onQuit: (() -> Void)?
     private(set) var keyboard = JoypadState()
+    /// The mouse as a light gun: left button fires, right one reloads.
+    private(set) var mouseGun = GunState()
+    /// Keeps the pointer visible, to aim with.
+    var showsPointer = false
+    private var message: CATextLayer?
     private let renderer: MetalRenderer
 
     init(renderer: MetalRenderer) {
@@ -54,7 +60,50 @@ final class GameView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateDrawableSize()
-        NSCursor.setHiddenUntilMouseMoves(true)
+        if !showsPointer { NSCursor.setHiddenUntilMouseMoves(true) }
+    }
+
+    /// Shows a short note over the game for two seconds.
+    func flash(_ text: String) {
+        message?.removeFromSuperlayer()
+        let note = CATextLayer()
+        note.string = text
+        note.fontSize = 22
+        note.alignmentMode = .center
+        note.cornerRadius = 8
+        note.foregroundColor = NSColor.white.cgColor
+        note.backgroundColor = NSColor.black.withAlphaComponent(0.7).cgColor
+        note.contentsScale = window?.backingScaleFactor ?? 1
+        note.frame = CGRect(x: bounds.midX - 260, y: 40, width: 520, height: 32)
+        renderer.layer.addSublayer(note)
+        message = note
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak note] in note?.removeFromSuperlayer() }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .activeInKeyWindow], owner: self))
+    }
+
+    override func mouseMoved(with event: NSEvent) { aim(event) }
+    override func mouseDragged(with event: NSEvent) { aim(event) }
+    override func rightMouseDragged(with event: NSEvent) { aim(event) }
+
+    override func mouseDown(with event: NSEvent) {
+        aim(event)
+        mouseGun.trigger = true
+    }
+
+    override func mouseUp(with event: NSEvent) { mouseGun.trigger = false }
+    override func rightMouseDown(with event: NSEvent) { mouseGun.offscreenShot = true }
+    override func rightMouseUp(with event: NSEvent) { mouseGun.offscreenShot = false }
+
+    private func aim(_ event: NSEvent) {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        mouseGun.x = point.x / bounds.width * 2 - 1
+        mouseGun.y = 1 - point.y / bounds.height * 2
     }
 
     override func keyDown(with event: NSEvent) {
@@ -78,6 +127,7 @@ final class GameView: NSView {
     /// Key-up events go to whichever app is active, so held keys would stick.
     @objc private func releaseKeys() {
         keyboard = JoypadState()
+        mouseGun = GunState(x: mouseGun.x, y: mouseGun.y)
     }
 
     private func updateDrawableSize() {

@@ -24,7 +24,7 @@ final class GameOverlayMenuTests: XCTestCase {
         var menu = GameOverlayMenu(hasEmulatorMenu: true, canSave: true)
         menu.select(.quit)
         XCTAssertNil(menu.handle(.activate))
-        XCTAssertTrue(menu.isConfirmingQuit)
+        XCTAssertTrue(menu.isConfirming)
         XCTAssertEqual(menu.handle(.activate), .quit)
     }
 
@@ -33,8 +33,22 @@ final class GameOverlayMenuTests: XCTestCase {
         menu.select(.quit)
         _ = menu.handle(.activate)
         XCTAssertNil(menu.handle(.cancel))
-        XCTAssertFalse(menu.isConfirmingQuit)
+        XCTAssertFalse(menu.isConfirming)
         XCTAssertEqual(menu.handle(.cancel), .resume)
+    }
+
+    func testDirectActionsConfirmOnlyWhenTheyLoseProgress() {
+        var menu = GameOverlayMenu(hasEmulatorMenu: false, canSave: true, actions: [.saveState, .loadState, .reset])
+        XCTAssertEqual(menu.items, [.resume, .action(.saveState), .action(.loadState), .action(.reset), .saveAndLeave, .quit])
+        menu.select(.action(.saveState))
+        XCTAssertEqual(menu.handle(.activate), .action(.saveState))
+        for action in [RunningGameAction.loadState, .reset] {
+            menu.select(.action(action))
+            XCTAssertNil(menu.handle(.activate))
+            XCTAssertTrue(GameOverlayText.title(for: .action(action), in: menu, emulator: "X").hasPrefix("Press Again"))
+            XCTAssertEqual(GameOverlayText.title(for: .quit, in: menu, emulator: "X"), "Quit Without Saving")
+            XCTAssertEqual(menu.handle(.activate), .action(action))
+        }
     }
 
     func testMovingAwayForgetsQuitConfirmation() {
@@ -178,6 +192,13 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         }
     }
 
+    private final class FakeControls: RunningGameControlling {
+        let log: Log
+        init(log: Log) { self.log = log }
+        func actions(for game: GameDefinition) -> [RunningGameAction] { [.saveState] }
+        func perform(_ action: RunningGameAction, on game: GameDefinition, pid: Int32) { log.events.append("\(action) \(pid)") }
+    }
+
     private final class FakeShortcuts: EmulatorMenuShortcutReading {
         var shortcut: EmulatorKeyStroke? = EmulatorKeyStroke(keyCode: 1)
         func hasMenu(emulatorID: String) -> Bool { true }
@@ -217,6 +238,7 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         display: display,
         menuShortcuts: shortcuts,
         suspension: suspension,
+        controls: FakeControls(log: log),
         hotKey: hotKey,
         homeButton: home,
         gamepad: gamepad,
@@ -249,6 +271,15 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         XCTAssertEqual(log.events.suffix(2), ["hide", "ended after save"])
         clock.run()
         XCTAssertEqual(log.events.last, "ended after save")
+    }
+
+    func testDirectActionThawsTheGameFirst() {
+        launch()
+        hotKey.onPressed?()
+        log.events = []
+        display.onChoose?(.action(.saveState))
+        XCTAssertEqual(log.events, ["hide", "resume 500", "saveState 500"])
+        XCTAssertFalse(overlay.isVisible)
     }
 
     func testInputDuringASaveIsIgnored() {
