@@ -7,11 +7,13 @@ import LibretroPlayerLib
 final class GamepadInput {
     private static let stickThreshold: Float = 0.5
 
-    func states() -> [JoypadState] {
+    /// `sticksAreDpad` lets the left stick stand in for the d-pad, for
+    /// consoles without sticks.
+    func states(sticksAreDpad: Bool) -> [(buttons: JoypadState, analog: AnalogState)] {
         GCController.controllers()
             .filter { !Self.isGun($0.vendorName) }
             .compactMap(\.extendedGamepad)
-            .map(Self.state)
+            .map { (Self.state(of: $0, sticksAreDpad: sticksAreDpad), Self.analog(of: $0)) }
     }
 
     /// The gun driver also publishes each gun as a stick and as a pad, for
@@ -25,7 +27,7 @@ final class GamepadInput {
 
     /// Buttons map by position: libretro's B is the bottom face button,
     /// which GameController calls A.
-    private static func state(of pad: GCExtendedGamepad) -> JoypadState {
+    private static func state(of pad: GCExtendedGamepad, sticksAreDpad: Bool) -> JoypadState {
         var state = JoypadState()
         state[.b] = pad.buttonA.isPressed
         state[.a] = pad.buttonB.isPressed
@@ -39,11 +41,25 @@ final class GamepadInput {
         state[.r2] = pad.rightTrigger.isPressed
         state[.l3] = pad.leftThumbstickButton?.isPressed ?? false
         state[.r3] = pad.rightThumbstickButton?.isPressed ?? false
+        state[.up] = pad.dpad.up.isPressed
+        state[.down] = pad.dpad.down.isPressed
+        state[.left] = pad.dpad.left.isPressed
+        state[.right] = pad.dpad.right.isPressed
+        guard sticksAreDpad else { return state }
         let stick = pad.leftThumbstick
-        state[.up] = pad.dpad.up.isPressed || stick.yAxis.value > stickThreshold
-        state[.down] = pad.dpad.down.isPressed || stick.yAxis.value < -stickThreshold
-        state[.left] = pad.dpad.left.isPressed || stick.xAxis.value < -stickThreshold
-        state[.right] = pad.dpad.right.isPressed || stick.xAxis.value > stickThreshold
+        if stick.yAxis.value > stickThreshold { state[.up] = true }
+        if stick.yAxis.value < -stickThreshold { state[.down] = true }
+        if stick.xAxis.value < -stickThreshold { state[.left] = true }
+        if stick.xAxis.value > stickThreshold { state[.right] = true }
+        return state
+    }
+
+    private static func analog(of pad: GCExtendedGamepad) -> AnalogState {
+        var state = AnalogState()
+        state.left = SIMD2(pad.leftThumbstick.xAxis.value, pad.leftThumbstick.yAxis.value)
+        state.right = SIMD2(pad.rightThumbstick.xAxis.value, pad.rightThumbstick.yAxis.value)
+        state.leftTrigger = pad.leftTrigger.value
+        state.rightTrigger = pad.rightTrigger.value
         return state
     }
 }

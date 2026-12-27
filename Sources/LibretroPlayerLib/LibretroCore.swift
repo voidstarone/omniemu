@@ -13,6 +13,7 @@ public enum LibretroError: LocalizedError, Equatable {
     case anotherSessionRunning
     case statesUnsupported
     case stateRejected
+    case noHardwareRendering
 
     public var errorDescription: String? {
         switch self {
@@ -26,6 +27,7 @@ public enum LibretroError: LocalizedError, Equatable {
         case .saveSizeMismatch(let file, let expected, let found):
             "the save \(file) has \(found) bytes but the game needs \(expected); move it away to start afresh"
         case .statesUnsupported: "this core cannot save its state"
+        case .noHardwareRendering: "this Mac cannot give the core the graphics it needs"
         case .stateRejected: "the core could not load the saved state"
         case .anotherSessionRunning: "a game is already running in this process"
         }

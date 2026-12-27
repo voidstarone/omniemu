@@ -209,18 +209,21 @@ struct LaunchServicesFactory {
     }
 
     private func makeLibrary(_ stores: Stores, suspension: Suspension) -> GameLibrary {
-        GameLibrary(
+        let consoleEmulators = ConsoleEmulatorSelection(picks: config.consoleEmulators, emulators: config.availableEmulators())
+        return GameLibrary(
             providers: makeProviders(
                 gameMappings: stores.gameMappings,
                 manualMedia: stores.manualMedia,
-                suspension: suspension
+                suspension: suspension,
+                consoleEmulators: consoleEmulators
             ),
             favorites: stores.favorites,
             infoOverrides: stores.infoOverrides,
             fetchedMetadata: stores.fetchedMetadata,
             manualMedia: stores.manualMedia,
             repository: makeLibraryRepository(),
-            configuredConsoles: configuredConsoles()
+            configuredConsoles: configuredConsoles() + consoleEmulators.addedConsoles,
+            consoleEmulators: consoleEmulators
         )
     }
 
@@ -238,7 +241,8 @@ struct LaunchServicesFactory {
     private func makeProviders(
         gameMappings: MAMEGameMappingStore,
         manualMedia: ManualMediaStore,
-        suspension: Suspension
+        suspension: Suspension,
+        consoleEmulators: ConsoleEmulatorSelection
     ) -> [EmulatorProvider] {
         let recoilOutput = AppConfigChanges.recoil(config).enabled
         return config.availableEmulators().compactMap {
@@ -257,7 +261,8 @@ struct LaunchServicesFactory {
                     mamePortOverrides: config.mamePortOverrides,
                     manualMedia: manualMedia,
                     resuming: suspension.games,
-                    mameSuspendScripting: suspension.mameScripting
+                    mameSuspendScripting: suspension.mameScripting,
+                    pickedConsoles: consoleEmulators.pickedConsoles(for: $0.id)
                 )
             )
         }

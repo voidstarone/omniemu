@@ -97,3 +97,14 @@ final class DolphinProvider: EmulatorProvider {
         )
     }
 }
+
+extension EmulatorBackend {
+    static let dolphin = EmulatorBackend(
+        id: BackendID.dolphin,
+        displayName: "Dolphin",
+        makeProvider: { config, deps in
+            DolphinProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.dolphin))
+        }, configuredConsoles: { _, _ in [DolphinProvider.gameCube, DolphinProvider.wii] },
+        imports: MediaImportRule(extensions: DolphinProvider.discExtensions)
+    )
+}

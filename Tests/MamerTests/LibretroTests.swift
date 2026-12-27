@@ -36,6 +36,12 @@ private final class RecordingProcess: ProcessLaunching {
     func terminate() {}
 }
 
+private struct FakeFirmware: LibretroFirmwareStore {
+    var ready = true
+    func isReady(_ system: LibretroSystem) -> Bool { ready }
+    func collect(for system: LibretroSystem, near directories: [URL]) {}
+}
+
 private struct StubZips: ZipDirectoryReading {
     var members: [String: [ZipMember]] = [:]
     func members(ofArchive url: URL) -> [ZipMember]? { members[url.lastPathComponent] }
@@ -46,12 +52,16 @@ private func member(_ path: String..., size: UInt64) -> ZipMember {
 }
 
 final class LibretroGameIdentifierTests: XCTestCase {
-    private func console(_ name: String, size: UInt64? = nil, zip: [ZipMember]? = nil) -> String? {
+    private func console(_ name: String, size: UInt64? = nil, zip: [ZipMember]? = nil, group: String? = nil, optional: [String] = []) -> String? {
         let identifier = LibretroGameIdentifierImpl(
             zipReader: StubZips(members: zip.map { [name: $0] } ?? [:]),
             fileSize: { _ in size }
         )
-        return identifier.system(of: URL(fileURLWithPath: "/g/\(name)"))?.console.key
+        return identifier.system(
+            of: URL(fileURLWithPath: "/g/\(name)"),
+            group: group,
+            among: LibretroSystem.enabled(optionalConsoles: optional)
+        )?.console.key
     }
 
     func testFileTypes() {
@@ -61,6 +71,20 @@ final class LibretroGameIdentifierTests: XCTestCase {
         XCTAssertEqual(console("a.gb"), "gb")
         XCTAssertEqual(console("a.gbc"), "gbc")
         XCTAssertNil(console("a.iso"))
+    }
+
+    func testDiscsGoByTheirFolder() {
+        let all = LibretroSystem.optional.map(\.console.key)
+        XCTAssertNil(console("psp/a.iso"))
+        XCTAssertEqual(console("psp/A/a.iso", optional: all), "psp")
+        XCTAssertEqual(console("Sega Saturn/a.chd", optional: all), "saturn")
+        XCTAssertEqual(console("x/a.chd", group: "psx", optional: all), "psx")
+        XCTAssertNil(console("saturn/a.chd", optional: ["psx"]), "a console the player was not picked for")
+        XCTAssertNil(console("ps2/a.iso", optional: all))
+        XCTAssertNil(console("x/a.chd", optional: all), "could be any of them")
+        XCTAssertEqual(console("x/a.chd", optional: ["dreamcast"]), "dreamcast")
+        XCTAssertEqual(console("x/a.gdi", optional: all), "dreamcast")
+        XCTAssertEqual(console("a.zip", zip: [member("Game.z64", size: 8_388_608)], optional: all), "n64")
     }
 
     func testMarkdownIsNotAMegaDriveGame() {
@@ -89,9 +113,14 @@ final class LibretroProviderTests: XCTestCase {
         cacheDirectory: URL(fileURLWithPath: "/cache", isDirectory: true)
     )
 
-    private func provider(files: [String] = [], zips: StubZips = StubZips()) -> LibretroProvider {
+    private func provider(
+        files: [String] = [],
+        zips: StubZips = StubZips(),
+        firmware: FakeFirmware = FakeFirmware(),
+        picked: [PickedConsole] = []
+    ) -> LibretroProvider {
         let fs = FakeFS()
-        files.forEach { fs.addFile("/games/\($0)") }
+        files.forEach { fs.addFile($0.hasPrefix("/") ? $0 : "/games/\($0)") }
         return LibretroProvider(
             config: EmulatorConfig(
                 id: BackendID.libretro,
@@ -101,7 +130,9 @@ final class LibretroProviderTests: XCTestCase {
             ),
             folders: LibretroPlayerFolders(paths: paths),
             cores: cores,
+            firmware: firmware,
             fs: fs,
+            pickedConsoles: picked,
             identifier: LibretroGameIdentifierImpl(zipReader: zips, fileSize: { _ in nil }),
             processLauncher: process
         )
@@ -129,6 +160,51 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertEqual(cores.requested.sorted(), ["gambatte", "nestopia"])
     }
 
+    private func games(of provider: LibretroProvider) async -> [String] {
+        await withCheckedContinuation { continuation in
+            provider.loadGames { continuation.resume(returning: $0.map(\.shortName)) }
+        }
+    }
+
+    func testListsAPickedConsoleFromItsOtherEmulatorsFolders() async {
+        let files = ["/discs/Tekken 3.chd", "/games/Contra.nes"]
+        let unpicked = await games(of: provider(files: files))
+        XCTAssertEqual(unpicked, ["nes/Contra"])
+        let picked = PickedConsole(
+            key: "psx",
+            mediaDirectories: [MediaDirectoryConfig(path: "/discs")],
+            sourceEmulatorIDs: [BackendID.duckStation]
+        )
+        let listed = await games(of: provider(files: files, picked: [picked]))
+        XCTAssertEqual(listed, ["psx/Tekken 3", "nes/Contra"])
+    }
+
+    func testMissingBIOSBlocksTheLaunch() throws {
+        cores.installed = ["swanstation"]
+        let game = GameDefinition.fixture(emulatorID: BackendID.libretro, consoleKey: "psx")
+        let blocked = try XCTUnwrap(provider(firmware: FakeFirmware(ready: false)).launcher as? LaunchReadinessChecking)
+        XCTAssertTrue(blocked.launchProblem(for: game)?.contains("BIOS") ?? false)
+        let ready = try XCTUnwrap(provider().launcher as? LaunchReadinessChecking)
+        XCTAssertNil(ready.launchProblem(for: game))
+    }
+
+    func testDiscConsolesTakeGunsInTheFirstPorts() {
+        XCTAssertEqual(gunArguments(console: "psx", title: "Time Crisis"), [
+            "--guns", "--gun-start-is-b", "--device", "0=260", "--device", "1=260",
+            "--option", "swanstation_Controller_ShowCrosshair=false",
+        ])
+        XCTAssertEqual(gunArguments(console: "dreamcast", title: "Virtua Cop 2"), [
+            "--guns", "--device", "0=4", "--device", "1=4", "--device", "2=1", "--device", "3=1",
+            "--option", "reicast_per_content_vmus=All VMUs",
+        ])
+        XCTAssertEqual(gunArguments(console: "saturn", title: "Virtua Cop").prefix(5), [
+            "--guns", "--device", "0=516", "--device", "1=516",
+        ])
+        XCTAssertEqual(gunArguments(console: "psx", title: "Tekken 3", isLightGun: false), [
+            "--device", "0=261", "--device", "1=261",
+        ])
+    }
+
     func testLaunchPassesCoreGameAndPerConsoleSaves() {
         cores.installed = ["nestopia"]
         XCTAssertTrue(provider().launcher.launch(nesGame, lightGuns: false))
@@ -142,7 +218,7 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     private func gunArguments(console: String, title: String, isLightGun: Bool = true) -> [String] {
-        cores.installed = ["nestopia", "snes9x", "genesis_plus_gx", "gambatte"]
+        cores.installed = Set((LibretroSystem.standard + LibretroSystem.optional).map(\.core.name))
         let game = GameDefinition.fixture(
             title: title,
             emulatorID: BackendID.libretro,
@@ -221,9 +297,11 @@ final class LibretroCoreStoreTests: XCTestCase {
     private struct Extractor: ZipExtracting {
         func extract(member: String, from archive: URL, into directory: URL) async throws -> URL {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let file = directory.appendingPathComponent(member)
+            // unzip takes "Folder/*" for every file in the folder.
+            let file = directory.appendingPathComponent(member.replacingOccurrences(of: "*", with: "font.zim"))
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("core".utf8).write(to: file)
-            return file
+            return directory.appendingPathComponent(member)
         }
     }
 
@@ -245,7 +323,7 @@ final class LibretroCoreStoreTests: XCTestCase {
     }
 
     func testInstallsACore() async throws {
-        let store = LibretroCoreStoreImpl(directory: directory, downloader: Downloader(response: .ok(Data())), extractor: Extractor())
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, downloader: Downloader(response: .ok(Data())), extractor: Extractor())
         XCTAssertNil(store.installedCore(core))
         store.install(core)
         try await waitUntil { store.installedCore(core) != nil }
@@ -253,8 +331,17 @@ final class LibretroCoreStoreTests: XCTestCase {
         XCTAssertNil(store.failure(of: core))
     }
 
+    func testInstallsTheCoresSupportFilesFirst() async throws {
+        let ppsspp = LibretroCoreID(name: "ppsspp", displayName: "PPSSPP", supportFolder: "PPSSPP")
+        let system = directory.appendingPathComponent("System")
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, downloader: Downloader(response: .ok(Data())), extractor: Extractor())
+        store.install(ppsspp)
+        try await waitUntil { store.installedCore(ppsspp) != nil }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: system.appendingPathComponent("PPSSPP/font.zim").path))
+    }
+
     func testFailedDownloadIsReported() async throws {
-        let store = LibretroCoreStoreImpl(directory: directory, downloader: Downloader(response: .status(503)), extractor: Extractor())
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, downloader: Downloader(response: .status(503)), extractor: Extractor())
         store.install(core)
         try await waitUntil { store.failure(of: core) != nil }
         XCTAssertNil(store.installedCore(core))

@@ -23,7 +23,7 @@ public struct PlayerOptions: Equatable, Sendable {
         usage: MamerPlayer --core <core.dylib> --game <file>
                            [--saves <directory>] [--states <directory>] [--system <directory>]
                            [--device <port>=<libretro device>]... [--option <key>=<value>]...
-                           [--guns] [--zapper] [--resume] [--windowed]
+                           [--guns] [--zapper] [--gun-start-is-b] [--resume] [--windowed]
         """
 
     public var core: URL
@@ -45,6 +45,8 @@ public struct PlayerOptions: Equatable, Sendable {
     /// The guns stand in for NES Zappers: the pad has the Start button, and
     /// the trigger closes only for a moment.
     public var gunsAreZappers = false
+    /// The console's gun has no Start button; games take its B button for it.
+    public var gunStartIsB = false
     /// Continue from the suspended state.
     public var resumes = false
 
@@ -74,6 +76,7 @@ public struct PlayerOptions: Equatable, Sendable {
                 }
             case "--guns": usesGuns = true
             case "--zapper": gunsAreZappers = true
+            case "--gun-start-is-b": gunStartIsB = true
             case "--resume": resumes = true
             case "--windowed":
                 windowed = true

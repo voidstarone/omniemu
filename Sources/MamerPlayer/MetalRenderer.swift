@@ -1,3 +1,4 @@
+import IOSurface
 import LibretroPlayerLib
 import Metal
 import QuartzCore
@@ -77,9 +78,28 @@ final class MetalRenderer {
     }
 
     func draw(_ frame: VideoFrame, aspectRatio: Double) {
-        guard frame.width > 0,
-              let drawable = layer.nextDrawable(),
-              let texture = upload(frame),
+        guard frame.width > 0 else { return }
+        draw(aspectRatio: aspectRatio) { upload(frame) }
+    }
+
+    /// Draws a picture that is already on the GPU.
+    func draw(_ surface: IOSurfaceRef, aspectRatio: Double) {
+        draw(aspectRatio: aspectRatio) {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .bgra8Unorm,
+                width: IOSurfaceGetWidth(surface),
+                height: IOSurfaceGetHeight(surface),
+                mipmapped: false
+            )
+            return device.makeTexture(descriptor: descriptor, iosurface: surface, plane: 0)
+        }
+    }
+
+    /// The texture is asked for once a drawable is free, so that no more
+    /// frames than there are textures are in flight.
+    private func draw(aspectRatio: Double, texture makeTexture: () -> MTLTexture?) {
+        guard let drawable = layer.nextDrawable(),
+              let texture = makeTexture(),
               let commands = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture

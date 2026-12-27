@@ -31,6 +31,15 @@ enum LightGunCatalog {
             "darkside chronicles", "dead space extraction", "dead space - extraction",
             "gunblade", "target terror", "link's crossbow training",
         ],
+        "saturn": [
+            "virtua cop", "house of the dead", "area 51", "maximum force",
+            "crypt killer", "die hard trilogy", "chaos control",
+            "mechanical violator hakaider", "death crimson",
+        ],
+        "dreamcast": [
+            "house of the dead", "confidential mission", "virtua cop",
+            "death crimson",
+        ],
         "nes": [
             "duck hunt", "hogan's alley", "wild gunman", "gumshoe",
             "operation wolf", "freedom force", "to the earth", "barker bill",

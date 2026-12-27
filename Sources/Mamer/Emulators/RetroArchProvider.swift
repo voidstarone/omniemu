@@ -144,3 +144,14 @@ final class RetroArchProvider: EmulatorProvider {
     }
 }
 
+extension EmulatorBackend {
+    static let retroArch = EmulatorBackend(
+        id: BackendID.retroArch,
+        displayName: "RetroArch",
+        makeProvider: { config, deps in
+            RetroArchProvider(config: config, resuming: deps.resuming)
+        }, configuredConsoles: { _, _ in [] },
+        // Whatever its playlists hold.
+        unlistedConsoles: ConsoleCatalog.all
+    )
+}

@@ -6,6 +6,9 @@ import PlayerControl
 /// screen, the speakers and the pads.
 @MainActor
 final class GamePlayer: NSObject {
+    /// Some cores take a state only once they have started, which takes
+    /// PPSSPP a few seconds.
+    private static let resumeAttempts = 600
     /// Saves are also written while playing, so a crash costs little.
     private static let batterySaveInterval: TimeInterval = 5
 
@@ -24,10 +27,13 @@ final class GamePlayer: NSObject {
     private var pacer: FramePacer
     private var displayLink: CADisplayLink?
     private var lastBatterySave: TimeInterval = 0
+    /// Frames left in which to load the suspended state.
+    private var resumeAttempts: Int
 
     init(session: LibretroSession, options: PlayerOptions) throws {
         self.session = session
         self.options = options
+        resumeAttempts = options.resumes ? Self.resumeAttempts : 0
         guns = options.usesGuns ? GunInput() : nil
         view = GameView(renderer: try MetalRenderer())
         audio = AudioOutput()
@@ -38,7 +44,6 @@ final class GamePlayer: NSObject {
     }
 
     func start() {
-        if options.resumes { resume() }
         commands = PlayerCommandReceiver { [weak self] in self?.perform($0) }
         audio.start()
         let link = view.displayLink(target: self, selector: #selector(refresh(_:)))
@@ -61,9 +66,14 @@ final class GamePlayer: NSObject {
         for _ in 0 ..< frames {
             updateInput()
             let samples = session.runFrame()
+            if resumeAttempts > 0 { resume() }
             audio.pipeline.write(samples, inputRate: session.sampleRate * pacer.speed)
         }
-        view.show(session.frame, aspectRatio: session.aspectRatio)
+        if let picture = session.hardwareFrame {
+            view.show(picture, aspectRatio: session.aspectRatio)
+        } else {
+            view.show(session.frame, aspectRatio: session.aspectRatio)
+        }
         saveBatteryIfDue(now: link.timestamp)
         if session.wantsToQuit { onQuit?() }
     }
@@ -87,8 +97,15 @@ final class GamePlayer: NSObject {
     /// Continues a suspended game. One that cannot be continued starts from
     /// the beginning.
     private func resume() {
-        attempt("continue where you left off") {
+        resumeAttempts -= 1
+        do {
             try session.load(state: Data(contentsOf: options.stateFiles.suspended))
+            resumeAttempts = 0
+        } catch LibretroError.stateRejected where resumeAttempts > 0 {
+            // Not ready yet; the next frame tries again.
+        } catch {
+            resumeAttempts = 0
+            attempt("continue where you left off") { throw error }
         }
     }
 
@@ -116,15 +133,24 @@ final class GamePlayer: NSObject {
     /// The keyboard plays alongside the first pad, as do the guns' own
     /// d-pads, which the consoles' guns did not have.
     private func updateInput() {
-        var pads = gamepads.states()
-        if pads.isEmpty { pads.append(JoypadState()) }
+        let connected = gamepads.states(sticksAreDpad: !session.usesAnalog)
+        var pads = connected.map(\.buttons)
+        var analogs = connected.map(\.analog)
+        if pads.isEmpty {
+            pads.append(JoypadState())
+            analogs.append(AnalogState())
+        }
         pads[0] = pads[0].union(view.keyboard)
+        analogs[0].push(with: view.keyboard)
         if let guns {
-            let connected = guns.states()
-            let current = connected.isEmpty ? [view.mouseGun] : connected
+            let aimed = guns.states()
+            let current = aimed.isEmpty ? [view.mouseGun] : aimed
             let size = view.bounds.size
             let extent = PictureFit.extent(aspectRatio: session.aspectRatio, width: size.width, height: size.height)
             session.guns = current.map { $0.aimed(atPictureCovering: extent) }
+            if options.gunStartIsB {
+                for index in session.guns.indices where session.guns[index].start { session.guns[index].auxiliaryB = true }
+            }
             if options.gunsAreZappers { closeZapperSwitches() }
             for gun in current {
                 pads[0] = pads[0].union(gun.pad)
@@ -132,6 +158,7 @@ final class GamePlayer: NSObject {
             }
         }
         session.joypads = pads
+        session.analogs = analogs
     }
 
     private func closeZapperSwitches() {

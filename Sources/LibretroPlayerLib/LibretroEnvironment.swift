@@ -9,6 +9,8 @@ final class LibretroEnvironment {
     /// Set when the core changes its picture shape or timing mid-game.
     private(set) var avInfo: retro_system_av_info?
     private(set) var shutdownRequested = false
+    /// Set when the core draws with the GPU.
+    private(set) var hardware: HardwareRenderer?
 
     private let systemDirectory: CString
     private let savesDirectory: CString
@@ -33,7 +35,8 @@ final class LibretroEnvironment {
         case UInt32(RETRO_ENVIRONMENT_SHUTDOWN):
             shutdownRequested = true
             return true
-        case UInt32(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS):
+        case UInt32(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS), UInt32(RETRO_ENVIRONMENT_SET_HW_SHARED_CONTEXT):
+            // The context is the core's alone, so it may do as it likes there.
             return true
         default:
             guard let data else { return false }
@@ -56,9 +59,18 @@ final class LibretroEnvironment {
             pixelFormat = format
         case UInt32(RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO):
             avInfo = data.load(as: retro_system_av_info.self)
+            fitHardware()
         case UInt32(RETRO_ENVIRONMENT_SET_GEOMETRY):
-            guard avInfo != nil else { return false }
-            avInfo?.geometry = data.load(as: retro_game_geometry.self)
+            guard let current = avInfo?.geometry else { return false }
+            var geometry = data.load(as: retro_game_geometry.self)
+            // Only a new AV info may raise the largest size.
+            geometry.max_width = current.max_width
+            geometry.max_height = current.max_height
+            avInfo?.geometry = geometry
+        case UInt32(RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER):
+            data.storeBytes(of: RETRO_HW_CONTEXT_OPENGL_CORE, as: retro_hw_context_type.self)
+        case UInt32(RETRO_ENVIRONMENT_SET_HW_RENDER):
+            return setHardware(data.assumingMemoryBound(to: retro_hw_render_callback.self))
         case UInt32(RETRO_ENVIRONMENT_SET_VARIABLES):
             setOptions(data.assumingMemoryBound(to: retro_variable.self))
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE):
@@ -75,6 +87,21 @@ final class LibretroEnvironment {
             return false
         }
         return true
+    }
+
+    private func setHardware(_ request: UnsafeMutablePointer<retro_hw_render_callback>) -> Bool {
+        guard let renderer = HardwareRenderer(request: request.pointee) else { return false }
+        hardware = renderer
+        request.pointee.get_current_framebuffer = framebufferCallback
+        request.pointee.get_proc_address = mamer_gl_proc_address
+        return true
+    }
+
+    /// Makes room for the core's largest picture; false when the GPU cannot.
+    @discardableResult
+    func fitHardware() -> Bool {
+        guard let hardware, let avInfo else { return true }
+        return hardware.resize(for: avInfo.geometry)
     }
 
     /// `variables` ends with an entry without a key.

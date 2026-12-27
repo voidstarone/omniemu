@@ -230,6 +230,9 @@ struct AppConfig: Codable, Sendable {
     /// Backend ids the user removed in Preferences. Auto-detection skips
     /// them so a deliberately removed emulator does not reappear.
     var disabledEmulatorIDs: [String]
+    /// Emulator id by console key, for consoles the user picked one for;
+    /// the others list every emulator's games.
+    var consoleEmulators: [String: String] = [:]
     /// True once the first-launch setup wizard finished. Defaults true so
     /// configs written before the wizard existed are treated as set up.
     var setupCompleted: Bool = true
@@ -732,6 +735,7 @@ extension AppConfig {
     enum CodingKeys: String, CodingKey {
         case emulators
         case disabledEmulatorIDs
+        case consoleEmulators
         case setupCompleted
         case cabinetScreenIndex
         case downloadArtwork
@@ -760,6 +764,7 @@ extension AppConfig {
         let wrapped = container.decodeLenient([Failable<EmulatorConfig>].self, forKey: .emulators) ?? []
         emulators = wrapped.compactMap(\.value)
         disabledEmulatorIDs = container.decodeLenient([String].self, forKey: .disabledEmulatorIDs) ?? []
+        consoleEmulators = container.decodeLenient([String: String].self, forKey: .consoleEmulators) ?? [:]
         // Configs written before the wizard existed have no key: they were
         // already set up, so default to complete.
         setupCompleted = container.decodeLenient(Bool.self, forKey: .setupCompleted) ?? true
@@ -787,6 +792,9 @@ extension AppConfig {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(emulators, forKey: .emulators)
         try container.encode(disabledEmulatorIDs, forKey: .disabledEmulatorIDs)
+        if !consoleEmulators.isEmpty {
+            try container.encode(consoleEmulators, forKey: .consoleEmulators)
+        }
         try container.encode(setupCompleted, forKey: .setupCompleted)
         try container.encode(cabinetScreenIndex, forKey: .cabinetScreenIndex)
         try container.encode(downloadArtwork, forKey: .downloadArtwork)

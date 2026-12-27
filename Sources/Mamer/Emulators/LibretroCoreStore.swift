@@ -25,6 +25,7 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
     #endif
 
     private let directory: URL
+    private let systemDirectory: URL
     private let downloader: FileDownloading
     private let extractor: ZipExtracting
     private var downloads: Set<LibretroCoreID> = []
@@ -32,16 +33,22 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
 
     init(
         directory: URL,
+        systemDirectory: URL,
         downloader: FileDownloading = URLSessionHTTPClientImpl(),
         extractor: ZipExtracting = UnzipExtractorImpl()
     ) {
         self.directory = directory
+        self.systemDirectory = systemDirectory
         self.downloader = downloader
         self.extractor = extractor
     }
 
     nonisolated static func downloadURL(for core: LibretroCoreID) -> URL? {
         URL(string: "https://buildbot.libretro.com/nightly/apple/osx/\(architecture)/latest/\(core.fileName).zip")
+    }
+
+    nonisolated static func supportURL(folder: String) -> URL? {
+        URL(string: "https://buildbot.libretro.com/assets/system/\(folder).zip")
     }
 
     func installedCore(_ core: LibretroCoreID) -> URL? {
@@ -56,16 +63,19 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
         downloads.insert(core)
         failures[core] = nil
         let destination = file(for: core)
-        // Beside the cores, so the finished file moves into place in one step.
-        let download = ZippedDatabaseDownload(
-            url: url,
-            member: core.fileName,
-            downloader: downloader,
-            extractor: extractor,
-            scratchDirectory: directory.appendingPathComponent(".incoming", isDirectory: true)
-        )
+        let download = download(url, member: core.fileName)
+        // The core comes last: once it is there, everything is.
+        let support = core.supportFolder.flatMap { folder in
+            Self.supportURL(folder: folder).map {
+                (download: self.download($0, member: "\(folder)/*"),
+                 destination: systemDirectory.appendingPathComponent(folder, isDirectory: true))
+            }
+        }
         Task {
             do {
+                if let support, !FileManager.default.fileExists(atPath: support.destination.path) {
+                    try await Self.fetchFolder(support.download, to: support.destination)
+                }
                 try await Self.fetch(download, to: destination)
                 NSLog("Mamer: installed the %@ core", core.displayName)
             } catch {
@@ -73,6 +83,30 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
                 failures[core] = error.localizedDescription
             }
             downloads.remove(core)
+        }
+    }
+
+    /// Unpacks beside the cores, so what is finished moves into place in
+    /// one step.
+    private func download(_ url: URL, member: String) -> ZippedDatabaseDownload {
+        ZippedDatabaseDownload(
+            url: url,
+            member: member,
+            downloader: downloader,
+            extractor: extractor,
+            scratchDirectory: directory.appendingPathComponent(".incoming", isDirectory: true)
+        )
+    }
+
+    /// For a download whose member is "Folder/*", every file in a folder.
+    private nonisolated static func fetchFolder(_ download: ZippedDatabaseDownload, to destination: URL) async throws {
+        try await download.withExtractedFile { files in
+            guard !FileManager.default.fileExists(atPath: destination.path) else { return }
+            try FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try FileManager.default.moveItem(at: files.deletingLastPathComponent(), to: destination)
         }
     }
 

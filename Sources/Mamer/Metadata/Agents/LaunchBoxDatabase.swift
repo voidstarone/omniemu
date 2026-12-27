@@ -69,6 +69,8 @@ enum LaunchBoxPlatforms {
         "gamegear": "Sega Game Gear",
         "segacd": "Sega CD",
         "saturn": "Sega Saturn",
+        "dreamcast": "Sega Dreamcast",
+        "psp": "Sony PSP",
         "pce": "NEC TurboGrafx-16",
         "pcenginecd": "NEC TurboGrafx-CD",
         "a2600": "Atari 2600",

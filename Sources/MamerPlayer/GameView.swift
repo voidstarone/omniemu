@@ -1,4 +1,5 @@
 import AppKit
+import IOSurface
 import LibretroPlayerLib
 import QuartzCore
 
@@ -42,6 +43,10 @@ final class GameView: NSView {
 
     func show(_ frame: VideoFrame, aspectRatio: Double) {
         renderer.draw(frame, aspectRatio: aspectRatio)
+    }
+
+    func show(_ surface: IOSurfaceRef, aspectRatio: Double) {
+        renderer.draw(surface, aspectRatio: aspectRatio)
     }
 
     override func makeBackingLayer() -> CALayer { renderer.layer }

@@ -28,6 +28,7 @@ final class GameLibrary {
     /// A provider that never calls its completion must not keep a scan
     /// open forever; after this long the scan finishes with what it has.
     private let scanTimeout: TimeInterval
+    private let consoleEmulators: ConsoleEmulatorSelection
 
     nonisolated static let defaultScanTimeout: TimeInterval = 30
 
@@ -52,9 +53,9 @@ final class GameLibrary {
     /// Bump it when a provider change alters which media become entries
     /// or what an entry holds (2: MAME device and BIOS roms no longer
     /// list; 3: more PS3 light-gun games are marked;
-    /// 4: so are NES, SNES and Genesis ones), so a library stored under
-    /// the old rules rescans at launch.
-    nonisolated static let scanRevision = 4
+    /// 4: so are NES, SNES and Genesis ones; 5: and Saturn and Dreamcast
+    /// ones), so a library stored under the old rules rescans at launch.
+    nonisolated static let scanRevision = 5
     /// Scan revision for entries whose rules are not known.
     nonisolated static let unknownScanRevision = 0
 
@@ -66,7 +67,10 @@ final class GameLibrary {
     /// Whether launch must scan: nothing stored, or stored under older
     /// scan rules. Otherwise launch never walks the media directories;
     /// only an explicit rescan (or a config change) does.
-    var needsLaunchScan: Bool { !hasStoredLibrary || storedScanRevision != Self.scanRevision }
+    var needsLaunchScan: Bool { !hasStoredLibrary || storedScanRevision != currentScanRevision }
+    /// Which emulator lists which console is a scan rule too: a library
+    /// stored under other picks rescans at launch.
+    private var currentScanRevision: Int { Self.scanRevision + consoleEmulators.fingerprint }
 
     init(
         providers: [EmulatorProvider],
@@ -77,6 +81,7 @@ final class GameLibrary {
         repository: LibraryRepository,
         fs: FileSystem = DefaultFileSystem(),
         configuredConsoles: [ConsoleCatalog.Console] = [],
+        consoleEmulators: ConsoleEmulatorSelection = .automatic,
         scanTimeout: TimeInterval = GameLibrary.defaultScanTimeout
     ) {
         self.providers = providers
@@ -87,6 +92,7 @@ final class GameLibrary {
         self.repository = repository
         self.fs = fs
         self.configuredConsoles = configuredConsoles
+        self.consoleEmulators = consoleEmulators
         self.scanTimeout = scanTimeout
         // Load the stored game list so the UI paints instantly, without
         // touching any media directory.
@@ -198,7 +204,7 @@ final class GameLibrary {
         let generation = state.generation
         provider.loadGames { [weak self] games in
             guard let self, self.scanState?.generation == generation else { return }
-            self.scanState?.record(providerID: providerID, games: self.markingManual(games))
+            self.scanState?.record(providerID: providerID, games: self.markingManual(games.filter(self.isListed)))
             self.loadNextProvider()
         }
     }
@@ -217,7 +223,7 @@ final class GameLibrary {
         let unfinished = Set(providers.map(\.id)).subtracting(state.finishedProviderIDs)
         let merged = LibraryScanMerger.merge(
             fresh: state.accumulated,
-            previous: baseEntries,
+            previous: baseEntries.filter(isListed),
             unfinishedEmulatorIDs: unfinished,
             mountedRoots: fs.mountedVolumeRoots(),
             favoriteIDs: favorites.names
@@ -232,7 +238,7 @@ final class GameLibrary {
         // as old as before; only a scan that refreshed every provider (or
         // the first one, which keeps nothing) is wholly current.
         if unfinished.isEmpty || !hasStoredLibrary {
-            storedScanRevision = Self.scanRevision
+            storedScanRevision = currentScanRevision
         }
         repository.replaceAll(with: baseEntries, scanRevision: storedScanRevision)
         hasStoredLibrary = true
@@ -248,6 +254,10 @@ final class GameLibrary {
     private nonisolated static func union(_ pending: Set<String>?, _ request: Set<String>?) -> Set<String> {
         guard let request, pending != [] else { return [] }
         return (pending ?? []).union(request)
+    }
+
+    private func isListed(_ game: GameDefinition) -> Bool {
+        consoleEmulators.lists(consoleKey: game.consoleKey, emulatorID: game.emulatorID)
     }
 
     // MARK: - Dragged-in media
@@ -269,7 +279,7 @@ final class GameLibrary {
         guard manualMedia != nil else { return [] }
         let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
         return providers.compactMap { provider in
-            guard let action = EmulatorProviderFactory.importAction(for: url, isDirectory: isDirectory, emulatorID: provider.id) else {
+            guard let action = consoleEmulators.importAction(for: url, isDirectory: isDirectory, emulatorID: provider.id) else {
                 return nil
             }
             // Installing needs a provider that can; listing needs none.

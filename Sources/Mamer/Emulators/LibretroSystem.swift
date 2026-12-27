@@ -5,17 +5,31 @@ struct LibretroCoreID: Hashable, Sendable {
     /// "nestopia" for nestopia_libretro.dylib.
     let name: String
     let displayName: String
+    /// The folder of support files the core needs in the system folder,
+    /// which the build server offers as a zip of the same name.
+    var supportFolder: String?
 
     var fileName: String { "\(name)_libretro.dylib" }
 }
 
-/// A console the built-in player runs: its core and its file types.
+/// A console the built-in player runs: its core, its file types and how
+/// the core is set up for it.
 struct LibretroSystem: Equatable, Sendable {
     let console: ConsoleCatalog.Console
     let core: LibretroCoreID
     let extensions: Set<String>
+    /// Folder names collections use for the console's games. Disc images
+    /// look alike from outside, so for them the folder decides.
+    var folderNames: Set<String> = []
+    /// What is plugged into the console, libretro device id by port.
+    var devices: [Int: Int] = [:]
+    /// Core options that differ from the core's defaults.
+    var options: [String: String] = [:]
+    /// The console's own BIOS files, by region; one of them is enough.
+    var firmware: [LibretroFirmware] = []
 
-    static let all: [LibretroSystem] = {
+    /// The consoles every built-in player runs.
+    static let standard: [LibretroSystem] = {
         let gambatte = LibretroCoreID(name: "gambatte", displayName: "Gambatte")
         return [
             make("nes", LibretroCoreID(name: "nestopia", displayName: "Nestopia"), ["nes", "unf", "unif"]),
@@ -27,57 +41,129 @@ struct LibretroSystem: Equatable, Sendable {
         ].compactMap { $0 }
     }()
 
+    /// The 3D consoles, each off until the user picks the player for it: their cores
+    /// are large, and standalone emulators cover some of them too.
+    static let optional: [LibretroSystem] = [
+        // The core's GPU renderer draws nothing on macOS; Angrylion draws
+        // on the CPU, exactly as the console did.
+        make("n64", LibretroCoreID(name: "mupen64plus_next", displayName: "Mupen64Plus-Next"), ["n64", "z64", "v64"]) {
+            $0.folderNames = ["n64", "nintendo64"]
+            $0.options = ["mupen64plus-rdp-plugin": "angrylion", "mupen64plus-rsp-plugin": "cxd4"]
+        },
+        make("psx", LibretroCoreID(name: "swanstation", displayName: "SwanStation"), ["cue", "chd", "pbp"]) {
+            $0.folderNames = ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
+            // Pads with sticks, which act as the d-pad in older games.
+            $0.devices = [0: 261, 1: 261]
+            $0.firmware = [
+                LibretroFirmware(fileName: "scph5500.bin", md5: "8dd7d5296a650fac7319bce665a6a53c"),
+                LibretroFirmware(fileName: "scph5501.bin", md5: "490f666e1afb15b7362b406ed1cea246"),
+                LibretroFirmware(fileName: "scph5502.bin", md5: "32736f17079d0b2b7024407c39bd3050"),
+            ]
+        },
+        make("saturn", LibretroCoreID(name: "mednafen_saturn", displayName: "Beetle Saturn"), ["cue", "chd"]) {
+            $0.folderNames = ["saturn", "segasaturn"]
+            $0.firmware = [
+                LibretroFirmware(fileName: "sega_101.bin", md5: "85ec9ca47d8f6807718151cbcca8b964"),
+                LibretroFirmware(fileName: "mpr-17933.bin", md5: "3240872c70984b6cbfda1586cab68dbe"),
+            ]
+        },
+        make("dreamcast", LibretroCoreID(name: "flycast", displayName: "Flycast"), ["gdi", "cdi", "chd"]) {
+            $0.folderNames = ["dreamcast", "segadreamcast"]
+            // Flycast leaves the ports empty until told.
+            $0.devices = [0: 1, 1: 1, 2: 1, 3: 1]
+            // A memory card per game never fills up.
+            $0.options = ["reicast_per_content_vmus": "All VMUs"]
+        },
+        make("psp", LibretroCoreID(name: "ppsspp", displayName: "PPSSPP", supportFolder: "PPSSPP"), ["iso", "cso", "pbp", "chd"]) {
+            $0.folderNames = ["psp", "playstationportable", "sonypsp"]
+        },
+    ].compactMap { $0 }
+
     /// Console titles come from the catalog, so every backend's games
     /// land in the same sidebar row.
-    private static func make(_ consoleKey: String, _ core: LibretroCoreID, _ extensions: Set<String>) -> LibretroSystem? {
-        ConsoleCatalog.all.first { $0.key == consoleKey }
-            .map { LibretroSystem(console: $0, core: core, extensions: extensions) }
+    private static func make(
+        _ consoleKey: String,
+        _ core: LibretroCoreID,
+        _ extensions: Set<String>,
+        setUp: (inout LibretroSystem) -> Void = { _ in }
+    ) -> LibretroSystem? {
+        ConsoleCatalog.all.first { $0.key == consoleKey }.map {
+            var system = LibretroSystem(console: $0, core: core, extensions: extensions)
+            setUp(&system)
+            return system
+        }
+    }
+
+    /// What the player runs once picked for these optional consoles.
+    static func enabled(optionalConsoles: [String]) -> [LibretroSystem] {
+        standard + optional.filter { optionalConsoles.contains($0.console.key) }
     }
 
     static func system(forConsoleKey key: String) -> LibretroSystem? {
-        all.first { $0.console.key == key }
-    }
-
-    static func system(forExtension fileExtension: String) -> LibretroSystem? {
-        all.first { $0.extensions.contains(fileExtension.lowercased()) }
+        (standard + optional).first { $0.console.key == key }
     }
 }
 
 /// Tells which console a file is a game for. Not tied to an actor: it
 /// blocks on disk I/O and runs off the main actor.
 protocol LibretroGameIdentifying: Sendable {
-    func system(of file: URL) -> LibretroSystem?
+    /// `group` is the hint the user gave the file's media directory.
+    func system(of file: URL, group: String?, among systems: [LibretroSystem]) -> LibretroSystem?
 }
 
-/// Goes by file type; a zip by its members'.
+/// Goes by file type, a zip by its members'. Types several consoles share
+/// go by the directory's group or the nearest folder named after a console,
+/// and without either only when one console reads them.
 struct LibretroGameIdentifierImpl: LibretroGameIdentifying {
+    private static let shared: Set<String> = ["cue", "chd", "iso", "pbp"]
+
     var zipReader: ZipDirectoryReading = ZipDirectoryReaderImpl()
     var fileSize: @Sendable (URL) -> UInt64? = { url in
         (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }.map(UInt64.init)
     }
 
-    func system(of file: URL) -> LibretroSystem? {
-        if file.pathExtension.lowercased() == "zip" {
+    func system(of file: URL, group: String?, among systems: [LibretroSystem]) -> LibretroSystem? {
+        let fileExtension = file.pathExtension.lowercased()
+        if fileExtension == "zip" {
             // The largest match, as the player picks it.
             return (zipReader.members(ofArchive: file) ?? [])
                 .sorted { $0.size > $1.size }
                 .lazy
                 .compactMap { member in
-                    member.path.last.flatMap { Self.system(name: $0, size: { member.size }) }
+                    member.path.last.flatMap { Self.system(name: $0, size: { member.size }, among: systems) }
                 }
                 .first
         }
-        return Self.system(name: file.lastPathComponent, size: { fileSize(file) })
+        if Self.shared.contains(fileExtension) {
+            let readers = systems.filter { $0.extensions.contains(fileExtension) }
+            if let key = Self.namedConsole(of: file, group: group) {
+                return readers.first { $0.console.key == key }
+            }
+            return readers.count == 1 ? readers[0] : nil
+        }
+        return Self.system(name: file.lastPathComponent, size: { fileSize(file) }, among: systems)
     }
 
-    private static func system(name: String, size: () -> UInt64?) -> LibretroSystem? {
+    private static func system(name: String, size: () -> UInt64?, among systems: [LibretroSystem]) -> LibretroSystem? {
         let fileExtension = (name as NSString).pathExtension.lowercased()
-        guard let system = LibretroSystem.system(forExtension: fileExtension) else { return nil }
+        guard !shared.contains(fileExtension),
+              let system = systems.first(where: { $0.extensions.contains(fileExtension) }) else { return nil }
         // .md is also Markdown. Mega Drive dumps are whole kilobytes and
         // far larger than any README.
         if fileExtension == "md" {
             guard let size = size(), size >= 32 * 1024, size.isMultiple(of: 1024) else { return nil }
         }
         return system
+    }
+
+    /// Looks at every console, also ones the player does not run: a
+    /// PlayStation 2 folder inside a PSP one holds no PSP games.
+    private static func namedConsole(of file: URL, group: String?) -> String? {
+        let folders = file.deletingLastPathComponent().pathComponents.reversed()
+        return ([group].compactMap { $0 } + folders).lazy.compactMap { name -> String? in
+            let plain = String(name.lowercased().filter { $0.isLetter || $0.isNumber })
+            return LibretroSystem.optional.first { $0.folderNames.contains(plain) }?.console.key
+                ?? ConsoleCatalog.all.first { $0.key == plain }?.key
+        }.first
     }
 }

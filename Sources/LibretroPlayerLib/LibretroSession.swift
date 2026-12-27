@@ -1,5 +1,6 @@
 import CLibretro
 import Foundation
+import IOSurface
 
 /// One game running in one core. Use it from a single thread.
 ///
@@ -10,14 +11,20 @@ public final class LibretroSession {
 
     public let coreName: String
     public private(set) var frame = VideoFrame()
+    /// The latest picture of a core that draws with the GPU; `frame` stays
+    /// empty then.
+    public private(set) var hardwareFrame: IOSurfaceRef?
     /// One pad per player, read by the core on the next frame.
     public var joypads: [JoypadState] = []
+    /// Their sticks and triggers.
+    public var analogs: [AnalogState] = []
+    /// The core reads the sticks itself, so they need not act as the d-pad.
+    public private(set) var usesAnalog = false
     /// The light guns, aimed relative to the picture.
     public var guns: [GunState] = []
 
-    /// Consoles take the gun in the second port, beside player one's pad;
-    /// cores read a second gun from the port after it.
-    private static let firstGunPort = 1
+    /// The port of the first gun; the second one's follows it.
+    private let firstGunPort: Int
 
     private let core: LibretroCore
     private let environment: LibretroEnvironment
@@ -30,6 +37,7 @@ public final class LibretroSession {
 
     public init(options: PlayerOptions) throws {
         guard Self.active == nil else { throw LibretroError.anotherSessionRunning }
+        firstGunPort = Self.firstGunPort(among: options.devices)
         core = try LibretroCore(opening: options.core)
         let version = core.apiVersion()
         guard version == UInt32(RETRO_API_VERSION) else { throw LibretroError.unsupportedAPI(version) }
@@ -71,6 +79,13 @@ public final class LibretroSession {
         isOpen = true
     }
 
+    /// A device id holds its kind in the low byte; Nestopia counts the
+    /// Zapper as a pointer.
+    private static func firstGunPort(among devices: [UInt32: UInt32]) -> Int {
+        let kinds = [UInt32(RETRO_DEVICE_LIGHTGUN), UInt32(RETRO_DEVICE_POINTER)]
+        return devices.filter { kinds.contains($0.value & 0xFF) }.keys.min().map(Int.init) ?? 0
+    }
+
     /// The file types the core reads, which it lists as "nes|fds".
     private static func extensions(of info: retro_system_info) -> Set<String> {
         guard let list = info.valid_extensions else { return [] }
@@ -86,14 +101,19 @@ public final class LibretroSession {
     /// Width over height of the picture as shown on its original screen.
     public var aspectRatio: Double {
         if let ratio = environment.avInfo?.geometry.aspect_ratio, ratio > 0 { return Double(ratio) }
+        if let hardwareFrame { return Double(IOSurfaceGetWidth(hardwareFrame)) / Double(IOSurfaceGetHeight(hardwareFrame)) }
         guard frame.height > 0 else { return 4.0 / 3.0 }
         return Double(frame.width) / Double(frame.height)
     }
+
+    /// The core draws with the GPU.
+    public var usesHardware: Bool { environment.hardware != nil }
 
     /// Runs one frame and returns its sound as interleaved stereo.
     public func runFrame() -> [Int16] {
         guard isOpen else { return [] }
         audio.removeAll(keepingCapacity: true)
+        environment.hardware?.makeCurrent()
         core.run()
         return audio
     }
@@ -106,6 +126,7 @@ public final class LibretroSession {
 
     /// The whole machine as it is now, for `load(state:)`.
     public func state() throws -> Data {
+        environment.hardware?.makeCurrent()
         let size = isOpen ? core.serializeSize() : 0
         guard size > 0 else { throw LibretroError.statesUnsupported }
         var state = Data(count: size)
@@ -116,6 +137,7 @@ public final class LibretroSession {
     }
 
     public func load(state: Data) throws {
+        environment.hardware?.makeCurrent()
         guard isOpen, state.withUnsafeBytes({ core.unserialize($0.baseAddress, $0.count) }) else {
             throw LibretroError.stateRejected
         }
@@ -123,7 +145,9 @@ public final class LibretroSession {
 
     /// Presses the console's reset button.
     public func reset() {
-        if isOpen { core.reset() }
+        guard isOpen else { return }
+        environment.hardware?.makeCurrent()
+        core.reset()
     }
 
     /// Ends the game, saving first. The core shuts down even when saving
@@ -132,6 +156,9 @@ public final class LibretroSession {
         guard isOpen else { return }
         defer {
             isOpen = false
+            // Not told that its context goes away: cores free their
+            // graphics here, and PPSSPP crashes without them mid-boot.
+            environment.hardware?.makeCurrent()
             core.unloadGame()
             core.deinitialize()
             gameFile.discard()
@@ -166,6 +193,8 @@ public final class LibretroSession {
         core.getSystemAVInfo(&avInfo)
         environment.setInitialAVInfo(avInfo)
         do {
+            guard environment.fitHardware() else { throw LibretroError.noHardwareRendering }
+            environment.hardware?.contextReady()
             try restoreBattery(saved)
         } catch {
             core.unloadGame()
@@ -195,6 +224,12 @@ public final class LibretroSession {
         environment.handle(command: command, data: data)
     }
 
+    fileprivate var framebuffer: UInt { environment.hardware?.framebuffer ?? 0 }
+
+    fileprivate func receiveHardwareVideo(width: Int, height: Int) {
+        if let surface = environment.hardware?.finishFrame(width: width, height: height) { hardwareFrame = surface }
+    }
+
     fileprivate func receiveVideo(_ data: UnsafeRawPointer, width: Int, height: Int, pitch: Int) {
         frame.update(from: data, width: width, height: height, pitch: pitch, format: environment.pixelFormat)
     }
@@ -203,12 +238,15 @@ public final class LibretroSession {
         audio.append(contentsOf: samples)
     }
 
-    fileprivate func inputState(port: UInt32, device: UInt32, id: UInt32) -> Int16 {
+    fileprivate func inputState(port: UInt32, device: UInt32, index: UInt32, id: UInt32) -> Int16 {
         switch Int32(bitPattern: device) {
         case RETRO_DEVICE_JOYPAD:
             return joypads.indices.contains(Int(port)) ? joypads[Int(port)].value(forID: id) : 0
+        case RETRO_DEVICE_ANALOG:
+            if index != UInt32(RETRO_DEVICE_INDEX_ANALOG_BUTTON) { usesAnalog = true }
+            return analogs.indices.contains(Int(port)) ? analogs[Int(port)].value(index: index, id: id) : 0
         case RETRO_DEVICE_LIGHTGUN:
-            let gun = Int(port) - Self.firstGunPort
+            let gun = Int(port) - firstGunPort
             return guns.indices.contains(gun) ? guns[gun].value(forID: id) : 0
         default:
             return 0
@@ -223,7 +261,17 @@ private let environmentCallback: retro_environment_t = { command, data in
 private let videoCallback: retro_video_refresh_t = { data, width, height, pitch in
     // No data means "same picture as before".
     guard let data else { return }
+    // RETRO_HW_FRAME_BUFFER_VALID: the picture is in the framebuffer.
+    if Int(bitPattern: data) == -1 {
+        LibretroSession.active?.receiveHardwareVideo(width: Int(width), height: Int(height))
+        return
+    }
     LibretroSession.active?.receiveVideo(data, width: Int(width), height: Int(height), pitch: pitch)
+}
+
+/// The framebuffer a hardware-rendered core draws in.
+let framebufferCallback: retro_hw_get_current_framebuffer_t = {
+    LibretroSession.active?.framebuffer ?? 0
 }
 
 private let audioCallback: retro_audio_sample_t = { left, right in
@@ -242,6 +290,6 @@ private let audioBatchCallback: retro_audio_sample_batch_t = { data, frames in
 /// Pads are sampled before each frame, so there is nothing to do here.
 private let inputPollCallback: retro_input_poll_t = {}
 
-private let inputStateCallback: retro_input_state_t = { port, device, _, id in
-    LibretroSession.active?.inputState(port: port, device: device, id: id) ?? 0
+private let inputStateCallback: retro_input_state_t = { port, device, index, id in
+    LibretroSession.active?.inputState(port: port, device: device, index: index, id: id) ?? 0
 }

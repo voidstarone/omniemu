@@ -189,3 +189,24 @@ final class GunStateTests: XCTestCase {
         }
     }
 }
+
+final class AnalogStateTests: XCTestCase {
+    func testAnswersInLibretrosTerms() {
+        var state = AnalogState()
+        state.left = SIMD2(1, 0.5)
+        state.right = SIMD2(-2, 0)
+        state.rightTrigger = 1
+        XCTAssertEqual(state.value(index: 0, id: 0), 32767)
+        XCTAssertEqual(state.value(index: 0, id: 1), -16384, "up is negative")
+        XCTAssertEqual(state.value(index: 1, id: 0), -32767)
+        XCTAssertEqual(state.value(index: 2, id: 13), 32767)
+        XCTAssertEqual(state.value(index: 2, id: 12), 0)
+    }
+
+    func testArrowKeysPushTheStick() {
+        var state = AnalogState()
+        state.left = SIMD2(0.3, 0.3)
+        state.push(with: JoypadState([.left]))
+        XCTAssertEqual(state.left, SIMD2(-1, 0.3))
+    }
+}
