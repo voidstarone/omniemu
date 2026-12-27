@@ -37,6 +37,9 @@ final class GameLaunchService {
         return launcher
     }
 
+    /// Light-gun games always start with their gun configuration; `lightGuns`
+    /// asks for it on any other game too (cabinet mode does).
+    ///
     /// `credits` are coins inserted at the cabinet; they reach the game
     /// only when `acceptsCoins(for:)` is true for it.
     @discardableResult
@@ -53,6 +56,8 @@ final class GameLaunchService {
         if library.activeLaunchers.contains(where: { $0.isRunning }) {
             return false
         }
+
+        let lightGuns = lightGuns || game.isLightGun
 
         onWillLaunch?(game, context)
         launcher.onTermination = { [weak self, weak launcher] in
@@ -82,5 +87,13 @@ final class GameLaunchService {
             }
         }
         return started
+    }
+
+    /// Asks every launcher's game to quit; `onGameEnded` follows when the
+    /// process exits.
+    func terminateRunningGames() {
+        for launcher in library.activeLaunchers {
+            launcher.terminate()
+        }
     }
 }

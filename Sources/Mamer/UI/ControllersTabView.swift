@@ -7,10 +7,12 @@ protocol ControllersTabViewDelegate: AnyObject {
     func controllersTabMarkDirty()
 }
 
-/// Controllers tab: MAME controller mapping, starting with light guns.
-/// Assigns each player slot to a MAME lightgun device (GUNCODE_<n>),
-/// identifies the guns attached to the machine by model and PID, and
-/// shows the RS3 Reaper control layout with its default inputs.
+/// Controllers tab: the global MAME controls, applied to every MAME game
+/// through the ctrlr file's default system. Assigns each player slot to a
+/// MAME lightgun device (GUNCODE_<n>), edits the global port overrides,
+/// lists the games that override controls in Get Info, identifies the
+/// guns attached to the machine by model and PID, and lists the RS3
+/// Reaper controls with their default inputs and bindings.
 ///
 /// Fight sticks and gamepads keep their mapping fields in the Features
 /// tab until this tab grows those sections; the persisted config shape
@@ -47,6 +49,15 @@ final class ControllersTabView: NSView {
     private let backendPopup = NSPopUpButton()
     private var backendOptions: [(id: String, label: String)] = []
     private var selectedBackend = BackendID.mame
+    /// Global MAME port overrides (the ctrlr file's default system).
+    private let portEditor = MAMEPortOverridesEditorView()
+    /// One line per game with per-game overrides; rebuilt on load.
+    private let perGameStack = NSStackView()
+
+    /// The per-game MAME control overrides, keyed by rom set name, for
+    /// the read-only list. Wired by the window controller; nil before the
+    /// library services exist.
+    var perGameOverrides: (() -> [String: MAMEGameMapping])?
 
     /// Number of MAME lightgun device entries shown in each player popup.
     private static let popupRange = 1...6
@@ -104,7 +115,7 @@ final class ControllersTabView: NSView {
         gunsStack.translatesAutoresizingMaskIntoConstraints = false
         gunsStack.setContentHuggingPriority(.defaultLow, for: .vertical)
 
-        reaperToggleButton.title = "Show RS3 Reaper layout"
+        reaperToggleButton.title = "Show RS3 Reaper controls"
         reaperToggleButton.bezelStyle = .rounded
         reaperToggleButton.setButtonType(.pushOnPushOff)
         reaperToggleButton.target = self
@@ -118,11 +129,21 @@ final class ControllersTabView: NSView {
         reaperBox.isHidden = true
         rebuildReaperPanel()
 
+        portEditor.onEdit = { [weak self] in
+            self?.delegate?.controllersTabMarkDirty()
+        }
+        perGameStack.orientation = .vertical
+        perGameStack.alignment = .leading
+        perGameStack.spacing = 4
+        perGameStack.translatesAutoresizingMaskIntoConstraints = false
+
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
+
+        PrefsLayout.addFullWidth(secondaryNote("These are the global MAME controls: Mamer writes them to the default system of its ctrlr file (ctrlr/mamer.cfg), so they apply to every MAME game it launches with that file. A game can override devices and ports in its Get Info window (Controls section); anything it does not override uses these settings."), to: stack)
 
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light gun mapping"), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 gun", controls: [gunP1Popup]), to: stack)
@@ -136,10 +157,16 @@ final class ControllersTabView: NSView {
         PrefsLayout.addFullWidth(stickNote, to: stack)
         PrefsLayout.addFullWidth(mappingNote, to: stack)
 
-        let separator = NSBox()
-        separator.boxType = .separator
-        separator.translatesAutoresizingMaskIntoConstraints = false
-        PrefsLayout.addFullWidth(separator, to: stack)
+        PrefsLayout.addFullWidth(Self.separator(), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Global port overrides"), to: stack)
+        PrefsLayout.addFullWidth(secondaryNote("Set the input sequence MAME reads for any port in every game, for example P1_BUTTON1 = KEYCODE_A OR JOYCODE_1_BUTTON1. A port listed here replaces what Mamer would generate for it; NONE unbinds it. Setting any override passes the ctrlr file to every MAME game."), to: stack)
+        PrefsLayout.addFullWidth(portEditor, to: stack)
+
+        PrefsLayout.addFullWidth(Self.separator(), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Per-game overrides"), to: stack)
+        PrefsLayout.addFullWidth(perGameStack, to: stack)
+
+        PrefsLayout.addFullWidth(Self.separator(), to: stack)
 
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Device identification"), to: stack)
         PrefsLayout.addFullWidth(detectDevicesButton, to: stack)
@@ -183,6 +210,21 @@ final class ControllersTabView: NSView {
         fatalError("init(coder:) not supported")
     }
 
+    private static func separator() -> NSBox {
+        let separator = NSBox()
+        separator.boxType = .separator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+        return separator
+    }
+
+    private func secondaryNote(_ text: String) -> NSTextField {
+        let note = NSTextField(wrappingLabelWithString: text)
+        note.font = .systemFont(ofSize: 11)
+        note.textColor = .secondaryLabelColor
+        note.translatesAutoresizingMaskIntoConstraints = false
+        return note
+    }
+
     /// A flipped container so Auto Layout pins document content to the
     /// scroll view's top edge instead of its bottom.
     private final class FlippedView: NSView {
@@ -198,6 +240,8 @@ final class ControllersTabView: NSView {
         selectStickPopup(gunStickP1Popup, index: mappings.gunSticks?.player1Index)
         selectStickPopup(gunStickP2Popup, index: mappings.gunSticks?.player2Index)
         replaceGunRows([gunListPlaceholder()])
+        portEditor.load(config.mamePortOverrides)
+        refreshPerGameList()
         reaperBindings = config.reaperBindings ?? ReaperBindingConfig()
         backendOptions = config.availableEmulators()
             .filter { GunTargetCatalog.options(forBackend: $0.id).isEmpty == false }
@@ -262,7 +306,8 @@ final class ControllersTabView: NSView {
                     player2: Self.stickDevice(of: gunStickP2Popup)
                 )
             ),
-            reaperBindings: reaperBindings
+            reaperBindings: reaperBindings,
+            mamePorts: portEditor.editedRows
         )
     }
 
@@ -273,6 +318,34 @@ final class ControllersTabView: NSView {
     /// Empty when the popup reads "Unassigned"; otherwise the JOYCODE number.
     private static func stickDevice(of popup: NSPopUpButton) -> String {
         popup.indexOfSelectedItem == 0 ? "" : String(popupRange.lowerBound + popup.indexOfSelectedItem - 1)
+    }
+
+    // MARK: - Per-game overrides
+
+    /// Lists the games with per-game control overrides; editing happens
+    /// in each game's Get Info, which writes straight to the store.
+    private func refreshPerGameList() {
+        for view in perGameStack.arrangedSubviews {
+            perGameStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        let lines = PerGameControlsSummary.lines(for: perGameOverrides?() ?? [:])
+        let texts = lines.isEmpty
+            ? ["No game overrides its controls."]
+            : lines
+        for text in texts {
+            let label = NSTextField(labelWithString: text)
+            label.font = .systemFont(ofSize: 11)
+            label.lineBreakMode = .byTruncatingTail
+            label.translatesAutoresizingMaskIntoConstraints = false
+            perGameStack.addArrangedSubview(label)
+        }
+        let hint = NSTextField(wrappingLabelWithString: "To add or change a game's overrides, select the game in the library and choose Get Info, then Edit Controls… (ports) or the MAME devices fields.")
+        hint.font = .systemFont(ofSize: 10)
+        hint.textColor = .tertiaryLabelColor
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        perGameStack.addArrangedSubview(hint)
+        hint.widthAnchor.constraint(equalTo: perGameStack.widthAnchor).isActive = true
     }
 
     // MARK: - Actions
@@ -359,7 +432,7 @@ final class ControllersTabView: NSView {
         return label
     }
 
-    // MARK: - Reaper layout panel
+    // MARK: - Reaper controls panel
 
     /// Note under the control rows for the selected backend.
     private var backendNote: String {
@@ -376,7 +449,7 @@ final class ControllersTabView: NSView {
     }
 
     /// Builds the expandable Reaper panel once: input-mode note, the
-    /// schematic drawing, and one row per control. Returns the panel plus
+    /// backend picker, and the control grid. Returns the panel plus
     /// width constraints that pair subviews with `reaperBox`; the caller
     /// activates them once the panel is inside `reaperBox`, because
     /// activating a constraint with no common ancestor raises an exception.
@@ -395,12 +468,6 @@ final class ControllersTabView: NSView {
         deferred.append(modeNote.widthAnchor.constraint(equalTo: reaperBox.widthAnchor))
         panel.addArrangedSubview(modeNote)
 
-        let drawing = ReaperLayoutView(frame: NSRect(x: 0, y: 0, width: 480, height: 240))
-        drawing.translatesAutoresizingMaskIntoConstraints = false
-        drawing.widthAnchor.constraint(equalToConstant: 480).isActive = true
-        drawing.heightAnchor.constraint(equalToConstant: 240).isActive = true
-        panel.addArrangedSubview(drawing)
-
         // Backend picker: which system's targets the rows below edit.
         let backendRow = NSStackView()
         backendRow.orientation = .horizontal
@@ -417,11 +484,7 @@ final class ControllersTabView: NSView {
         backendRow.addArrangedSubview(backendPopup)
         panel.addArrangedSubview(backendRow)
 
-        for control in RS3ReaperProfile.controls {
-            let (row, rowConstraint) = controlRow(for: control, binding: reaperBindings.binding(for: control.id))
-            deferred.append(rowConstraint)
-            panel.addArrangedSubview(row)
-        }
+        panel.addArrangedSubview(controlGrid())
 
         let portNote = NSTextField(wrappingLabelWithString: backendNote)
         portNote.font = .systemFont(ofSize: 10)
@@ -444,81 +507,111 @@ final class ControllersTabView: NSView {
         return (panel, deferred)
     }
 
-    private func controlRow(for control: GunControl, binding: ReaperControlBinding?) -> (row: NSView, widthConstraint: NSLayoutConstraint) {
-        let row = NSStackView()
-        row.orientation = .vertical
-        row.alignment = .leading
-        row.spacing = 2
-        row.translatesAutoresizingMaskIntoConstraints = false
-        let widthConstraint = row.widthAnchor.constraint(equalTo: reaperBox.widthAnchor)
+    /// Every Reaper control in one grid: its name, the inputs it sends by
+    /// default, and what it drives on the selected backend. Button
+    /// controls get a target popup and a Rebind button; the others list
+    /// the MAME ports they usually drive. A control's note sits under its
+    /// row.
+    private func controlGrid() -> NSGridView {
+        let targetTitle = selectedBackend == BackendID.mame ? "MAME port" : "Target"
+        var rows: [[NSView]] = [[
+            gridHeader("Control"), gridHeader("Default input"), gridHeader(targetTitle), NSGridCell.emptyContentView,
+        ]]
+        var noteRows: [Int] = []
+        for control in RS3ReaperProfile.controls {
+            rows.append(controlCells(for: control, binding: reaperBindings.binding(for: control.id)))
+            if let note = control.note {
+                let noteLabel = gridText(note, size: 10, color: .tertiaryLabelColor)
+                noteLabel.preferredMaxLayoutWidth = 480
+                rows.append([NSGridCell.emptyContentView, noteLabel, NSGridCell.emptyContentView, NSGridCell.emptyContentView])
+                noteRows.append(rows.count - 1)
+            }
+        }
+        let grid = NSGridView(views: rows)
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        grid.rowSpacing = 6
+        grid.columnSpacing = 12
+        grid.rowAlignment = .firstBaseline
+        grid.column(at: 0).width = 160
+        for index in noteRows {
+            // The note spans the input and target columns.
+            grid.row(at: index).mergeCells(in: NSRange(location: 1, length: 3))
+            grid.row(at: index).topPadding = -4
+        }
+        return grid
+    }
 
-        let header = NSStackView()
-        header.orientation = .horizontal
-        header.alignment = .firstBaseline
-        header.spacing = 8
-        header.translatesAutoresizingMaskIntoConstraints = false
-
-        let name = NSTextField(labelWithString: control.name)
-        name.font = .systemFont(ofSize: 12, weight: .semibold)
-        name.translatesAutoresizingMaskIntoConstraints = false
-        name.widthAnchor.constraint(equalToConstant: 170).isActive = true
-        header.addArrangedSubview(name)
+    private func controlCells(for control: GunControl, binding: ReaperControlBinding?) -> [NSView] {
+        let name = gridText(control.name, size: 12, weight: .semibold)
+        name.preferredMaxLayoutWidth = 160
 
         // Default inputs plus the captured raw input when rebound.
         var inputLines = control.defaultInputs
         if let raw = binding?.rawInput {
             inputLines = ["Captured: \(raw.displayName)"] + inputLines
         }
-        let inputs = NSTextField(labelWithString: inputLines.joined(separator: "  ·  "))
-        inputs.font = .systemFont(ofSize: 11)
-        inputs.textColor = binding?.rawInput != nil ? .labelColor : .secondaryLabelColor
-        inputs.lineBreakMode = .byWordWrapping
-        inputs.maximumNumberOfLines = 0
-        inputs.translatesAutoresizingMaskIntoConstraints = false
-        header.addArrangedSubview(inputs)
+        let inputs = gridText(
+            inputLines.joined(separator: "\n"),
+            size: 11,
+            color: binding?.rawInput != nil ? .labelColor : .secondaryLabelColor
+        )
 
-        row.addArrangedSubview(header)
-
-        // Button controls get a backend target popup and a rebind button.
-        if control.kind == .button {
-            let popup = NSPopUpButton()
-            popup.translatesAutoresizingMaskIntoConstraints = false
-            popup.target = self
-            popup.action = #selector(reaperPortChanged(_:))
-            let options = GunTargetCatalog.options(forBackend: selectedBackend)
-            popup.addItem(withTitle: "—")
-            popup.addItems(withTitles: options.map(\.label))
-            let selectedToken = binding?.target(forBackend: selectedBackend)
-                ?? (selectedBackend == BackendID.mame ? ReaperBindingConfig.suggestedMAMEPort(for: control) : nil)
-            if let token = selectedToken,
-               let index = options.firstIndex(where: { $0.token == token }) {
-                popup.selectItem(at: index + 1)
-            }
-            header.addArrangedSubview(popup)
-
-            let rebindButton = NSButton()
-            rebindButton.title = "Rebind…"
-            rebindButton.bezelStyle = .rounded
-            rebindButton.target = self
-            rebindButton.action = #selector(reaperRebindClicked(_:))
-            rebindButton.translatesAutoresizingMaskIntoConstraints = false
-            header.addArrangedSubview(rebindButton)
-
-            if capturingControlID == control.id {
-                rebindButton.title = "Press a gun button…"
-                rebindButton.isEnabled = false
-            }
-            rebindRows.append((id: control.id, popup: popup, button: rebindButton))
+        guard control.kind == .button else {
+            // Not rebindable: show the ports the control usually drives.
+            let ports = selectedBackend == BackendID.mame && !control.mamePorts.isEmpty
+                ? control.mamePorts.joined(separator: ", ")
+                : "—"
+            return [name, inputs, gridText(ports, size: 11, color: .secondaryLabelColor), NSGridCell.emptyContentView]
         }
 
-        if let note = control.note {
-            let noteLabel = NSTextField(wrappingLabelWithString: note)
-            noteLabel.font = .systemFont(ofSize: 10)
-            noteLabel.textColor = .tertiaryLabelColor
-            noteLabel.translatesAutoresizingMaskIntoConstraints = false
-            row.addArrangedSubview(noteLabel)
+        let popup = NSPopUpButton()
+        popup.translatesAutoresizingMaskIntoConstraints = false
+        popup.target = self
+        popup.action = #selector(reaperPortChanged(_:))
+        popup.setAccessibilityLabel("\(control.name) target")
+        let options = GunTargetCatalog.options(forBackend: selectedBackend)
+        popup.addItem(withTitle: "—")
+        popup.addItems(withTitles: options.map(\.label))
+        let selectedToken = binding?.target(forBackend: selectedBackend)
+            ?? (selectedBackend == BackendID.mame ? ReaperBindingConfig.suggestedMAMEPort(for: control) : nil)
+        if let token = selectedToken,
+           let index = options.firstIndex(where: { $0.token == token }) {
+            popup.selectItem(at: index + 1)
         }
-        return (row, widthConstraint)
+
+        let rebindButton = NSButton()
+        rebindButton.title = "Rebind…"
+        rebindButton.bezelStyle = .rounded
+        rebindButton.target = self
+        rebindButton.action = #selector(reaperRebindClicked(_:))
+        rebindButton.translatesAutoresizingMaskIntoConstraints = false
+        rebindButton.setAccessibilityLabel("Rebind \(control.name)")
+        if capturingControlID == control.id {
+            rebindButton.title = "Press a gun button…"
+            rebindButton.isEnabled = false
+        }
+        rebindRows.append((id: control.id, popup: popup, button: rebindButton))
+        return [name, inputs, popup, rebindButton]
+    }
+
+    private func gridHeader(_ text: String) -> NSTextField {
+        gridText(text, size: 11, weight: .semibold, color: .secondaryLabelColor)
+    }
+
+    /// A wrapping grid label; the fixed preferred width keeps long default
+    /// inputs from widening the grid past the tab.
+    private func gridText(
+        _ text: String,
+        size: CGFloat,
+        weight: NSFont.Weight = .regular,
+        color: NSColor = .labelColor
+    ) -> NSTextField {
+        let label = NSTextField(wrappingLabelWithString: text)
+        label.font = .systemFont(ofSize: size, weight: weight)
+        label.textColor = color
+        label.preferredMaxLayoutWidth = 240
+        label.translatesAutoresizingMaskIntoConstraints = false
+        return label
     }
 
     // MARK: - Reaper rebinding

@@ -302,6 +302,28 @@ final class MetadataSourcesTests: XCTestCase {
 
     // MARK: - Downloaded index cache
 
+    /// An index reduced to other platforms than the app now covers is
+    /// rebuilt early, but still answers when that fails.
+    func testIndexBuiltForAnotherCoverageIsStale() async {
+        let fs = FakeFS()
+        func makeIndex(coverage: String?, build: @escaping @Sendable () throws -> [String: Int]) -> DownloadedIndex<[String: Int]> {
+            DownloadedIndex(
+                label: "test", cacheFile: URL(fileURLWithPath: "/fake/cache/coverage.json"),
+                maxAge: 1000, coverage: coverage, fs: fs, build: { try build() }
+            )
+        }
+        @Sendable func offline() throws -> [String: Int] { throw DownloadedIndexError.parse("offline") }
+
+        let old = await makeIndex(coverage: nil) { ["ps2": 1] }.index()
+        XCTAssertEqual(old, ["ps2": 1])
+        let failed = await makeIndex(coverage: "ps2,wii") { try offline() }.index()
+        XCTAssertEqual(failed, ["ps2": 1], "the old copy still answers")
+        let rebuilt = await makeIndex(coverage: "ps2,wii") { ["ps2": 1, "wii": 2] }.index()
+        XCTAssertEqual(rebuilt, ["ps2": 1, "wii": 2])
+        let kept = await makeIndex(coverage: "ps2,wii") { try offline() }.index()
+        XCTAssertEqual(kept, ["ps2": 1, "wii": 2])
+    }
+
     func testDownloadedIndexBuildsOnceKeepsAStaleCopyAndWaitsBeforeRetrying() async {
         final class Clock: @unchecked Sendable { var now = Date(timeIntervalSince1970: 1_000_000) }
         final class Builder: @unchecked Sendable {

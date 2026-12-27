@@ -99,4 +99,7 @@ struct ControllersDraft: Equatable {
     /// Light gun and gun stick entries.
     var mameMappings: MAMEMappingDraft
     var reaperBindings: ReaperBindingConfig?
+    /// Global MAME port override rows as edited, validated on save; nil
+    /// keeps the saved overrides.
+    var mamePorts: MAMEPortOverrideRows? = nil
 }

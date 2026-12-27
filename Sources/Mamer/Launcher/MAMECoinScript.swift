@@ -5,17 +5,12 @@ import Foundation
 /// pulses the machine's COIN1 input once per credit, the way a held and
 /// released coin switch would, once the machine has had time to boot.
 ///
-/// Written per launch into the temporary directory and passed via
-/// `-autoboot_script`; the launcher removes it when the game exits.
+/// One part of `MAMESessionScript`.
 enum MAMECoinScript {
     /// Emulated seconds to wait before the first coin. Arcade boards
     /// ignore the coin switch during their power-on self test, so coins
     /// dropped too early are lost.
     static let defaultBootDelay: TimeInterval = 10
-
-    /// Directory (under the temporary directory) holding the script.
-    static let directoryName = "MamerLaunchScripts"
-    static let fileName = "mamer-coins.lua"
 
     /// The script for `credits` coins. Pure, so tests can pin the output.
     ///
@@ -63,24 +58,5 @@ enum MAMECoinScript {
         end
 
         """
-    }
-
-    /// Writes the script for `credits` coins and returns its URL, or nil
-    /// when the write fails (the game then launches without the coins).
-    static func write(
-        credits: Int,
-        bootDelay: TimeInterval = defaultBootDelay,
-        fileSystem: FileSystem = DefaultFileSystem()
-    ) -> URL? {
-        let directory = fileSystem.temporaryDirectory.appendingPathComponent(directoryName, isDirectory: true)
-        let url = directory.appendingPathComponent(fileName)
-        do {
-            try fileSystem.createDirectory(at: directory, withIntermediateDirectories: true)
-            try fileSystem.writeData(Data(contents(credits: credits, bootDelay: bootDelay).utf8), to: url, options: .atomic)
-            return url
-        } catch {
-            NSLog("MAMECoinScript: failed to write %@: %@", url.path, error.localizedDescription)
-            return nil
-        }
     }
 }

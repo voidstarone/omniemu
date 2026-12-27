@@ -12,4 +12,5 @@ enum BackendID {
     static let rpcs3 = "rpcs3"
     static let retroArch = "retroarch"
     static let dosboxStaging = "dosbox-staging"
+    static let dolphin = "dolphin"
 }

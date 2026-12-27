@@ -16,12 +16,18 @@ actor DownloadedIndex<Index: Codable & Sendable> {
 
     private struct CacheFile: Codable {
         let built: Date
+        /// The `coverage` it was built with; nil in files without one.
+        var coverage: String?
         let index: Index
     }
 
     private let label: String
     private let cacheFile: URL
     private let maxAge: TimeInterval
+    /// Names what the build keeps of the database, when it keeps only a
+    /// part. A copy built for another coverage counts as stale, so games
+    /// a later version of the app adds are not missing until `maxAge`.
+    private let coverage: String?
     private let retryDelay: TimeInterval
     private let format: CacheFormat
     private let fs: FileSystem
@@ -38,6 +44,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         label: String,
         cacheFile: URL,
         maxAge: TimeInterval,
+        coverage: String? = nil,
         retryDelay: TimeInterval = 3600,
         format: CacheFormat = .json,
         fs: FileSystem = DefaultFileSystem(),
@@ -47,6 +54,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         self.label = label
         self.cacheFile = cacheFile
         self.maxAge = maxAge
+        self.coverage = coverage
         self.retryDelay = retryDelay
         self.format = format
         self.fs = fs
@@ -61,7 +69,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
             readDisk = true
             cached = readCache()
         }
-        if let cached, now().timeIntervalSince(cached.built) < maxAge {
+        if let cached, cached.coverage == coverage, now().timeIntervalSince(cached.built) < maxAge {
             return cached.index
         }
         if let lastFailure, now().timeIntervalSince(lastFailure) < retryDelay {
@@ -86,7 +94,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         defer { building = nil }
         do {
             let index = try await task.value
-            let file = CacheFile(built: now(), index: index)
+            let file = CacheFile(built: now(), coverage: coverage, index: index)
             cached = file
             lastFailure = nil
             writeCache(file)

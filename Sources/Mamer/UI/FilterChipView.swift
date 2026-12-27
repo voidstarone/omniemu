@@ -115,9 +115,9 @@ final class FilterStripArrowButton: NSView {
         // Amber chevron with a glow matching the bezel marquee text.
         let dx = CGFloat(direction)
         let chevron = NSBezierPath()
-        chevron.move(to: NSPoint(x: bounds.midX + dx * 7, y: bounds.midY + 11))
-        chevron.line(to: NSPoint(x: bounds.midX - dx * 5, y: bounds.midY))
-        chevron.line(to: NSPoint(x: bounds.midX + dx * 7, y: bounds.midY - 11))
+        chevron.move(to: NSPoint(x: bounds.midX - dx * 7, y: bounds.midY + 11))
+        chevron.line(to: NSPoint(x: bounds.midX + dx * 5, y: bounds.midY))
+        chevron.line(to: NSPoint(x: bounds.midX - dx * 7, y: bounds.midY - 11))
         chevron.lineWidth = 3.5
         chevron.lineCapStyle = .round
         chevron.lineJoinStyle = .round

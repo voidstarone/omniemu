@@ -20,6 +20,7 @@ final class DuckStationGameDB {
     private let candidates: [URL]
     private var yamlSerialBySaveName: [String: String]?
     private var yamlFactsBySerial: [String: DuckStationDiscFacts] = [:]
+    private var yamlControllersBySerial: [String: Set<String>] = [:]
     /// The games.db connection, opened on first use and kept for every
     /// later lookup (one query per scanned game). `.some(nil)` records
     /// that no candidate was usable, so a missing database is probed once,
@@ -102,6 +103,7 @@ final class DuckStationGameDB {
             if let text = try? String(contentsOf: candidate, encoding: .utf8) {
                 Self.parseSerialIndex(from: text, into: &index)
                 yamlFactsBySerial = Self.parseFacts(from: text)
+                yamlControllersBySerial = Self.parseControllers(from: text)
                 break
             }
         }
@@ -162,6 +164,40 @@ final class DuckStationGameDB {
         }
         finish()
         return facts
+    }
+
+    /// Controller types the disc supports, by DuckStation's own type names
+    /// ("GunCon", "Justifier", "DigitalController"), or nil when the
+    /// database does not say.
+    func controllers(serial: String) -> Set<String>? {
+        _ = loadYamlSerialIndex()
+        return yamlControllersBySerial[serial.uppercased()]
+    }
+
+    /// Each disc's `controllers:` list from gamedb.yaml text, keyed by
+    /// serial. The list items sit below the two-space field, up to the
+    /// entry's next field.
+    nonisolated static func parseControllers(from text: String) -> [String: Set<String>] {
+        var controllers: [String: Set<String>] = [:]
+        var currentSerial: String?
+        var inList = false
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(line)
+            if line.first?.isWhitespace != true {
+                currentSerial = Self.serialKey(in: line)
+                inList = false
+                continue
+            }
+            guard let serial = currentSerial else { continue }
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("- ") {
+                guard inList else { continue }
+                controllers[serial, default: []].insert(trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces))
+            } else {
+                inList = trimmed == "controllers:"
+            }
+        }
+        return controllers
     }
 
     /// gamedb.yaml text as a searchable catalog (Get Info's Find Match):

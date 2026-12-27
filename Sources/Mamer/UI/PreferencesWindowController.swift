@@ -31,6 +31,12 @@ final class PreferencesWindowController: NSWindowController, GameSourcesTabViewD
     /// which owns the persisted player classifications and the
     /// virtual-HID mode flag.
     var onScanGuns: ((@escaping ([DetectedGun]) -> Void) -> Void)?
+    /// The per-game MAME control overrides the Controllers tab lists
+    /// beside the global controls; wired by the app delegate once the
+    /// library services exist.
+    var perGameMAMEOverrides: (() -> [String: MAMEGameMapping])? {
+        didSet { controllersTab.perGameOverrides = perGameMAMEOverrides }
+    }
     /// Opens Mamer's aim-calibration overlay; wired by the app delegate.
     var onCalibrateMAMEAim: (@MainActor () -> Void)?
     /// Runs just before the on-gun calibration screen opens; wired by the

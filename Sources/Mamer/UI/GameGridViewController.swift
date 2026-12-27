@@ -51,7 +51,8 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         fatalError("init(coder:) not supported")
     }
 
-    /// Whether launches from this screen pass light-gun configuration.
+    /// Whether launches from this screen pass light-gun configuration for
+    /// every game. Light-gun games get it regardless (`GameLaunchService`).
     var launchLightGuns: Bool { false }
 
     /// Whether mouse clicks on the grid select (and double clicks launch)

@@ -20,15 +20,16 @@ final class MAMECoinScriptTests: XCTestCase {
         XCTAssertTrue(MAMECoinScript.contents(credits: -2).contains("local credits = 0\n"))
     }
 
-    func testWritePutsTheScriptInTheTemporaryDirectory() throws {
+    func testSessionScriptJoinsItsPartsInTheTemporaryDirectory() throws {
         let fs = FakeFS()
-        let url = try XCTUnwrap(MAMECoinScript.write(credits: 3, fileSystem: fs))
+        let url = try XCTUnwrap(MAMESessionScript.write(parts: [nil, "a", "b"], fileSystem: fs))
         XCTAssertEqual(
             url.path,
             fs.temporaryDirectory
-                .appendingPathComponent(MAMECoinScript.directoryName, isDirectory: true)
-                .appendingPathComponent(MAMECoinScript.fileName).path
+                .appendingPathComponent(MAMESessionScript.directoryName, isDirectory: true)
+                .appendingPathComponent(MAMESessionScript.fileName).path
         )
-        XCTAssertEqual(fs.string(atPath: url.path), MAMECoinScript.contents(credits: 3))
+        XCTAssertEqual(fs.string(atPath: url.path), "a\nb")
+        XCTAssertNil(MAMESessionScript.write(parts: [nil], fileSystem: fs))
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Launch-scoped artifacts created for a running game (the rom shim, the
-/// coin script), captured by the launcher's argument builder. A separate object so the closure can own the mutable state
+/// session script), captured by the launcher's argument builder. A separate object so the closure can own the mutable state
 /// without capturing the launcher during its own initialization.
 final class MAMELaunchShimState: @unchecked Sendable {
     /// Symlink created for the running game's media file, removed when the
@@ -10,22 +10,25 @@ final class MAMELaunchShimState: @unchecked Sendable {
     /// Directory holding the active shim; prepended to the rompath of the
     /// running game's launch.
     var activeShimDir: String?
-    /// Autoboot script inserting the cabinet's coins into the running
-    /// game, removed when the process exits. Nil for a launch without
-    /// credits.
-    var coinScript: URL?
+    /// Autoboot script for the running game (the cabinet's coins, saving
+    /// its place), removed when the process exits. Nil when the launch
+    /// needs neither.
+    var sessionScript: URL?
+    /// Coins to insert into the game being launched.
+    var credits = 0
 
     func clear() {
         activeShim = nil
         activeShimDir = nil
-        coinScript = nil
+        sessionScript = nil
+        credits = 0
     }
 }
 
 /// Spawns MAME for a rom and reports when the game process exits. All
 /// process wiring lives in `ProcessGameLauncher`; this type contributes the
 /// MAME-specific launch strategy: argument building (rompath, ctrlr, light
-/// gun args), the rom shim, the coin script, the SDL/calibration
+/// gun args), the rom shim, the session script, the SDL/calibration
 /// environment and cleanup of the launch-scoped files.
 @MainActor
 final class MAMELauncher: CoinAcceptingLauncher {
@@ -42,6 +45,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
     /// edge. Keyed by gun slot.
     private let gunCalibration: [Int: GunCalibrationConfig]?
     private let shimState = MAMELaunchShimState()
+    private let suspendScripting: MAMESuspendScripting?
     private let fileSystem: FileSystem
 
     var onTermination: (() -> Void)? {
@@ -60,6 +64,8 @@ final class MAMELauncher: CoinAcceptingLauncher {
         prepareForLaunch: (() -> Void)? = nil,
         ctrlrApplicable: @escaping (GameDefinition) -> Bool = { _ in false },
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
+        resuming: GameResuming? = nil,
+        suspendScripting: MAMESuspendScripting? = nil,
         processLauncher: ProcessLaunching = ProcessLauncherImpl(),
         fileSystem: FileSystem = DefaultFileSystem()
     ) {
@@ -68,6 +74,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
         self.romPath = romPath
         self.ctrlrApplicable = ctrlrApplicable
         self.gunCalibration = gunCalibration
+        self.suspendScripting = suspendScripting
         self.fileSystem = fileSystem
 
         // Build the strategy closures from locals only (the shim state
@@ -80,11 +87,20 @@ final class MAMELauncher: CoinAcceptingLauncher {
         let shimState = self.shimState
         let calibration = gunCalibration
         let fs = fileSystem
+        let scripting = suspendScripting
         self.launcher = ProcessGameLauncher(
             executable: executable,
             label: "MAME",
             buildArguments: { game, lightGuns in
-                MAMELauncher.arguments(
+                // Written here, after `resuming` readied the suspend part.
+                shimState.sessionScript = MAMESessionScript.write(
+                    parts: [
+                        scripting?.script,
+                        shimState.credits > 0 ? MAMECoinScript.contents(credits: shimState.credits) : nil,
+                    ],
+                    fileSystem: fs
+                )
+                return MAMELauncher.arguments(
                     game: game,
                     lightGuns: lightGuns,
                     shimRomPath: shimState.activeShimDir,
@@ -92,7 +108,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
                     extraArgs: args,
                     lightgunExtraArgs: lightArgs,
                     ctrlrApplicable: ctrlr,
-                    coinScriptPath: shimState.coinScript?.path
+                    sessionScriptPath: shimState.sessionScript?.path
                 )
             },
             buildEnvironment: { _, _ in
@@ -102,6 +118,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
             cleanup: {
                 MAMELauncher.cleanupLaunchFiles(shimState, fileSystem: fs)
             },
+            resuming: resuming,
             processLauncher: processLauncher
         )
     }
@@ -136,7 +153,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
         extraArgs: [String],
         lightgunExtraArgs: [String],
         ctrlrApplicable: (GameDefinition) -> Bool,
-        coinScriptPath: String? = nil
+        sessionScriptPath: String? = nil
     ) -> [String] {
         var args: [String] = []
         var paths = romPath
@@ -166,13 +183,14 @@ final class MAMELauncher: CoinAcceptingLauncher {
         if ctrlrApplicable(game), !args.contains("-ctrlr") {
             args += ["-ctrlr", MAMECtrlrConfig.ctrlrName]
         }
-        if let coinScriptPath {
-            // MAME runs one autoboot script; a user-configured one wins
-            // and the cabinet's coins are not delivered.
+        if let sessionScriptPath {
+            // MAME runs one autoboot script; a user-configured one wins:
+            // the cabinet's coins are not delivered and the game cannot be
+            // saved from the overlay.
             if args.contains("-autoboot_script") {
-                NSLog("MAMELauncher: -autoboot_script already configured; cabinet coins not inserted")
+                NSLog("MAMELauncher: -autoboot_script already configured; cabinet coins and saving from the overlay are off")
             } else {
-                args += ["-autoboot_script", coinScriptPath]
+                args += ["-autoboot_script", sessionScriptPath]
             }
         }
         return args
@@ -210,7 +228,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
     }
 
     private static func cleanupLaunchFiles(_ state: MAMELaunchShimState, fileSystem: FileSystem) {
-        for file in [state.activeShim, state.coinScript].compactMap({ $0 }) {
+        for file in [state.activeShim, state.sessionScript].compactMap({ $0 }) {
             try? fileSystem.removeItem(at: file)
         }
         state.clear()
@@ -255,13 +273,11 @@ final class MAMELauncher: CoinAcceptingLauncher {
         // would replace (and later clean up in place of) the running
         // game's shim.
         guard !launcher.isRunning else { return false }
-        // Build the shim and coin script before delegating: the argument
-        // builder reads both inside the shared launcher, so they must
-        // exist (and be remembered) before they are referenced.
+        // Build the shim before delegating: the argument builder reads it
+        // inside the shared launcher, so it must exist (and be remembered)
+        // before it is referenced.
         _ = makeRomShim(for: game)
-        shimState.coinScript = credits > 0 && acceptsCoins(for: game)
-            ? MAMECoinScript.write(credits: credits, fileSystem: fileSystem)
-            : nil
+        shimState.credits = acceptsCoins(for: game) ? credits : 0
         return launcher.launch(game, lightGuns: lightGuns)
     }
 

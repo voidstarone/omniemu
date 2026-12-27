@@ -63,16 +63,20 @@ struct MAMEMappingConfig: Codable, Equatable, Sendable {
     }
 }
 
-/// Per-game MAME device assignments (the "per game" layer), keyed by rom
-/// set name. Only the controller kinds a game actually overrides are
-/// stored; a missing kind inherits the system-wide assignment.
+/// Per-game MAME control overrides (the "per game" layer), keyed by rom
+/// set name: device assignments per controller kind plus input sequences
+/// per port. Only what a game actually overrides is stored; a missing
+/// kind inherits the system-wide assignment, a missing port the global
+/// port override (or the generated binding).
 struct MAMEGameMapping: Codable, Equatable, Sendable {
     var lightGun: MAMEDeviceAssignment?
     var fightPad: MAMEDeviceAssignment?
     var gamepad: MAMEDeviceAssignment?
+    /// Port to input sequence for this game only.
+    var ports = MAMEPortOverrides()
 
     var isEmpty: Bool {
-        Self.slots.values.allSatisfy { self[keyPath: $0] == nil }
+        ports.isEmpty && Self.slots.values.allSatisfy { self[keyPath: $0] == nil }
     }
 
     func assignment(for kind: ControllerKind) -> MAMEDeviceAssignment? {
@@ -90,6 +94,39 @@ struct MAMEGameMapping: Codable, Equatable, Sendable {
     /// Mirrors `MAMEMappingConfig.slots` for the optional per-game rows.
     static var slots: [ControllerKind: WritableKeyPath<MAMEGameMapping, MAMEDeviceAssignment?>] {
         [.lightGun: \.lightGun, .fightPad: \.fightPad, .gamepad: \.gamepad]
+    }
+}
+
+/// Decoding lives in an extension so the memberwise initializer stays.
+extension MAMEGameMapping {
+    private enum CodingKeys: String, CodingKey {
+        case lightGun
+        case fightPad
+        case gamepad
+        case ports
+    }
+
+    /// Mappings saved before per-game port overrides existed have no
+    /// `ports` key; a damaged one is dropped rather than failing the
+    /// whole per-game file.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        lightGun = try container.decodeIfPresent(MAMEDeviceAssignment.self, forKey: .lightGun)
+        fightPad = try container.decodeIfPresent(MAMEDeviceAssignment.self, forKey: .fightPad)
+        gamepad = try container.decodeIfPresent(MAMEDeviceAssignment.self, forKey: .gamepad)
+        ports = (try? container.decodeIfPresent(MAMEPortOverrides.self, forKey: .ports)) ?? MAMEPortOverrides()
+    }
+
+    /// Writes only what is set, so games without port overrides keep the
+    /// shape older builds read.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(lightGun, forKey: .lightGun)
+        try container.encodeIfPresent(fightPad, forKey: .fightPad)
+        try container.encodeIfPresent(gamepad, forKey: .gamepad)
+        if !ports.isEmpty {
+            try container.encode(ports, forKey: .ports)
+        }
     }
 }
 
@@ -113,9 +150,15 @@ enum MAMEMappingResolver {
     }
 
     /// True when the game's MAME launch should pass the ctrlr file: the
-    /// game uses a mapped controller kind, or carries its own override.
-    static func applies(to game: GameDefinition, override: MAMEGameMapping?) -> Bool {
+    /// game uses a mapped controller kind, carries its own override, or
+    /// the user set global port overrides (which apply to every game).
+    static func applies(
+        to game: GameDefinition,
+        override: MAMEGameMapping?,
+        globalPorts: MAMEPortOverrides = MAMEPortOverrides()
+    ) -> Bool {
         if let override, !override.isEmpty { return true }
+        if !globalPorts.isEmpty { return true }
         return !game.controllerKinds.isDisjoint(with: mappedKinds)
     }
 

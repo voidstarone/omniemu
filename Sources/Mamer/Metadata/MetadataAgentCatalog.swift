@@ -49,6 +49,7 @@ struct MetadataAgentCatalog: Sendable {
         MetadataAgentCatalog(agents: [
             SerialCoverAgent(),
             GameTDBAgent(database: sources.gameTDB),
+            NintendoDiscCoverAgent(),
             ArcadeDatabaseAgent(http: http),
             IGDBAgent(client: sources.igdb),
             LaunchBoxAgent(database: sources.launchBox),

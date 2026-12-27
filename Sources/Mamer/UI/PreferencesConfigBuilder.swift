@@ -65,6 +65,9 @@ enum PreferencesConfigBuilder {
         config.gunCursorEnabled = features.gunCursorEnabled
         config.gameTileCaptions = features.gameTileCaptions
         config.reaperBindings = controllers.reaperBindings
+        if let ports = controllers.mamePorts {
+            config.mamePortOverrides = try ports.overrides()
+        }
         config.hiddenControlChoiceIDs = draft.cabinet.hiddenControlChoiceIDs
         config.metadataAgents = draft.metadataSources
         // Legacy mouse indices were migrated into `mameMappings` on load;

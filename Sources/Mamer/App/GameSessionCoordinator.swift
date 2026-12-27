@@ -1,14 +1,15 @@
 import AppKit
 
 /// Reacts to game launches from the library and cabinet mode: hands the
-/// guns, pad and Sinden border to the game and takes them back when it
-/// ends.
+/// guns, pad and Sinden border to the game, arms the in-game overlay, and
+/// takes them back when it ends.
 @MainActor
 final class GameSessionCoordinator {
     private let aimCorrectionSync: GunAimCorrectionSyncing
     private let currentConfig: @MainActor () -> AppConfig?
     private let gunSerial: GunSerialController
     private let sinden: SindenModeCoordinator
+    private let overlay: GameOverlayCoordinator
     private let mainWindowController: MainWindowController
     private let cabinetController: CabinetWindowController
 
@@ -17,6 +18,7 @@ final class GameSessionCoordinator {
         currentConfig: @escaping @MainActor () -> AppConfig?,
         gunSerial: GunSerialController,
         sinden: SindenModeCoordinator,
+        overlay: GameOverlayCoordinator,
         mainWindowController: MainWindowController,
         cabinetController: CabinetWindowController
     ) {
@@ -24,6 +26,7 @@ final class GameSessionCoordinator {
         self.currentConfig = currentConfig
         self.gunSerial = gunSerial
         self.sinden = sinden
+        self.overlay = overlay
         self.mainWindowController = mainWindowController
         self.cabinetController = cabinetController
     }
@@ -61,9 +64,13 @@ final class GameSessionCoordinator {
 
     private func gameDidLaunch(_ game: GameDefinition, pid: Int32) {
         sinden.gameDidLaunch(game, pid: pid, config: currentConfig())
+        overlay.gameDidLaunch(game, pid: pid)
     }
 
     private func gameEnded(_ game: GameDefinition, context: GameLaunchService.Context) {
+        var unsavedGame: GameDefinition?
+        overlay.onPlaceNotSaved = { unsavedGame = $0 }
+        overlay.gameEnded()
         sinden.gameEnded()
         if game.isLightGun {
             gunSerial.resume(for: "game launch")
@@ -71,12 +78,23 @@ final class GameSessionCoordinator {
         // Also runs when the emulator fails to start, so the front end is
         // restored instead of staying hidden.
         NSApp.activate(ignoringOtherApps: true)
+        let notice = unsavedGame.map { GameOverlayText.placeNotSaved(game: $0.displayTitle) }
         switch context {
         case .desktop:
             mainWindowController.window?.makeKeyAndOrderFront(nil)
+            if let notice { showAlert(notice) }
         case .cabinet:
             // Game over: take the pad back for cabinet navigation.
             cabinetController.restoreAfterGame()
+            if let notice { cabinetController.flashMarquee(notice) }
         }
+    }
+
+    private func showAlert(_ message: String) {
+        guard let window = mainWindowController.window else { return }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = "Launching it again starts it from the beginning."
+        alert.beginSheetModal(for: window)
     }
 }

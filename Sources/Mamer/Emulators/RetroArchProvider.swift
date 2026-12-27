@@ -20,7 +20,8 @@ final class RetroArchProvider: EmulatorProvider {
         config: EmulatorConfig,
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
-        databaseStore: RetroArchDatabaseStore? = nil
+        databaseStore: RetroArchDatabaseStore? = nil,
+        resuming: GameResuming? = nil
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
@@ -38,7 +39,8 @@ final class RetroArchProvider: EmulatorProvider {
                 }
                 args += [game.mediaURL.path]
                 return args
-            }
+            },
+            resuming: resuming
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
         self.databaseStore = databaseStore ?? RetroArchDatabaseStore(executable: config.executable, fs: fs)

@@ -218,7 +218,7 @@ final class MetadataAgentTests: XCTestCase {
         )
         XCTAssertEqual(
             catalog.enabledIDs(settings),
-            ["libretro-thumbnails", "arcade-database", "serial-covers", "igdb", "launchbox", "game-media"]
+            ["libretro-thumbnails", "arcade-database", "serial-covers", "gametdb-wii", "igdb", "launchbox", "game-media"]
         )
         XCTAssertEqual(catalog.infoAgents(settings).map(\.id), ["arcade-database", "igdb", "launchbox"])
 
@@ -276,17 +276,18 @@ final class MetadataAgentTests: XCTestCase {
         var list = MetadataSourceList(descriptors: descriptors, settings: MetadataAgentSettings())
         XCTAssertEqual(
             list.rows.map(\.descriptor.id),
-            ["serial-covers", "gametdb", "arcade-database", "igdb", "launchbox", "libretro-thumbnails", "game-media"]
+            ["serial-covers", "gametdb", "gametdb-wii", "arcade-database", "igdb", "launchbox", "libretro-thumbnails", "game-media"]
         )
         XCTAssertEqual(list.rows[0].platformSummary, "PlayStation, PlayStation 2")
-        XCTAssertEqual(list.rows[5].platformSummary, "All platforms")
+        XCTAssertEqual(list.rows[6].platformSummary, "All platforms")
         XCTAssertEqual(list.rows[1].descriptor.provides, ["Artwork", "Info"])
-        XCTAssertEqual(list.rows[2].descriptor.provides, ["Artwork", "Info"])
-        XCTAssertEqual(list.rows[3].descriptor.provides, ["Info"])
-        XCTAssertNil(list.rows[3].descriptor.account, "IGDB goes through the Mamer service")
-        XCTAssertNil(list.rows[4].descriptor.account, "LaunchBox is open to everyone")
+        XCTAssertEqual(list.rows[2].descriptor.provides, ["Artwork"])
+        XCTAssertEqual(list.rows[3].descriptor.provides, ["Artwork", "Info"])
+        XCTAssertEqual(list.rows[4].descriptor.provides, ["Info"])
+        XCTAssertNil(list.rows[4].descriptor.account, "IGDB goes through the Mamer service")
+        XCTAssertNil(list.rows[5].descriptor.account, "LaunchBox is open to everyone")
 
-        XCTAssertEqual(list.move(row: 5, by: -1), 4)
+        XCTAssertEqual(list.move(row: 6, by: -1), 5)
         XCTAssertNil(list.move(row: 0, by: -1))
         list.setEnabled(false, row: 1)
         list.setPlatform("psx", used: false, row: 0)
@@ -294,7 +295,7 @@ final class MetadataAgentTests: XCTestCase {
         let settings = list.settings
         XCTAssertEqual(
             settings.order,
-            ["serial-covers", "gametdb", "arcade-database", "igdb", "libretro-thumbnails", "launchbox", "game-media"]
+            ["serial-covers", "gametdb", "gametdb-wii", "arcade-database", "igdb", "libretro-thumbnails", "launchbox", "game-media"]
         )
         XCTAssertEqual(settings.disabled, ["gametdb"])
         XCTAssertEqual(settings.excludedPlatforms, ["serial-covers": ["psx"]])

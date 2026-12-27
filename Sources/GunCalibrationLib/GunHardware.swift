@@ -353,7 +353,8 @@ public enum RS3ReaperProfile {
     /// default (manual §5.3.5).
     public static let interfaces: [String] = ["Mouse", "Keyboard", "Joystick"]
 
-    /// Controls in drawing order (top to bottom on a side view).
+    /// Controls in display order (the Controllers tab lists them top to
+    /// bottom in this order).
     public static let controls: [GunControl] = [
         GunControl(
             id: "slide",

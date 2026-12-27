@@ -26,7 +26,10 @@ final class MAMEProvider: EmulatorProvider {
         mameMappings: MAMEMappingConfig? = nil,
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
         reaperBindings: ReaperBindingConfig? = nil,
-        gameMappings: MAMEGameMappingStore = MAMEGameMappingStore()
+        globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
+        gameMappings: MAMEGameMappingStore = MAMEGameMappingStore(),
+        resuming: GameResuming? = nil,
+        suspendScripting: MAMESuspendScripting? = nil
     ) {
         self.displayName = config.displayName
         self.executable = config.executable
@@ -40,6 +43,7 @@ final class MAMEProvider: EmulatorProvider {
             gameMappings: gameMappings,
             gunCalibration: gunCalibration,
             reaperBindings: reaperBindings,
+            globalPorts: globalPorts,
             fs: fs
         )
         self.launcher = MAMELauncher(
@@ -50,6 +54,8 @@ final class MAMEProvider: EmulatorProvider {
             prepareForLaunch: plan.prepareAssets,
             ctrlrApplicable: plan.ctrlrApplicable,
             gunCalibration: plan.gunCalibration,
+            resuming: resuming,
+            suspendScripting: suspendScripting,
             fileSystem: fs
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
@@ -74,6 +80,7 @@ final class MAMEProvider: EmulatorProvider {
             gameMappings: MAMEGameMappingStore,
             gunCalibration: [Int: GunCalibrationConfig]?,
             reaperBindings: ReaperBindingConfig?,
+            globalPorts: MAMEPortOverrides,
             fs: FileSystem
         ) -> MAMELaunchPlan {
             // Arcade rom directories, passed to MAME via -rompath so games
@@ -91,7 +98,7 @@ final class MAMEProvider: EmulatorProvider {
             }
             // Assets the configured args rely on are ensured before every
             // spawn: the fallback bezel artwork, and the layered ctrlr file
-            // (system-wide assignments plus per-game overrides) that mapped
+            // (global MAME controls plus per-game overrides) that mapped
             // launches pass via -ctrlr.
             let mameDirectory = URL(fileURLWithPath: config.executable).deletingLastPathComponent()
             let needsFallbackArtwork = extraArgs.contains("-fallback_artwork")
@@ -105,11 +112,16 @@ final class MAMEProvider: EmulatorProvider {
                     system: mappingSystem,
                     games: gameMappings.snapshot(),
                     reaperBindings: reaperBindings ?? ReaperBindingConfig(),
+                    globalPorts: globalPorts,
                     fileSystem: fs
                 )
             }
             let ctrlrApplicable: (GameDefinition) -> Bool = { game in
-                MAMEMappingResolver.applies(to: game, override: gameMappings.mapping(for: game.shortName))
+                MAMEMappingResolver.applies(
+                    to: game,
+                    override: gameMappings.mapping(for: game.shortName),
+                    globalPorts: globalPorts
+                )
             }
             return MAMELaunchPlan(
                 romPath: romPath,

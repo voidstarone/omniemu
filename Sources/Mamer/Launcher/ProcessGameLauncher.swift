@@ -33,6 +33,8 @@ final class ProcessGameLauncher: GameLauncher {
     /// Runs after the process exits (or the spawn fails), to remove
     /// launch-scoped artifacts.
     private let cleanup: (() -> Void)?
+    /// Continues suspended games; nil for backends that cannot.
+    private let resuming: GameResuming?
     private let processLauncher: ProcessLaunching
     private let environmentDecorators: [EnvironmentDecorator]
 
@@ -48,6 +50,7 @@ final class ProcessGameLauncher: GameLauncher {
         buildEnvironment: ((GameDefinition, Bool) -> [String: String])? = nil,
         prepareForLaunch: ((GameDefinition, Bool) -> Void)? = nil,
         cleanup: (() -> Void)? = nil,
+        resuming: GameResuming? = nil,
         processLauncher: ProcessLaunching = ProcessLauncherImpl(),
         environmentDecorators: [EnvironmentDecorator] = [ProcessGameLauncher.gunControllerDecorator]
     ) {
@@ -57,6 +60,7 @@ final class ProcessGameLauncher: GameLauncher {
         self.buildEnvironment = buildEnvironment
         self.prepareForLaunch = prepareForLaunch
         self.cleanup = cleanup
+        self.resuming = resuming
         self.processLauncher = processLauncher
         self.environmentDecorators = environmentDecorators
     }
@@ -65,14 +69,16 @@ final class ProcessGameLauncher: GameLauncher {
     func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
         guard !processLauncher.isRunning else { return false }
         prepareForLaunch?(game, lightGuns)
+        let resumeArguments = resuming?.prepareForLaunch(of: game) ?? []
         let finish: @MainActor () -> Void = { [weak self] in
             self?.cleanup?()
+            self?.resuming?.launchEnded(game)
             self?.onTermination?()
         }
         let onFailure: @MainActor (Error) -> Void = { _ in finish() }
         return processLauncher.launch(
             executable: URL(fileURLWithPath: executable),
-            arguments: buildArguments(game, lightGuns),
+            arguments: resumeArguments + buildArguments(game, lightGuns),
             workingDirectory: nil,
             environment: launchEnvironment(for: game, lightGuns: lightGuns),
             label: label,

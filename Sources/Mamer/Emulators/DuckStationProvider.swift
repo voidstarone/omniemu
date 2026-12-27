@@ -29,7 +29,8 @@ final class DuckStationProvider: EmulatorProvider {
         mediaScanner: MediaScanning? = nil,
         metadataReader: DiscMetadataReading? = nil,
         gameDB: DuckStationGameDB? = nil,
-        gunConfigurator: EmulatorGunConfigurator? = nil
+        gunConfigurator: EmulatorGunConfigurator? = nil,
+        resuming: GameResuming? = nil
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
@@ -37,7 +38,10 @@ final class DuckStationProvider: EmulatorProvider {
         // Captured as a local: the closure outlives init and the remaining
         // stored properties are not initialized yet. The default writes
         // DuckStation's real per-game settings; tests inject their own.
-        let configurator = gunConfigurator ?? DuckStationGunConfigWriter(fileSystem: fs)
+        let gameDB = gameDB ?? DuckStationGameDB(candidates: DuckStationGameDB.standardCandidates(executable: config.executable))
+        let configurator = gunConfigurator ?? DuckStationGunConfigWriter(fileSystem: fs, gunType: { serial in
+            DuckStationGunType(supportedControllers: gameDB.controllers(serial: serial))
+        })
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "DuckStation",
@@ -50,11 +54,12 @@ final class DuckStationProvider: EmulatorProvider {
                 // DuckStation reads `<serial>.ini` from its gamesettings dir
                 // on boot; the file must exist before the process spawns.
                 configurator.prepareForLaunch(of: game, lightGuns: lightGuns)
-            }
+            },
+            resuming: resuming
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
         self.metadataReader = metadataReader ?? DiscMetadataReader()
-        self.gameDB = gameDB ?? DuckStationGameDB(candidates: DuckStationGameDB.standardCandidates(executable: config.executable))
+        self.gameDB = gameDB
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {

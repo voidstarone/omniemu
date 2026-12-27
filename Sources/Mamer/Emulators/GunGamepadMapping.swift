@@ -23,7 +23,12 @@ enum GunGamepadMapping {
 
     /// `guid,name,platform:macOS,a:b0,b:b1,...,leftx:a0,...` for one stick.
     nonisolated static func sdlMapping(slot: Int) -> String {
-        mapping(guid: GunSDLIdentity.stickGuid(slot: slot), name: "Mamer Gun \(slot) Stick")
+        mapping(guid: GunSDLIdentity.stickGuid(slot: slot), name: stickName(slot: slot))
+    }
+
+    /// Name of a slot's stick, as SDL-based emulators list it.
+    nonisolated static func stickName(slot: Int) -> String {
+        "Mamer Gun \(slot) Stick"
     }
 
     /// Mapping line for one slot's pad (same layout as the stick). The

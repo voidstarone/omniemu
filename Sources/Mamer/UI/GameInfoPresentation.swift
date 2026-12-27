@@ -194,3 +194,23 @@ enum GameInfoDeviceMapping {
         return mapping
     }
 }
+
+/// AppKit-free rules for Get Info's per-game MAME controls section.
+enum GameInfoPortOverrides {
+    /// Per-game port overrides apply to arcade MAME games: the ctrlr
+    /// file's named system is the rom set, which software-list consoles
+    /// (one machine, many titles) do not have per title.
+    static func isAvailable(for game: GameDefinition) -> Bool {
+        game.emulatorID == BackendID.mame && game.consoleKey == "arcade"
+    }
+
+    /// One line describing a game's port overrides.
+    static func summary(_ ports: MAMEPortOverrides) -> String {
+        guard !ports.isEmpty else {
+            return "No per-game overrides: every input uses the global controls."
+        }
+        let names = ports.sorted.map(\.port)
+        let count = names.count == 1 ? "1 port overridden" : "\(names.count) ports overridden"
+        return "\(count): \(names.joined(separator: ", "))"
+    }
+}

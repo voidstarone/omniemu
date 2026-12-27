@@ -27,6 +27,7 @@ struct LaunchBoxDatabase: LaunchBoxLookup {
             label: "LaunchBox",
             cacheFile: cacheDirectory.appendingPathComponent("launchbox-index.json"),
             maxAge: 30 * 24 * 3600,
+            coverage: LaunchBoxPlatforms.byConsoleKey.values.sorted().joined(separator: ","),
             fs: fs,
             build: {
                 try await download.withExtractedFile { file in
@@ -77,6 +78,8 @@ enum LaunchBoxPlatforms {
         "ngp": "SNK Neo Geo Pocket",
         "ngpc": "SNK Neo Geo Pocket Color",
         "dos": "MS-DOS",
+        "gamecube": "Nintendo GameCube",
+        "wii": "Nintendo Wii",
     ]
 
     static let consoleKeyByPlatform: [String: String] = Dictionary(

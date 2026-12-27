@@ -21,16 +21,24 @@ struct LaunchServices {
     let mainWindowController: MainWindowController
     let cabinetController: CabinetWindowController
     let gameSession: GameSessionCoordinator
+    let gameOverlay: GameOverlayCoordinator
     let aimCalibration: AimCalibrationFlow
     let volumePrompt: LibraryVolumePrompt
+    /// Per-game MAME control overrides, shared with the MAME provider and
+    /// Get Info; Preferences lists them beside the global controls.
+    let gameMappings: MAMEGameMappingStore
 
     /// Never leave an emulator running after Mamer quits. Querying the
     /// launchers covers both the library window path and cabinet mode.
     @MainActor
     func terminateRunningGames() {
-        for launcher in library.activeLaunchers {
-            launcher.terminate()
-        }
+        // A game busy saving quits by itself; a second quit signal would
+        // cut the save short.
+        let isSaving = gameOverlay.isSaving
+        // Thaws a game the overlay froze, so it can act on the quit signal.
+        gameOverlay.shutdown()
+        guard !isSaving else { return }
+        launchService.terminateRunningGames()
     }
 
     /// Explicit teardown: controllers must not remove observers from deinit
@@ -77,7 +85,8 @@ struct LaunchServicesFactory {
         sinden.start(with: config)
 
         let stores = makeStores()
-        let library = makeLibrary(stores)
+        let suspension = makeSuspension()
+        let library = makeLibrary(stores, suspension: suspension)
         let scanProgress = makeScanProgress(observing: library)
         let metadata = MetadataServices(
             config: config,
@@ -110,11 +119,18 @@ struct LaunchServicesFactory {
             scanProgress: scanProgress
         )
 
+        let gameOverlay = GameOverlayCoordinator(
+            display: GameOverlayPanelController(artworkLoader: metadata.loader),
+            menuShortcuts: EmulatorMenuShortcutReaderImpl(executables: emulatorExecutables()),
+            suspension: suspension.games,
+            quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
+        )
         let gameSession = GameSessionCoordinator(
             aimCorrectionSync: aimCorrectionSync,
             currentConfig: hooks.currentConfig,
             gunSerial: gunSerial,
             sinden: sinden,
+            overlay: gameOverlay,
             mainWindowController: mainWindowController,
             cabinetController: cabinetController
         )
@@ -133,8 +149,10 @@ struct LaunchServicesFactory {
             mainWindowController: mainWindowController,
             cabinetController: cabinetController,
             gameSession: gameSession,
+            gameOverlay: gameOverlay,
             aimCalibration: AimCalibrationFlow(cursors: cursors, gunSerial: gunSerial, hooks: hooks.aimCalibration),
-            volumePrompt: makeVolumePrompt(library: library)
+            volumePrompt: makeVolumePrompt(library: library),
+            gameMappings: stores.gameMappings
         )
     }
 
@@ -167,9 +185,34 @@ struct LaunchServicesFactory {
         )
     }
 
-    private func makeLibrary(_ stores: Stores) -> GameLibrary {
+    /// Saving a game's place on the way out, and continuing from it.
+    private struct Suspension {
+        let games: GameSuspensionImpl
+        let mameScripting: MAMESuspendScripting?
+    }
+
+    private func makeSuspension() -> Suspension {
+        let settings = TemporaryEmulatorSettings(paths: config.paths)
+        // Left over when Mamer last quit before its game did.
+        settings.restore()
+        var backends: [String: GameSuspendBackend] = ResumeStateFormat.all.mapValues {
+            SettingsSuspendBackendImpl(format: $0, temporarySettings: settings)
+        }
+        let mame = emulatorExecutables()[BackendID.mame].map { MAMESuspendBackendImpl(executable: $0) }
+        backends[BackendID.mame] = mame
+        return Suspension(
+            games: GameSuspensionImpl(backends: backends, store: SuspendedGameStore(paths: config.paths)),
+            mameScripting: mame
+        )
+    }
+
+    private func makeLibrary(_ stores: Stores, suspension: Suspension) -> GameLibrary {
         GameLibrary(
-            providers: makeProviders(gameMappings: stores.gameMappings, manualMedia: stores.manualMedia),
+            providers: makeProviders(
+                gameMappings: stores.gameMappings,
+                manualMedia: stores.manualMedia,
+                suspension: suspension
+            ),
             favorites: stores.favorites,
             infoOverrides: stores.infoOverrides,
             fetchedMetadata: stores.fetchedMetadata,
@@ -190,7 +233,11 @@ struct LaunchServicesFactory {
         return repository
     }
 
-    private func makeProviders(gameMappings: MAMEGameMappingStore, manualMedia: ManualMediaStore) -> [EmulatorProvider] {
+    private func makeProviders(
+        gameMappings: MAMEGameMappingStore,
+        manualMedia: ManualMediaStore,
+        suspension: Suspension
+    ) -> [EmulatorProvider] {
         let recoilOutput = AppConfigChanges.recoil(config).enabled
         return config.availableEmulators().compactMap {
             EmulatorProviderFactory.make(
@@ -205,7 +252,10 @@ struct LaunchServicesFactory {
                     gunCalibration: config.gunCalibration,
                     gameMappings: gameMappings,
                     reaperBindings: config.reaperBindings,
-                    manualMedia: manualMedia
+                    mamePortOverrides: config.mamePortOverrides,
+                    manualMedia: manualMedia,
+                    resuming: suspension.games,
+                    mameSuspendScripting: suspension.mameScripting
                 )
             )
         }
@@ -306,6 +356,7 @@ struct LaunchServicesFactory {
             metadataEditor: metadata,
             gameMappings: stores.gameMappings,
             systemMappings: config.mameMappings ?? MAMEMappingConfig(),
+            globalPorts: config.mamePortOverrides,
             scanProgress: scanProgress
         )
         libraryController.tileCaptions = config.gameTileCaptions
@@ -364,6 +415,15 @@ struct LaunchServicesFactory {
             mainWindowController?.window?.makeKeyAndOrderFront(nil)
         }
         return cabinet
+    }
+
+    private func emulatorExecutables() -> [String: URL] {
+        Dictionary(
+            config.availableEmulators().map {
+                ($0.id, URL(fileURLWithPath: ($0.executable as NSString).expandingTildeInPath))
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
     }
 
     /// MAME executable directory, when a MAME provider is configured. Used

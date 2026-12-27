@@ -37,6 +37,8 @@ final class GameTileWorkOverlayView: NSView {
         symbol.contentTintColor = NSColor(calibratedWhite: 1, alpha: 0.85)
         label.textColor = NSColor(calibratedWhite: 1, alpha: 0.9)
         label.alignment = .center
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let shadow = NSShadow()
         shadow.shadowColor = NSColor.black.withAlphaComponent(0.8)
         shadow.shadowBlurRadius = 2
@@ -51,11 +53,17 @@ final class GameTileWorkOverlayView: NSView {
             stack.addArrangedSubview(view)
         }
         addSubview(stack)
+        // The overlay is laid out by frame and starts at zero size, so the
+        // insets give way rather than fight that width before the first layout.
+        let leadingInset = stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 4)
+        let trailingInset = stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4)
+        leadingInset.priority = .defaultHigh
+        trailingInset.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 4),
-            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -4),
+            leadingInset,
+            trailingInset,
         ])
         applySize()
     }

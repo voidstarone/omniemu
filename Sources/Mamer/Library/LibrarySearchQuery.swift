@@ -21,6 +21,8 @@ struct LibrarySearchQuery: Equatable {
         "turbografx": "pce",
         "msdos": "dos",
         "dosbox": "dos",
+        "gc": "gamecube",
+        "ngc": "gamecube",
     ]
 
     /// Platform keys that are also ordinary title words ("Arcade",

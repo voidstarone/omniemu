@@ -84,6 +84,29 @@ final class DuckStationGameDBTests: XCTestCase {
     }
 
     @MainActor
+    func testControllersBySerial() throws {
+        let url = try makeGameDBYaml()
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let db = DuckStationGameDB(candidates: [url])
+        XCTAssertEqual(db.controllers(serial: "slus-00481"), ["DigitalController", "GunCon"])
+        XCTAssertNil(db.controllers(serial: "SCUS-94163"))
+    }
+
+    func testControllersParserIgnoresOtherLists() {
+        let controllers = DuckStationGameDB.parseControllers(from: """
+        SLUS-00293:
+          controllers:
+            - DigitalController
+            - Justifier
+          metadata:
+            languages:
+              - English
+        """)
+        XCTAssertEqual(controllers, ["SLUS-00293": ["DigitalController", "Justifier"]])
+    }
+
+    @MainActor
     func testSerialByTitleAndRegion() throws {
         let url = try makeGameDBYaml()
         defer { try? FileManager.default.removeItem(at: url) }

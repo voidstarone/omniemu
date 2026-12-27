@@ -115,9 +115,6 @@ final class GunHardwareTests: XCTestCase {
     func testReaperProfileControlsComplete() {
         let ids = Set(RS3ReaperProfile.controls.map(\.id))
         XCTAssertEqual(ids, ["slide", "dpad", "trigger", "sideButton", "reloadButton", "auxHoldButton", "magazineButton", "stick", "dipSwitch", "leds"])
-        // The schematic anchors must name exactly the profiled controls.
-        let anchorIDs = Set(ReaperLayoutView.anchors.map(\.controlID))
-        XCTAssertEqual(anchorIDs, ids)
     }
 
     func testReaperTriggerSuggestsButtonOne() {

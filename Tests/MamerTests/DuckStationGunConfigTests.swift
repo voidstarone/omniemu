@@ -24,7 +24,7 @@ final class DuckStationGunConfigTests: XCTestCase {
     }
 
     func testIniTextBindsBothGunsAsGunCon() {
-        let text = DuckStationGunConfigWriter.iniText
+        let text = DuckStationGunConfigWriter.iniText(gun: .gunCon)
         XCTAssertTrue(text.contains(DuckStationGunConfigWriter.managedMarker))
         XCTAssertTrue(text.contains("[Pad1]\nType = GunCon"))
         XCTAssertTrue(text.contains("[Pad2]\nType = GunCon"))
@@ -36,10 +36,40 @@ final class DuckStationGunConfigTests: XCTestCase {
         XCTAssertTrue(text.contains("RelativeUp = \(gun1)/-Axis1"))
         XCTAssertTrue(text.contains("Trigger = \(gun1)/Button0"))
         XCTAssertTrue(text.contains("A = \(gun1)/Button1"))
-        XCTAssertTrue(text.contains("B = \(gun1)/Button2"))
-        XCTAssertTrue(text.contains("ShootOffscreen = \(gun1)/Button3"))
+        XCTAssertTrue(text.contains("B = \(gun1)/Button3"))
+        XCTAssertTrue(text.contains("ShootOffscreen = \(gun1)/Button2"))
         let gun2 = "SDL-0300f635830400001260000000020000"
         XCTAssertTrue(text.contains("Trigger = \(gun2)/Button0"))
+    }
+
+    func testIniTextBindsJustifierWithItsOwnButtons() {
+        let text = DuckStationGunConfigWriter.iniText(gun: .justifier)
+        let gun1 = "SDL-0300c535830400001160000000020000"
+        XCTAssertTrue(text.contains("[Pad1]\nType = Justifier\nTrigger = \(gun1)/Button0"))
+        XCTAssertTrue(text.contains("[Pad2]\nType = Justifier"))
+        XCTAssertTrue(text.contains("Start = \(gun1)/Button3"))
+        XCTAssertTrue(text.contains("Back = \(gun1)/Button1"))
+        XCTAssertTrue(text.contains("RelativeRight = \(gun1)/+Axis0"))
+        XCTAssertFalse(text.contains("\nA = "))
+    }
+
+    func testGunTypeFollowsWhatTheGameSupports() {
+        XCTAssertEqual(DuckStationGunType(supportedControllers: ["DigitalController", "GunCon"]), .gunCon)
+        XCTAssertEqual(DuckStationGunType(supportedControllers: ["GunCon", "Justifier"]), .gunCon)
+        XCTAssertEqual(DuckStationGunType(supportedControllers: ["DigitalController", "Justifier"]), .justifier)
+        XCTAssertNil(DuckStationGunType(supportedControllers: ["AnalogController"]))
+        XCTAssertEqual(DuckStationGunType(supportedControllers: nil), .gunCon, "unlisted game")
+    }
+
+    func testGameWithoutGunSupportKeepsItsPad() {
+        let fs = FakeFS()
+        let file = directory.appendingPathComponent("SLUS-01272.ini")
+        makeWriter(fs: fs).write(for: makeGame(serial: "SLUS-01272"), lightGuns: true)
+        XCTAssertTrue(fs.fileExists(atPath: file.path))
+
+        let writer = DuckStationGunConfigWriter(settingsDirectory: directory, fileSystem: fs, gunType: { _ in nil })
+        writer.write(for: makeGame(serial: "SLUS-01272"), lightGuns: true)
+        XCTAssertFalse(fs.fileExists(atPath: file.path))
     }
 
     /// DuckStation's per-game settings folder, inside the in-memory filesystem.

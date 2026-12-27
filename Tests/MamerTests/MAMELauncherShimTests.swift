@@ -222,8 +222,8 @@ final class MAMELauncherShimTests: XCTestCase {
 
     private func coinScriptPath(in fs: FakeFS) -> String {
         fs.temporaryDirectory
-            .appendingPathComponent(MAMECoinScript.directoryName, isDirectory: true)
-            .appendingPathComponent(MAMECoinScript.fileName).path
+            .appendingPathComponent(MAMESessionScript.directoryName, isDirectory: true)
+            .appendingPathComponent(MAMESessionScript.fileName).path
     }
 
     func testLaunchWithCreditsPassesTheCoinScript() {

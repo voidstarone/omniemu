@@ -243,6 +243,102 @@ final class MAMECtrlrConfigTests: XCTestCase {
         XCTAssertTrue(fs.fileExists(atPath: ctrlrDir.appendingPathComponent("\(MAMECtrlrConfig.ctrlrName).cfg").path))
     }
 
+    // MARK: - Global and per-game port overrides
+
+    /// Global only: an overridden generated port keeps its place with the
+    /// new sequence, a port Mamer does not generate is appended, and no
+    /// named system appears.
+    func testGlobalPortOverridesLayerIntoDefaultSystem() {
+        let global = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A OR GUNCODE_1_BUTTON1", "P1_START": "KEYCODE_1"])
+        let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: [:], globalPorts: global)
+        let defaultSection = section(text, name: "default")
+
+        // The default system generates P1_BUTTON1 once per mapped kind
+        // (gun, fight stick, gamepad); the override replaces every one in
+        // place rather than adding another row.
+        let rows = occurrences(of: "<port type=\"P1_BUTTON1\">", in: defaultSection)
+        XCTAssertEqual(rows, 3)
+        XCTAssertEqual(occurrences(of: ">KEYCODE_A OR GUNCODE_1_BUTTON1</newseq>", in: defaultSection), rows)
+        XCTAssertFalse(defaultSection.contains(">GUNCODE_1_BUTTON1</newseq>"), "the override replaces the generated row")
+        XCTAssertFalse(defaultSection.contains(">JOYCODE_1_BUTTON1 OR KEYCODE_LCONTROL</newseq>"))
+        XCTAssertTrue(defaultSection.contains("<port type=\"P1_START\">"))
+        // Ports nobody overrides keep the generated sequence.
+        XCTAssertTrue(defaultSection.contains(">GUNCODE_2_BUTTON1</newseq>"))
+        XCTAssertEqual(occurrences(of: "<system name=", in: text), 1)
+    }
+
+    /// Global plus per-game: the game section lists only its own ports;
+    /// every other port falls back to the default system (MAME layers
+    /// named systems over default port by port).
+    func testPerGamePortOverridesFallBackToGlobal() {
+        let global = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A"])
+        var sf2 = MAMEGameMapping()
+        sf2.ports = MAMEPortOverrides(["P1_BUTTON2": "KEYCODE_B", "P1_BUTTON7": "KEYCODE_C"])
+        let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: ["sf2": sf2], globalPorts: global)
+
+        let gameSection = section(text, name: "sf2")
+        XCTAssertTrue(gameSection.contains("<port type=\"P1_BUTTON2\">"))
+        XCTAssertTrue(gameSection.contains(">KEYCODE_B</newseq>"))
+        XCTAssertTrue(gameSection.contains(">KEYCODE_C</newseq>"))
+        XCTAssertFalse(gameSection.contains("P1_BUTTON1"), "unset ports inherit the default system")
+        XCTAssertFalse(gameSection.contains("JOYCODE"), "no device override: nothing regenerated")
+        XCTAssertTrue(section(text, name: "default").contains(">KEYCODE_A</newseq>"))
+    }
+
+    /// A game that reassigns devices regenerates that kind's rows; the
+    /// global override of a regenerated port still wins over the
+    /// generated row, and the game's own override wins over both.
+    func testGameSectionPrecedenceGameOverGlobalOverGenerated() {
+        let global = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A", "P2_BUTTON1": "KEYCODE_S", "P1_START": "KEYCODE_1"])
+        var hotd = MAMEGameMapping()
+        hotd.lightGun = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
+        hotd.ports = MAMEPortOverrides(["P2_BUTTON1": "GUNCODE_4_BUTTON2"])
+        let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: ["hotd": hotd], globalPorts: global)
+        let gameSection = section(text, name: "hotd")
+
+        XCTAssertTrue(gameSection.contains(">GUNCODE_3_X</newseq>"), "regenerated for the reassigned guns")
+        XCTAssertTrue(gameSection.contains(">KEYCODE_A</newseq>"), "global override beats the regenerated row")
+        XCTAssertFalse(gameSection.contains(">GUNCODE_3_BUTTON1</newseq>"))
+        XCTAssertTrue(gameSection.contains(">GUNCODE_4_BUTTON2</newseq>"), "game override beats both")
+        XCTAssertFalse(gameSection.contains("KEYCODE_S"))
+        XCTAssertFalse(gameSection.contains("P1_START"), "global-only ports are inherited, not repeated")
+    }
+
+    /// Without port overrides the output is unchanged by the layering.
+    func testEmptyPortOverridesLeaveSectionsAsGenerated() {
+        var hotd = MAMEGameMapping()
+        hotd.lightGun = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
+        let plain = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: ["hotd": hotd])
+        let layered = MAMECtrlrConfig.contents(
+            system: MAMEMappingConfig(),
+            games: ["hotd": hotd],
+            globalPorts: MAMEPortOverrides()
+        )
+        XCTAssertEqual(plain, layered)
+    }
+
+    @MainActor
+    func testEnsureWithPortOverridesIsIdempotentAndRewritesOnChange() throws {
+        let fs = FakeFS()
+        var sf2 = MAMEGameMapping()
+        sf2.ports = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A"])
+        let global = MAMEPortOverrides(["P2_BUTTON1": "KEYCODE_S"])
+
+        let url = try XCTUnwrap(MAMECtrlrConfig.ensure(in: mameDirectory, games: ["sf2": sf2], globalPorts: global, fileSystem: fs))
+        let first = try XCTUnwrap(fs.string(atPath: url.path))
+        _ = MAMECtrlrConfig.ensure(in: mameDirectory, games: ["sf2": sf2], globalPorts: global, fileSystem: fs)
+        XCTAssertEqual(try XCTUnwrap(fs.string(atPath: url.path)), first)
+
+        sf2.ports = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_Q"])
+        _ = MAMECtrlrConfig.ensure(in: mameDirectory, games: ["sf2": sf2], globalPorts: global, fileSystem: fs)
+        let changed = try XCTUnwrap(fs.string(atPath: url.path))
+        XCTAssertTrue(section(changed, name: "sf2").contains(">KEYCODE_Q</newseq>"))
+    }
+
+    private func occurrences(of needle: String, in text: String) -> Int {
+        text.components(separatedBy: needle).count - 1
+    }
+
     /// Extracts one `<system name="...">` section from generated XML.
     private func section(_ text: String, name: String) -> String {
         guard let start = text.range(of: "<system name=\"\(name)\">"),

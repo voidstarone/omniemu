@@ -33,7 +33,8 @@ final class PCSX2Provider: EmulatorProvider {
         metadataReader: DiscMetadataReading? = nil,
         gameIndex: GameIndexStore? = nil,
         gunConfigWriter: PCSX2GunConfigWriter = PCSX2GunConfigWriter(),
-        controllerDBWriter: PCSX2ControllerDBWriter? = nil
+        controllerDBWriter: PCSX2ControllerDBWriter? = nil,
+        resuming: GameResuming? = nil
     ) {
         let controllerDBWriter = controllerDBWriter ?? PCSX2ControllerDBWriter(
             bundledDatabaseURL: PCSX2ControllerDBWriter.bundledDatabaseURL(executable: config.executable)
@@ -49,18 +50,16 @@ final class PCSX2Provider: EmulatorProvider {
                     + (lightGuns ? config.lightgunExtraArgs : [])
                     + [Self.launchImage(for: game.mediaURL, fs: fs).path]
             },
-            buildEnvironment: { _, lightGuns in
-                PCSX2GunConfigWriter.launchEnvironment(
-                    lightGuns: lightGuns,
-                    base: ProcessInfo.processInfo.environment
-                )
+            buildEnvironment: { _, _ in
+                PCSX2GunConfigWriter.launchEnvironment(base: ProcessInfo.processInfo.environment)
             },
             prepareForLaunch: { _, _ in
                 // PCSX2 reads its USB ports and controller DB at startup;
                 // both must be current before spawn.
                 gunConfigWriter.install()
                 controllerDBWriter.install()
-            }
+            },
+            resuming: resuming
         )
         // Also at startup, so PCSX2 opened by hand finds the guns too.
         gunConfigWriter.install()

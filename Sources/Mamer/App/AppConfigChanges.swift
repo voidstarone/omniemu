@@ -41,11 +41,13 @@ enum AppConfigChanges {
     }
 
     /// Settings baked into MAME's launch plan when its provider was built:
-    /// controller mappings, Reaper bindings, aim calibration (launch
-    /// environment) and whether recoil asks MAME for `-output network`.
+    /// controller mappings, Reaper bindings, global port overrides, aim
+    /// calibration (launch environment) and whether recoil asks MAME for
+    /// `-output network`.
     static func mameLaunchSettingsChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {
         previous.mameMappings != next.mameMappings
             || previous.reaperBindings != next.reaperBindings
+            || previous.mamePortOverrides != next.mamePortOverrides
             || previous.gunCalibration != next.gunCalibration
             || recoil(previous).enabled != recoil(next).enabled
     }

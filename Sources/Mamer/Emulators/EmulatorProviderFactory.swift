@@ -18,9 +18,14 @@ enum EmulatorProviderFactory {
         var gunCalibration: [Int: GunCalibrationConfig]?
         var gameMappings: MAMEGameMappingStore
         var reaperBindings: ReaperBindingConfig?
+        /// Global MAME port overrides (the ctrlr file's default system).
+        var mamePortOverrides: MAMEPortOverrides
         /// Media the user dragged into the library; each provider lists
         /// its own share besides its scanned directories.
         var manualMedia: ManualMediaSource?
+        /// Continues games left through the in-game overlay.
+        var resuming: GameResuming?
+        var mameSuspendScripting: MAMESuspendScripting?
 
         /// Main-actor isolated because the defaults construct main-actor
         /// types (`MAMEGameMappingStore`); every call site already runs on
@@ -33,7 +38,10 @@ enum EmulatorProviderFactory {
              gunCalibration: [Int: GunCalibrationConfig]? = nil,
              gameMappings: MAMEGameMappingStore = MAMEGameMappingStore(),
              reaperBindings: ReaperBindingConfig? = nil,
-             manualMedia: ManualMediaSource? = nil) {
+             mamePortOverrides: MAMEPortOverrides = MAMEPortOverrides(),
+             manualMedia: ManualMediaSource? = nil,
+             resuming: GameResuming? = nil,
+             mameSuspendScripting: MAMESuspendScripting? = nil) {
             self.recoilOutput = recoilOutput
             self.paths = paths
             self.allowCategoryDownload = allowCategoryDownload
@@ -41,7 +49,10 @@ enum EmulatorProviderFactory {
             self.gunCalibration = gunCalibration
             self.gameMappings = gameMappings
             self.reaperBindings = reaperBindings
+            self.mamePortOverrides = mamePortOverrides
             self.manualMedia = manualMedia
+            self.resuming = resuming
+            self.mameSuspendScripting = mameSuspendScripting
         }
 
         /// The scanner a provider lists with: the directory scan plus the
@@ -63,6 +74,7 @@ enum EmulatorProviderFactory {
         (BackendID.rpcs3, "RPCS3"),
         (BackendID.retroArch, "RetroArch"),
         (BackendID.dosboxStaging, "DOSBox Staging"),
+        (BackendID.dolphin, "Dolphin"),
     ]
 
     /// Stable backend ids, sorted for pickers.
@@ -94,7 +106,10 @@ enum EmulatorProviderFactory {
                 mameMappings: deps.mameMappings,
                 gunCalibration: deps.gunCalibration,
                 reaperBindings: deps.reaperBindings,
-                gameMappings: deps.gameMappings
+                globalPorts: deps.mamePortOverrides,
+                gameMappings: deps.gameMappings,
+                resuming: deps.resuming,
+                suspendScripting: deps.mameSuspendScripting
             )
         }, configuredConsoles: { softwareListMachines, hasArcadeDirectories in
             var consoles: [ConsoleCatalog.Console] = []
@@ -111,19 +126,23 @@ enum EmulatorProviderFactory {
             return consoles
         }, imports: MediaImportRule(extensions: ["zip"])),
         BackendID.pcsx2: BackendBehavior(makeProvider: { config, deps in
-            PCSX2Provider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.pcsx2))
+            PCSX2Provider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.pcsx2), resuming: deps.resuming)
         }, configuredConsoles: { _, _ in [PCSX2Provider.console] },
         imports: MediaImportRule(extensions: PCSX2Provider.discExtensions)),
         BackendID.duckStation: BackendBehavior(makeProvider: { config, deps in
-            DuckStationProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.duckStation))
+            DuckStationProvider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.duckStation),
+                resuming: deps.resuming
+            )
         }, configuredConsoles: { _, _ in [DuckStationProvider.console] },
         imports: MediaImportRule(extensions: DuckStationProvider.discExtensions)),
         BackendID.rpcs3: BackendBehavior(makeProvider: { config, deps in
             RPCS3Provider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.rpcs3))
         }, configuredConsoles: { _, _ in [RPCS3Provider.console] },
         imports: MediaImportRule(extensions: ["iso"], folders: true, installExtensions: ["pkg"])),
-        BackendID.retroArch: BackendBehavior(makeProvider: { config, _ in
-            RetroArchProvider(config: config)
+        BackendID.retroArch: BackendBehavior(makeProvider: { config, deps in
+            RetroArchProvider(config: config, resuming: deps.resuming)
         }, configuredConsoles: { _, _ in [] }),
         BackendID.dosboxStaging: BackendBehavior(makeProvider: { config, deps in
             DOSBoxStagingProvider(
@@ -135,6 +154,10 @@ enum EmulatorProviderFactory {
             )
         }, configuredConsoles: { _, _ in [DOSBoxStagingProvider.console] },
         imports: MediaImportRule(extensions: DOSBoxStagingProvider.archiveExtensions, folders: true)),
+        BackendID.dolphin: BackendBehavior(makeProvider: { config, deps in
+            DolphinProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.dolphin))
+        }, configuredConsoles: { _, _ in [DolphinProvider.gameCube, DolphinProvider.wii] },
+        imports: MediaImportRule(extensions: DolphinProvider.discExtensions)),
     ]
 
     @MainActor

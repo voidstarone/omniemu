@@ -24,7 +24,12 @@ enum LightGunCatalog {
             "judge dredd",
         ],
         "ps3": [
-            "time crisis", "deadstorm",
+            "time crisis", "deadstorm", "house of the dead", "the shoot",
+        ],
+        "wii": [
+            "ghost squad", "house of the dead", "umbrella chronicles",
+            "darkside chronicles", "dead space extraction", "dead space - extraction",
+            "gunblade", "target terror", "link's crossbow training",
         ],
     ]
 }

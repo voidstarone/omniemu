@@ -276,6 +276,12 @@ struct AppConfig: Codable, Sendable {
     /// RS3 Reaper per-control rebindings (captured raw inputs + MAME
     /// button ports); nil means every control uses the manual defaults.
     var reaperBindings: ReaperBindingConfig? = nil
+    /// Global MAME port overrides (port type to input sequence), written
+    /// into the ctrlr file's default system so they apply to every MAME
+    /// game. With `mameMappings` and `reaperBindings` they make up the
+    /// global MAME controls; per-game overrides live in
+    /// `MAMEGameMappingStore`. Empty means none.
+    var mamePortOverrides = MAMEPortOverrides()
     /// Per-gun on-screen axis bounds captured by the calibration tool,
     /// keyed by gun slot (1/2); nil lets MAME use the virtual devices'
     /// full 0...4095 range for every gun.
@@ -734,6 +740,7 @@ extension AppConfig {
         case gunMAME
         case mameMappings
         case reaperBindings
+        case mamePortOverrides
         case gunCalibration
         case paths
     }
@@ -763,6 +770,8 @@ extension AppConfig {
         gunMAME = container.decodeLenient(GunMAMEConfig.self, forKey: .gunMAME)
         mameMappings = container.decodeLenient(MAMEMappingConfig.self, forKey: .mameMappings)
         reaperBindings = container.decodeLenient(ReaperBindingConfig.self, forKey: .reaperBindings)
+        // Configs written before global port overrides existed have no key.
+        mamePortOverrides = container.decodeLenient(MAMEPortOverrides.self, forKey: .mamePortOverrides) ?? MAMEPortOverrides()
         gunCalibration = container.decodeLenient([Int: GunCalibrationConfig].self, forKey: .gunCalibration)
         paths = container.decodeLenient(AppPaths.self, forKey: .paths) ?? .defaultPaths()
     }
@@ -785,6 +794,9 @@ extension AppConfig {
         try container.encodeIfPresent(sindenBorder, forKey: .sindenBorder)
         try container.encodeIfPresent(mameMappings, forKey: .mameMappings)
         try container.encodeIfPresent(reaperBindings, forKey: .reaperBindings)
+        if !mamePortOverrides.isEmpty {
+            try container.encode(mamePortOverrides, forKey: .mamePortOverrides)
+        }
         try container.encodeIfPresent(gunCalibration, forKey: .gunCalibration)
         // The legacy key is only written when the layered system is absent,
         // so configs saved by this version never double-store the guns.

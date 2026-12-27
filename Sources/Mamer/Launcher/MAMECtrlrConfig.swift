@@ -5,16 +5,26 @@ import GunCalibrationLib
 /// physical controller, layered per system, per game, per controller
 /// type and per controller:
 ///
-/// - per system: the `<system name="default">` section holds the
-///   system-wide assignments from MAMEMappingConfig;
+/// - global: the `<system name="default">` section holds the global MAME
+///   controls (the system-wide assignments from MAMEMappingConfig, the
+///   Reaper bindings, then the global port overrides) and applies to
+///   every game launched with the file;
 /// - per game: one `<system name="<rom>">` section per override in the
-///   game mapping store (MAME layers named systems over default);
+///   game mapping store (MAME layers named systems over default, port by
+///   port, so a port the game does not list keeps the global row);
 /// - per controller type: light guns bind GUNCODE devices (the IOHID
 ///   lightgun provider registers each MamerGunHID virtual mouse as its
 ///   own lightgun), fight sticks and gamepads bind JOYCODE devices with
 ///   the matching port sets;
 /// - per controller: each player slot binds its own GUNCODE_<n> /
-///   JOYCODE_<n> index, so USB enumeration order cannot shuffle players.
+///   JOYCODE_<n> index, so USB enumeration order cannot shuffle players;
+/// - per port: user port overrides (`MAMEPortOverrides`) replace the
+///   generated sequence of a port or add ports Mamer does not generate.
+///
+/// Precedence inside a game section, lowest first: rows regenerated for
+/// the kinds the game reassigns, the global port overrides of those same
+/// ports (an explicit global choice beats a generated row), then the
+/// game's own port overrides.
 ///
 /// The file is written idempotently into the MAME ctrlr directory and
 /// passed via `-ctrlr mamer` for launches whose controller kinds
@@ -36,11 +46,17 @@ enum MAMECtrlrConfig {
         system: MAMEMappingConfig = MAMEMappingConfig(),
         games: [String: MAMEGameMapping] = [:],
         reaperBindings: ReaperBindingConfig = ReaperBindingConfig(),
+        globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
         fileSystem: FileSystem = DefaultFileSystem()
     ) -> URL? {
         let ctrlrDir = mameDirectory.appendingPathComponent("ctrlr", isDirectory: true)
         let url = ctrlrDir.appendingPathComponent("\(ctrlrName).cfg")
-        let content = Self.contents(system: system, games: games, reaperBindings: reaperBindings)
+        let content = Self.contents(
+            system: system,
+            games: games,
+            reaperBindings: reaperBindings,
+            globalPorts: globalPorts
+        )
         do {
             try fileSystem.createDirectory(at: ctrlrDir, withIntermediateDirectories: true)
             if let existingData = try? fileSystem.readData(from: url),
@@ -76,25 +92,34 @@ enum MAMECtrlrConfig {
     ]
 
     /// The ctrlr XML. The default system carries every mapped kind's
-    /// system-wide assignment; each named system repeats only the kinds
-    /// that game overrides, and MAME layers them over the default.
+    /// system-wide assignment plus the global port overrides; each named
+    /// system repeats only the kinds and ports that game overrides, and
+    /// MAME layers them over the default.
     static func contents(
         system: MAMEMappingConfig,
         games: [String: MAMEGameMapping],
-        reaperBindings: ReaperBindingConfig = ReaperBindingConfig()
+        reaperBindings: ReaperBindingConfig = ReaperBindingConfig(),
+        globalPorts: MAMEPortOverrides = MAMEPortOverrides()
     ) -> String {
-        var sections: [String] = [systemSection(
-            name: "default",
+        let defaultPorts = generatedPorts(
             assignments: sectionKinds.reduce(into: [:]) { $0[$1] = system.assignment(for: $1) },
             gunSticks: system.gunSticks,
             reaperBindings: reaperBindings
+        )
+        var sections: [String] = [systemSection(
+            name: "default",
+            ports: layer(defaultPorts, with: globalPorts, addingNewPorts: true)
         )]
         for (name, mapping) in games.sorted(by: { $0.key < $1.key }) where !mapping.isEmpty {
-            sections.append(systemSection(
-                name: name,
+            let regenerated = generatedPorts(
                 assignments: sectionKinds.reduce(into: [:]) { $0[$1] = mapping.assignment(for: $1) },
                 gunSticks: system.gunSticks,
                 reaperBindings: reaperBindings
+            )
+            let withGlobal = layer(regenerated, with: globalPorts, addingNewPorts: false)
+            sections.append(systemSection(
+                name: name,
+                ports: layer(withGlobal, with: mapping.ports, addingNewPorts: true)
             ))
         }
         return """
@@ -103,26 +128,62 @@ enum MAMECtrlrConfig {
              light-gun ports through GUNCODE_<n> (one IOHID lightgun
              device per gun); fight sticks and gamepads drive joystick
              and button ports through JOYCODE_<n>.
-             The "default" system holds the system-wide assignments from
-             Preferences; named systems hold per-game overrides from the
-             game's Get Info panel. Edit this file only to inspect — Mamer
-             rewrites it on the next launch. -->
+             The "default" system holds the global MAME controls from
+             Preferences > Controllers; named systems hold per-game
+             overrides (devices and ports) from the game's Get Info panel.
+             A port a game does not list keeps the default system's row.
+             Edit this file only to inspect — Mamer rewrites it on the
+             next launch. -->
         <mameconfig version="10">
         \(sections.joined(separator: "\n"))
         </mameconfig>
         """
     }
 
-    /// One `<system>` section. A kind missing from `assignments` is left
-    /// untouched in this system (it inherits the default system's
-    /// bindings).
-    private static func systemSection(
-        name: String,
+    /// One port row of a system section.
+    private struct Port {
+        let type: String
+        let sequence: String
+    }
+
+    /// One `<system>` section holding the given port rows.
+    private static func systemSection(name: String, ports: [Port]) -> String {
+        """
+            <system name="\(escapeAttribute(name))">
+                <input>
+        \(ports.map { indentPort(render($0)) }.joined(separator: "\n"))
+                </input>
+            </system>
+        """
+    }
+
+    /// Port overrides layered over generated rows: an overridden port
+    /// keeps its place and takes the override's sequence; with
+    /// `addingNewPorts`, overridden ports the rows lack are appended in
+    /// port order. Without it, only ports already present change (a game
+    /// section re-applies the global overrides to the rows it regenerated,
+    /// and inherits the rest from the default section).
+    private static func layer(_ ports: [Port], with overrides: MAMEPortOverrides, addingNewPorts: Bool) -> [Port] {
+        var layered = ports.map { port in
+            Port(type: port.type, sequence: overrides[port.type] ?? port.sequence)
+        }
+        guard addingNewPorts else { return layered }
+        let present = Set(ports.map(\.type))
+        for entry in overrides.sorted where !present.contains(entry.port) {
+            layered.append(Port(type: entry.port, sequence: entry.sequence))
+        }
+        return layered
+    }
+
+    /// The rows Mamer generates for the given kinds. A kind missing from
+    /// `assignments` gets no rows (in a game section it inherits the
+    /// default system's bindings).
+    private static func generatedPorts(
         assignments: [ControllerKind: MAMEDeviceAssignment],
         gunSticks: MAMEDeviceAssignment?,
         reaperBindings: ReaperBindingConfig
-    ) -> String {
-        var ports: [String] = []
+    ) -> [Port] {
+        var ports: [Port] = []
         for kind in sectionKinds {
             guard let assignment = assignments[kind] else { continue }
             if kind == .lightGun {
@@ -132,13 +193,7 @@ enum MAMECtrlrConfig {
                 ports += stickPorts(assignment: assignment, player: 2, buttons: buttons)
             }
         }
-        return """
-            <system name="\(escapeAttribute(name))">
-                <input>
-        \(ports.map(indentPort).joined(separator: "\n"))
-                </input>
-            </system>
-        """
+        return ports
     }
 
     // MARK: - Light guns
@@ -195,12 +250,12 @@ enum MAMECtrlrConfig {
         assignment: MAMEDeviceAssignment,
         gunSticks: MAMEDeviceAssignment?,
         reaperBindings: ReaperBindingConfig
-    ) -> [String] {
+    ) -> [Port] {
         let guns = [
             (player: 1, gunIndex: assignment.player1Index, stickIndex: gunSticks?.player1Index),
             (player: 2, gunIndex: assignment.player2Index, stickIndex: gunSticks?.player2Index),
         ]
-        var ports: [String] = []
+        var ports: [Port] = []
         for gun in guns {
             ports.append(port(type: "P\(gun.player)_LIGHTGUN_X", sequence: "GUNCODE_\(gun.gunIndex)_X"))
             ports.append(port(type: "P\(gun.player)_LIGHTGUN_Y", sequence: "GUNCODE_\(gun.gunIndex)_Y"))
@@ -283,10 +338,10 @@ enum MAMECtrlrConfig {
         assignment: MAMEDeviceAssignment,
         player: Int,
         buttons: ClosedRange<Int>
-    ) -> [String] {
+    ) -> [Port] {
         let joy = player == 1 ? assignment.player1Index : assignment.player2Index
         let p = "P\(player)"
-        var ports: [String] = [
+        var ports: [Port] = [
             port(type: "\(p)_JOYSTICK_UP", sequence: withKeyboard("JOYCODE_\(joy)_YAXIS_UP_SWITCH", keyboard: "KEYCODE_\(player == 1 ? "UP" : "I")")),
             port(type: "\(p)_JOYSTICK_DOWN", sequence: withKeyboard("JOYCODE_\(joy)_YAXIS_DOWN_SWITCH", keyboard: "KEYCODE_\(player == 1 ? "DOWN" : "K")")),
             port(type: "\(p)_JOYSTICK_LEFT", sequence: withKeyboard("JOYCODE_\(joy)_XAXIS_LEFT_SWITCH", keyboard: "KEYCODE_\(player == 1 ? "LEFT" : "J")")),
@@ -317,10 +372,14 @@ enum MAMECtrlrConfig {
         return "\(sequence) OR \(keyboard)"
     }
 
-    private static func port(type: String, sequence: String) -> String {
+    private static func port(type: String, sequence: String) -> Port {
+        Port(type: type, sequence: sequence)
+    }
+
+    private static func render(_ port: Port) -> String {
         """
-        <port type="\(type)">
-                    <newseq type="standard">\(sequence)</newseq>
+        <port type="\(escapeAttribute(port.type))">
+                    <newseq type="standard">\(escapeText(port.sequence))</newseq>
                 </port>
         """
     }
@@ -330,6 +389,13 @@ enum MAMECtrlrConfig {
         portXML.components(separatedBy: "\n")
             .map { "        \($0)" }
             .joined(separator: "\n")
+    }
+
+    private static func escapeText(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
 
     private static func escapeAttribute(_ value: String) -> String {

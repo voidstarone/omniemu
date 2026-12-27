@@ -26,6 +26,8 @@ enum ConsoleCatalog {
         ("Nintendo - Game Boy Color", Console(key: "gbc", title: "Game Boy Color")),
         ("Nintendo - Game Boy Advance", Console(key: "gba", title: "Game Boy Advance")),
         ("Nintendo - Nintendo 64", Console(key: "n64", title: "Nintendo 64")),
+        ("Nintendo - GameCube", DolphinProvider.gameCube),
+        ("Nintendo - Wii", DolphinProvider.wii),
         ("Sega - Mega Drive - Genesis", Console(key: "genesis", title: "Sega Genesis")),
         ("Sega - Master System - Mark III", Console(key: "sms", title: "Sega Master System")),
         ("Sega - Game Gear", Console(key: "gamegear", title: "Sega Game Gear")),

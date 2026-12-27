@@ -18,6 +18,7 @@ struct IGDBAgent: InfoAgent {
         "a2600": 59, "a5200": 66, "a7800": 60, "lynx": 61,
         "ngp": 119, "ngpc": 120,
         "dos": 13,
+        "gamecube": 21, "wii": 5,
     ]
 
     var consoleKeys: [String]? {

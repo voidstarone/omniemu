@@ -14,6 +14,8 @@ final class EmulatorSupportTests: XCTestCase {
         XCTAssertFalse(LightGunCatalog.isLightGun(consoleKey: "psx", title: "Final Fantasy VII"))
 
         XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "ps3", title: "Deadstorm Pirates"))
+        XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "ps3", title: "The House Of The Dead III"))
+        XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "ps3", title: "The Shoot"))
         XCTAssertFalse(LightGunCatalog.isLightGun(consoleKey: "ps3", title: "Uncharted 2"))
 
         XCTAssertFalse(LightGunCatalog.isLightGun(consoleKey: "arcade", title: "Time Crisis"))

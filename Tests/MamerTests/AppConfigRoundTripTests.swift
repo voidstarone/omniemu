@@ -36,6 +36,7 @@ final class AppConfigRoundTripTests: XCTestCase {
                 gunSticks: MAMEDeviceAssignment(player1Index: 7, player2Index: 8)
             ),
             reaperBindings: ReaperBindingConfig(),
+            mamePortOverrides: MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A OR GUNCODE_1_BUTTON1"]),
             gunCalibration: [1: GunCalibrationConfig(xMin: 10, xMax: 4000, yMin: 20, yMax: 3000, fitted: true)],
             paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")),
             configDirectory: URL(fileURLWithPath: "/bootstrap")

@@ -15,6 +15,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// these. Read on every `present(game:)` so a Preferences save is
     /// reflected the next time the panel is shown.
     private let systemMappings: () -> MAMEMappingConfig
+    /// Global MAME port overrides: what a game's unlisted ports use,
+    /// shown in the controls sheet.
+    private let globalPorts: () -> MAMEPortOverrides
     private let fileRevealer: FileRevealing
     private var game: GameDefinition?
     /// True while fields are populated from the game; suppresses saves.
@@ -50,6 +53,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// Shows the validation error of the last rejected device pair; hidden
     /// (and so out of the stack's layout) while there is none.
     private let mappingErrorLabel = NSTextField(labelWithString: "")
+    /// Per-game MAME port overrides: a summary and the button opening the
+    /// controls sheet; emptied for games outside the MAME arcade set.
+    private let controlsStack = NSStackView()
+    private let controlsSummaryLabel = NSTextField(wrappingLabelWithString: "")
     /// End-of-editing handlers per text field, keyed by the field's
     /// identifier, so the delegate callback never inspects field identity.
     private var textEditHandlers: [NSUserInterfaceItemIdentifier: () -> Void] = [:]
@@ -77,13 +84,15 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         metadataEditor: GameMetadataEditing,
         gameMappings: MAMEGameMappingStore,
         fileRevealer: FileRevealing,
-        systemMappingsProvider: @escaping () -> MAMEMappingConfig
+        systemMappingsProvider: @escaping () -> MAMEMappingConfig,
+        globalPortsProvider: @escaping () -> MAMEPortOverrides = { MAMEPortOverrides() }
     ) {
         self.fileRevealer = fileRevealer
         self.overrides = overrides
         self.metadataEditor = metadataEditor
         self.gameMappings = gameMappings
         self.systemMappings = systemMappingsProvider
+        self.globalPorts = globalPortsProvider
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 440, height: 720),
             styleMask: [.titled, .closable, .resizable],
@@ -116,6 +125,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         populateControllers(game, override: override)
         populateArtwork(game, override: override)
         rebuildMappingRows(for: game)
+        rebuildControlsSection(for: game)
 
         showWindow(nil)
     }
@@ -235,6 +245,54 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         }
         mappingStack.addArrangedSubview(hintLabel("Player 1 / player 2 device number in MAME's order (lightgun devices and joysticks both start at 1)."))
         mappingStack.addArrangedSubview(mappingErrorLabel)
+    }
+
+    /// Rebuilds the MAME controls section for the presented game: shown
+    /// only where `GameInfoPortOverrides.isAvailable(for:)` says per-game
+    /// port overrides apply.
+    private func rebuildControlsSection(for game: GameDefinition) {
+        for view in controlsStack.arrangedSubviews {
+            controlsStack.removeArrangedSubview(view)
+            view.removeFromSuperview()
+        }
+        guard GameInfoPortOverrides.isAvailable(for: game) else { return }
+
+        let editButton = NSButton(title: "Edit Controls…", target: self, action: #selector(editControls))
+        editButton.setAccessibilityHelp("Override MAME inputs for this game only.")
+        controlsStack.addArrangedSubview(separator())
+        controlsStack.addArrangedSubview(sectionLabel("MAME controls (unlisted ports use Preferences)"))
+        controlsStack.addArrangedSubview(controlsSummaryLabel)
+        controlsStack.addArrangedSubview(editButton)
+        showControlsSummary(for: game)
+    }
+
+    private func showControlsSummary(for game: GameDefinition) {
+        controlsSummaryLabel.stringValue = GameInfoPortOverrides.summary(
+            gameMappings.mapping(for: game.shortName)?.ports ?? MAMEPortOverrides()
+        )
+    }
+
+    /// Opens the per-game controls sheet; Save writes the ports into the
+    /// per-game mapping store, keeping the game's device overrides.
+    @objc private func editControls() {
+        guard let game else { return }
+        let sheet = MAMEGameControlsSheetController(
+            gameTitle: game.displayTitle,
+            shortName: game.shortName,
+            overrides: gameMappings.mapping(for: game.shortName)?.ports ?? MAMEPortOverrides(),
+            globalPorts: globalPorts(),
+            onSave: { [weak self] ports in self?.savePorts(ports, for: game) }
+        )
+        window?.beginSheet(NSWindow(contentViewController: sheet))
+    }
+
+    private func savePorts(_ ports: MAMEPortOverrides, for game: GameDefinition) {
+        var mapping = gameMappings.mapping(for: game.shortName) ?? MAMEGameMapping()
+        mapping.ports = ports
+        gameMappings.set(mapping, for: game.shortName)
+        if self.game?.id == game.id {
+            showControlsSummary(for: game)
+        }
     }
 
     /// One kind's pair of device fields: the system-wide assignment as
@@ -382,6 +440,14 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         mappingStack.spacing = 8
         mappingStack.translatesAutoresizingMaskIntoConstraints = false
 
+        controlsStack.orientation = .vertical
+        controlsStack.alignment = .leading
+        controlsStack.spacing = 8
+        controlsStack.translatesAutoresizingMaskIntoConstraints = false
+        controlsSummaryLabel.font = .systemFont(ofSize: 11)
+        controlsSummaryLabel.textColor = .secondaryLabelColor
+        controlsSummaryLabel.preferredMaxLayoutWidth = 380
+
         mappingErrorLabel.font = .systemFont(ofSize: 11)
         mappingErrorLabel.textColor = .systemRed
         mappingErrorLabel.isHidden = true
@@ -409,6 +475,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [autoControllersCheckbox],
             [detectedLabel],
             [mappingStack],
+            [controlsStack],
         ]
         // Two columns of controller kind checkboxes.
         let kinds = ControllerKind.allCases

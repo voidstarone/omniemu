@@ -22,6 +22,9 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// is presented, so its placeholders follow Preferences saves. Defaults
     /// to the value passed at init.
     var systemMappingsProvider: () -> MAMEMappingConfig
+    /// The global MAME port overrides Get Info shows as what a game's
+    /// unlisted ports fall back to.
+    private let globalPorts: MAMEPortOverrides
     /// Artwork and metadata actions behind the Get Info panel.
     private let metadataEditor: GameMetadataEditing
     /// Shows game files in the Finder (context menu, Library menu, Get Info).
@@ -41,6 +44,9 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
                 fileRevealer: fileRevealer,
                 systemMappingsProvider: { [weak self] in
                     self?.systemMappingsProvider() ?? MAMEMappingConfig()
+                },
+                globalPortsProvider: { [weak self] in
+                    self?.globalPorts ?? MAMEPortOverrides()
                 }
             )
         }
@@ -55,12 +61,14 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         gameMappings: MAMEGameMappingStore,
         systemMappings: MAMEMappingConfig,
         systemMappingsProvider: (() -> MAMEMappingConfig)? = nil,
+        globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
         fileRevealer: FileRevealing = WorkspaceFileRevealerImpl(),
         scanProgress: LibraryScanProgress? = nil
     ) {
         self.metadataEditor = metadataEditor
         self.fileRevealer = fileRevealer
         self.gameMappings = gameMappings
+        self.globalPorts = globalPorts
         if let systemMappingsProvider {
             self.systemMappingsProvider = systemMappingsProvider
         } else {

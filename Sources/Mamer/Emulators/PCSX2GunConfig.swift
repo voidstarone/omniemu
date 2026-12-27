@@ -65,6 +65,7 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
             let original = INISectionEditor.body(ofSection: name, in: backup) ?? ["Type = None"]
             text = INISectionEditor.replacingSection(name, body: original, in: text)
         }
+        text = Self.revealingGunDevices(in: text)
         do {
             try fileSystem.writeData(Data(text.utf8), to: iniURL, options: .atomic)
             try fileSystem.removeItem(at: backupURL)
@@ -94,6 +95,7 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
             for port in Self.ports {
                 text = INISectionEditor.replacingSection(Self.sectionName(port: port), body: Self.gunConBody(slot: port), in: text)
             }
+            text = Self.hidingGunDevices(in: text)
             try fileSystem.writeData(Data(text.utf8), to: iniURL, options: .atomic)
         } catch {
             NSLog("Mamer PCSX2: failed to write GunCon2 settings: %@", error.localizedDescription)
@@ -133,11 +135,11 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
     /// `guncon2_<binding>` (PCSX2 `USB::GetConfigSubKey`); bindings use
     /// the pad's SDL gamepad layout from `GunGamepadMapping`:
     /// FaceSouth = trigger (also Calibration Shot), FaceEast = side
-    /// button / pedal (B), FaceWest = magazine (A), FaceNorth =
-    /// front-barrel reload key (shoots offscreen, which is how GunCon2
-    /// games reload), Back = rear-barrel aux key (GunCon2 Start, needed
-    /// to start most games), Start = the 3/4 key (Select), LeftShoulder
-    /// = d-pad center press (C), d-pad = d-pad.
+    /// button / pedal (B), FaceNorth = front barrel (Start) and FaceWest =
+    /// magazine button (shoots offscreen, which is how GunCon2 games
+    /// reload), the same on every emulator (user, 2026-12-26), Back = rear
+    /// barrel (A), Start = the 3/4 key (Select), LeftShoulder = d-pad
+    /// center press (C), d-pad = d-pad.
     ///
     /// Calibration Shot on the trigger: Time Crisis-style setup screens
     /// only accept PCSX2's emulated calibration (trigger held ~12 frames,
@@ -162,10 +164,10 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
     nonisolated static let buttonBindings: [(name: String, button: GunPadButton)] = [
         ("Trigger", .faceSouth),
         ("Recalibrate", .faceSouth),
-        ("A", .faceWest),
+        ("A", .back),
         ("B", .faceEast),
-        ("ShootOffscreen", .faceNorth),
-        ("Start", .back),
+        ("ShootOffscreen", .faceWest),
+        ("Start", .faceNorth),
         ("Select", .start),
         ("C", .leftShoulder),
         ("Up", .dpadUp),
@@ -174,23 +176,71 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
         ("Right", .dpadRight),
     ]
 
-    /// SDL hint hiding gun devices PCSX2 must not see during a gun session:
-    /// the physical guns and the per-gun sticks. They would otherwise grab
-    /// the low SDL indexes, where the user's own pad bindings (`SDL-0`)
-    /// live, and fire DualShock2 buttons with every trigger pull. The pads
-    /// stay visible: they are what the GunCon2 ports bind.
+    /// SDL hint hiding gun devices PCSX2 must never see: the physical guns
+    /// and the per-gun sticks. They would otherwise grab the low SDL
+    /// indexes, where the user's own pad bindings (`SDL-0`) live, so the
+    /// gun's aim also pushes the DualShock2 left stick (Time Crisis then
+    /// drags a pad cursor around) and every trigger pull fires a pad
+    /// button. The pads stay visible: they are what the GunCon2 ports bind.
     nonisolated static let hiddenDevicesHint = "SDL_JOYSTICK_BLACKLIST_DEVICES"
 
-    nonisolated static var hiddenDevices: String {
-        let pids = GunModel.seizedPIDs.union(GunModel.virtualGunStickPIDs).sorted()
-        return pids.map { String(format: "0x0483/0x%04x", $0) }.joined(separator: ",")
+    /// PCSX2.ini section whose entries PCSX2 hands to `SDL_SetHint` before
+    /// it starts SDL. Hiding the devices here covers every way PCSX2 is
+    /// started, including by hand, where no launch environment exists.
+    nonisolated static let hintsSection = "SDLHints"
+
+    private nonisolated static var hiddenDeviceIDs: [String] {
+        GunModel.seizedPIDs.union(GunModel.virtualGunStickPIDs).sorted()
+            .map { String(format: "0x0483/0x%04x", $0) }
     }
 
-    /// Launch environment for PCSX2: gun sessions hide the non-pad gun
-    /// devices (appended to any list the user already set).
-    nonisolated static func launchEnvironment(lightGuns: Bool, base: [String: String]) -> [String: String] {
+    nonisolated static var hiddenDevices: String {
+        hiddenDeviceIDs.joined(separator: ",")
+    }
+
+    /// `ini` with the gun devices on the hidden list, after any the user
+    /// put there. Idempotent.
+    private nonisolated static func hidingGunDevices(in ini: String) -> String {
+        settingHiddenDevices(in: ini) { users in users + hiddenDeviceIDs }
+    }
+
+    /// `ini` with only the user's own devices left on the hidden list.
+    private nonisolated static func revealingGunDevices(in ini: String) -> String {
+        guard INISectionEditor.body(ofSection: hintsSection, in: ini) != nil else { return ini }
+        return settingHiddenDevices(in: ini) { users in users }
+    }
+
+    /// Rewrites the hidden-devices line of `[SDLHints]` from the devices
+    /// the user listed; the line goes away when the list ends up empty.
+    /// Other hints are kept.
+    private nonisolated static func settingHiddenDevices(
+        in ini: String,
+        to list: (_ userDevices: [String]) -> [String]
+    ) -> String {
+        var otherHints: [String] = []
+        var userDevices: [String] = []
+        for line in INISectionEditor.body(ofSection: hintsSection, in: ini) ?? [] {
+            let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.first == hiddenDevicesHint else {
+                otherHints.append(line)
+                continue
+            }
+            guard parts.count == 2 else { continue }
+            userDevices += parts[1].split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty && !hiddenDeviceIDs.contains($0.lowercased()) }
+        }
+        let devices = list(userDevices)
+        let hint = devices.isEmpty ? [] : ["\(hiddenDevicesHint) = \(devices.joined(separator: ","))"]
+        return INISectionEditor.replacingSection(hintsSection, body: otherHints + hint, in: ini)
+    }
+
+    /// Launch environment for PCSX2: hides the same devices (appended to
+    /// any list already set), because SDL lets an environment variable win
+    /// over the ini's hint. Not limited to light-gun launches: the GunCon2
+    /// ports are always installed and guns can be plugged in mid-game.
+    nonisolated static func launchEnvironment(base: [String: String]) -> [String: String] {
         var environment = base
-        guard lightGuns else { return environment }
         if let existing = environment[hiddenDevicesHint], !existing.isEmpty {
             environment[hiddenDevicesHint] = existing + "," + hiddenDevices
         } else {

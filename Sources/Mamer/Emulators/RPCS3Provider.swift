@@ -44,17 +44,37 @@ final class RPCS3Provider: PackageInstallingProvider {
             dataDirectory: dataDirectory ?? .macOSDefault(),
             fs: fs
         )
+        let gunConfigWriter = dataDirectory.map { RPCS3GunConfigWriter(dataDirectory: $0, fileSystem: fs) }
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "RPCS3",
             buildArguments: { game, lightGuns in
-                config.extraArgs
-                    + (lightGuns ? config.lightgunExtraArgs : [])
-                    + [game.mediaURL.path]
+                Self.launchArguments(for: game, lightGuns: lightGuns, config: config, gunConfigWriter: gunConfigWriter)
             }
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
         self.discFiles = discFiles
+    }
+
+    /// RPCS3's arguments for one launch. The gun setup goes to light-gun
+    /// games only: cabinet mode asks for guns on every game, and the
+    /// others need the user's own pad and game settings.
+    static func launchArguments(
+        for game: GameDefinition,
+        lightGuns: Bool,
+        config: EmulatorConfig,
+        gunConfigWriter: RPCS3GunConfigWriter?
+    ) -> [String] {
+        var arguments = config.extraArgs + (lightGuns ? config.lightgunExtraArgs : [])
+        if lightGuns, game.isLightGun, let gunConfigWriter {
+            let gunArguments = gunConfigWriter.installForLaunch(serial: game.serial)
+            // RPCS3 accepts --input-config only together with --no-gui.
+            if !gunArguments.isEmpty, !arguments.contains("--no-gui") {
+                arguments.append("--no-gui")
+            }
+            arguments += gunArguments
+        }
+        return arguments + [game.mediaURL.path]
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {

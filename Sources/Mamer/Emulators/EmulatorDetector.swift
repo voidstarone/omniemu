@@ -13,6 +13,8 @@ import Foundation
 ///   (game folder entries)
 /// - DOSBox Staging: no config file lists game folders; the user adds
 ///   them in Preferences.
+/// - Dolphin: `~/Library/Application Support/Dolphin/Config/Dolphin.ini`
+///   (`[General]` ISOPath entries)
 enum EmulatorDetector {
     private struct Spec: Sendable {
         let id: String
@@ -88,6 +90,24 @@ enum EmulatorDetector {
             extraArgs: ["--fullscreen"],
             lightgunExtraArgs: [],
             mineDirectories: { _, _ in [] }
+        ),
+        Spec(
+            id: BackendID.dolphin,
+            displayName: "Dolphin",
+            appName: "Dolphin.app",
+            binaryNames: ["Dolphin", "dolphin-emu"],
+            developerDirectory: "dolphin",
+            // Batch mode shows the game only and quits with it; asking
+            // before stopping would hold that up.
+            extraArgs: [
+                "--batch",
+                "--config", "Dolphin.Display.Fullscreen=True",
+                "--config", "Dolphin.Interface.ConfirmStop=False",
+            ],
+            lightgunExtraArgs: [],
+            mineDirectories: { fs, home in
+                dolphinDirectories(fs: fs, home: home)
+            }
         ),
     ]
 
@@ -249,6 +269,11 @@ enum EmulatorDetector {
         return RPCS3GamesYMLParser.libraryDirectories(text)
     }
 
+    private static func dolphinDirectories(fs: FileSystem, home: URL) -> [String] {
+        guard let text = supportFile("Dolphin/Config/Dolphin.ini", fs: fs, home: home) else { return [] }
+        return DolphinConfigParser.directoryPaths(text)
+    }
+
     /// RetroArch playlists live in the standard support directory; no config
     /// file lists them. The path is returned even before it exists so
     /// playlists made later are picked up on the next scan.
@@ -330,5 +355,28 @@ enum RPCS3GamesYMLParser {
             }
         }
         return paths
+    }
+}
+
+/// Dolphin.ini `[General]`: `ISOPaths = <count>` and one `ISOPathN =
+/// <path>` line per game directory. Lines past the count are leftovers of
+/// removed directories.
+enum DolphinConfigParser {
+    nonisolated static func directoryPaths(_ text: String) -> [String] {
+        var values: [String: String] = [:]
+        for line in INISectionEditor.body(ofSection: "General", in: text) ?? [] {
+            guard let equals = line.firstIndex(of: "=") else { continue }
+            let key = line[..<equals].trimmingCharacters(in: .whitespaces)
+            values[key] = line[line.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+        }
+        let paths = values.compactMap { key, path -> (index: Int, path: String)? in
+            guard key.hasPrefix("ISOPath"), let index = Int(key.dropFirst("ISOPath".count)) else { return nil }
+            return (index, path)
+        }
+        let count = values["ISOPaths"].flatMap { Int($0) } ?? 0
+        return paths
+            .filter { (0 ..< max(0, count)).contains($0.index) && $0.path.hasPrefix("/") }
+            .sorted { $0.index < $1.index }
+            .map(\.path)
     }
 }

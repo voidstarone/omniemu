@@ -735,7 +735,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
     /// Shows a transient message on the marquee, then restores the selected
     /// game's title.
-    private func flashMarquee(_ text: String) {
+    func flashMarquee(_ text: String) {
         marqueeRestoreTask?.cancel()
         bezel.marqueeText = text
         marqueeRestoreTask = Task { [weak self] in
