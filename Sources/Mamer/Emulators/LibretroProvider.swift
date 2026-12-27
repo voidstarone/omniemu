@@ -1,0 +1,146 @@
+import Foundation
+
+/// The built-in player: runs cartridge games in libretro cores through the
+/// bundled MamerPlayer, with no emulator to install. Scans directories for
+/// games, plain or zipped; one folder can hold several consoles' games.
+@MainActor
+final class LibretroProvider: EmulatorProvider {
+    nonisolated static let builtInName = "Built-in Player"
+
+    /// Formats this backend lists; also what can be dragged in.
+    nonisolated static let gameExtensions = LibretroSystem.all.reduce(into: Set(["zip"])) { $0.formUnion($1.extensions) }
+
+    let id = BackendID.libretro
+    let displayName: String
+    let launcher: GameLauncher
+
+    private let mediaDirectories: [MediaDirectoryConfig]
+    private let mediaScanner: MediaScanning
+    private let identifier: LibretroGameIdentifying
+    private let cores: LibretroCoreStore
+
+    init(
+        config: EmulatorConfig,
+        paths: AppPaths,
+        cores: LibretroCoreStore,
+        fs: FileSystem = DefaultFileSystem(),
+        mediaScanner: MediaScanning? = nil,
+        identifier: LibretroGameIdentifying = LibretroGameIdentifierImpl(),
+        processLauncher: ProcessLaunching = ProcessLauncherImpl()
+    ) {
+        self.displayName = config.displayName
+        self.mediaDirectories = config.mediaDirectories
+        self.cores = cores
+        self.identifier = identifier
+        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+        self.launcher = LibretroLauncher(config: config, paths: paths, cores: cores, processLauncher: processLauncher)
+    }
+
+    func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
+        let id = id
+        let directories = mediaDirectories
+        let scanner = mediaScanner
+        let identifier = identifier
+        let cores = cores
+        // Walking the directories and reading zip listings costs disk
+        // (often network) I/O: run it off the main actor.
+        BackgroundDiskWork.run({
+            var seen = Set<String>()
+            return scanner.scan(
+                directories: directories,
+                extensions: Self.gameExtensions,
+                label: Self.builtInName,
+                directoryKind: "media",
+                subfolders: .oneLevel
+            )
+            .compactMap { media in
+                identifier.system(of: media.url).map { Self.game(id: id, media: media, system: $0) }
+            }
+            // A game kept both zipped and plain lists once.
+            .filter { seen.insert($0.shortName).inserted }
+        }, then: { games in
+            // Fetched now so the first launch does not have to wait.
+            for core in Set(games.compactMap { LibretroSystem.system(forConsoleKey: $0.consoleKey)?.core }) {
+                cores.install(core)
+            }
+            completion(games)
+        })
+    }
+
+    private nonisolated static func game(id: String, media: ScannedMedia, system: LibretroSystem) -> GameDefinition {
+        let console = system.console
+        let bare = FileNameTags.removing(from: media.name)
+        let title = bare.isEmpty ? media.name : bare
+        return GameDefinition(
+            // The console keeps the NES and Game Boy "Tetris" apart.
+            shortName: "\(console.key)/\(media.name)",
+            title: title,
+            year: nil,
+            publisher: nil,
+            systemKey: "\(id):\(console.key)",
+            systemTitle: console.title,
+            emulatorID: id,
+            mediaURL: media.url,
+            consoleKey: console.key,
+            consoleTitle: console.title,
+            isLightGun: LightGunCatalog.isLightGun(consoleKey: console.key, title: title)
+        )
+    }
+}
+
+/// Starts MamerPlayer with the core for the game's console.
+@MainActor
+final class LibretroLauncher: LaunchReadinessChecking {
+    private let launcher: ProcessGameLauncher
+    private let cores: LibretroCoreStore
+
+    var isRunning: Bool { launcher.isRunning }
+    var launchedPID: Int32? { launcher.launchedPID }
+    var onTermination: (() -> Void)? {
+        get { launcher.onTermination }
+        set { launcher.onTermination = newValue }
+    }
+
+    init(config: EmulatorConfig, paths: AppPaths, cores: LibretroCoreStore, processLauncher: ProcessLaunching) {
+        self.cores = cores
+        let support = paths.supportDirectory.appendingPathComponent("Player", isDirectory: true)
+        launcher = ProcessGameLauncher(
+            executable: config.executable,
+            label: LibretroProvider.builtInName,
+            buildArguments: { game, lightGuns in
+                guard let system = LibretroSystem.system(forConsoleKey: game.consoleKey),
+                      let core = cores.installedCore(system.core) else { return [] }
+                // Saves are named after the game file, so each console
+                // keeps its own folder.
+                let saves = support.appendingPathComponent("Saves/\(game.consoleKey)", isDirectory: true)
+                return config.extraArgs
+                    + (lightGuns ? config.lightgunExtraArgs : [])
+                    + ["--core", core.path, "--game", game.mediaURL.path, "--saves", saves.path]
+                    + ["--system", support.appendingPathComponent("System", isDirectory: true).path]
+            },
+            processLauncher: processLauncher
+        )
+    }
+
+    /// Asking also starts (or restarts) the download of a missing core.
+    func launchProblem(for game: GameDefinition) -> String? {
+        guard let system = LibretroSystem.system(forConsoleKey: game.consoleKey) else {
+            return "The built-in player cannot run \(game.consoleTitle) games."
+        }
+        guard cores.installedCore(system.core) == nil else { return nil }
+        let failure = cores.failure(of: system.core)
+        cores.install(system.core)
+        if let failure {
+            return "The \(system.core.displayName) core could not be downloaded (\(failure)). Trying again now."
+        }
+        return "Downloading the \(system.core.displayName) core for \(system.console.title) games. Try again in a moment."
+    }
+
+    @discardableResult
+    func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
+        guard launchProblem(for: game) == nil else { return false }
+        return launcher.launch(game, lightGuns: lightGuns)
+    }
+
+    func terminate() { launcher.terminate() }
+}

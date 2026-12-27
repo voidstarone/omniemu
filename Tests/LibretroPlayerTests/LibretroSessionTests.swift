@@ -81,6 +81,54 @@ final class LibretroSessionTests: XCTestCase {
         }
     }
 
+    /// Zips `files` into game.zip and points the options at it.
+    private func zipped(_ files: [String: String]) throws -> PlayerOptions {
+        let folder = directory.appendingPathComponent("contents/sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, contents) in files {
+            try Data(contents.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
+        zip.currentDirectoryURL = folder.deletingLastPathComponent()
+        zip.arguments = ["-q", "-r", directory.appendingPathComponent("game.zip").path, "sub"]
+        try zip.run()
+        zip.waitUntilExit()
+        var options = try options()
+        options.game = directory.appendingPathComponent("game.zip")
+        return options
+    }
+
+    func testRunsTheGameInsideAZipAndNamesTheSaveAfterTheZip() throws {
+        // The core refuses "BAD", so the larger file must be the one picked.
+        let session = try LibretroSession(options: zipped([
+            "notes.fake": "BAD", "Game [!] (é).FAKE": "GAME DATA", "long.txt": "something else entirely",
+        ]))
+        let unpacked = session.gameFile.url
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unpacked.path))
+        _ = session.runFrame()
+        try session.close()
+        XCTAssertEqual(try Data(contentsOf: saveFile).first, 1)
+        // The session is still alive, as it is when the player exits.
+        XCTAssertFalse(FileManager.default.fileExists(atPath: unpacked.deletingLastPathComponent().path))
+        withExtendedLifetime(session) {}
+    }
+
+    func testZipWithoutAGameIsReported() throws {
+        XCTAssertThrowsError(try LibretroSession(options: zipped(["readme.txt": "hello"]))) {
+            XCTAssertEqual($0 as? LibretroError, .noGameInArchive("game.zip"))
+        }
+    }
+
+    func testDamagedZipIsReported() throws {
+        var options = try options()
+        options.game = directory.appendingPathComponent("game.zip")
+        try Data("not a zip".utf8).write(to: options.game)
+        XCTAssertThrowsError(try LibretroSession(options: options)) {
+            XCTAssertEqual($0 as? LibretroError, .damagedArchive("game.zip"))
+        }
+    }
+
     func testRejectedGameFreesTheCoreForAnother() throws {
         XCTAssertThrowsError(try LibretroSession(options: options(game: "BAD"))) {
             XCTAssertEqual($0 as? LibretroError, .gameRejected("game.fake"))

@@ -336,6 +336,13 @@ struct AppConfig: Codable, Sendable {
             }
             return changed
         },
+        // The player ships inside Mamer, so it moves whenever Mamer does.
+        BackendID.libretro: { emulator in
+            let current = EmulatorDetector.builtInPlayer.path
+            guard emulator.executable != current else { return false }
+            emulator.executable = current
+            return true
+        },
     ]
 
     /// Loads the config from `paths.supportDirectory` (the bootstrap

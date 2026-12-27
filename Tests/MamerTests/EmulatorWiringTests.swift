@@ -246,12 +246,13 @@ final class BackendIDTests: XCTestCase {
         XCTAssertEqual(BackendID.retroArch, "retroarch")
         XCTAssertEqual(BackendID.dosboxStaging, "dosbox-staging")
         XCTAssertEqual(BackendID.dolphin, "dolphin")
+        XCTAssertEqual(BackendID.libretro, "libretro")
     }
 
     func testKnownBackendsAreExactlyTheBackendIDs() {
         XCTAssertEqual(
             EmulatorProviderFactory.knownBackends.map(\.id),
-            [BackendID.mame, BackendID.pcsx2, BackendID.duckStation, BackendID.rpcs3, BackendID.retroArch, BackendID.dosboxStaging, BackendID.dolphin]
+            [BackendID.mame, BackendID.pcsx2, BackendID.duckStation, BackendID.rpcs3, BackendID.retroArch, BackendID.dosboxStaging, BackendID.dolphin, BackendID.libretro]
         )
     }
 

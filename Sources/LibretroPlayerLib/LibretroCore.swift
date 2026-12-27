@@ -7,6 +7,8 @@ public enum LibretroError: LocalizedError, Equatable {
     case unsupportedAPI(UInt32)
     case cannotReadGame(String)
     case gameRejected(String)
+    case damagedArchive(String)
+    case noGameInArchive(String)
     case saveSizeMismatch(file: String, expected: Int, found: Int)
     case anotherSessionRunning
 
@@ -17,6 +19,8 @@ public enum LibretroError: LocalizedError, Equatable {
         case .unsupportedAPI(let version): "the core uses libretro API \(version), not \(RETRO_API_VERSION)"
         case .cannotReadGame(let reason): "cannot read the game: \(reason)"
         case .gameRejected(let name): "the core could not load \(name)"
+        case .damagedArchive(let name): "\(name) is damaged or not a zip archive"
+        case .noGameInArchive(let name): "\(name) holds no game this core can run"
         case .saveSizeMismatch(let file, let expected, let found):
             "the save \(file) has \(found) bytes but the game needs \(expected); move it away to start afresh"
         case .anotherSessionRunning: "a game is already running in this process"

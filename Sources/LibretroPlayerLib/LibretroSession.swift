@@ -16,6 +16,7 @@ public final class LibretroSession {
     private let core: LibretroCore
     private let environment: LibretroEnvironment
     private let saves: BatterySaveStore
+    let gameFile: GameFile
     /// Passed to the core, which may read it until the game is unloaded.
     private let gameData: NSData?
     private var audio: [Int16] = []
@@ -31,9 +32,10 @@ public final class LibretroSession {
         core.getSystemInfo(&info)
         coreName = info.library_name.map { String(cString: $0) } ?? options.core.lastPathComponent
         do {
-            // Cores that open the file themselves may stream whole discs.
-            let isReadable = try options.game.checkResourceIsReachable()
-            gameData = isReadable && !info.need_fullpath ? try NSData(contentsOf: options.game, options: []) : nil
+            gameFile = try GameFile(game: options.game, extensions: Self.extensions(of: info))
+            gameData = info.need_fullpath ? nil : try NSData(contentsOf: gameFile.url, options: [])
+        } catch let error as LibretroError {
+            throw error
         } catch {
             throw LibretroError.cannotReadGame(error.localizedDescription)
         }
@@ -49,13 +51,19 @@ public final class LibretroSession {
         installCallbacks()
         core.initialize()
         do {
-            try load(options.game, saved: saved)
+            try load(gameFile.url, saved: saved)
         } catch {
             core.deinitialize()
             Self.active = nil
             throw error
         }
         isOpen = true
+    }
+
+    /// The file types the core reads, which it lists as "nes|fds".
+    private static func extensions(of info: retro_system_info) -> Set<String> {
+        guard let list = info.valid_extensions else { return [] }
+        return Set(String(cString: list).lowercased().split(separator: "|").map(String.init))
     }
 
     /// Frames per second the game is meant to run at.
@@ -93,6 +101,7 @@ public final class LibretroSession {
             isOpen = false
             core.unloadGame()
             core.deinitialize()
+            gameFile.discard()
             Self.active = nil
         }
         try saveBattery()

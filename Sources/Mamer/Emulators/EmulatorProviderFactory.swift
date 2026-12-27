@@ -75,6 +75,7 @@ enum EmulatorProviderFactory {
         (BackendID.retroArch, "RetroArch"),
         (BackendID.dosboxStaging, "DOSBox Staging"),
         (BackendID.dolphin, "Dolphin"),
+        (BackendID.libretro, LibretroProvider.builtInName),
     ]
 
     /// Stable backend ids, sorted for pickers.
@@ -158,6 +159,15 @@ enum EmulatorProviderFactory {
             DolphinProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.dolphin))
         }, configuredConsoles: { _, _ in [DolphinProvider.gameCube, DolphinProvider.wii] },
         imports: MediaImportRule(extensions: DolphinProvider.discExtensions)),
+        BackendID.libretro: BackendBehavior(makeProvider: { config, deps in
+            LibretroProvider(
+                config: config,
+                paths: deps.paths,
+                cores: LibretroCoreStoreImpl(directory: LibretroCoreStoreImpl.defaultDirectory(paths: deps.paths)),
+                mediaScanner: deps.mediaScanner(for: BackendID.libretro)
+            )
+        }, configuredConsoles: { _, _ in LibretroSystem.all.map(\.console) },
+        imports: MediaImportRule(extensions: LibretroProvider.gameExtensions)),
     ]
 
     @MainActor

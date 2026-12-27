@@ -38,6 +38,9 @@ final class GameSessionCoordinator {
         launchService.onDidLaunch = { [weak self] game, _, pid in
             self?.gameDidLaunch(game, pid: pid)
         }
+        launchService.onLaunchBlocked = { [weak self] reason, context in
+            self?.launchBlocked(reason, context: context)
+        }
         launchService.onGameEnded = { [weak self] game, context in
             self?.gameEnded(game, context: context)
         }
@@ -62,6 +65,13 @@ final class GameSessionCoordinator {
         }
     }
 
+    private func launchBlocked(_ reason: String, context: GameLaunchService.Context) {
+        switch context {
+        case .desktop: showAlert(reason)
+        case .cabinet: cabinetController.flashMarquee(reason)
+        }
+    }
+
     private func gameDidLaunch(_ game: GameDefinition, pid: Int32) {
         sinden.gameDidLaunch(game, pid: pid, config: currentConfig())
         overlay.gameDidLaunch(game, pid: pid)
@@ -82,7 +92,7 @@ final class GameSessionCoordinator {
         switch context {
         case .desktop:
             mainWindowController.window?.makeKeyAndOrderFront(nil)
-            if let notice { showAlert(notice) }
+            if let notice { showAlert(notice, details: "Launching it again starts it from the beginning.") }
         case .cabinet:
             // Game over: take the pad back for cabinet navigation.
             cabinetController.restoreAfterGame()
@@ -90,11 +100,11 @@ final class GameSessionCoordinator {
         }
     }
 
-    private func showAlert(_ message: String) {
+    private func showAlert(_ message: String, details: String = "") {
         guard let window = mainWindowController.window else { return }
         let alert = NSAlert()
         alert.messageText = message
-        alert.informativeText = "Launching it again starts it from the beginning."
+        alert.informativeText = details
         alert.beginSheetModal(for: window)
     }
 }
