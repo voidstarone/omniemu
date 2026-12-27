@@ -28,6 +28,13 @@ final class ControllerModelView: SCNView {
         }
     }
 
+    /// Whether the selected control glows. Off for owners that point it
+    /// out themselves with `point(forInputID:)`.
+    var highlightsSelection = true
+
+    /// Fired when the user has turned the model, which moves its controls.
+    var onTurn: (() -> Void)?
+
     /// Whether the model visibly swings round to a newly selected control.
     var animatesTurns = true
 
@@ -44,6 +51,7 @@ final class ControllerModelView: SCNView {
     private var materials: [String: [TintableMaterial]] = [:]
     private var angle = ControllerViewAngle()
     private var dragged = false
+    private var modelSize = SCNVector3Zero
 
     /// A material that can take a highlight colour and give its own back.
     /// The base colour is replaced, not just lit: light added to white
@@ -72,7 +80,11 @@ final class ControllerModelView: SCNView {
         static let fieldOfView = 26.0
         /// Room left around the model, relative to its size.
         static let margin = 1.12
+        /// Assumed until the view has a size.
+        static let usualAspect = 1.5
         static let turnDuration = 0.35
+        /// How far from a stick's centre each of its directions is, in points.
+        static let directionOffset = 16.0
     }
 
     init(descriptor: ControllerModelDescriptor, bundle: Bundle = .main) {
@@ -116,30 +128,51 @@ final class ControllerModelView: SCNView {
         turntable.addChildNode(model)
         tilt.addChildNode(turntable)
         stage.rootNode.addChildNode(tilt)
-        addCamera(to: stage, width: high.x - low.x, height: high.y - low.y, depth: high.z - low.z)
+        modelSize = SCNVector3(high.x - low.x, high.y - low.y, high.z - low.z)
+        addCamera(to: stage)
         for control in descriptor.controls {
             let nodes = control.nodeNames.compactMap { model.childNode(withName: $0, recursively: true) }
             controlNodes[control.id] = nodes
-            materials[control.id] = nodes.flatMap(Self.makeMaterialsUnique).map(TintableMaterial.init)
         }
+        // Motions share nodes, which must get their own materials once.
+        var materialsByNode: [SCNNode: [TintableMaterial]] = [:]
+        for node in Set(controlNodes.values.joined()) {
+            materialsByNode[node] = Self.makeMaterialsUnique(under: node).map(TintableMaterial.init)
+        }
+        materials = controlNodes.mapValues { $0.flatMap { materialsByNode[$0] ?? [] } }
         turn(to: descriptor.restAngle, animated: false)
         hasModel = true
     }
 
-    private func addCamera(to stage: SCNScene, width: CGFloat, height: CGFloat, depth: CGFloat) {
+    private func addCamera(to stage: SCNScene) {
         let camera = SCNCamera()
         camera.fieldOfView = Tuning.fieldOfView
         camera.projectionDirection = .vertical
         camera.automaticallyAdjustsZRange = true
         let node = SCNNode()
         node.camera = camera
-        // Frames the taller of the model's height and its width as seen in
-        // the 3:2 view the owners lay out.
-        let extent = Swift.max(height, width / 1.5) * Tuning.margin
-        let distance = extent / 2 / tan(Tuning.fieldOfView / 2 * .pi / 180) + depth / 2
-        node.position = SCNVector3(0, 0, distance)
         stage.rootNode.addChildNode(node)
         pointOfView = node
+        frameModel()
+    }
+
+    override func layout() {
+        super.layout()
+        frameModel()
+    }
+
+    /// Moves the camera so the whole model, in its resting pose, fits the
+    /// view whatever its shape.
+    private func frameModel() {
+        let yaw = abs(descriptor.restAngle.yaw) * .pi / 180, pitch = abs(descriptor.restAngle.pitch) * .pi / 180
+        let width = modelSize.x * cos(yaw) + modelSize.z * sin(yaw)
+        let turnedDepth = modelSize.z * cos(yaw) + modelSize.x * sin(yaw)
+        let height = modelSize.y * cos(pitch) + turnedDepth * sin(pitch)
+        let depth = turnedDepth * cos(pitch) + modelSize.y * sin(pitch)
+        let aspect = bounds.height > 0 && bounds.width > 0 ? bounds.width / bounds.height : Tuning.usualAspect
+        let extent = Swift.max(height, width / aspect) * Tuning.margin
+        let distance = extent / 2 / tan(Tuning.fieldOfView / 2 * .pi / 180) + depth / 2
+        pointOfView?.position = SCNVector3(0, 0, distance)
     }
 
     /// The model file shares materials between parts; a control needs its
@@ -158,18 +191,11 @@ final class ControllerModelView: SCNView {
     }
 
     private func updateGlow() {
-        for (id, parts) in materials {
-            let color: NSColor? = if pressedControlIDs.contains(id) {
-                .systemGreen
-            } else if id == selectedControlID {
-                .controlAccentColor
-            } else {
-                nil
-            }
-            for part in parts {
-                part.show(color)
-            }
+        for part in materials.values.joined() { part.show(nil) }
+        if highlightsSelection, let selectedControlID {
+            for part in materials[selectedControlID] ?? [] { part.show(.controlAccentColor) }
         }
+        for part in pressedControlIDs.compactMap({ materials[$0] }).joined() { part.show(.systemGreen) }
     }
 
     private func turn(to newAngle: ControllerViewAngle, animated: Bool = true) {
@@ -181,13 +207,67 @@ final class ControllerModelView: SCNView {
         SCNTransaction.commit()
     }
 
+    /// Back to the pose the model was first shown in.
+    func turnToRest() {
+        turn(to: descriptor.restAngle, animated: animatesTurns)
+    }
+
+    // MARK: - Where inputs are
+
+    /// Where an input shows in view coordinates once any turn has ended.
+    /// Directions of a stick sit around its centre.
+    func point(forInputID id: String) -> NSPoint? {
+        guard let control = descriptor.control(forInputID: id),
+              let nodes = controlNodes[control.id], !nodes.isEmpty else { return nil }
+        let centres = nodes.map { node in
+            let (low, high) = node.boundingBox
+            return node.convertPosition(
+                SCNVector3((low.x + high.x) / 2, (low.y + high.y) / 2, (low.z + high.z) / 2), to: nil
+            )
+        }
+        let count = CGFloat(centres.count)
+        let centre = centres.reduce(SCNVector3Zero) {
+            SCNVector3($0.x + $1.x / count, $0.y + $1.y / count, $0.z + $1.z / count)
+        }
+        let projected = projectPoint(centre)
+        var point = NSPoint(x: projected.x, y: projected.y)
+        guard control.kind != .button else { return point }
+        switch id.split(separator: ".").last.flatMap({ ControlDirection(rawValue: String($0)) }) {
+        case .up: point.y += Tuning.directionOffset
+        case .down: point.y -= Tuning.directionOffset
+        case .left: point.x -= Tuning.directionOffset
+        case .right: point.x += Tuning.directionOffset
+        case nil: break
+        }
+        return point
+    }
+
+    /// The input a click on the model means: one of the clicked control's,
+    /// else the closest on the side facing the viewer. Nil beside the model.
+    func inputID(at point: NSPoint, among inputIDs: [String]) -> String? {
+        guard !hitTest(point, options: nil).isEmpty else { return nil }
+        let clicked = controlID(at: point)
+        let onControl = inputIDs.filter { descriptor.control(forInputID: $0)?.id == clicked }
+        let candidates = onControl.isEmpty
+            ? inputIDs.filter { id in
+                descriptor.control(forInputID: id).map { $0.viewAngle == nil || $0.viewAngle == angle } == true
+            }
+            : onControl
+        return candidates
+            .compactMap { id in self.point(forInputID: id).map { (id, hypot($0.x - point.x, $0.y - point.y)) } }
+            .min { $0.1 < $1.1 }?.0
+    }
+
     // MARK: - Mouse
+
+    /// Fired instead of `onSelect` for every click, on a control or not.
+    var onClick: ((NSPoint) -> Void)?
 
     /// The control under a point in view coordinates.
     func controlID(at point: NSPoint) -> String? {
         var node = hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue]).first?.node
         while let current = node {
-            if let match = descriptor.controls.first(where: { controlNodes[$0.id]?.contains(current) == true }) {
+            if let match = descriptor.controls.first(where: { !$0.isMotion && controlNodes[$0.id]?.contains(current) == true }) {
                 return match.id
             }
             node = current.parent
@@ -209,10 +289,16 @@ final class ControllerModelView: SCNView {
             ),
             animated: false
         )
+        onTurn?()
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard !dragged, let id = controlID(at: convert(event.locationInWindow, from: nil)) else { return }
-        onSelect?(id)
+        guard !dragged else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        if let onClick {
+            onClick(point)
+        } else if let id = controlID(at: point) {
+            onSelect?(id)
+        }
     }
 }

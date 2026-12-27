@@ -1,11 +1,28 @@
 import Foundation
 import GameController
 
-/// What the connected gamepads are doing right now. Apple's framework
-/// gives no serial numbers, so pads are told apart by family only.
+/// What the connected devices are doing right now. Apple's framework gives
+/// no serial numbers, so gamepads are told apart by family only.
 struct PadState: Equatable, Sendable {
     /// Held controls of every connected family.
     var pressed: [PadFamily: Set<PadControl>] = [:]
+    /// Held inputs of wheels and joysticks, by model.
+    var joysticks: [JoystickModel: Set<JoystickInput>] = [:]
+
+    func pressed(on kind: PadKind) -> Set<PadInput> {
+        switch kind {
+        case .gamepad(let family): return Set((pressed[family] ?? []).map(PadInput.control))
+        case .joystick(let model): return Set((joysticks[model] ?? []).map(PadInput.joystick))
+        // It moves all the time, so it is read on request (`MouseCapture`).
+        case .mouse: return []
+        }
+    }
+
+    /// Everything held.
+    var presses: Set<PadPress> {
+        let kinds = pressed.keys.map(PadKind.gamepad) + joysticks.keys.map(PadKind.joystick)
+        return Set(kinds.flatMap { kind in pressed(on: kind).map { PadPress(kind: kind, input: $0) } })
+    }
 }
 
 /// Reports gamepad presses while a rebind screen is open.
@@ -46,19 +63,11 @@ final class PadPressMonitorImpl: PadPressMonitor {
 
     private func poll() {
         let state = PadState(pressed: GCController.controllers().compactMap(\.extendedGamepad).reduce(into: [:]) {
-            $0[Self.family(of: $1), default: []].formUnion(Self.pressed(on: $1))
+            $0[PadFamily($1), default: []].formUnion(Self.pressed(on: $1))
         })
         guard state != lastState else { return }
         lastState = state
         onChange?(state)
-    }
-
-    private static func family(of pad: GCExtendedGamepad) -> PadFamily {
-        switch pad {
-        case is GCDualSenseGamepad: return .dualSense
-        case is GCDualShockGamepad: return .dualShock4
-        default: return .standard
-        }
     }
 
     private static func pressed(on pad: GCExtendedGamepad) -> Set<PadControl> {

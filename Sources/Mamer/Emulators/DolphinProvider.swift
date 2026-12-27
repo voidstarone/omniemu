@@ -26,10 +26,17 @@ final class DolphinProvider: EmulatorProvider {
         fs: FileSystem = DefaultFileSystem(),
         mediaScanner: MediaScanning? = nil,
         discReader: NintendoDiscReading = NintendoDiscReaderImpl(),
+        padLayouts: PadLaunchLayouts? = nil,
+        wiiRemotes: WiiRemoteFinder = WiiRemoteFinderImpl(),
         processLauncher: ProcessLaunching = ProcessLauncherImpl()
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
+        let padConfig = DolphinPadConfigWriter(
+            root: DolphinPadConfigWriter.userDirectory(arguments: config.extraArgs),
+            fileSystem: fs,
+            discReader: discReader
+        )
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "Dolphin",
@@ -38,6 +45,18 @@ final class DolphinProvider: EmulatorProvider {
                     + (lightGuns ? config.lightgunExtraArgs : [])
                     + ["--exec", game.mediaURL.path]
             },
+            prepareForLaunch: { game, lightGuns in
+                // Guns are set up in Dolphin itself, on the very remotes
+                // the layouts would replace. A real remote aims by itself,
+                // but the player must have it on: else the gun stays.
+                let usesGuns = lightGuns && game.isLightGun
+                let players = usesGuns
+                    ? [] : padLayouts?.players(for: game, emulator: .dolphin, executable: config.executable) ?? []
+                let chosen = padLayouts?.realControllerPlayers(for: game, emulator: .dolphin) ?? []
+                let realRemotes = usesGuns && !chosen.isEmpty ? Array(chosen.prefix(wiiRemotes.attached().count)) : chosen
+                padConfig.installForLaunch(of: game, players: players, realRemotes: realRemotes)
+            },
+            cleanup: { padConfig.removeInstalled() },
             processLauncher: processLauncher
         )
         self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
@@ -103,7 +122,11 @@ extension EmulatorBackend {
         id: BackendID.dolphin,
         displayName: "Dolphin",
         makeProvider: { config, deps in
-            DolphinProvider(config: config, mediaScanner: deps.mediaScanner(for: BackendID.dolphin))
+            DolphinProvider(
+                config: config,
+                mediaScanner: deps.mediaScanner(for: BackendID.dolphin),
+                padLayouts: deps.padLayouts
+            )
         }, consoles: [DolphinProvider.gameCube, DolphinProvider.wii],
         imports: MediaImportRule(extensions: DolphinProvider.discExtensions)
     )

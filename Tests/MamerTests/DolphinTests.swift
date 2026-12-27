@@ -29,13 +29,13 @@ final class NintendoDiscImageTests: XCTestCase {
         }
     }
 
-    private let kart = NintendoDisc(platform: .gameCube, gameID: "GM4P01", title: "Mario Kart")
+    private let kart = NintendoDisc(platform: .gameCube, gameID: "GM4P01", title: "Mario Kart", settingsName: "GM4P01r0")
 
     func testReadsPlainDiscsOfBothConsoles() {
         XCTAssertEqual(disc(in: discHeader("GM4P01", title: "Mario Kart")), kart)
         XCTAssertEqual(
             disc(in: discHeader("RSPE01", wii: true, title: "Wii Sports")),
-            NintendoDisc(platform: .wii, gameID: "RSPE01", title: "Wii Sports")
+            NintendoDisc(platform: .wii, gameID: "RSPE01", title: "Wii Sports", settingsName: "RSPE01r0")
         )
     }
 
@@ -59,14 +59,32 @@ final class NintendoDiscImageTests: XCTestCase {
         XCTAssertEqual(disc(in: container(magic + [0], payloadAt: 0x80, []))?.platform, .gameCube)
     }
 
+    func testGCZDiscHeadersAreUnpacked() throws {
+        var header = discHeader("GM4P01", title: "Mario Kart")
+        header[7] = 2
+        let block = header + [UInt8](repeating: 0, count: 0x4000 - header.count)
+        // Apple's zlib is the bare stream; the file format frames it.
+        let stream = [0x78, 0x9C] + [UInt8](try (Data(block) as NSData).compressed(using: .zlib) as Data) + [0, 0, 0, 0]
+        func le(_ value: Int, _ count: Int) -> [UInt8] { (0 ..< count).map { UInt8(value >> ($0 * 8) & 0xFF) } }
+        let head: [UInt8] = [0x01, 0xC0, 0x0B, 0xB1] + le(0, 4) + le(stream.count * 2, 8) + le(0x8000, 8) + le(0x4000, 4) + le(2, 4)
+        let table = le(0, 8) + le(stream.count, 8) + le(0, 8)
+        let found = disc(in: head + table + stream + stream + [UInt8](repeating: 0, count: 0x80))
+        XCTAssertEqual(found?.settingsName, "GM4P01r2")
+        XCTAssertEqual(found?.title, "Mario Kart")
+    }
+
     func testWADsAreGamesOnlyWhenTheyAreChannels() {
         func wad(titleType: [UInt8]) -> [UInt8] {
             // Header 0x20, certificates 0xA00, ticket 0x2A4: metadata at
             // 0x40 + 0xA00 + 0x2C0.
             let head: [UInt8] = [0, 0, 0, 0x20, 0x49, 0x73, 0, 0, 0, 0, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0x02, 0xA4]
-            return container(head, payloadAt: 0xD00 + 0x18C, titleType + Array("WALE".utf8))
+            let rest = [UInt8](repeating: 0, count: 4) + Array("01".utf8) + [UInt8](repeating: 0, count: 0x42) + [1, 2]
+            return container(head, payloadAt: 0xD00 + 0x18C, titleType + Array("WALE".utf8) + rest)
         }
-        XCTAssertEqual(disc(in: wad(titleType: [0, 1, 0, 1])), NintendoDisc(platform: .wii, gameID: "WALE", title: nil))
+        XCTAssertEqual(
+            disc(in: wad(titleType: [0, 1, 0, 1])),
+            NintendoDisc(platform: .wii, gameID: "WALE", title: nil, settingsName: "WALE01r258")
+        )
         XCTAssertNil(disc(in: wad(titleType: [0, 0, 0, 1])), "system software")
     }
 

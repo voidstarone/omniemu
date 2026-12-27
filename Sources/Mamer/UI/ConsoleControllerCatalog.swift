@@ -21,11 +21,40 @@ enum ConsoleControllerCatalog {
 
     /// The PlayStation's original controller, without sticks.
     static let digitalPlayStationKey = "psx-digital"
+    /// Namco's analog pad that twists in the middle to steer.
+    static let neGconKey = "psx-negcon"
+    static let arcadeWheelKey = "arcade-wheel"
+    /// A knob to turn beside a joystick, whichever kind MAME says it is.
+    static let arcadeSpinnerKey = "arcade-spinner"
+    static let arcadeTrackballKey = "arcade-trackball"
+    static let drivingForceKey = "ps2-wheel"
+    static let drivingForceProKey = "ps2-wheel-pro"
+    static let logitechG27Key = "ps3-wheel"
+
+    /// The Wii Remote held like a NES pad, on its own, and with the Classic
+    /// Controller plugged in; and the GameCube pad the first Wiis took.
+    static let sidewaysWiiRemoteKey = "wii-sideways"
+    static let wiiRemoteKey = "wii-remote"
+    static let classicWiiKey = "wii-classic"
+    static let gameCubeOnWiiKey = "wii-gamecube"
+    /// The Genesis' later pad, with X, Y, Z and Mode.
+    static let sixButtonGenesisKey = "genesis-6button"
+    static let atariPaddleKey = "a2600-paddle"
+    /// Looks like the paddle, but turns without end.
+    static let atariDrivingKey = "a2600-driving"
 
     /// Consoles that came with different controllers, the usual one first.
     /// The usual one goes by the console's own key. Keys are saved in
     /// layouts: do not rename them.
-    private static let choices = ["psx": ["psx", digitalPlayStationKey]]
+    private static let choices = [
+        "psx": ["psx", digitalPlayStationKey, neGconKey],
+        "arcade": ["arcade", arcadeSpinnerKey, arcadeTrackballKey, arcadeWheelKey],
+        "ps2": ["ps2", drivingForceKey, drivingForceProKey],
+        "ps3": ["ps3", logitechG27Key],
+        "wii": ["wii", sidewaysWiiRemoteKey, wiiRemoteKey, classicWiiKey, gameCubeOnWiiKey],
+        "genesis": ["genesis", sixButtonGenesisKey],
+        "a2600": ["a2600", atariPaddleKey, atariDrivingKey],
+    ]
 
     /// Keys of the controllers a console can be played with.
     static func controllerKeys(forConsoleKey key: String) -> [String] {
@@ -72,25 +101,98 @@ enum ConsoleControllerCatalog {
         stick("stick_left", "Left Stick", pressable: true), stick("stick_right", "Right Stick", pressable: true),
     ]
 
+    // MARK: Wheels
+    // One model stands for every wheel: rim, buttons, pedals and shifter.
+
+    private static func wheel(_ displayName: String, _ controls: [Control]) -> ControllerModelDescriptor {
+        ControllerModelDescriptor(
+            displayName: displayName,
+            resourceName: "pad_wheel",
+            controls: [Control(id: "steering", label: "Steering", nodeNames: ["wheel"], kind: .turn)] + controls
+        )
+    }
+
+    /// A control under another name than its node's.
+    private static func control(_ id: String, _ label: String, node: String, _ angle: ControllerViewAngle? = nil) -> Control {
+        Control(id: id, label: label, nodeNames: [node], viewAngle: angle)
+    }
+
+    private static let gasAndBrake = [control("pedal_gas", "Gas"), control("pedal_brake", "Brake")]
+    private static let clutch = [control("pedal_clutch", "Clutch")]
+
+    private static let playStationWheelButtons = dpad + buttons("Cross", "Circle", "Square", "Triangle") + [
+        control("shoulder_left", "L1 (left paddle)"), control("shoulder_right", "R1 (right paddle)"),
+        control("trigger_left", "L2"), control("trigger_right", "R2"),
+    ]
+
+    private static let stickButtons = buttons("L3", "R3")
+
+    private static let wiiRemoteButtons = dpad + buttons("A") + [
+        control("button_b", "B", ControllerViewAngle(yaw: 180)),
+        control("button_minus", "−"),
+    ] + buttons("Home") + [
+        control("button_plus", "+"),
+    ] + buttons("1", "2")
+
+    /// Something done with the whole controller, shown at the given parts.
+    private static func motion(_ id: String, _ label: String, at nodes: [String], isDirectional: Bool = true) -> Control {
+        Control(id: id, label: label, nodeNames: nodes, kind: isDirectional ? .stick : .button, isMotion: true)
+    }
+
+    private static let wiiPointer = [motion("pointer", "Pointer", at: ["infrared_window"])]
+    private static let wiiMotions = [
+        motion("tilt", "Tilt", at: ["body"]),
+        motion("swing", "Swing", at: ["body"]),
+        motion("shake", "Shake", at: ["body"], isDirectional: false),
+    ]
+
     private static let leftAndRightShoulders = [
         control("shoulder_left", "L", topEdge), control("shoulder_right", "R", topEdge),
     ]
 
-    static let entries: [Entry] = [
-        Entry(consoleKeys: ["arcade"], model: ControllerModelDescriptor(
-            displayName: "Arcade Control Panel",
-            resourceName: "pad_arcade",
-            controls: [
-                stick("stick", "Joystick"),
-                control("button_1", "Button 1"),
-                control("button_2", "Button 2"),
-                control("button_3", "Button 3"),
-                control("button_4", "Button 4"),
-                control("button_5", "Button 5"),
-                control("button_6", "Button 6"),
-            ] + buttons("Start", "Coin"),
+    /// A panel with what is played on its left and the usual six buttons.
+    private static func arcadePanel(_ displayName: String, _ resourceName: String, _ controls: [Control]) -> ControllerModelDescriptor {
+        ControllerModelDescriptor(
+            displayName: displayName,
+            resourceName: resourceName,
+            controls: controls + (1...6).map { control("button_\($0)", "Button \($0)") } + buttons("Start", "Coin"),
             restAngle: ControllerViewAngle(yaw: 20, pitch: 25)
+        )
+    }
+
+    /// Atari's two controllers with a knob share one housing.
+    private static func atariKnob(_ displayName: String, _ resourceName: String, _ controls: [Control]) -> ControllerModelDescriptor {
+        ControllerModelDescriptor(
+            displayName: displayName, resourceName: resourceName, controls: controls,
+            // From the player's side, where the knob hides nothing.
+            restAngle: ControllerViewAngle(yaw: 25, pitch: -30)
+        )
+    }
+
+    private static func knob(_ id: String, _ label: String, node: String) -> Control {
+        Control(id: id, label: label, nodeNames: [node], kind: .turn)
+    }
+
+    static let entries: [Entry] = [
+        Entry(consoleKeys: ["arcade"], model: arcadePanel("Arcade Control Panel", "pad_arcade", [stick("stick", "Joystick")])),
+        Entry(consoleKeys: [arcadeSpinnerKey], model: arcadePanel(
+            "Arcade Spinner or Paddle", "pad_arcade_spinner",
+            [knob("spinner", "Spinner", node: "spinner"), stick("stick", "Joystick")]
         )),
+        Entry(consoleKeys: [arcadeTrackballKey], model: arcadePanel(
+            "Arcade Trackball", "pad_arcade_trackball", [stick("trackball", "Trackball")]
+        )),
+        // Games use the numbered buttons for gears, views and the like, each
+        // in its own way.
+        Entry(consoleKeys: [arcadeWheelKey], model: wheel("Steering Wheel and Pedals", gasAndBrake + clutch + [
+            control("button_1", "Button 1", node: "button_cross"), control("button_2", "Button 2", node: "button_circle"),
+            control("button_3", "Button 3", node: "button_square"), control("button_4", "Button 4", node: "button_triangle"),
+            control("button_5", "Button 5", node: "shoulder_left"),
+            control("button_6", "Button 6", node: "shoulder_right"),
+            control("button_7", "Button 7", node: "trigger_left"), control("button_8", "Button 8", node: "trigger_right"),
+            control("button_9", "Button 9", node: "button_l3"), control("button_10", "Button 10", node: "button_r3"),
+            control("button_start", "Start"), control("button_coin", "Coin", node: "button_select"),
+        ])),
         // Same shape and controls as the DualShock 2.
         Entry(consoleKeys: ["psx"], model: ControllerModelDescriptor(
             displayName: "DualShock (analog)",
@@ -102,6 +204,19 @@ enum ConsoleControllerCatalog {
             resourceName: "pad_psx",
             controls: dpad + playStationButtons
         )),
+        Entry(consoleKeys: [neGconKey], model: ControllerModelDescriptor(
+            displayName: "neGcon",
+            resourceName: "pad_negcon",
+            controls: [
+                Control(id: "twist", label: "Twist", nodeNames: ["grip_left", "grip_right"], kind: .turn),
+            ] + dpad + buttons("A", "B", "I", "II") + leftAndRightShoulders + buttons("Start")
+        )),
+        Entry(consoleKeys: [drivingForceKey], model: wheel(
+            "Driving Force Wheel", gasAndBrake + playStationWheelButtons + buttons("Select", "Start")
+        )),
+        Entry(consoleKeys: [drivingForceProKey], model: wheel(
+            "Driving Force Pro Wheel", gasAndBrake + playStationWheelButtons + stickButtons + buttons("Select", "Start")
+        )),
         Entry(consoleKeys: ["ps2"], model: ControllerModelDescriptor(
             displayName: "DualShock 2",
             resourceName: "pad_ps2",
@@ -111,6 +226,13 @@ enum ConsoleControllerCatalog {
             displayName: "DualShock 3",
             resourceName: "pad_ps3",
             controls: dpad + playStationButtons + buttons("PS") + twinSticks
+        )),
+        Entry(consoleKeys: [logitechG27Key], model: wheel(
+            "Logitech G27 Wheel", gasAndBrake + clutch + playStationWheelButtons + stickButtons + [
+                control("button_plus", "+"), control("button_minus", "−"),
+                Control(id: "dial", label: "Dial", nodeNames: ["dial"], kind: .turn), control("button_dial", "Dial press"),
+            ] + (1...6).map { control("gear_\($0)", "Gear \($0)") } + [control("gear_r", "Reverse gear")]
+                + buttons("Select", "Start")
         )),
         Entry(consoleKeys: ["psp"], model: ControllerModelDescriptor(
             displayName: "PSP",
@@ -142,7 +264,7 @@ enum ConsoleControllerCatalog {
                 control("button_z", "Z", ControllerViewAngle(yaw: 180)),
             ] + leftAndRightShoulders + buttons("Start")
         )),
-        Entry(consoleKeys: ["gamecube"], model: ControllerModelDescriptor(
+        Entry(consoleKeys: ["gamecube", gameCubeOnWiiKey], model: ControllerModelDescriptor(
             displayName: "GameCube Controller",
             resourceName: "pad_gamecube",
             controls: [
@@ -158,15 +280,36 @@ enum ConsoleControllerCatalog {
         Entry(consoleKeys: ["wii"], model: ControllerModelDescriptor(
             displayName: "Wii Remote and Nunchuk",
             resourceName: "pad_wii",
-            controls: dpad + buttons("A") + [
-                control("button_b", "B", ControllerViewAngle(yaw: 180)),
-                control("button_minus", "−"),
-            ] + buttons("Home") + [
-                control("button_plus", "+"),
-            ] + buttons("1", "2") + [
+            controls: wiiRemoteButtons + [
                 stick("stick", "Nunchuk Stick"),
                 control("button_c", "C", ControllerViewAngle(yaw: 180, pitch: 35)),
                 control("button_z", "Z", ControllerViewAngle(yaw: 180, pitch: 20)),
+            ] + wiiPointer + wiiMotions + [
+                motion("nunchuk_shake", "Shake Nunchuk", at: ["nunchuk", "nunchuk_cover"], isDirectional: false),
+            ]
+        )),
+        // Its d-pad's directions are the player's, not the remote's.
+        Entry(consoleKeys: [sidewaysWiiRemoteKey], model: ControllerModelDescriptor(
+            displayName: "Wii Remote (sideways)",
+            resourceName: "pad_wii_sideways",
+            controls: wiiRemoteButtons + wiiMotions
+        )),
+        Entry(consoleKeys: [wiiRemoteKey], model: ControllerModelDescriptor(
+            displayName: "Wii Remote",
+            resourceName: "pad_wii_remote",
+            controls: wiiRemoteButtons + wiiPointer + wiiMotions
+        )),
+        Entry(consoleKeys: [classicWiiKey], model: ControllerModelDescriptor(
+            displayName: "Wii Classic Controller",
+            resourceName: "pad_wii_classic",
+            controls: dpad + buttons("A", "B", "X", "Y") + leftAndRightShoulders + [
+                control("trigger_left", "ZL", topEdge),
+                control("trigger_right", "ZR", topEdge),
+                stick("stick_left", "Left Stick"),
+                stick("stick_right", "Right Stick"),
+                control("button_minus", "−"),
+            ] + buttons("Home") + [
+                control("button_plus", "+"),
             ]
         )),
         Entry(consoleKeys: ["gb"], model: ControllerModelDescriptor(
@@ -206,7 +349,7 @@ enum ConsoleControllerCatalog {
             resourceName: "pad_genesis",
             controls: dpad + buttons("A", "B", "C", "Start")
         )),
-        Entry(consoleKeys: ["segacd"], model: ControllerModelDescriptor(
+        Entry(consoleKeys: ["segacd", sixButtonGenesisKey], model: ControllerModelDescriptor(
             displayName: "Sega Genesis Six-Button Pad",
             resourceName: "pad_segacd",
             controls: dpad + buttons("A", "B", "C", "X", "Y", "Z", "Start") + [
@@ -248,6 +391,14 @@ enum ConsoleControllerCatalog {
                 Control(id: "stick", label: "Joystick", nodeNames: ["stick", "boot"], kind: .stick),
             ] + buttons("Fire"),
             restAngle: joystickRest
+        )),
+        Entry(consoleKeys: [atariPaddleKey], model: atariKnob(
+            "Atari 2600 Paddle (CX30)", "pad_a2600_paddle",
+            [knob("paddle", "Paddle", node: "knob"), control("button_paddle", "Fire", node: "button_fire")]
+        )),
+        Entry(consoleKeys: [atariDrivingKey], model: atariKnob(
+            "Atari 2600 Driving (CX20)", "pad_a2600_driving",
+            [knob("driving", "Steering", node: "knob"), control("button_fire", "Fire")]
         )),
         Entry(consoleKeys: ["a5200"], model: ControllerModelDescriptor(
             displayName: "Atari 5200 Controller (CX52)",

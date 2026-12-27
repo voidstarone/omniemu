@@ -77,14 +77,18 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
     private let gunType: (String) -> DuckStationGunType?
     /// The players' own pads for a game.
     private let pads: (GameDefinition) -> [PlayerPad]
+    /// What to do with the multitap when those players play a game.
+    private let multitap: (GameDefinition, [PlayerPad]) -> MultitapState
 
     init(
         settingsDirectory: URL = DuckStationGunConfigWriter.defaultSettingsDirectory(),
         fileSystem: FileSystem = DefaultFileSystem(),
         gunType: @escaping (String) -> DuckStationGunType? = { _ in .gunCon },
-        pads: @escaping (GameDefinition) -> [PlayerPad] = { _ in [] }
+        pads: @escaping (GameDefinition) -> [PlayerPad] = { _ in [] },
+        multitap: @escaping (GameDefinition, [PlayerPad]) -> MultitapState = { _, _ in .usersOwn }
     ) {
         self.pads = pads
+        self.multitap = multitap
         self.gunType = gunType
         self.settingsDirectory = settingsDirectory
         self.fileSystem = fileSystem
@@ -121,7 +125,9 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
             text = Self.iniText(gun: gun)
         } else if case let players = pads(game), !players.isEmpty {
             let global = reader.read(settingsDirectory.deletingLastPathComponent().appendingPathComponent("settings.ini"))
-            text = Self.iniText(sections: DuckStationPadConfig.sections(players: players, globalSettings: global.text ?? ""))
+            text = Self.iniText(sections: DuckStationPadConfig.sections(
+                players: players, globalSettings: global.text ?? "", multitap: multitap(game, players)
+            ))
         } else {
             if isManaged(url) {
                 try? fileSystem.removeItem(at: url)

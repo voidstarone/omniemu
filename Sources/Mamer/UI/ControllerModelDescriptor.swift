@@ -20,6 +20,10 @@ struct ControllerModelDescriptor: Equatable, Sendable {
         /// when it can be seen from the model's resting pose.
         var viewAngle: ControllerViewAngle?
         var kind = Kind.button
+        /// Done with the whole controller, such as shaking it. The nodes
+        /// only say where it is shown: a click on them may be meant for
+        /// any control nearby.
+        var isMotion = false
 
         enum Kind: Sendable {
             case button
@@ -29,6 +33,8 @@ struct ControllerModelDescriptor: Equatable, Sendable {
             /// The same on a player's own pad, whose input ids are
             /// `PadControl` raw values ("leftStickUp").
             case gamepadStick
+            /// Turned one way or the other: a steering wheel, a dial.
+            case turn
         }
 
         /// What a player can do with the control. A button is one input
@@ -44,6 +50,8 @@ struct ControllerModelDescriptor: Equatable, Sendable {
                 return (directions + ["press"]).map { Input(id: "\(id).\($0)", label: "\(label) \($0)") }
             case .gamepadStick:
                 return (directions + ["press"]).map { Input(id: id + $0.capitalized, label: "\(label) \($0)") }
+            case .turn:
+                return ["left", "right"].map { Input(id: "\(id).\($0)", label: "\(label) \($0)") }
             }
         }
     }

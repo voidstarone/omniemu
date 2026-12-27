@@ -55,6 +55,7 @@ final class MAMEProvider: EmulatorProvider {
             romPath: plan.romPath,
             prepareForLaunch: plan.prepareAssets,
             ctrlrApplicable: plan.ctrlrApplicable,
+            padArguments: plan.padArguments,
             gunCalibration: plan.gunCalibration,
             resuming: resuming,
             suspendScripting: suspendScripting,
@@ -66,6 +67,7 @@ final class MAMEProvider: EmulatorProvider {
     @MainActor
     private final class LaunchPads {
         var players: [PlayerPad] = []
+        var arguments: [String] = []
     }
 
     /// Everything a MAME launch depends on, assembled from the config and
@@ -77,6 +79,8 @@ final class MAMEProvider: EmulatorProvider {
         let extraArgs: [String]
         let prepareAssets: (GameDefinition) -> Void
         let ctrlrApplicable: (GameDefinition) -> Bool
+        /// Read after `prepareAssets`.
+        let padArguments: () -> [String]
         let gunCalibration: [Int: GunCalibrationConfig]?
 
         @MainActor
@@ -119,13 +123,15 @@ final class MAMEProvider: EmulatorProvider {
                 if needsFallbackArtwork {
                     FallbackBezelGenerator.ensure(mameDirectory: mameDirectory, fs: fs)
                 }
+                let pads = MAMEPadPorts(players: launchPads.players, gunSticks: mappingSystem.gunSticks)
+                launchPads.arguments = pads.launchArguments
                 MAMECtrlrConfig.ensure(
                     in: mameDirectory,
                     system: mappingSystem,
                     games: gameMappings.snapshot(),
                     reaperBindings: reaperBindings ?? ReaperBindingConfig(),
                     globalPorts: globalPorts,
-                    pads: MAMEPadPorts(players: launchPads.players, gunSticks: mappingSystem.gunSticks),
+                    pads: pads,
                     fileSystem: fs
                 )
             }
@@ -141,6 +147,7 @@ final class MAMEProvider: EmulatorProvider {
                 extraArgs: extraArgs,
                 prepareAssets: prepareAssets,
                 ctrlrApplicable: ctrlrApplicable,
+                padArguments: { launchPads.arguments },
                 gunCalibration: gunCalibration
             )
         }

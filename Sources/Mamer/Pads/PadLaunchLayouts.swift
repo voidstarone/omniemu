@@ -14,8 +14,19 @@ struct PlayerPad: Equatable, Sendable {
     let nameOrdinal: Int
     let bindings: PadBindings
 
-    func controls(for input: String) -> [PadControl] {
+    func inputs(for input: String) -> [PadInput] {
         bindings[input] ?? []
+    }
+
+    /// The gamepad controls among them.
+    func controls(for input: String) -> [PadControl] {
+        inputs(for: input).compactMap(\.padControl)
+    }
+
+    /// The same pad with nothing bound, for the console's usual port while
+    /// the pad plays as another device.
+    var silenced: PlayerPad {
+        PlayerPad(player: player, controllerKey: controllerKey, pad: pad, index: index, nameOrdinal: nameOrdinal, bindings: [:])
     }
 }
 
@@ -26,6 +37,28 @@ protocol PadLaunchLayouts: AnyObject {
     /// Players whose chosen pad is connected. Players without one are
     /// left out: the emulator's own settings stand for them.
     func players(for game: GameDefinition, emulator: PadEmulator, executable: String) -> [PlayerPad]
+    /// Players who chose the console's real controller, connected or not:
+    /// the emulator takes one up whenever it turns up.
+    func realControllerPlayers(for game: GameDefinition, emulator: PadEmulator) -> [Int]
+    /// What the user wants of the console's multitap; nil if never chosen.
+    func multitapChoice(for game: GameDefinition) -> MultitapChoice?
+}
+
+extension PadLaunchLayouts {
+    func multitapChoice(for game: GameDefinition) -> MultitapChoice? { nil }
+
+    /// - Parameter isSupported: whether the game takes a multitap; nil when
+    ///   not known.
+    func multitap(
+        for game: GameDefinition, emulator: PadEmulator, players: [PlayerPad], isSupported: Bool? = nil
+    ) -> MultitapState {
+        emulator.multitaps[game.consoleKey]?.state(
+            choice: multitapChoice(for: game), players: players.map(\.player),
+            isSupported: isSupported, isLightGun: game.isLightGun
+        ) ?? .usersOwn
+    }
+
+    func realControllerPlayers(for game: GameDefinition, emulator: PadEmulator) -> [Int] { [] }
 }
 
 @MainActor
@@ -33,7 +66,7 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
     private let store: PadLayoutStore
     private let finder: PadFinder
 
-    init(store: PadLayoutStore, finder: PadFinder = PadFinderImpl()) {
+    init(store: PadLayoutStore, finder: PadFinder = MousePadFinderImpl()) {
         self.store = store
         self.finder = finder
     }
@@ -44,27 +77,52 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
         let indexes = pads.assignedPlayerIndexes
         let scope = PadLayoutScope.game(id: game.id, consoleKey: game.consoleKey)
         return Self.match(
-            (1...emulator.playerCount).compactMap { player in store.pad(forPlayer: player).map { (player, $0) } },
+            (1...emulator.playerCount).compactMap { player in
+                let key = store.controllerKey(for: scope, player: player)
+                guard let pad = pad(of: player, playing: key, in: game), emulator.takes(pad, asController: key) else { return nil }
+                return (player, pad)
+            },
             to: pads
         ).map { player, position in
             let pad = pads[position]
             let controllerKey = store.controllerKey(for: scope, player: player)
+            let bindings = store.bindings(for: scope.playedWith(controllerKey), player: player, kind: pad.reference.kind)
             return PlayerPad(
                 player: player,
                 controllerKey: controllerKey,
                 pad: pad,
                 index: indexes[position],
                 nameOrdinal: pads[...position].filter { $0.isGamepad && $0.name == pad.name }.count,
-                bindings: store.bindings(for: scope.playedWith(controllerKey), player: player, family: pad.reference.family)
+                bindings: pad.isWiiRemote ? SDLWiiRemote.gamepadBindings(bindings) : bindings
             )
         }
+    }
+
+    func realControllerPlayers(for game: GameDefinition, emulator: PadEmulator) -> [Int] {
+        let scope = PadLayoutScope.game(id: game.id, consoleKey: game.consoleKey)
+        return (1...emulator.playerCount).filter { player in
+            let key = store.controllerKey(for: scope, player: player)
+            guard let real = emulator.realControllers[key] else { return false }
+            return store.pad(forPlayer: player, playing: key) == real.reference
+        }
+    }
+
+    func multitapChoice(for game: GameDefinition) -> MultitapChoice? {
+        store.multitap(for: .game(id: game.id, consoleKey: game.consoleKey))
+    }
+
+    /// Guns move the pointer too, so where they play the mouse gives way to
+    /// the player's gamepad.
+    private func pad(of player: Int, playing key: String, in game: GameDefinition) -> PadReference? {
+        let pad = store.pad(forPlayer: player, playing: key)
+        return pad?.isMouse == true && game.isLightGun ? store.pad(forPlayer: player) : pad
     }
 
     /// Pairs players with positions in `pads`: exact pads first, then any
     /// unclaimed pad of the same model (a replacement, or one without a
     /// serial number).
     static func match(_ choices: [(player: Int, pad: PadReference)], to pads: [ConnectedPad]) -> [(player: Int, position: Int)] {
-        var free = pads.indices.filter { pads[$0].isGamepad && !pads[$0].isGun }
+        var free = pads.indices.filter { pads[$0].isPlayable }
         var found: [(player: Int, position: Int)] = []
         let rules: [(PadReference, PadReference) -> Bool] = [
             { $0.isSamePad(as: $1) }, { $0.isSameModel(as: $1) },

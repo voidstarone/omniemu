@@ -21,6 +21,7 @@ final class DuckStationGameDB {
     private var yamlSerialBySaveName: [String: String]?
     private var yamlFactsBySerial: [String: DuckStationDiscFacts] = [:]
     private var yamlControllersBySerial: [String: Set<String>] = [:]
+    private var yamlMultitapBySerial: [String: Bool] = [:]
     /// The games.db connection, opened on first use and kept for every
     /// later lookup (one query per scanned game). `.some(nil)` records
     /// that no candidate was usable, so a missing database is probed once,
@@ -104,6 +105,7 @@ final class DuckStationGameDB {
                 Self.parseSerialIndex(from: text, into: &index)
                 yamlFactsBySerial = Self.parseFacts(from: text)
                 yamlControllersBySerial = Self.parseControllers(from: text)
+                yamlMultitapBySerial = Self.parseMultitap(from: text)
                 break
             }
         }
@@ -198,6 +200,31 @@ final class DuckStationGameDB {
             }
         }
         return controllers
+    }
+
+    /// Whether the disc takes a multitap, or nil when the database does
+    /// not say.
+    func supportsMultitap(serial: String) -> Bool? {
+        _ = loadYamlSerialIndex()
+        return yamlMultitapBySerial[serial.uppercased()]
+    }
+
+    /// Each disc's `multitap:` field from gamedb.yaml text, keyed by serial.
+    nonisolated static func parseMultitap(from text: String) -> [String: Bool] {
+        var multitap: [String: Bool] = [:]
+        var currentSerial: String?
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.first?.isWhitespace != true {
+                currentSerial = Self.serialKey(in: String(line))
+            } else if let serial = currentSerial {
+                switch line.trimmingCharacters(in: .whitespaces) {
+                case "multitap: true": multitap[serial] = true
+                case "multitap: false": multitap[serial] = false
+                default: break
+                }
+            }
+        }
+        return multitap
     }
 
     /// gamedb.yaml text as a searchable catalog (Get Info's Find Match):

@@ -4,6 +4,10 @@
         --factory-startup --python Scripts/controller-models/build_wii.py \
         -- Sources/Mamer/Resources/pad_wii.usdz
 
+A word after the file name leaves the Nunchuk off: `remote` for the remote
+alone (pad_wii_remote.usdz), `sideways` for it held with the d-pad on the
+left (pad_wii_sideways.usdz), whose d-pad arms go by the way they point then.
+
 The remote's face is measured on a rectified photo, its side and the
 Nunchuk's profile are traced from side views in those photos' pixels. The
 maker's wordmarks are left off. Units are centimetres.
@@ -15,13 +19,14 @@ import sys
 
 import bpy
 import numpy as np
+from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from handheldkit import (  # noqa: E402
     FUTURA, aim, circle, cross_outline, decal, even_shading, label, pockets, printing, prism,
     rounded_rect, tube,
 )
-from modelkit import disc, export, finish, join, output_path, slab, start_empty_scene  # noqa: E402
+from modelkit import MODEL_TO_BLENDER, disc, export, finish, join, output_path, slab, start_empty_scene  # noqa: E402
 from partskit import build_cross, lathe  # noqa: E402
 from sdfkit import intersect, mesh_field, polygon_distance, smooth_curve, subtract  # noqa: E402
 
@@ -298,11 +303,32 @@ def build_cable():
     finish(grip, "plug", SHELL)
 
 
+def turn_sideways():
+    """Turns the finished remote a quarter left, keeping every part's
+    origin where it was in the part."""
+    turn = MODEL_TO_BLENDER @ Matrix.Rotation(math.pi / 2, 4, "Z") @ MODEL_TO_BLENDER.inverted()
+    for obj in bpy.data.objects:
+        obj.data.transform(turn)
+        obj.location = turn @ obj.location
+    held = {"up": "left", "left": "down", "down": "right", "right": "up"}
+    arms = {name: bpy.data.objects[f"dpad_{name}"] for name in held}
+    for name, arm in arms.items():
+        arm.name = arm.data.name = f"turning_{name}"
+    for name, arm in arms.items():
+        arm.name, arm.data.name = f"dpad_{held[name]}", f"dpad_{held[name]}_mesh"
+
+
 def main():
+    variant = sys.argv[sys.argv.index("--") + 2:]
     start_empty_scene()
     build_remote()
-    build_nunchuk()
-    build_cable()
+    if not variant:
+        build_nunchuk()
+        build_cable()
+    elif variant == ["sideways"]:
+        turn_sideways()
+    elif variant != ["remote"]:
+        raise SystemExit(f"unknown variant {variant}")
     export(output_path(), root="pad")
 
 

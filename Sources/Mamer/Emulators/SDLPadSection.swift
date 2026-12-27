@@ -11,6 +11,11 @@ struct SDLPadSection: Sendable {
     /// Controller types whose bindings are these keys; the first is used
     /// when the user's port holds something else, or nothing.
     let padTypes: [String]
+    /// What the emulator puts before the numbers of a joystick's axes and
+    /// buttons ("+Axis0" or "+JoyAxis0"); hats have none.
+    var joystickPrefix = ""
+    /// Whether the controller rumbles.
+    var hasMotors = true
 
     /// The keys PlayStation pads have in both emulators.
     static let dualShockInputNames: [String: String] = [
@@ -31,7 +36,8 @@ struct SDLPadSection: Sendable {
     ///     and keyboard bindings stay; what it binds to a pad beyond the
     ///     console's buttons (rumble, an analog toggle) moves to this pad.
     func body(for player: PlayerPad, device: String, base: [String]) -> [String] {
-        let keys = Set(inputNames.values)
+        // The user's port may hold another controller than this one.
+        let keys = Set(inputNames.values).union(Self.dualShockInputNames.values)
         var lines: [String] = []
         var present: Set<String> = []
         for line in base {
@@ -41,14 +47,34 @@ struct SDLPadSection: Sendable {
             present.insert(key)
             lines.append(isPadBinding ? "\(key) = \(Self.retargeting(value, to: device))" : line)
         }
-        for motor in ["LargeMotor", "SmallMotor"] where !present.contains(motor) {
+        for motor in hasMotors && player.pad.isGamepad ? ["LargeMotor", "SmallMotor"] : [] where !present.contains(motor) {
             lines.append("\(motor) = \(device)/\(motor)")
         }
         let type = base.lazy.compactMap(Self.split).first { $0.key == "Type" }?.value
-        let bindings = inputNames.sorted { $0.key < $1.key }.flatMap { input, key in
-            player.controls(for: input).map { "\(key) = \(device)/\(name(of: $0))" }
+        return ["Type = \(type.flatMap { padTypes.contains($0) ? $0 : nil } ?? padTypes[0])"] + lines
+            + bindings(for: player, device: device)
+    }
+
+    /// One line per input that works something.
+    func bindings(for player: PlayerPad, device: String) -> [String] {
+        inputNames.sorted { $0.key < $1.key }.flatMap { input, key in
+            player.inputs(for: input).compactMap(name).map { "\(key) = \(device)/\($0)" }
         }
-        return ["Type = \(type.flatMap { padTypes.contains($0) ? $0 : nil } ?? padTypes[0])"] + lines + bindings
+    }
+
+    /// Nil for what no SDL device has.
+    private func name(of input: PadInput) -> String? {
+        switch input {
+        case .control(let control): return name(of: control)
+        case .joystick(.button(let number)): return "\(joystickPrefix)Button\(number)"
+        case .joystick(.hat(let number, let direction)):
+            let compass: [ControlDirection: String] = [.up: "North", .down: "South", .left: "West", .right: "East"]
+            return "Hat\(number)\(compass[direction] ?? "")"
+        case .joystick(.axis(let number, let span)):
+            let axis = "\(joystickPrefix)Axis\(number)"
+            return span.isWhole ? "Full\(axis)\(span.rawValue)" : "\(span.rawValue)\(axis)"
+        case .mouse: return nil
+        }
     }
 
     private func name(of control: PadControl) -> String {
