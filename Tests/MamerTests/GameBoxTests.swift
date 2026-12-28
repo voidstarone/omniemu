@@ -58,6 +58,40 @@ final class BoxGeometryTests: XCTestCase {
     }
 }
 
+final class GamePackagingTests: XCTestCase {
+    func testEachConsoleHasItsPackaging() {
+        XCTAssertEqual(GamePackaging.of(consoleKey: "psx", coverAspect: 1), .jewelCase(hingeText: "PlayStation"))
+        XCTAssertEqual(GamePackaging.of(consoleKey: "ps2", coverAspect: 0.7), .keepCase(.black))
+        XCTAssertEqual(GamePackaging.of(consoleKey: "wii", coverAspect: 0.7), .keepCase(.white))
+        XCTAssertEqual(GamePackaging.of(consoleKey: "nes", coverAspect: 0.7), .carton)
+        XCTAssertEqual(GamePackaging.of(consoleKey: "arcade", coverAspect: 0.7), .bare)
+    }
+
+    func testAPictureOfAnotherShapeGetsNoCase() {
+        XCTAssertEqual(GamePackaging.of(consoleKey: "psx", coverAspect: 0.5), .carton, "a longbox")
+        XCTAssertEqual(GamePackaging.of(consoleKey: "ps2", coverAspect: 1.33), .carton, "a screenshot")
+    }
+
+    func testTheCaseGoesAroundTheCoverWithoutMovingIt() {
+        let cover = CGRect(x: 100, y: 50, width: 200, height: 200)
+        let jewel = GamePackaging.jewelCase()
+        let whole = jewel.outerRect(aroundCover: cover)
+        XCTAssertEqual(whole.width / whole.height, jewel.aspect(aroundCover: 1), accuracy: 0.001)
+        XCTAssertEqual(whole.width / whole.height, 142.0 / 125, accuracy: 0.03, "as the real case")
+        let picture = jewel.pictureRect(margins: jewel.front, in: whole.size)
+        XCTAssertEqual(whole.minX + picture.minX, cover.minX, accuracy: 0.001)
+        XCTAssertEqual(whole.minY + picture.minY, cover.minY, accuracy: 0.001)
+        XCTAssertEqual(picture.width, 200, accuracy: 0.001)
+        XCTAssertEqual(picture.height, 200, accuracy: 0.001)
+        XCTAssertEqual(GamePackaging.bare.outerRect(aroundCover: cover), cover)
+    }
+
+    func testTheRestingAngleShowsTheSpine() {
+        let box = BoxGeometry(size: CGSize(width: 226, height: 208), depth: 16, yaw: GamePackaging.restingYaw * .pi / 180, pitch: 0)
+        XCTAssertEqual(box.visibleFaces, [.front, .spine])
+    }
+}
+
 @MainActor
 final class BoxScanTests: XCTestCase {
     private struct FixedLookup: BoxScanLookup {

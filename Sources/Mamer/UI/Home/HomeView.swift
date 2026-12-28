@@ -141,8 +141,9 @@ private struct HomeTileView: View {
     }
 
     private func coverView(height: CGFloat) -> some View {
-        GameCoverView(image: cover, title: game.displayTitle, cornerRadius: height > 100 ? 5 : 3)
-            .frame(width: height * GamePageLayout.aspect(of: cover?.size), height: height)
+        let packaging = model.packaging(for: game, cover: cover)
+        return PackagedCoverView(packaging: packaging, image: cover, title: game.displayTitle, cornerRadius: height > 100 ? 5 : 3)
+            .frame(width: height * packaging.aspect(aroundCover: GamePageLayout.aspect(of: cover?.size)), height: height)
             .shadow(color: .black.opacity(0.5), radius: 5, y: 2)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HomeView.space)) } action: { coverFrame.value = $0 }
             // Off the shelf while it is on its page.

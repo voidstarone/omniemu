@@ -80,7 +80,7 @@ struct AppearanceDraft: Equatable {
     var gameTileCaptions: GameTileCaptions
     /// A double-click launches a game instead of a click opening its page.
     var launchesGamesDirectly: Bool
-    /// The enlarged cover is a box that can be turned round.
+    /// The cover on a game's page is a box that can be turned round.
     var showsBoxesIn3D: Bool
     /// `SidebarFilter` ids unchecked in the tab.
     var hiddenSidebarFilterIDs: [String]

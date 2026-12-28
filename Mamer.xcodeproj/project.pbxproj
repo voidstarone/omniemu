@@ -24,6 +24,7 @@
 		0577C70DDFF3FF3BBAD635F7 /* DOSBoxCommandLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF66B19880D3841FCDE867F /* DOSBoxCommandLine.swift */; };
 		05A5C64E093BD8559D9066A6 /* SindenBorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C02BE5659549AA504391F4C /* SindenBorderTests.swift */; };
 		05CF3D3C840517417BB6383B /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 14127D6C01597E8AA1679D08 /* IOKit.framework */; };
+		05D4D081EC90469BA6CAD6D6 /* GamePackagingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04098BBB5F26C7ECA8C9F6F4 /* GamePackagingView.swift */; };
 		06585BD61A0C53E59BB5DAF6 /* PlayerLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A813322CDBF0D7A69F261935 /* PlayerLanguage.swift */; };
 		06C9594C2556A223A0476F52 /* PictureFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C82A0780D91778A93C538C66 /* PictureFilter.swift */; };
 		071A066A0D854BB7980F7BE4 /* RecoilSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9255D34CC12D40C308C93F49 /* RecoilSessionTests.swift */; };
@@ -69,6 +70,7 @@
 		137BE6887E37EE8131044816 /* LibrarySearchQuery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EE115D3F5D53ECB2915B0F7 /* LibrarySearchQuery.swift */; };
 		1381531C14A9DE73B3F279DA /* CabinetSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 537CDD39B1CEAB8838452488 /* CabinetSearchView.swift */; };
 		13AA2041321BFBA9AC0CEF15 /* pad_saturn.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 2BE4526C3EDD1B6AA0FFEE48 /* pad_saturn.usdz */; };
+		13E1B2837A38A92A6ED45599 /* ScreenshotViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099F3195A896D6C43AD595DF /* ScreenshotViewer.swift */; };
 		143695E72F521635B7BC74A6 /* FilterSidebarSelectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94FB75D23B4595F4042FBA92 /* FilterSidebarSelectionTests.swift */; };
 		14485A47492A8DA47CE24DC0 /* CoreExchange.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF7084A1CB86EC3895A4CEDA /* CoreExchange.swift */; };
 		14C70EB02B95A8061CBEAB20 /* libOnGunCalibrationLib.a in Frameworks */ = {isa = PBXBuildFile; fileRef = CD23CE841C7A92A9EECE969D /* libOnGunCalibrationLib.a */; };
@@ -147,6 +149,7 @@
 		29B02E2C5072FC02210FBC0E /* GameOverlayCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6BAE267E96A57D851D3C7B0 /* GameOverlayCoordinator.swift */; };
 		2A392A4B98FE45F2E2D05A0B /* LibretroSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17D04E45E774F53C1DA5B128 /* LibretroSession.swift */; };
 		2A5ED4A4B316A262F6FDCFD6 /* SetupStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96DA02CA482C1C9EE926CBE6 /* SetupStep.swift */; };
+		2BAB257753242B1D89A44F32 /* DragArea.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C37F4E7CF34208E86DF81FE /* DragArea.swift */; };
 		2BC19ACF256993E970B980B5 /* GameOverlayText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50221FF07F1388824B979EBF /* GameOverlayText.swift */; };
 		2D6B2834D189C2F6D389CEDD /* PointerDeviceLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E050D4AE3765301740EEEFA /* PointerDeviceLayout.swift */; };
 		2DA146804B18501872597E22 /* CabinetBezelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A0E5A2D1F39E4C3C1F8B37 /* CabinetBezelView.swift */; };
@@ -739,6 +742,7 @@
 		EDED8A4E213B90F3F18D64DD /* MAMEPortOverridesEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31D95E72F7FD25317B4E5DBE /* MAMEPortOverridesEditorView.swift */; };
 		EE2492C3FBB8CD24048FDD89 /* GameCellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D38A0A922DA851BE21E7ECB /* GameCellView.swift */; };
 		EE47616504FE683114A3790E /* DuckStationGunConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EC7DFE8AE4B9AAFD36DD65B /* DuckStationGunConfig.swift */; };
+		EE6966AF308BEB38A865BF27 /* CoverDragTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB7F1946BE335483C41298A7 /* CoverDragTests.swift */; };
 		EE80EDF261BB835FF7C31A94 /* libretro.h in CopyFiles */ = {isa = PBXBuildFile; fileRef = 97059A1F23E839F24F56264E /* libretro.h */; };
 		EEA9FDB4A19579EB2D45023F /* AxisFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16485D642BC1EC8D28F76129 /* AxisFilterTests.swift */; };
 		EF3796E72C5A1D0E617EA60E /* GunHardwareTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FE66805C48E0612AFBEE7D7 /* GunHardwareTests.swift */; };
@@ -757,6 +761,7 @@
 		F25B5FFD7A1CCEFADC35D0F9 /* PaddleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D70FB2B12718F752855DEF4 /* PaddleTests.swift */; };
 		F25EA536CA5205D7DB6D2F49 /* GunInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89FB276009DBB9F8A6DD89F /* GunInput.swift */; };
 		F3140E8C83972E8EEE6E5CFC /* GamepadControllerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BE22322D7796125D6416001 /* GamepadControllerTests.swift */; };
+		F3168BF880AA67AD1FA22745 /* GamePackaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBF3E65E31A9B8BDA0B94E5B /* GamePackaging.swift */; };
 		F34A9670A57FD33535B79904 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5AF68D28682AE3483FA8B19 /* main.swift */; };
 		F3AB98CB88B9E39092412F7E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 3C39848CF310B365E7709283 /* Localizable.xcstrings */; };
 		F3CD83AAC41C8D232AC2BC76 /* GunState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5190BE60830D71D39A468E1 /* GunState.swift */; };
@@ -1195,6 +1200,7 @@
 		029901BF3E498248BF36529E /* PressCoalescerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PressCoalescerTests.swift; sourceTree = "<group>"; };
 		034D2C81816D2D1510AA74EF /* VideoFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoFrame.swift; sourceTree = "<group>"; };
 		039F6ED4525B390672F655A3 /* FilterSidebarSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterSidebarSelection.swift; sourceTree = "<group>"; };
+		04098BBB5F26C7ECA8C9F6F4 /* GamePackagingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamePackagingView.swift; sourceTree = "<group>"; };
 		046DC9C0512499D6D5ED166A /* PlayerTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerTheme.swift; sourceTree = "<group>"; };
 		046F033652FB0CA352558970 /* MAMEPortOverrides.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MAMEPortOverrides.swift; sourceTree = "<group>"; };
 		04C3BE5D456E40AEC3C7C26A /* JoypadState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoypadState.swift; sourceTree = "<group>"; };
@@ -1212,6 +1218,7 @@
 		08E99D14C043365E57F014A8 /* RetroShooterLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetroShooterLink.swift; sourceTree = "<group>"; };
 		09330C68C24DC81B46815C72 /* PadLaunchLayouts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadLaunchLayouts.swift; sourceTree = "<group>"; };
 		09639FDDC7363A7AE9479B3A /* FeaturesTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturesTabView.swift; sourceTree = "<group>"; };
+		099F3195A896D6C43AD595DF /* ScreenshotViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotViewer.swift; sourceTree = "<group>"; };
 		09B884C17D2F69300D3FE769 /* RealDisk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealDisk.swift; sourceTree = "<group>"; };
 		09C0330FBC006857669CF61D /* ProcessGameLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessGameLauncher.swift; sourceTree = "<group>"; };
 		09C4E3AAD566B47A04B26350 /* GunButtonLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunButtonLayout.swift; sourceTree = "<group>"; };
@@ -1278,6 +1285,7 @@
 		1BF9F7E8D89F9C7D71131068 /* EmulatorInstallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorInstallView.swift; sourceTree = "<group>"; };
 		1BFB7F0385C7ECD5D40F812F /* ConsoleEmulatorSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleEmulatorSelectionTests.swift; sourceTree = "<group>"; };
 		1C1398AA9CD6BD4E222D6053 /* PCSX2GunConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCSX2GunConfig.swift; sourceTree = "<group>"; };
+		1C37F4E7CF34208E86DF81FE /* DragArea.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DragArea.swift; sourceTree = "<group>"; };
 		1C5C2F41E36B850B8EE8D0EB /* TriggerBroker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TriggerBroker.swift; sourceTree = "<group>"; };
 		1D05053A845EE52B6B7826BA /* MFiGamepadSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MFiGamepadSource.swift; sourceTree = "<group>"; };
 		1D4B31D7DC477F74B92153B4 /* GunIdentityDriftTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunIdentityDriftTests.swift; sourceTree = "<group>"; };
@@ -1857,6 +1865,7 @@
 		D9D8A026A0D8B3C5D26314E2 /* LibraryScanProgressText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScanProgressText.swift; sourceTree = "<group>"; };
 		DA3D211A63BF9153124AB1E7 /* MetadataAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataAccounts.swift; sourceTree = "<group>"; };
 		DA946756272C977B755F4FCF /* PadFamily.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadFamily.swift; sourceTree = "<group>"; };
+		DB7F1946BE335483C41298A7 /* CoverDragTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverDragTests.swift; sourceTree = "<group>"; };
 		DC98A829CDB8166550D6DC11 /* GameInfoPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameInfoPanelController.swift; sourceTree = "<group>"; };
 		DCF8AA10C1F8A9676A1FE89C /* CabinetPressCoalescer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CabinetPressCoalescer.swift; sourceTree = "<group>"; };
 		DD521574629BA3313F389792 /* MamerGunWatchdog */ = {isa = PBXFileReference; includeInIndex = 0; path = MamerGunWatchdog; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -1911,6 +1920,7 @@
 		EA6B0BBDCB7B3DF818DA0D70 /* pad_ps2.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = pad_ps2.usdz; sourceTree = "<group>"; };
 		EB7D7AF59E890A2371C9F523 /* LaunchServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchServices.swift; sourceTree = "<group>"; };
 		EBE8E83CE414178AFC19253B /* CabinetModeMemoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CabinetModeMemoryTests.swift; sourceTree = "<group>"; };
+		EBF3E65E31A9B8BDA0B94E5B /* GamePackaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamePackaging.swift; sourceTree = "<group>"; };
 		EC4A6F05FD284ADA4296A854 /* GunCalibratorMain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunCalibratorMain.swift; sourceTree = "<group>"; };
 		EC90A686695C5D524353903E /* EmulatorProviderFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorProviderFactory.swift; sourceTree = "<group>"; };
 		ECAFE625ACD796058906912B /* HIDGamepadSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HIDGamepadSource.swift; sourceTree = "<group>"; };
@@ -2517,13 +2527,17 @@
 			isa = PBXGroup;
 			children = (
 				D1E982DC975BBFFF328ED7D7 /* BoxGeometry.swift */,
+				1C37F4E7CF34208E86DF81FE /* DragArea.swift */,
 				E3A339C44F4095D5174BA99C /* GameBoxView.swift */,
+				EBF3E65E31A9B8BDA0B94E5B /* GamePackaging.swift */,
+				04098BBB5F26C7ECA8C9F6F4 /* GamePackagingView.swift */,
 				BD73F9CE24484D26DB2D5058 /* GamePageLayout.swift */,
 				C43B75CB13EA0A3A51636371 /* GamePageView.swift */,
 				29EBF316E6A0F3C788B7E414 /* HomeModel.swift */,
 				5376EC743C329F7457DFD491 /* HomeShelf.swift */,
 				47640BF972A627EB2F1694C4 /* HomeView.swift */,
 				8D6735D5FC63D59A547BB911 /* HomeViewController.swift */,
+				099F3195A896D6C43AD595DF /* ScreenshotViewer.swift */,
 			);
 			path = Home;
 			sourceTree = "<group>";
@@ -2936,6 +2950,7 @@
 				10D89ED887DB772DD1E13871 /* ControlChoiceTests.swift */,
 				162D367B0B9CF578E962DAF0 /* ControllerModelTests.swift */,
 				468153657473B54A65386547 /* CorruptFileQuarantineTests.swift */,
+				DB7F1946BE335483C41298A7 /* CoverDragTests.swift */,
 				7B491EEE92D354C1E721EE91 /* CursorPinPolicyTests.swift */,
 				55785B3DDBE74844E1F493CE /* DiscMetadataReaderTests.swift */,
 				7FF7B6C297F2022C544918BC /* DiscSubfolderScanTests.swift */,
@@ -4016,6 +4031,7 @@
 				3C4D06EE913517C20F66E3EB /* ControlChoiceTests.swift in Sources */,
 				4CF691A50C1C8FAB564F5319 /* ControllerModelTests.swift in Sources */,
 				7172506F425A5A0234F89B4B /* CorruptFileQuarantineTests.swift in Sources */,
+				EE6966AF308BEB38A865BF27 /* CoverDragTests.swift in Sources */,
 				1900C4C1CFF4A43ED41F05BB /* CursorPinPolicyTests.swift in Sources */,
 				07D2D226EE876775F1E9ABA0 /* DOSBoxStagingTests.swift in Sources */,
 				EA71DAA962E7FA3F5CFC8A1F /* DOSGameIdentificationTests.swift in Sources */,
@@ -4378,6 +4394,7 @@
 				8B2922C432CECEB019DA0945 /* DolphinPadConfig.swift in Sources */,
 				51E1B0282F375C8FC4A0EC72 /* DolphinProvider.swift in Sources */,
 				1B32E349BD81F033321DD278 /* DownloadedIndex.swift in Sources */,
+				2BAB257753242B1D89A44F32 /* DragArea.swift in Sources */,
 				2981D7475F4EB50E80FE4AAC /* DuckStationGameDB.swift in Sources */,
 				EE47616504FE683114A3790E /* DuckStationGunConfig.swift in Sources */,
 				90411AA41DDAD54EC3D019C7 /* DuckStationPadConfig.swift in Sources */,
@@ -4438,6 +4455,8 @@
 				79425A382FCC91A6C8ECD5C5 /* GameOverlayPolicy.swift in Sources */,
 				2BC19ACF256993E970B980B5 /* GameOverlayText.swift in Sources */,
 				BE684F13B3C7D0C4795CD936 /* GameOverlayView.swift in Sources */,
+				F3168BF880AA67AD1FA22745 /* GamePackaging.swift in Sources */,
+				05D4D081EC90469BA6CAD6D6 /* GamePackagingView.swift in Sources */,
 				73BC74C0284B0A7D7D1F623D /* GamePageLayout.swift in Sources */,
 				8612B22A08C4375E8FC746C9 /* GamePageView.swift in Sources */,
 				C4DA2AAD69CA8C39EA90BB19 /* GamePictureLibrary.swift in Sources */,
@@ -4663,6 +4682,7 @@
 				70338323C46FF8CF30AC5799 /* SDLPadSection.swift in Sources */,
 				970DD0163B5D9523B2BDA63F /* SDLWiiRemote.swift in Sources */,
 				E3938402F6D2B09969E9CCF7 /* SQLiteLibraryRepository.swift in Sources */,
+				13E1B2837A38A92A6ED45599 /* ScreenshotViewer.swift in Sources */,
 				3C3C8304D4E8F258B132F760 /* SelectorProps.swift in Sources */,
 				DC13E6AADA0E7F4C0E87174A /* SerialCoverAgent.swift in Sources */,
 				B63615F0A644A42F4B31F69B /* SerialPort.swift in Sources */,

@@ -9288,52 +9288,6 @@
         }
       }
     },
-    "Click the cover on a game's page to enlarge it, then drag to turn the box. Scans of the back and spine come from the LaunchBox Games Database and are downloaded the first time." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Klicke auf der Seite eines Spiels auf das Cover, um es zu vergrößern, und ziehe dann, um die Schachtel zu drehen. Scans von Rückseite und Rücken stammen aus der LaunchBox Games Database und werden beim ersten Mal geladen."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Click the cover on a game's page to enlarge it, then drag to turn the box. Scans of the back and spine come from the LaunchBox Games Database and are downloaded the first time."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Haz clic en la carátula de la página de un juego para ampliarla y arrastra para girar la caja. Las imágenes de la contraportada y el lomo proceden de LaunchBox Games Database y se descargan la primera vez."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cliquez sur la jaquette dans la page d’un jeu pour l’agrandir, puis faites glisser pour tourner la boîte. Les scans du dos et de la tranche proviennent de LaunchBox Games Database et sont téléchargés la première fois."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fai clic sulla copertina nella pagina di un gioco per ingrandirla, poi trascina per girare la scatola. Le scansioni del retro e del dorso provengono da LaunchBox Games Database e vengono scaricate la prima volta."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ゲームのページでカバーをクリックすると拡大され、ドラッグすると箱を回せます。裏面と背表紙のスキャンはLaunchBox Games Databaseから最初の1回だけダウンロードされます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clique na capa na página de um jogo para ampliá-la e arraste para girar a caixa. As imagens do verso e da lombada vêm do LaunchBox Games Database e são baixadas na primeira vez."
-          }
-        }
-      }
-    },
     "Click the ‘Go’ button to begin your adventure." : {
       "localizations" : {
         "de" : {
@@ -11084,6 +11038,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível salvar sua configuração"
+          }
+        }
+      }
+    },
+    "Covers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cover"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Covers"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carátulas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaquettes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copertine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "カバー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capas"
           }
         }
       }
@@ -13883,6 +13883,52 @@
         }
       }
     },
+    "Enlarge Screenshot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screenshot vergrößern"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlarge Screenshot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ampliar captura de pantalla"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrandir la capture d’écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingrandisci schermata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを拡大"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ampliar captura de tela"
+          }
+        }
+      }
+    },
     "Enter Cabinet Mode" : {
       "localizations" : {
         "de" : {
@@ -16091,52 +16137,6 @@
         }
       }
     },
-    "Game page" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spielseite"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Game page"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página del juego"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Page du jeu"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pagina del gioco"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ゲームのページ"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página do jogo"
-          }
-        }
-      }
-    },
     "Game volume not connected" : {
       "localizations" : {
         "de" : {
@@ -18084,6 +18084,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Início"
+          }
+        }
+      }
+    },
+    "Home and the game pages show each cover in its console's packaging. Drag the cover on a game's page to turn it, or click it to enlarge it. Scans of the back and spine come from the LaunchBox Games Database and are downloaded the first time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Startansicht und die Spielseiten zeigen jedes Cover in der Verpackung seiner Konsole. Ziehe das Cover auf der Seite eines Spiels, um es zu drehen, oder klicke darauf, um es zu vergrößern. Scans von Rückseite und Rücken stammen aus der LaunchBox Games Database und werden beim ersten Mal geladen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home and the game pages show each cover in its console's packaging. Drag the cover on a game's page to turn it, or click it to enlarge it. Scans of the back and spine come from the LaunchBox Games Database and are downloaded the first time."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio y las páginas de los juegos muestran cada carátula en el embalaje de su consola. Arrastra la carátula de la página de un juego para girarla o haz clic en ella para ampliarla. Las imágenes de la contraportada y el lomo proceden de LaunchBox Games Database y se descargan la primera vez."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’accueil et les pages de jeux montrent chaque jaquette dans l’emballage de sa console. Faites glisser la jaquette dans la page d’un jeu pour la tourner, ou cliquez dessus pour l’agrandir. Les scans du dos et de la tranche proviennent de LaunchBox Games Database et sont téléchargés la première fois."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home e le pagine dei giochi mostrano ogni copertina nella confezione della sua console. Trascina la copertina nella pagina di un gioco per girarla, o fai clic per ingrandirla. Le scansioni del retro e del dorso provengono da LaunchBox Games Database e vengono scaricate la prima volta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ホームとゲームのページでは、カバーが各ゲーム機のパッケージに入った姿で表示されます。ゲームのページでカバーをドラッグすると回せ、クリックすると拡大されます。裏面と背表紙のスキャンはLaunchBox Games Databaseから最初の1回だけダウンロードされます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Início e as páginas dos jogos mostram cada capa na embalagem do seu console. Arraste a capa na página de um jogo para girá-la ou clique nela para ampliá-la. As imagens do verso e da lombada vêm do LaunchBox Games Database e são baixadas na primeira vez."
           }
         }
       }
@@ -23278,6 +23324,52 @@
         }
       }
     },
+    "Next Screenshot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächster Screenshot"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Screenshot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura de pantalla siguiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture d’écran suivante"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermata successiva"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のスクリーンショット"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Próxima captura de tela"
+          }
+        }
+      }
+    },
     "Nintendo 64" : {
       "shouldTranslate" : false
     },
@@ -26642,6 +26734,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pressione de novo para reiniciar"
+          }
+        }
+      }
+    },
+    "Previous Screenshot" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorheriger Screenshot"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous Screenshot"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura de pantalla anterior"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capture d’écran précédente"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermata precedente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前のスクリーンショット"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura de tela anterior"
           }
         }
       }
@@ -32100,48 +32238,48 @@
         }
       }
     },
-    "Show enlarged covers as 3D boxes" : {
+    "Show covers as 3D cases and boxes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vergrößerte Cover als 3D-Schachteln zeigen"
+            "value" : "Cover als 3D-Hüllen und -Schachteln zeigen"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show enlarged covers as 3D boxes"
+            "value" : "Show covers as 3D cases and boxes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar las carátulas ampliadas como cajas en 3D"
+            "value" : "Mostrar las carátulas como estuches y cajas en 3D"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afficher les jaquettes agrandies sous forme de boîtes 3D"
+            "value" : "Afficher les jaquettes sous forme de boîtiers et boîtes 3D"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra le copertine ingrandite come scatole 3D"
+            "value" : "Mostra le copertine come custodie e scatole 3D"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "拡大したカバーを3Dの箱で表示"
+            "value" : "カバーを3Dのケースや箱で表示"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostrar as capas ampliadas como caixas 3D"
+            "value" : "Mostrar as capas como estojos e caixas 3D"
           }
         }
       }

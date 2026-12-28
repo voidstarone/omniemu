@@ -265,7 +265,7 @@ struct AppConfig: Codable, Sendable {
     /// A double-click in the library launches a game; otherwise a click opens
     /// its page.
     var launchesGamesDirectly = false
-    /// The enlarged cover is a box that can be turned round.
+    /// The cover on a game's page is a box that can be turned round.
     var showsBoxesIn3D = true
     /// `SidebarFilter` ids the library does not offer. Hidden rather than
     /// shown ids are stored so filters added in later builds appear.

@@ -73,6 +73,37 @@ final class HomeViewTests: XCTestCase {
         XCTAssertEqual(changes, 2, "once opened, once closed")
     }
 
+    func testScreenshotsEnlargeAndStepWithTheArrowKeys() throws {
+        let home = HomeViewController.fixture()
+        defer { home.tearDown() }
+        let model = home.model
+        model.show([jak])
+        model.open(jak, tileID: "a", source: .zero, cover: nil)
+        model.pageAppeared()
+        let page = try XCTUnwrap(model.page?.id)
+        XCTAssertFalse(model.add(NSImage(), to: UUID()), "found for a page that closed")
+        XCTAssertTrue(model.add(NSImage(), to: page))
+        XCTAssertTrue(model.add(NSImage(), to: page))
+
+        func press(_ keyCode: UInt16) throws {
+            home.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode
+            )))
+        }
+        model.openScreen(5)
+        XCTAssertNil(model.page?.openScreen)
+        model.openScreen(0)
+        try press(123)
+        XCTAssertEqual(model.page?.openScreen, 0, "none before the first")
+        try press(124)
+        try press(124)
+        XCTAssertEqual(model.page?.openScreen, 1, "none after the last")
+        try press(53)
+        XCTAssertNil(model.page?.openScreen)
+        XCTAssertEqual(model.openGame, jak, "Escape closed only the screenshot")
+    }
+
     func testThePageClosesWhenItsGameIsFilteredOut() {
         let model = HomeModel.fixture()
         model.show([pong, jak])

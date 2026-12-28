@@ -50,6 +50,10 @@ final class HomeViewController: NSViewController {
         switch event.keyCode {
         case 53: // Escape
             if !model.goBack() { super.keyDown(with: event) }
+        case 123 where model.page?.openScreen != nil: // Left
+            model.stepScreen(by: -1)
+        case 124 where model.page?.openScreen != nil: // Right
+            model.stepScreen(by: 1)
         case 36, 76: // Return, Enter
             withOpenGame(event) { model.actions?.play($0) }
         case 3: // F

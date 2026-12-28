@@ -25,14 +25,14 @@ final class AppearanceTabView: NSView {
         autoresizingMask = [.width, .height]
         configure(launchDirectlyButton, title: String(localized: "Launch games directly with a double-click"))
         launchDirectlyButton.toolTip = String(localized: "When this is off, clicking a game opens its page with details and the Play button.")
-        configure(boxesButton, title: String(localized: "Show enlarged covers as 3D boxes"))
+        configure(boxesButton, title: String(localized: "Show covers as 3D cases and boxes"))
         configure(showConsoleButton, title: String(localized: "Show console under game titles"))
         configure(showYearButton, title: String(localized: "Show year under game titles"))
         for (filter, button) in filterButtons { configure(button, title: filter.title) }
         configureConsoleNames(macRegion: macRegion)
 
         let stack = PrefsLayout.column(spacing: 10)
-        let boxesNote = PrefsLayout.hintLabel(String(localized: "Click the cover on a game's page to enlarge it, then drag to turn the box. Scans of the back and spine come from the LaunchBox Games Database and are downloaded the first time."))
+        let boxesNote = PrefsLayout.hintLabel(String(localized: "Home and the game pages show each cover in its console's packaging. Drag the cover on a game's page to turn it, or click it to enlarge it. Scans of the back and spine come from the LaunchBox Games Database and are downloaded the first time."))
         let filters = PrefsLayout.column(spacing: 6)
         filterButtons.forEach { filters.addArrangedSubview($0.button) }
         for view in [
@@ -41,7 +41,7 @@ final class AppearanceTabView: NSView {
             PrefsLayout.labeledRow(String(localized: "Console names"), controls: [consoleNamesPopUp]),
             showConsoleButton,
             showYearButton,
-            PrefsLayout.sectionLabel(String(localized: "Game page")),
+            PrefsLayout.sectionLabel(String(localized: "Covers")),
             boxesButton,
             boxesNote,
             PrefsLayout.sectionLabel(String(localized: "Filters to show")),

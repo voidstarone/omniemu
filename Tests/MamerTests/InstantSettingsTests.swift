@@ -88,7 +88,7 @@ final class InstantSettingsTests: XCTestCase {
         XCTAssertEqual(decade.state, .on)
         decade.performClick(nil)
         try checkbox("Favorites").performClick(nil)
-        try checkbox("Show enlarged covers as 3D boxes").performClick(nil)
+        try checkbox("Show covers as 3D cases and boxes").performClick(nil)
         XCTAssertEqual(applied.last?.showsBoxesIn3D, false)
         XCTAssertEqual(applied.last?.hiddenSidebarFilterIDs, ["favorites", "decade"])
     }

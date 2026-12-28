@@ -39,6 +39,10 @@ final class HomeModel {
         /// The cover has landed. Until then clicks are not meant for the page:
         /// the second of a double click would launch the game.
         var hasLanded = false
+        /// Pictures of the game being played, as they were found.
+        var screens: [NSImage] = []
+        /// The one enlarged over the page.
+        var openScreen: Int?
     }
 
     private(set) var shelves: [HomeShelf] = []
@@ -50,7 +54,7 @@ final class HomeModel {
     private(set) var showsShelves = true
     /// A double-click launches a game instead of a click opening its page.
     var launchesDirectly = false
-    /// Enlarged covers are boxes that can be turned round.
+    /// Covers on pages are boxes that can be turned round.
     var showsBoxesIn3D = true
     /// Goes up when covers should be looked up again.
     private(set) var artworkRevision = 0
@@ -100,8 +104,14 @@ final class HomeModel {
 
     func continuesSavedPlace(_ game: GameDefinition) -> Bool { hasSavedPlace(game) }
 
+    /// What the game's cover is shown in, on its shelf and on its page.
+    func packaging(for game: GameDefinition, cover: NSImage?) -> GamePackaging {
+        guard showsBoxesIn3D else { return .bare }
+        return .of(consoleKey: game.consoleKey, coverAspect: GamePageLayout.aspect(of: cover?.size))
+    }
+
     /// Arcade games never came in a box.
-    func showsBox(for game: GameDefinition) -> Bool { showsBoxesIn3D && game.consoleKey != "arcade" }
+    func showsBox(for game: GameDefinition) -> Bool { packaging(for: game, cover: nil) != .bare }
 
     func boxScans(for game: GameDefinition) async -> BoxScans? { await boxScans.boxScans(for: game) }
 
@@ -151,11 +161,47 @@ final class HomeModel {
         }
     }
 
-    /// One step back: from the enlarged cover to the page, from the page to
+    // MARK: - Screenshots
+
+    private static let screenLimit = 12
+
+    /// False when the page is closed or wants no more.
+    func add(_ screen: NSImage, to pageID: UUID) -> Bool {
+        guard let page, page.id == pageID, page.screens.count < Self.screenLimit else { return false }
+        animate { self.page?.screens.append(screen) }
+        return true
+    }
+
+    func openScreen(_ index: Int) {
+        guard let page, page.stage == .shown, page.screens.indices.contains(index) else { return }
+        animate { self.page?.openScreen = index }
+    }
+
+    func stepScreen(by step: Int) {
+        guard let page, let index = page.openScreen, page.screens.indices.contains(index + step) else { return }
+        animate { self.page?.openScreen = index + step }
+    }
+
+    func closeScreen() {
+        guard page?.openScreen != nil else { return }
+        animate { self.page?.openScreen = nil }
+    }
+
+    private func animate(_ change: () -> Void) {
+        withAnimation(accessibility.reducesMotion ? nil : .easeOut(duration: 0.2), change)
+    }
+
+    // MARK: - Back
+
+    /// One step back: from an enlarged picture or cover to the page, from the page to
     /// the shelves. False when already there.
     @discardableResult
     func goBack() -> Bool {
         guard let page, page.stage != .leaving else { return false }
+        if page.openScreen != nil {
+            closeScreen()
+            return true
+        }
         if page.stage == .zoomed {
             move(to: .shown)
             return true

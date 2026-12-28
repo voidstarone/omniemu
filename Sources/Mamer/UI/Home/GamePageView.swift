@@ -3,8 +3,6 @@ import SwiftUI
 /// One game's page: its cover on the left; a picture of it behind the title,
 /// the actions, the facts and the screenshots on the right.
 struct GamePageView: View {
-    private static let screenLimit = 12
-
     let model: HomeModel
     let page: HomeModel.Page
     let game: GameDefinition
@@ -12,13 +10,13 @@ struct GamePageView: View {
 
     @State private var cover: NSImage?
     @State private var backdrop: NSImage?
-    @State private var screens: [NSImage] = []
     @State private var box = BoxPictures()
     @State private var hasBoxScans = false
 
     /// The page fades while its cover flies.
     private var isPresent: Bool { page.stage == .shown || page.stage == .zoomed }
     private var isZoomed: Bool { page.stage == .zoomed }
+    private var isBehind: Bool { isZoomed || page.openScreen != nil }
     private var currentCover: NSImage? { cover ?? page.cover }
 
     var body: some View {
@@ -28,29 +26,39 @@ struct GamePageView: View {
                 backdropView
                 details
             }
-            .blur(radius: isZoomed ? 28 : 0)
+            .blur(radius: isBehind ? 28 : 0)
             .overlay(Color.black.opacity(isZoomed ? 0.35 : 0))
             .opacity(isPresent ? 1 : 0)
-            .allowsHitTesting(!isZoomed)
+            .allowsHitTesting(!isBehind)
             .contentShape(Rectangle())
             .onTapGesture { if isZoomed { model.toggleZoom() } }
-            if model.showsBox(for: game) {
-                FlyingBoxView(
-                    pictures: boxPictures, title: game.displayTitle, rect: coverRect, isZoomed: isZoomed, onClick: model.toggleZoom
-                )
-            } else {
-                FlyingCoverView(
-                    image: currentCover, title: game.displayTitle, rect: coverRect, isZoomed: isZoomed, onClick: model.toggleZoom
-                )
+            flyingCover.allowsHitTesting(page.openScreen == nil)
+            if let index = page.openScreen, page.screens.indices.contains(index) {
+                ScreenshotViewer(model: model, screens: page.screens, index: index, size: layout.size)
+                    .transition(.opacity)
             }
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .onAppear { model.pageAppeared() }
         .task(id: model.artworkRevision) { cover = await model.artwork.image(for: game) }
         .task { await loadPictures() }
-        .task(id: isZoomed) { await loadBoxScans() }
+        .task(id: model.showsBox(for: game)) { await loadBoxScans() }
         .onChange(of: currentCover, initial: true) { box.edge = BoxPictures.edge(of: currentCover) }
     }
+
+    @ViewBuilder private var flyingCover: some View {
+        if model.showsBox(for: game) {
+            FlyingBoxView(
+                pictures: boxPictures, packaging: packaging, title: game.displayTitle, rect: coverRect, stage: page.stage, onClick: model.toggleZoom
+            )
+        } else {
+            FlyingCoverView(
+                image: currentCover, title: game.displayTitle, rect: coverRect, onClick: model.toggleZoom
+            )
+        }
+    }
+
+    private var packaging: GamePackaging { model.packaging(for: game, cover: currentCover) }
 
     private var boxPictures: BoxPictures {
         var pictures = box
@@ -58,9 +66,8 @@ struct GamePageView: View {
         return pictures
     }
 
-    /// Only for a box somebody looks at.
     private func loadBoxScans() async {
-        guard isZoomed, !hasBoxScans, model.showsBox(for: game), let scans = await model.boxScans(for: game) else { return }
+        guard !hasBoxScans, model.showsBox(for: game), let scans = await model.boxScans(for: game) else { return }
         hasBoxScans = true
         withAnimation(.easeOut(duration: 0.25)) {
             box.back = scans.back.flatMap(NSImage.init(data:))
@@ -69,7 +76,7 @@ struct GamePageView: View {
     }
 
     private var coverRect: CGRect {
-        let aspect = GamePageLayout.aspect(of: currentCover?.size)
+        let aspect = packaging.aspect(aroundCover: GamePageLayout.aspect(of: currentCover?.size))
         return switch page.stage {
         case .arriving, .leaving: page.source
         case .shown: layout.coverRect(aspect: aspect)
@@ -81,8 +88,7 @@ struct GamePageView: View {
         backdrop = await model.pictures.backdrop(for: game)
         for await option in model.pictures.screens(for: game) {
             guard let image = NSImage(data: option.data) else { continue }
-            withAnimation(.easeOut(duration: 0.2)) { screens.append(image) }
-            if screens.count == Self.screenLimit { break }
+            guard model.add(image, to: page.id) else { break }
         }
     }
 
@@ -128,7 +134,7 @@ struct GamePageView: View {
                         .textSelection(.enabled)
                         .frame(maxWidth: 720, alignment: .leading)
                 }
-                if !screens.isEmpty { screenshots }
+                if !page.screens.isEmpty { screenshots }
             }
             .padding(.top, layout.detailsTop)
             .padding(.bottom, GamePageLayout.margin)
@@ -154,16 +160,20 @@ struct GamePageView: View {
 
     private var screenshots: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HomeSectionHeader(title: String(localized: "Screenshots"), count: screens.count)
+            HomeSectionHeader(title: String(localized: "Screenshots"), count: page.screens.count)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
-                    ForEach(screens.indices, id: \.self) { index in
-                        Image(nsImage: screens[index])
-                            .resizable()
-                            .scaledToFit()
-                            .frame(height: 130)
-                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .accessibilityLabel(String(localized: "Screenshot"))
+                    ForEach(page.screens.indices, id: \.self) { index in
+                        Button { model.openScreen(index) } label: {
+                            Image(nsImage: page.screens[index])
+                                .resizable()
+                                .scaledToFit()
+                                .frame(height: 130)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .help(String(localized: "Enlarge Screenshot"))
+                        .accessibilityLabel(String(localized: "Enlarge Screenshot"))
                     }
                 }
             }
@@ -242,14 +252,13 @@ private struct CapsuleButtonStyle: ButtonStyle {
     }
 }
 
-/// The cover, on its way or in place. Enlarged, it tilts with a drag.
+/// The cover, on its way or in place. It tilts with a drag.
 private struct FlyingCoverView: View {
     private static let maximumTilt: Double = 40
 
     let image: NSImage?
     let title: String
     let rect: CGRect
-    let isZoomed: Bool
     let onClick: () -> Void
 
     @State private var tilt = CGSize.zero
@@ -260,19 +269,14 @@ private struct FlyingCoverView: View {
             .rotation3DEffect(.degrees(Self.angle(tilt.width)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .rotation3DEffect(.degrees(-Self.angle(tilt.height)), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
             .shadow(color: .black.opacity(0.6), radius: 18, y: 8)
-            .onTapGesture(perform: onClick)
-            .gesture(tilting, isEnabled: isZoomed)
+            .overlay(DragArea(onClick: onClick, onDrag: { tilt = $0 }, onDragEnd: { _ in
+                withAnimation(.spring(duration: 0.5, bounce: 0.3)) { tilt = .zero }
+            }))
             .accessibilityElement()
             .accessibilityLabel(String(localized: "Enlarge Cover"))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { onClick() }
             .position(x: rect.midX, y: rect.midY)
-    }
-
-    private var tilting: some Gesture {
-        DragGesture(minimumDistance: 4)
-            .onChanged { tilt = $0.translation }
-            .onEnded { _ in withAnimation(.spring(duration: 0.5, bounce: 0.3)) { tilt = .zero } }
     }
 
     private static func angle(_ distance: CGFloat) -> Double {

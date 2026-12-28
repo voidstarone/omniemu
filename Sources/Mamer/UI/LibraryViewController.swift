@@ -51,7 +51,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         set { home.model.launchesDirectly = newValue }
     }
 
-    /// Enlarged covers are boxes that can be turned round.
+    /// Covers on pages are boxes that can be turned round.
     var showsBoxesIn3D: Bool {
         get { home.model.showsBoxesIn3D }
         set { home.model.showsBoxesIn3D = newValue }
@@ -409,6 +409,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         var source = cell.artworkFrame(in: home.view)
         // SwiftUI measures from the top.
         source.origin.y = home.view.bounds.height - source.maxY
+        // The grid shows the cover alone; its case appears around it.
+        source = home.model.packaging(for: game, cover: cell.artwork).outerRect(aroundCover: source)
         home.model.open(game, tileID: "grid/\(game.id)", source: source, cover: cell.artwork)
     }
 
