@@ -77,11 +77,11 @@ enum ConsoleControllerCatalog {
     private static let joystickRest = ControllerViewAngle(yaw: 25, pitch: 35)
 
     /// A control made of the one node it is named after.
-    private static func control(_ id: String, _ label: String, _ angle: ControllerViewAngle? = nil) -> Control {
+    private static func control(_ id: String, _ label: LocalizedStringResource, _ angle: ControllerViewAngle? = nil) -> Control {
         Control(id: id, label: label, nodeNames: [id], viewAngle: angle)
     }
 
-    private static func stick(_ id: String, _ label: String, pressable: Bool = false) -> Control {
+    private static func stick(_ id: String, _ label: LocalizedStringResource, pressable: Bool = false) -> Control {
         Control(id: id, label: label, nodeNames: [id], kind: pressable ? .pressableStick : .stick)
     }
 
@@ -91,8 +91,8 @@ enum ConsoleControllerCatalog {
     ]
 
     /// Buttons called what is printed on them: "A" is node `button_a`.
-    private static func buttons(_ labels: String...) -> [Control] {
-        labels.map { control("button_" + $0.lowercased(), $0) }
+    private static func buttons(_ labels: LocalizedStringResource...) -> [Control] {
+        labels.map { control("button_" + $0.key.lowercased(), $0) }
     }
 
     private static let playStationButtons = buttons("Cross", "Circle", "Square", "Triangle") + [
@@ -107,7 +107,7 @@ enum ConsoleControllerCatalog {
     // MARK: Wheels
     // One model stands for every wheel: rim, buttons, pedals and shifter.
 
-    private static func wheel(_ displayName: String, _ controls: [Control]) -> ControllerModelDescriptor {
+    private static func wheel(_ displayName: LocalizedStringResource, _ controls: [Control]) -> ControllerModelDescriptor {
         ControllerModelDescriptor(
             displayName: displayName,
             resourceName: "pad_wheel",
@@ -116,7 +116,7 @@ enum ConsoleControllerCatalog {
     }
 
     /// A control under another name than its node's.
-    private static func control(_ id: String, _ label: String, node: String, _ angle: ControllerViewAngle? = nil) -> Control {
+    private static func control(_ id: String, _ label: LocalizedStringResource, node: String, _ angle: ControllerViewAngle? = nil) -> Control {
         Control(id: id, label: label, nodeNames: [node], viewAngle: angle)
     }
 
@@ -138,7 +138,7 @@ enum ConsoleControllerCatalog {
     ] + buttons("1", "2")
 
     /// Something done with the whole controller, shown at the given parts.
-    private static func motion(_ id: String, _ label: String, at nodes: [String], isDirectional: Bool = true) -> Control {
+    private static func motion(_ id: String, _ label: LocalizedStringResource, at nodes: [String], isDirectional: Bool = true) -> Control {
         Control(id: id, label: label, nodeNames: nodes, kind: isDirectional ? .stick : .button, isMotion: true)
     }
 
@@ -154,7 +154,7 @@ enum ConsoleControllerCatalog {
     ]
 
     /// A panel with what is played on its left and the usual six buttons.
-    private static func arcadePanel(_ displayName: String, _ resourceName: String, _ controls: [Control]) -> ControllerModelDescriptor {
+    private static func arcadePanel(_ displayName: LocalizedStringResource, _ resourceName: String, _ controls: [Control]) -> ControllerModelDescriptor {
         ControllerModelDescriptor(
             displayName: displayName,
             resourceName: resourceName,
@@ -164,7 +164,7 @@ enum ConsoleControllerCatalog {
     }
 
     /// Atari's two controllers with a knob share one housing.
-    private static func atariKnob(_ displayName: String, _ resourceName: String, _ controls: [Control]) -> ControllerModelDescriptor {
+    private static func atariKnob(_ displayName: LocalizedStringResource, _ resourceName: String, _ controls: [Control]) -> ControllerModelDescriptor {
         ControllerModelDescriptor(
             displayName: displayName, resourceName: resourceName, controls: controls,
             // From the player's side, where the knob hides nothing.
@@ -172,7 +172,7 @@ enum ConsoleControllerCatalog {
         )
     }
 
-    private static func knob(_ id: String, _ label: String, node: String) -> Control {
+    private static func knob(_ id: String, _ label: LocalizedStringResource, node: String) -> Control {
         Control(id: id, label: label, nodeNames: [node], kind: .turn)
     }
 
@@ -246,16 +246,19 @@ enum ConsoleControllerCatalog {
         )),
         Entry(consoleKeys: ["nes"], model: ControllerModelDescriptor(
             displayName: "NES Controller",
+            regionalNames: [.japan: "Famicom Controller", .southKorea: "Comboy Controller"],
             resourceName: "pad_nes",
             controls: dpad + buttons("Select", "Start", "B", "A")
         )),
         Entry(consoleKeys: ["snes"], model: ControllerModelDescriptor(
             displayName: "Super Nintendo Controller",
+            regionalNames: [.japan: "Super Famicom Controller", .southKorea: "Super Comboy Controller"],
             resourceName: "pad_snes",
             controls: dpad + buttons("B", "A", "Y", "X") + leftAndRightShoulders + buttons("Select", "Start")
         )),
         Entry(consoleKeys: ["n64"], model: ControllerModelDescriptor(
             displayName: "Nintendo 64 Controller",
+            regionalNames: [.southKorea: "Comboy 64 Controller"],
             resourceName: "pad_n64",
             controls: [
                 stick("stick", "Control Stick"),
@@ -317,6 +320,7 @@ enum ConsoleControllerCatalog {
         )),
         Entry(consoleKeys: ["gb"], model: ControllerModelDescriptor(
             displayName: "Game Boy",
+            regionalNames: [.southKorea: "Mini Comboy"],
             resourceName: "pad_gb",
             controls: dpad + buttons("A", "B", "Select", "Start")
         )),
@@ -342,18 +346,25 @@ enum ConsoleControllerCatalog {
         )),
         Entry(consoleKeys: ["sms"], model: ControllerModelDescriptor(
             displayName: "Master System Control Pad",
+            regionalNames: [.japan: "Mark III Control Pad", .southKorea: "Gam*Boy Control Pad"],
             resourceName: "pad_sms",
             controls: dpad + [
                 control("button_1", "1 / Start"),
             ] + buttons("2")
         )),
         Entry(consoleKeys: ["genesis"], model: ControllerModelDescriptor(
-            displayName: "Sega Genesis Three-Button Pad",
+            displayName: "Mega Drive Three-Button Pad",
+            regionalNames: [
+                .northAmerica: "Sega Genesis Three-Button Pad", .southKorea: "Super Gam*Boy Three-Button Pad",
+            ],
             resourceName: "pad_genesis",
             controls: dpad + buttons("A", "B", "C", "Start")
         )),
         Entry(consoleKeys: ["segacd", sixButtonGenesisKey], model: ControllerModelDescriptor(
-            displayName: "Sega Genesis Six-Button Pad",
+            displayName: "Mega Drive Six-Button Pad",
+            regionalNames: [
+                .northAmerica: "Sega Genesis Six-Button Pad", .southKorea: "Super Gam*Boy Six-Button Pad",
+            ],
             resourceName: "pad_segacd",
             controls: dpad + buttons("A", "B", "C", "X", "Y", "Z", "Start") + [
                 control("button_mode", "Mode", topEdge),
@@ -376,11 +387,13 @@ enum ConsoleControllerCatalog {
         )),
         Entry(consoleKeys: ["gamegear"], model: ControllerModelDescriptor(
             displayName: "Game Gear",
+            regionalNames: [.southKorea: "Handy Gam*Boy"],
             resourceName: "pad_gamegear",
             controls: dpad + buttons("1", "2", "Start")
         )),
         Entry(consoleKeys: ["pce", "pcenginecd"], model: ControllerModelDescriptor(
-            displayName: "TurboGrafx-16 TurboPad",
+            displayName: "PC Engine Pad",
+            regionalNames: [.northAmerica: "TurboGrafx-16 TurboPad"],
             resourceName: "pad_pce",
             controls: dpad + buttons("I", "II") + [
                 control("button_turbo_i", "Turbo I"),

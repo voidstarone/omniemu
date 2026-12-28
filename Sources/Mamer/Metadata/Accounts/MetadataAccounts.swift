@@ -37,10 +37,10 @@ final class MetadataAccountsImpl: MetadataAccounts {
     }
 
     func signIn(agentID: String, credentials: AgentCredentials) async -> AgentSignInResult {
-        guard let agent = agents[agentID] else { return .failed("Unknown source \(agentID).") }
+        guard let agent = agents[agentID] else { return .failed(String(localized: "Unknown source \(agentID).")) }
         let trimmed = credentials.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let missing = agent.account.fields.first(where: { trimmed[$0.id, default: ""].isEmpty }) {
-            return .rejected("Enter the \(missing.label).")
+            return .rejected(String(localized: "Enter the \(missing.label)."))
         }
         let result = await agent.verify(trimmed)
         guard result == .signedIn else { return result }

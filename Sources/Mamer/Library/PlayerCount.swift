@@ -20,11 +20,11 @@ enum PlayerCount: String, CaseIterable, Sendable {
 
     var label: String {
         switch self {
-        case .one: "1 Player"
-        case .two: "2 Players"
-        case .threeOrFour: "3–4 Players"
-        case .fiveOrMore: "5+ Players"
-        case .unknown: "Unknown"
+        case .one: String(localized: "1 Player")
+        case .two: String(localized: "2 Players")
+        case .threeOrFour: String(localized: "3–4 Players")
+        case .fiveOrMore: String(localized: "5+ Players")
+        case .unknown: String(localized: "Unknown")
         }
     }
 }

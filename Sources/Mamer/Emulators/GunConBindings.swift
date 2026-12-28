@@ -45,17 +45,17 @@ enum GunPadButton: CaseIterable, Sendable {
     /// What the button is on an RS3 Reaper.
     var label: String {
         switch self {
-        case .faceSouth: return "Trigger"
-        case .faceEast: return "Side Button"
-        case .faceWest: return "Magazine"
-        case .faceNorth: return "Front Barrel"
-        case .back: return "Rear Barrel"
-        case .start: return "Aux Key"
-        case .leftShoulder: return "D-pad Press"
-        case .dpadUp: return "D-pad Up"
-        case .dpadDown: return "D-pad Down"
-        case .dpadLeft: return "D-pad Left"
-        case .dpadRight: return "D-pad Right"
+        case .faceSouth: return String(localized: "Trigger")
+        case .faceEast: return String(localized: "Side button")
+        case .faceWest: return String(localized: "Magazine")
+        case .faceNorth: return String(localized: "Front Barrel")
+        case .back: return String(localized: "Rear Barrel")
+        case .start: return String(localized: "Aux Key")
+        case .leftShoulder: return String(localized: "D-pad press")
+        case .dpadUp: return String(localized: "D-pad up")
+        case .dpadDown: return String(localized: "D-pad down")
+        case .dpadLeft: return String(localized: "D-pad left")
+        case .dpadRight: return String(localized: "D-pad right")
         }
     }
 

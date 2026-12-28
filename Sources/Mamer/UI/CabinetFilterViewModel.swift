@@ -89,7 +89,7 @@ struct CabinetFilterViewModel {
     ) -> [[CabinetFilterChip]] {
         let categories = facets.filter { !$0.options.isEmpty }
         let categoryRow = [
-            CabinetFilterChip(title: "★ Favorites", isActive: state.favoritesOnly, action: .toggleFavorites),
+            CabinetFilterChip(title: String(localized: "★ Favorites"), isActive: state.favoritesOnly, action: .toggleFavorites),
         ] + categories.map { facet in
             CabinetFilterChip(
                 title: facet.title,

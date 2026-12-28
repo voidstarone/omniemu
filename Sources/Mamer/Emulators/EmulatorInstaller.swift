@@ -102,7 +102,7 @@ final class EmulatorInstallerImpl: EmulatorInstaller {
             onInstalled?()
         case .missing, .failed:
             failure = nil
-            show(step: "Starting…")
+            show(step: String(localized: "Starting…"))
             Task { await runSetup() }
         }
     }

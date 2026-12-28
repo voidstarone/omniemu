@@ -6,7 +6,7 @@ final class PlatformGamesView: NSView {
     let games: FolderListSection
     let artwork: FolderListSection
     let copyCheckbox = NSButton(
-        checkboxWithTitle: "Copy games on network drives to this Mac to play them", target: nil, action: nil
+        checkboxWithTitle: String(localized: "Copy games on network drives to this Mac to play them"), target: nil, action: nil
     )
     private let draft: PlatformsDraft
     private let onEdit: () -> Void
@@ -15,14 +15,14 @@ final class PlatformGamesView: NSView {
         self.draft = draft
         self.onEdit = onEdit
         games = FolderListSection(
-            title: "Game folders",
-            hint: "Double-click a path to edit it. Removing a folder leaves its files alone.",
+            title: String(localized: "Game folders"),
+            hint: String(localized: "Double-click a path to edit it. Removing a folder leaves its files alone."),
             height: 130,
             paths: { draft.gameDirectories },
             store: { draft.gameDirectories = $0; onEdit() }
         )
         artwork = FolderListSection(
-            title: "Artwork folders",
+            title: String(localized: "Artwork folders"),
             height: 80,
             paths: { draft.artworkDirectories },
             store: { draft.artworkDirectories = $0; onEdit() }
@@ -35,7 +35,7 @@ final class PlatformGamesView: NSView {
         let copying = PrefsLayout.column(spacing: 4)
         copying.addArrangedSubview(copyCheckbox)
         PrefsLayout.addFullWidth(PrefsLayout.hintLabel(
-            "Large games take a while to copy the first time. The copies are deleted when Mamer quits. Get Info changes this for a single game."
+            String(localized: "Large games take a while to copy the first time. The copies are deleted when Mamer quits. Get Info changes this for a single game.")
         ), to: copying)
         PrefsLayout.addFullWidth(copying, to: stack)
         PrefsLayout.addFullWidth(artwork, to: stack)

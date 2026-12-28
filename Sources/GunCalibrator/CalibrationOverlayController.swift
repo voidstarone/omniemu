@@ -169,7 +169,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         if let active {
             guard active.pid == pid else { return }
             abortActive(reason: "side button")
-            failure = "\(theme(for: pid).title): cancelled — nothing was saved."
+            failure = String(localized: "\(theme(for: pid).title): cancelled — nothing was saved.")
             updateState()
         } else if nextPID() == pid {
             skippedPIDs.insert(pid)
@@ -185,7 +185,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     private func start(pid: Int32, label: String) {
         let vendorID = monitor.vendorID(forPID: pid)
         guard let backend = registry.backend(vendorID: vendorID, productID: Int(pid)) else {
-            failure = "\(label): no on-gun calibration for this gun model."
+            failure = String(localized: "\(label): no on-gun calibration for this gun model.")
             NSLog("Mamer calibrator: %@ (%04x:%04x) has no on-gun calibration backend", label, vendorID, pid)
             updateState()
             return
@@ -196,7 +196,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             try session.begin()
         } catch {
             NSLog("Mamer calibrator: %@ cannot enter %@ calibration: %@", label, backend.name, "\(error)")
-            failure = "\(label): cannot talk to the gun (\(error))."
+            failure = String(localized: "\(label): cannot talk to the gun (\(String(describing: error))).")
             updateState()
             return
         }
@@ -214,7 +214,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         } catch {
             NSLog("Mamer calibrator: %@ shot not delivered: %@", run.label, "\(error)")
             abortActive(reason: "send failed")
-            failure = "\(run.label): the gun stopped answering (\(error)). Nothing was saved."
+            failure = String(localized: "\(run.label): the gun stopped answering (\(String(describing: error))). Nothing was saved.")
             updateState()
             return
         }
@@ -241,7 +241,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             } catch {
                 saved = false
                 NSLog("Mamer calibrator: %@ save failed: %@", run.label, "\(error)")
-                self.failure = "\(run.label): saving failed (\(error)). Nothing was saved — shoot the bullseye to try again."
+                self.failure = String(localized: "\(run.label): saving failed (\(String(describing: error))). Nothing was saved — shoot the bullseye to try again.")
             }
             try? await Task.sleep(nanoseconds: UInt64(timing.savingDisplay * 1_000_000_000))
             self.saving = false
@@ -260,7 +260,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled, let self, self.active?.pid == run.pid, !self.saving else { return }
             self.abortActive(reason: "timeout")
-            self.failure = "\(run.label): timed out — nothing was saved. Shoot the bullseye to start again."
+            self.failure = String(localized: "\(run.label): timed out — nothing was saved. Shoot the bullseye to start again.")
             self.updateState()
         }
     }
@@ -321,7 +321,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             let theme = theme(for: active.pid)
             state.theme = theme
             state.banner = theme.title
-            state.lines = [CalibrationLine("Saving calibration on the gun…", color: theme.color, large: true)]
+            state.lines = [CalibrationLine(String(localized: "Saving calibration on the gun…"), color: theme.color, large: true)]
         } else if let active, let target = active.session.currentTarget {
             let theme = theme(for: active.pid)
             let session = active.session
@@ -329,46 +329,46 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             state.banner = theme.title
             state.bullseye = (target.x, target.y)
             state.lines = [
-                CalibrationLine("Bullseye \(session.shotsRecorded + 1) of \(session.targets.count): \(target.name)", color: theme.color, large: true),
-                CalibrationLine("Aim at the bullseye, pull the trigger and hold still for a moment."),
+                CalibrationLine(String(localized: "Bullseye \(session.shotsRecorded + 1) of \(session.targets.count): \(target.name)"), color: theme.color, large: true),
+                CalibrationLine(String(localized: "Aim at the bullseye, pull the trigger and hold still for a moment.")),
             ]
         } else if let next = nextPID() {
             let theme = theme(for: next)
             let target = registry.backend(vendorID: monitor.vendorID(forPID: next), productID: Int(next))?.targets.first
-                ?? OnGunCalibrationTarget(name: "centre", x: 0.5, y: 0.5)
+                ?? OnGunCalibrationTarget(name: String(localized: "centre"), x: 0.5, y: 0.5)
             state.theme = theme
             state.banner = theme.title
             state.bullseye = (target.x, target.y)
             state.lines = [
-                CalibrationLine("\(theme.title): shoot the bullseye to start", color: theme.color, large: true),
-                CalibrationLine("\(theme.title): side button skips your turn", color: theme.color),
-                CalibrationLine("Saving replaces the calibration stored on the gun."),
-                CalibrationLine("The crosshairs show where each gun aims now; after a good calibration they sit under the barrel."),
+                CalibrationLine(String(localized: "\(theme.title): shoot the bullseye to start"), color: theme.color, large: true),
+                CalibrationLine(String(localized: "\(theme.title): side button skips your turn"), color: theme.color),
+                CalibrationLine(String(localized: "Saving replaces the calibration stored on the gun.")),
+                CalibrationLine(String(localized: "The crosshairs show where each gun aims now; after a good calibration they sit under the barrel.")),
             ]
         } else if !seenPIDs.isEmpty {
-            state.banner = "ALL DONE"
+            state.banner = String(localized: "ALL DONE")
             state.lines = [
-                CalibrationLine("Done. Check the crosshairs, then press Esc or a side button.", large: true),
+                CalibrationLine(String(localized: "Done. Check the crosshairs, then press Esc or a side button."), large: true),
             ]
         } else {
-            state.lines = [CalibrationLine("Waiting for a gun…", large: true)]
+            state.lines = [CalibrationLine(String(localized: "Waiting for a gun…"), large: true)]
         }
         // Per-gun status, coloured by player.
         for pid in seenPIDs.sorted(by: { (theme(for: $0).player ?? 99, $0) < (theme(for: $1).player ?? 99, $1) }) {
             let theme = theme(for: pid)
-            let status = round.isCompleted(pid) ? "calibrated"
-                : skippedPIDs.contains(pid) ? "skipped"
-                : active?.pid == pid ? "calibrating"
-                : isSupported(pid) ? "waiting" : "not supported (other gun models need their own calibration)"
+            let status = round.isCompleted(pid) ? String(localized: "calibrated")
+                : skippedPIDs.contains(pid) ? String(localized: "skipped")
+                : active?.pid == pid ? String(localized: "calibrating")
+                : isSupported(pid) ? String(localized: "waiting") : String(localized: "not supported (other gun models need their own calibration)")
             state.lines.append(CalibrationLine("\(theme.title): \(status)", color: theme.color))
         }
-        state.lines.append(CalibrationLine("Stand at your normal play distance (max 3.5 m). Esc closes without saving."))
+        state.lines.append(CalibrationLine(String(localized: "Stand at your normal play distance (max 3.5 m). Esc closes without saving.")))
         if let failure {
             state.lines.append(CalibrationLine(failure, color: .systemOrange))
         }
         if let outOfTurnLabel, let turn = active?.pid ?? nextPID() {
             let current = theme(for: turn)
-            state.hint = CalibrationLine("\(outOfTurnLabel.uppercased()): wait — it is \(current.title)'s turn", color: current.color, large: true)
+            state.hint = CalibrationLine(String(localized: "\(outOfTurnLabel.uppercased()): wait — it is \(current.title)'s turn"), color: current.color, large: true)
         }
         view.state = state
         view.crosshairs = active == nil ? crosshairList() : []
@@ -639,18 +639,18 @@ final class GunTriggerMonitor {
     }
 
     func label(forPID pid: Int32) -> String {
-        labels[pid] ?? "Gun \(pid)"
+        labels[pid] ?? String(localized: "Gun \(String(pid))")
     }
 
     private static func label(forName name: String, pid: Int32) -> String {
         if let player = GunModel.productPlayer(pid: pid) {
-            return "Player \(player)"
+            return String(localized: "Player \(player)")
         }
         // "3A-3H Retro Shooter 1" -> "Gun 1"; fall back to the PID.
         if let suffix = name.split(separator: " ").last, suffix.allSatisfy(\.isNumber) {
-            return "Gun \(suffix)"
+            return String(localized: "Gun \(String(suffix))")
         }
-        return "Gun \(pid)"
+        return String(localized: "Gun \(String(pid))")
     }
 }
 

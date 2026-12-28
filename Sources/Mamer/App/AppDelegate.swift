@@ -39,8 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSLog("Mamer: files a game wrote are in %@", folder.path)
         guard let window = services?.mainWindowController.window, window.isVisible else { return }
         let alert = NSAlert()
-        alert.messageText = "Files a game saved could not go back to its drive"
-        alert.informativeText = "They are kept in \(folder.path)."
+        alert.messageText = String(localized: "Files a game saved could not go back to its drive")
+        alert.informativeText = String(localized: "They are kept in \(folder.path).")
         alert.beginSheetModal(for: window)
     }
 

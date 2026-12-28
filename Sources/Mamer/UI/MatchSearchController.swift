@@ -20,8 +20,8 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
     private let links: LinkOpening
     private let table = NSTableView()
     private let statusLabel = NSTextField(labelWithString: "")
-    private let useButton = NSButton(title: "Use Match", target: nil, action: nil)
-    private let viewOnlineButton = NSButton(title: "View Online", target: nil, action: nil)
+    private let useButton = NSButton(title: String(localized: "Use Match"), target: nil, action: nil)
+    private let viewOnlineButton = NSButton(title: String(localized: "View Online"), target: nil, action: nil)
 
     private enum Column {
         static let title = NSUserInterfaceItemIdentifier("match.title")
@@ -46,18 +46,18 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
     }
 
     override func loadView() {
-        let heading = NSTextField(labelWithString: "Find a match for \(gameTitle)")
+        let heading = NSTextField(labelWithString: String(localized: "Find a match for \(gameTitle)"))
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
         heading.lineBreakMode = .byTruncatingTail
 
         searchField.stringValue = initialQuery
-        searchField.placeholderString = "Game name"
+        searchField.placeholderString = String(localized: "Game name")
         searchField.sendsWholeSearchString = true
         searchField.target = self
         searchField.action = #selector(runSearch)
 
         for (identifier, title, width) in [
-            (Column.title, "Name", 330.0), (Column.detail, "Details", 170.0), (Column.source, "Source", 150.0),
+            (Column.title, String(localized: "Name"), 330.0), (Column.detail, String(localized: "Details"), 170.0), (Column.source, String(localized: "Source"), 150.0),
         ] {
             let column = NSTableColumn(identifier: identifier)
             column.title = title
@@ -80,7 +80,7 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
         statusLabel.lineBreakMode = .byTruncatingTail
         statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel(_:)))
+        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancel(_:)))
         cancel.keyEquivalent = "\u{1b}"
         useButton.target = self
         useButton.action = #selector(useSelected)
@@ -136,10 +136,10 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
         updateSelectionState()
         let query = searchField.stringValue.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else {
-            statusLabel.stringValue = "Type a name to search the sources."
+            statusLabel.stringValue = String(localized: "Type a name to search the sources.")
             return
         }
-        statusLabel.stringValue = "Searching…"
+        statusLabel.stringValue = String(localized: "Searching…")
         let batches = search(query)
         running = Task { [weak self] in
             for await batch in batches {
@@ -159,13 +159,13 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
         case .failed(let message):
             failures.append("\(batch.sourceName): \(message)")
         }
-        statusLabel.stringValue = "Searching… \(results.count) found"
+        statusLabel.stringValue = String(localized: "Searching… \(results.count) found")
     }
 
     private func searchFinished() {
         let found = results.isEmpty
-            ? "No source knows that name. Try fewer words."
-            : "\(results.count) found. Double-click one to use it."
+            ? String(localized: "No source knows that name. Try fewer words.")
+            : String(localized: "\(results.count) found. Double-click one to use it.")
         statusLabel.stringValue = ([found] + failures).joined(separator: "  ")
         statusLabel.toolTip = failures.isEmpty ? nil : failures.joined(separator: "\n")
     }

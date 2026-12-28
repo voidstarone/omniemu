@@ -26,6 +26,7 @@ final class ControllerStageView: NSView {
     private let accessibility: AccessibilityReading
     /// Holds the 3D models.
     private let resources: Bundle
+    private let region: ConsoleNameRegion
     private let slider = NSView()
     private let ring = HighlightRingView()
     private var model: ControllerModelView?
@@ -36,9 +37,10 @@ final class ControllerStageView: NSView {
         static let key = "slide"
     }
 
-    init(accessibility: AccessibilityReading, resources: Bundle) {
+    init(accessibility: AccessibilityReading, resources: Bundle, region: ConsoleNameRegion) {
         self.accessibility = accessibility
         self.resources = resources
+        self.region = region
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
@@ -100,7 +102,7 @@ final class ControllerStageView: NSView {
 
     private func install(_ descriptor: ControllerModelDescriptor) {
         model?.removeFromSuperview()
-        let model = ControllerModelView(descriptor: descriptor, bundle: resources)
+        let model = ControllerModelView(descriptor: descriptor, bundle: resources, region: region)
         model.highlightsSelection = false
         model.animatesTurns = !accessibility.reducesMotion
         model.pressedControlIDs = pressedControlIDs

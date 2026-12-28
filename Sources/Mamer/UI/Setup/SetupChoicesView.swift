@@ -134,11 +134,11 @@ extension SetupChoicesView: NSTableViewDataSource, NSTableViewDelegate {
         case .systems:
             return Self.label(choice.systems, font: .systemFont(ofSize: 11), color: color)
         case .status where choice.canLocate:
-            let button = NSButton(title: "Locate…", target: self, action: #selector(locateClicked(_:)))
+            let button = NSButton(title: String(localized: "Locate…"), target: self, action: #selector(locateClicked(_:)))
             button.bezelStyle = .rounded
             button.controlSize = .small
             button.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
-            button.setAccessibilityLabel("Locate \(choice.name)")
+            button.setAccessibilityLabel(String(localized: "Locate \(choice.name)"))
             return button
         case .status:
             return Self.label(choice.status, font: .systemFont(ofSize: 11), color: .secondaryLabelColor)

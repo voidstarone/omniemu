@@ -152,11 +152,11 @@ extension JoystickInput {
     /// What to call it on a device whose own names are not known.
     var label: String {
         switch self {
-        case .button(let number): return "Button \(number + 1)"
-        case .hat(let number, let direction): return "Hat \(number + 1) \(direction.rawValue)"
-        case .axis(let number, .negativeHalf): return "Axis \(number + 1) −"
-        case .axis(let number, .positiveHalf): return "Axis \(number + 1) +"
-        case .axis(let number, .full), .axis(let number, .fullInverted): return "Axis \(number + 1)"
+        case .button(let number): return String(localized: "Button \(number + 1)")
+        case .hat(let number, let direction): return direction.label(of: String(localized: "Hat \(number + 1)"))
+        case .axis(let number, .negativeHalf): return String(localized: "Axis \(number + 1) −")
+        case .axis(let number, .positiveHalf): return String(localized: "Axis \(number + 1) +")
+        case .axis(let number, .full), .axis(let number, .fullInverted): return String(localized: "Axis \(number + 1)")
         }
     }
 }

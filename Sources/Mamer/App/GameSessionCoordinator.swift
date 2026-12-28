@@ -95,7 +95,7 @@ final class GameSessionCoordinator {
             copySheet?.show(progress)
         case .cabinet:
             // Launching another game or leaving the cabinet gives it up.
-            cabinetController.flashMarquee("Copying: \(Int(progress.fraction * 100))%")
+            cabinetController.flashMarquee(String(localized: "Copying: \(Int(progress.fraction * 100))%"))
         }
     }
 
@@ -119,7 +119,7 @@ final class GameSessionCoordinator {
         switch context {
         case .desktop:
             mainWindowController.window?.makeKeyAndOrderFront(nil)
-            if let notice { showAlert(notice, details: "Launching it again starts it from the beginning.") }
+            if let notice { showAlert(notice, details: String(localized: "Launching it again starts it from the beginning.")) }
         case .cabinet:
             // Game over: take the pad back for cabinet navigation.
             cabinetController.restoreAfterGame()

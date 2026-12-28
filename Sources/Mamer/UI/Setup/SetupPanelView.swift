@@ -14,7 +14,7 @@ final class SetupPanelView: NSView {
     let nextButton: SetupButton
 
     /// - Parameter hasBack: False on the first screen.
-    init(title: String, content: NSView, next: String = "Next", tint: SetupButton.Tint = .blue, hasBack: Bool = true) {
+    init(title: String, content: NSView, next: String = String(localized: "Next"), tint: SetupButton.Tint = .blue, hasBack: Bool = true) {
         nextButton = SetupButton(title: next, tint: tint)
         super.init(frame: .zero)
         build(title: title, content: content, hasBack: hasBack)
@@ -37,7 +37,7 @@ final class SetupPanelView: NSView {
         let inset = Self.box(fill: NSColor(white: 0, alpha: 0.35), radius: 5)
         let heading = NSTextField(labelWithString: title)
         heading.font = .boldSystemFont(ofSize: 14)
-        let backButton = SetupButton(title: "Back", tint: .gray)
+        let backButton = SetupButton(title: String(localized: "Back"), tint: .gray)
         backButton.isHidden = !hasBack
         backButton.target = self
         backButton.action = #selector(backClicked)

@@ -63,6 +63,8 @@ final class ControlsPaneController: NSViewController {
 
     private let subjects: [Subject]
     private let store: PadLayoutStore
+    /// Whose names the controllers go by.
+    private let region: ConsoleNameRegion
     private let monitor: PadPressMonitor
     private let gunMonitor: GunPressMonitor
     private let mouse: MouseCapture
@@ -109,11 +111,13 @@ final class ControlsPaneController: NSViewController {
     init(
         subjects: [Subject],
         store: PadLayoutStore,
-        services: ControlsPaneServices
+        services: ControlsPaneServices,
+        region: ConsoleNameRegion = ConsoleNames.standard.region
     ) {
         precondition(!subjects.isEmpty)
         self.subjects = subjects
         self.store = store
+        self.region = region
         monitor = services.makePadMonitor()
         gunMonitor = services.makeGunMonitor()
         mouse = services.makeMouseCapture()
@@ -122,7 +126,7 @@ final class ControlsPaneController: NSViewController {
         links = services.links
         notifications = services.notifications
         defaults = services.defaults
-        stage = ControllerStageView(accessibility: services.accessibility, resources: services.resources)
+        stage = ControllerStageView(accessibility: services.accessibility, resources: services.resources, region: region)
         let last = defaults.string(forKey: DefaultsKey.console)
         subject = subjects.first { $0.scope.consoleKey == last } ?? subjects[0]
         super.init(nibName: nil, bundle: nil)
@@ -196,15 +200,15 @@ final class ControlsPaneController: NSViewController {
     // MARK: - View
 
     override func loadView() {
-        configure(subjectPopup, "System", #selector(subjectChosen(_:)))
-        configure(playerPopup, "Player", #selector(playerChosen(_:)))
-        configure(controllerPopup, "Console controller this player has", #selector(controllerChosen(_:)))
-        configure(multitapPopup, "Whether the console has a multitap", #selector(multitapChosen(_:)))
+        configure(subjectPopup, String(localized: "System"), #selector(subjectChosen(_:)))
+        configure(playerPopup, String(localized: "Player"), #selector(playerChosen(_:)))
+        configure(controllerPopup, String(localized: "Console controller this player has"), #selector(controllerChosen(_:)))
+        configure(multitapPopup, String(localized: "Whether the console has a multitap"), #selector(multitapChosen(_:)))
         multitapPopup.toolTip = """
         Players 3 and up need a multitap. It is plugged in only while one of them has a connected pad. Turn it off \
         for a game that stops answering its controllers.
         """
-        configure(padPopup, "Pad this player uses", #selector(padChosen(_:)))
+        configure(padPopup, String(localized: "Pad this player uses"), #selector(padChosen(_:)))
         Self.fill(subjectPopup, with: subjects.map(\.title))
         subjectPopup.selectItem(at: subjects.firstIndex { $0.scope == subject.scope } ?? 0)
 
@@ -262,7 +266,7 @@ final class ControlsPaneController: NSViewController {
     }
 
     private func makeSidebar() -> NSView {
-        let heading = NSTextField(labelWithString: "Gameplay Buttons")
+        let heading = NSTextField(labelWithString: String(localized: "Gameplay Buttons"))
         heading.font = .systemFont(ofSize: 11, weight: .semibold)
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
@@ -276,7 +280,7 @@ final class ControlsPaneController: NSViewController {
         scroll.autohidesScrollers = true
         scroll.documentView = list
         list.autoresizingMask = [.width]
-        let inputLabel = NSTextField(labelWithString: "Input:")
+        let inputLabel = NSTextField(labelWithString: String(localized: "Input:"))
         inputLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         inputLabel.setContentHuggingPriority(.required, for: .horizontal)
         let input = NSStackView(views: [inputLabel, padPopup])
@@ -464,7 +468,7 @@ final class ControlsPaneController: NSViewController {
     // MARK: - Showing
 
     private func reloadSubject() {
-        Self.fill(playerPopup, with: (1...subject.playerCount).map { "Player \($0)" })
+        Self.fill(playerPopup, with: (1...subject.playerCount).map { String(localized: "Player \($0)") })
         reloadPlayer()
     }
 
@@ -472,7 +476,7 @@ final class ControlsPaneController: NSViewController {
         playerPopup.selectItem(at: player - 1)
         controllerPopup.isHidden = controllerChoices.count < 2
         Self.fill(controllerPopup, with: controllerChoices.map {
-            ConsoleControllerCatalog.controller(forConsoleKey: $0)?.displayName ?? $0
+            ConsoleControllerCatalog.controller(forConsoleKey: $0)?.displayName(in: region) ?? $0
         })
         controllerPopup.selectItem(at: controllerChoices.firstIndex(of: controllerKey) ?? 0)
         updateControllerPopupState()
@@ -494,8 +498,8 @@ final class ControlsPaneController: NSViewController {
     private func reloadMultitapPopup() {
         multitapPopup.isHidden = subject.multitap == nil || player < 3 || gunKey != nil
         guard let policy = subject.multitap else { return }
-        let titles: [MultitapChoice: String] = [.automatic: "Automatic", .on: "On", .off: "Off"]
-        Self.fill(multitapPopup, with: policy.choices.map { "Multitap: \(titles[$0] ?? "")" })
+        let titles: [MultitapChoice: String] = [.automatic: String(localized: "Automatic"), .on: String(localized: "On"), .off: String(localized: "Off")]
+        Self.fill(multitapPopup, with: policy.choices.map { String(localized: "Multitap: \(titles[$0] ?? "")") })
         let choice = store.multitap(for: subject.scope) ?? policy.defaultChoice
         multitapPopup.selectItem(at: policy.choices.firstIndex(of: choice) ?? 0)
     }
@@ -534,15 +538,17 @@ final class ControlsPaneController: NSViewController {
         padPopup.isEnabled = gunKey == nil
         guard gunKey == nil else {
             let isConnected = gunMonitor.connectedSlots.contains(player)
-            return Self.fill(padPopup, with: ["Gun \(player)\(isConnected ? "" : " (not found)")"])
+            return Self.fill(padPopup, with: [
+                isConnected ? String(localized: "Gun \(player)") : String(localized: "Gun \(player) (not found)"),
+            ])
         }
         let choices = padChoices
-        Self.fill(padPopup, with: ["Emulator's own settings"] + choices.map { choice in
-            connected.contains { $0.isSamePad(as: choice) } || choice == subject.realControllers[controllerKey]?.reference ? choice.name : "\(choice.name) (not connected)"
+        Self.fill(padPopup, with: [String(localized: "Emulator's own settings")] + choices.map { choice in
+            connected.contains { $0.isSamePad(as: choice) } || choice == subject.realControllers[controllerKey]?.reference ? choice.title : String(localized: "\(choice.title) (not connected)")
         })
         padPopup.menu?.insertItem(.separator(), at: 1)
         if choices.isEmpty {
-            let none = NSMenuItem(title: "No available controllers", action: nil, keyEquivalent: "")
+            let none = NSMenuItem(title: String(localized: "No available controllers"), action: nil, keyEquivalent: "")
             none.isEnabled = false
             padPopup.menu?.addItem(none)
             padPopup.autoenablesItems = false
@@ -574,13 +580,13 @@ final class ControlsPaneController: NSViewController {
     private func updateMouseButton() {
         mouseButton.isHidden = pad?.isMouse != true
         mouseButton.isEnabled = takesLayout && selectedInput != nil
-        mouseButton.title = !takesLayout ? "Set by the emulator"
-            : selectedInput == nil ? "Choose an input to set" : "Click, then move or press"
+        mouseButton.title = !takesLayout ? String(localized: "Set by the emulator")
+            : selectedInput == nil ? String(localized: "Choose an input to set") : String(localized: "Click, then move or press")
     }
 
     @objc private func captureMouse(_ sender: NSButton) {
         guard selectedInput != nil else { return }
-        mouseButton.title = "Move or press the mouse…"
+        mouseButton.title = String(localized: "Move or press the mouse…")
         mouse.start(in: view.window)
     }
 
@@ -732,7 +738,7 @@ final class ControlsPaneController: NSViewController {
         let alert = NSAlert()
         alert.messageText = help.title
         alert.informativeText = help.steps
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: String(localized: "OK"))
         alert.addButton(withTitle: help.linkTitle)
         alert.beginSheetModal(for: window) { [links] response in
             if response == .alertSecondButtonReturn { links.open(help.link) }
@@ -750,13 +756,13 @@ final class ControlsPaneController: NSViewController {
             item.representedObject = input
             menu.addItem(item)
         }
-        add("Add Another Button", #selector(addAnother(_:)))
-        add("Clear", #selector(clearFromMenu(_:)))
+        add(String(localized: "Add Another Button"), #selector(addAnother(_:)))
+        add(String(localized: "Clear"), #selector(clearFromMenu(_:)))
         menu.addItem(.separator())
         if case .game = subject.scope {
-            add("Use System Layout", #selector(restoreFromMenu(_:)))
+            add(String(localized: "Use System Layout"), #selector(restoreFromMenu(_:)))
         } else {
-            add("Restore All Defaults", #selector(restoreFromMenu(_:)))
+            add(String(localized: "Restore All Defaults"), #selector(restoreFromMenu(_:)))
         }
         return menu
     }

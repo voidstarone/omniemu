@@ -23,7 +23,7 @@ final class CabinetSearchView: NSView {
     private let separator = NSBox()
     private let scrollView = NSScrollView()
     private let table = NSTableView()
-    private let emptyLabel = NSTextField(labelWithString: "No Results")
+    private let emptyLabel = NSTextField(labelWithString: String(localized: "No Results"))
     private var resultsHeight: NSLayoutConstraint!
     private var results: [GameDefinition] = []
 
@@ -79,13 +79,13 @@ final class CabinetSearchView: NSView {
         panel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(panel)
 
-        let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: "Search") ?? NSImage())
+        let icon = NSImageView(image: NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: String(localized: "Search")) ?? NSImage())
         icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 24, weight: .regular)
         icon.contentTintColor = .secondaryLabelColor
         icon.translatesAutoresizingMaskIntoConstraints = false
         panel.addSubview(icon)
 
-        field.placeholderString = "Search Games"
+        field.placeholderString = String(localized: "Search Games")
         field.font = .systemFont(ofSize: 28, weight: .light)
         field.isBordered = false
         field.drawsBackground = false

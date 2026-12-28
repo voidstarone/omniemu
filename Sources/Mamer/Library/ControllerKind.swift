@@ -10,16 +10,16 @@ enum ControllerKind: String, Codable, CaseIterable, Sendable {
 
     var label: String {
         switch self {
-        case .lightGun: return "Light Gun"
-        case .fightPad: return "Fight Stick"
-        case .gamepad: return "Gamepad"
-        case .joystick: return "Joystick"
-        case .wheel: return "Wheel"
-        case .flightStick: return "Flight Stick"
-        case .trackball: return "Trackball"
-        case .buttons: return "Buttons"
-        case .keypad: return "Keypad"
-        case .mahjong: return "Mahjong"
+        case .lightGun: return String(localized: "Light Gun")
+        case .fightPad: return String(localized: "Fight Stick")
+        case .gamepad: return String(localized: "Gamepad")
+        case .joystick: return String(localized: "Joystick")
+        case .wheel: return String(localized: "Wheel")
+        case .flightStick: return String(localized: "Flight Stick")
+        case .trackball: return String(localized: "Trackball")
+        case .buttons: return String(localized: "Buttons")
+        case .keypad: return String(localized: "Keypad")
+        case .mahjong: return String(localized: "Mahjong")
         }
     }
 

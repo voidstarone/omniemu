@@ -15,7 +15,7 @@ enum CredentialStoreError: LocalizedError, Equatable {
         switch self {
         case .keychain(let status):
             let message = SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)"
-            return "The keychain refused to save the sign-in: \(message)"
+            return String(localized: "The keychain refused to save the sign-in: \(message)")
         }
     }
 }

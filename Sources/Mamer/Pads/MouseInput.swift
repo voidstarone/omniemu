@@ -47,11 +47,11 @@ extension MouseInput: RawRepresentable, Codable {
 extension MouseInput {
     var label: String {
         switch self {
-        case .motion(let axis, let half): return "Mouse \(Self.direction(axis, half).rawValue)"
-        case .button(0): return "Left button"
-        case .button(1): return "Right button"
-        case .button(2): return "Middle button"
-        case .button(let number): return "Mouse button \(number + 1)"
+        case .motion(let axis, let half): return Self.direction(axis, half).label(of: String(localized: "Mouse"))
+        case .button(0): return String(localized: "Left button")
+        case .button(1): return String(localized: "Right button")
+        case .button(2): return String(localized: "Middle button")
+        case .button(let number): return String(localized: "Mouse button \(number + 1)")
         }
     }
 

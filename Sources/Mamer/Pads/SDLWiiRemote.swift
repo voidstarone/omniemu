@@ -55,13 +55,13 @@ enum SDLWiiRemote {
     /// Controller where SDL gives its button the same number.
     private static let names: [PadControl: String] = [
         .south: "B", .east: "A", .west: "1 / Y", .north: "2 / X", .select: "−", .start: "+",
-        .leftStickPress: "Left Stick press", .rightStickPress: "Right Stick press",
+        .leftStickPress: String(localized: "Left Stick press"), .rightStickPress: String(localized: "Right Stick press"),
         .leftShoulder: "C / L", .rightShoulder: "R", .leftTrigger: "Z / ZL", .rightTrigger: "ZR",
-        .dpadUp: "D-pad up", .dpadDown: "D-pad down", .dpadLeft: "D-pad left", .dpadRight: "D-pad right",
-        .leftStickUp: "Stick up", .leftStickDown: "Stick down",
-        .leftStickLeft: "Stick left", .leftStickRight: "Stick right",
-        .rightStickUp: "Right Stick up", .rightStickDown: "Right Stick down",
-        .rightStickLeft: "Right Stick left", .rightStickRight: "Right Stick right",
+        .dpadUp: String(localized: "D-pad up"), .dpadDown: String(localized: "D-pad down"), .dpadLeft: String(localized: "D-pad left"), .dpadRight: String(localized: "D-pad right"),
+        .leftStickUp: String(localized: "Stick up"), .leftStickDown: String(localized: "Stick down"),
+        .leftStickLeft: String(localized: "Stick left"), .leftStickRight: String(localized: "Stick right"),
+        .rightStickUp: String(localized: "Right Stick up"), .rightStickDown: String(localized: "Right Stick down"),
+        .rightStickLeft: String(localized: "Right Stick left"), .rightStickRight: String(localized: "Right Stick right"),
     ]
 
     private static let numbered = Dictionary(uniqueKeysWithValues: controls.map { ($1, $0) })

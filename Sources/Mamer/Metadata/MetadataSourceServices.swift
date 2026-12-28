@@ -46,7 +46,7 @@ struct NoIGDBClient: IGDBQuerying {
     var isAvailable: Bool { false }
 
     func game(titles: [String], platformID: Int) async -> AgentLookup<GameMetadata> {
-        .failed("no Mamer service configured for IGDB")
+        .failed(String(localized: "no Mamer service configured for IGDB"))
     }
 }
 

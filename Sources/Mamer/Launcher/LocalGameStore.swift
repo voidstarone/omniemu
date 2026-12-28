@@ -32,10 +32,9 @@ enum LocalGameError: LocalizedError, Equatable {
         switch self {
         case .noRoom(let title, let needed, let free):
             func text(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
-            return "\(title) does not fit on this Mac: the copy needs \(text(needed)) and \(text(max(free, 0))) can be used. "
-                + "Free some space, or turn off copying for this game in Get Info."
+            return String(localized: "\(title) does not fit on this Mac: the copy needs \(text(needed)) and \(text(max(free, 0))) can be used. Free some space, or turn off copying for this game in Get Info.")
         case .failed(let title, let reason):
-            return "\(title) could not be copied to this Mac: \(reason)"
+            return String(localized: "\(title) could not be copied to this Mac: \(reason)")
         }
     }
 }
@@ -113,7 +112,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
             }
             await remove(source.path)
             guard entries[source.path] == nil else {
-                throw LocalGameError.failed(title: game.displayTitle, reason: "an older copy holds files that could not be saved.")
+                throw LocalGameError.failed(title: game.displayTitle, reason: String(localized: "an older copy holds files that could not be saved."))
             }
             try await makeRoom(for: set, title: game.displayTitle)
             let directory = session.appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -12,7 +12,7 @@ import Foundation
 /// so the artwork is pinned to that agent; the title-keyed info sources
 /// (IGDB, LaunchBox) read the same name.
 struct DOSDatMatchSource: MatchSearchSource {
-    let displayName = "DOS game catalogs"
+    let displayName = String(localized: "DOS game catalogs")
     let catalogs: DOSGameCatalogProviding
     let evidenceReader: DOSGameEvidenceReading
     /// The artwork agent a chosen name pins the game to.
@@ -28,7 +28,7 @@ struct DOSDatMatchSource: MatchSearchSource {
     func search(_ text: String, for game: GameDefinition) async -> MatchSearchOutcome {
         let catalog = await catalogs.catalog()
         guard !catalog.isEmpty else {
-            return .failed("The DOS game catalogs could not be downloaded.")
+            return .failed(String(localized: "The DOS game catalogs could not be downloaded."))
         }
         let suggested = await fileCandidates(for: game, catalog: catalog)
         let found = TitleSearch.rank(Self.titles(in: catalog), query: text, titles: { $0.titles })
@@ -59,7 +59,7 @@ struct DOSDatMatchSource: MatchSearchSource {
                 .prefix(Self.fileCandidateLimit)
                 .map { identity in
                     let facts = [identity.year, identity.publisher].compactMap { $0 }.joined(separator: " · ")
-                    let detail = ["Matches this game's files", facts.isEmpty ? nil : facts].compactMap { $0 }.joined(separator: " · ")
+                    let detail = [String(localized: "Matches this game's files"), facts.isEmpty ? nil : facts].compactMap { $0 }.joined(separator: " · ")
                     return TitleEntry(
                         title: identity.title,
                         titles: [identity.title],

@@ -16,13 +16,21 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
     weak var delegate: MetadataSourcesTabViewDelegate?
 
     private let descriptors: [AgentDescriptor]
+    /// What the consoles are called.
+    var consoleNames: ConsoleNames {
+        didSet {
+            guard consoleNames != oldValue else { return }
+            list = MetadataSourceList(descriptors: namedDescriptors, settings: list.settings)
+            reload()
+        }
+    }
     private let accounts: MetadataAccounts
     private let accountView: MetadataAccountView
     private var list: MetadataSourceList
     private let table = NSTableView()
     private let moveUpButton = NSButton()
     private let moveDownButton = NSButton()
-    private let platformsLabel = PrefsLayout.sectionLabel("Platforms")
+    private let platformsLabel = PrefsLayout.sectionLabel(String(localized: "Platforms"))
     private let platformsGrid = NSStackView()
     /// Console key per platform checkbox of the selected source.
     private var platformKeys: [NSButton: String] = [:]
@@ -37,7 +45,10 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
 
     private static let platformColumns = 4
 
-    init(descriptors: [AgentDescriptor], accounts: MetadataAccounts, links: LinkOpening) {
+    init(
+        descriptors: [AgentDescriptor], accounts: MetadataAccounts, links: LinkOpening, consoleNames: ConsoleNames = .standard
+    ) {
+        self.consoleNames = consoleNames
         self.descriptors = descriptors
         self.accounts = accounts
         accountView = MetadataAccountView(accounts: accounts, links: links)
@@ -46,13 +57,13 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         autoresizingMask = [.width, .height]
         buildTable()
 
-        PrefsLayout.configureButton(moveUpButton, title: "Move Up", target: self, action: #selector(raisePriority(_:)))
-        PrefsLayout.configureButton(moveDownButton, title: "Move Down", target: self, action: #selector(lowerPriority(_:)))
+        PrefsLayout.configureButton(moveUpButton, title: String(localized: "Move Up"), target: self, action: #selector(raisePriority(_:)))
+        PrefsLayout.configureButton(moveDownButton, title: String(localized: "Move Down"), target: self, action: #selector(lowerPriority(_:)))
         let buttons = NSStackView(views: [moveUpButton, moveDownButton])
         buttons.orientation = .horizontal
         buttons.spacing = 8
 
-        let note = NSTextField(wrappingLabelWithString: "Sources are asked from the top down; the first one that has an image for a game wins, and game details take each field from the highest source that has it. Images in your own artwork folders, and choices made in a game's Get Info panel, always come first. Library > Fetch Metadata applies changes to games still missing a match or an image; hold Shift for Fetch All Metadata, which asks again about every game.")
+        let note = NSTextField(wrappingLabelWithString: String(localized: "Sources are asked from the top down; the first one that has an image for a game wins, and game details take each field from the highest source that has it. Images in your own artwork folders, and choices made in a game's Get Info panel, always come first. Library > Fetch Metadata applies changes to games still missing a match or an image; hold Shift for Fetch All Metadata, which asks again about every game."))
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
 
@@ -68,7 +79,7 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         stack.alignment = .leading
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Sources, highest priority first"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Sources, highest priority first")), to: stack)
         PrefsLayout.addFullWidth(scroll, to: stack)
         stack.addArrangedSubview(buttons)
         PrefsLayout.addFullWidth(note, to: stack)
@@ -103,7 +114,7 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
 
         let enabled = NSTableColumn(identifier: Column.enabled)
-        enabled.title = "On"
+        enabled.title = String(localized: "On")
         enabled.width = 30
         let checkbox = NSButtonCell()
         checkbox.setButtonType(.switch)
@@ -112,8 +123,8 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         table.addTableColumn(enabled)
 
         for (identifier, title, width) in [
-            (Column.priority, "#", 24.0), (Column.source, "Source", 260.0),
-            (Column.provides, "Provides", 110.0), (Column.platforms, "Platforms", 440.0),
+            (Column.priority, "#", 24.0), (Column.source, String(localized: "Source"), 260.0),
+            (Column.provides, String(localized: "Provides"), 110.0), (Column.platforms, String(localized: "Platforms"), 440.0),
         ] {
             let column = NSTableColumn(identifier: identifier)
             column.title = title
@@ -126,8 +137,18 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
     // MARK: - Loading and values
 
     func load(config: AppConfig) {
-        list = MetadataSourceList(descriptors: descriptors, settings: config.metadataAgents)
+        list = MetadataSourceList(descriptors: namedDescriptors, settings: config.metadataAgents)
         table.reloadData()
+        selectionChanged()
+    }
+
+    private var namedDescriptors: [AgentDescriptor] { descriptors.map { $0.named(by: consoleNames) } }
+
+    /// Shows the list anew with the same source selected.
+    private func reload() {
+        let selected = table.selectedRowIndexes
+        table.reloadData()
+        table.selectRowIndexes(selected, byExtendingSelection: false)
         selectionChanged()
     }
 
@@ -181,13 +202,13 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
             view.removeFromSuperview()
         }
         guard list.rows.indices.contains(row) else {
-            platformsLabel.stringValue = "Select a source to choose its platforms"
+            platformsLabel.stringValue = String(localized: "Select a source to choose its platforms")
             accountView.show(nil)
             return
         }
         let source = list.rows[row]
         accountView.show(source.descriptor)
-        platformsLabel.stringValue = "Use \(source.descriptor.displayName) for"
+        platformsLabel.stringValue = String(localized: "Use \(source.descriptor.displayName) for")
         let platforms = source.descriptor.platforms
         for start in stride(from: 0, to: platforms.count, by: Self.platformColumns) {
             let buttons = platforms[start..<min(start + Self.platformColumns, platforms.count)].map { platform in

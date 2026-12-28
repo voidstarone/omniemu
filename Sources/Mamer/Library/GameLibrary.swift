@@ -31,6 +31,14 @@ final class GameLibrary {
     /// open forever; after this long the scan finishes with what it has.
     private let scanTimeout: TimeInterval
     private var consoleEmulators: ConsoleEmulatorSelection
+    /// What the consoles are called on screen.
+    var consoleNames: ConsoleNames {
+        didSet {
+            guard consoleNames != oldValue else { return }
+            refreshEntries()
+            notifyObservers()
+        }
+    }
 
     nonisolated static let defaultScanTimeout: TimeInterval = 30
 
@@ -92,6 +100,7 @@ final class GameLibrary {
         fs: FileSystem & VolumeListing & FileDescribing,
         configuredConsoles: [ConsoleCatalog.Console] = [],
         consoleEmulators: ConsoleEmulatorSelection = .automatic,
+        consoleNames: ConsoleNames = .standard,
         scanTimeout: TimeInterval = GameLibrary.defaultScanTimeout
     ) {
         self.providers = providers
@@ -103,6 +112,7 @@ final class GameLibrary {
         self.fs = fs
         self.configuredConsoles = configuredConsoles
         self.consoleEmulators = consoleEmulators
+        self.consoleNames = consoleNames
         self.scanTimeout = scanTimeout
         // Load the stored game list so the UI paints instantly, without
         // touching any media directory.
@@ -131,13 +141,14 @@ final class GameLibrary {
     }
 
     /// Layers the metadata: the emulator's own values, then agent results
-    /// for what it left empty, then the Get Info overrides on top. Games
+    /// for what it left empty, then the Get Info overrides on top, and the
+    /// console names of the user's region. Games
     /// the user retitled move to where their sort title places them; the
     /// base entries are already in title order.
     private func refreshEntries() {
         entries = GameTitleOrder.placingRetitled(baseEntries.map { game in
             let filled = fetchedMetadata.map { game.filling(from: $0.metadata(for: game.id)) } ?? game
-            return filled.applying(infoOverrides.overrides(for: game.id))
+            return filled.applying(infoOverrides.overrides(for: game.id)).named(by: consoleNames)
         })
     }
 

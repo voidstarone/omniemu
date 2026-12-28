@@ -51,9 +51,9 @@ final class FolderListSection: NSView, NSTableViewDataSource, NSTableViewDelegat
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.target = self
         table.doubleAction = #selector(beginEditingCell(_:))
-        table.addTableColumn(PrefsLayout.makeEditableColumn(identifier: "path", title: "Path", width: 360))
-        PrefsLayout.configureButton(addButton, title: "Add Folder…", target: self, action: #selector(addFolder(_:)))
-        PrefsLayout.configureButton(removeButton, title: "Remove", target: self, action: #selector(removeFolder(_:)))
+        table.addTableColumn(PrefsLayout.makeEditableColumn(identifier: "path", title: String(localized: "Path"), width: 360))
+        PrefsLayout.configureButton(addButton, title: String(localized: "Add Folder…"), target: self, action: #selector(addFolder(_:)))
+        PrefsLayout.configureButton(removeButton, title: String(localized: "Remove"), target: self, action: #selector(removeFolder(_:)))
 
         let scroll = PrefsLayout.makeScrollView(for: table)
         scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
@@ -102,7 +102,7 @@ final class FolderListSection: NSView, NSTableViewDataSource, NSTableViewDelegat
     @objc private func addFolder(_ sender: NSButton) {
         table.commitCellEdit()
         let old = paths()
-        let chosen = chooseDirectories?("Choose folders to add to “\(titleLabel.stringValue)”", old.last) ?? []
+        let chosen = chooseDirectories?(String(localized: "Choose folders to add to “\(titleLabel.stringValue)”"), old.last) ?? []
         let new = FolderListEditing.adding(chosen.map(\.path), to: old)
         guard new != old else { return }
         store(new)

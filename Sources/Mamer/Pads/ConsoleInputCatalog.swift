@@ -9,6 +9,8 @@ struct ConsoleInput: Equatable, Identifiable, Sendable {
     let label: String
     /// The control of the console's model this belongs to.
     let controlID: String
+    /// The name of the stick or dial this is one direction of.
+    var stickName: String?
 }
 
 /// Device inputs per console input. An empty list means "nothing"; a
@@ -21,7 +23,7 @@ enum ConsoleInputCatalog {
     static func inputs(forConsoleKey key: String) -> [ConsoleInput] {
         let model = ConsoleControllerCatalog.controller(forConsoleKey: key)
         return (model?.controls ?? []).filter { !systemButtons.contains($0.id) }.flatMap { control in
-            control.inputs.map { ConsoleInput(id: $0.id, label: $0.label, controlID: control.id) }
+            control.inputs.map { ConsoleInput(id: $0.id, label: $0.label, controlID: control.id, stickName: $0.group) }
         }
     }
 

@@ -35,48 +35,46 @@ struct PlatformPlayerGuide: Equatable {
     }
 
     private static func coreStep(_ core: PlatformCore, platform: String) -> Step {
-        let title = "Download the core"
+        let title = String(localized: "Download the core")
         switch core.state {
         case .missing:
             return Step(
                 title: title,
-                text: "The \(core.name) core runs \(platform) games. It is a free download from libretro.",
-                buttons: [Button(title: "Download Core", action: .downloadCore)]
+                text: String(localized: "The \(core.name) core runs \(platform) games. It is a free download from libretro."),
+                buttons: [Button(title: String(localized: "Download Core"), action: .downloadCore)]
             )
         case .downloading:
-            return Step(title: title, text: "Downloading the \(core.name) core…", isBusy: true)
+            return Step(title: title, text: String(localized: "Downloading the \(core.name) core…"), isBusy: true)
         case .failed(let reason):
             return Step(
                 title: title,
-                text: "The \(core.name) core could not be downloaded: \(reason)",
-                buttons: [Button(title: "Try Again", action: .downloadCore)]
+                text: String(localized: "The \(core.name) core could not be downloaded: \(reason)"),
+                buttons: [Button(title: String(localized: "Try Again"), action: .downloadCore)]
             )
         case .installed:
-            return Step(title: title, text: "The \(core.name) core is installed.", isDone: true)
+            return Step(title: title, text: String(localized: "The \(core.name) core is installed."), isDone: true)
         }
     }
 
     private static func biosStep(_ bios: PlatformBIOS, platform: String) -> Step {
-        let title = "Add the BIOS"
-        if bios.isSearching { return Step(title: title, text: "Looking for the BIOS…", isBusy: true) }
-        let choose = Button(title: "Choose BIOS…", action: .chooseBIOS)
+        let title = String(localized: "Add the BIOS")
+        if bios.isSearching { return Step(title: title, text: String(localized: "Looking for the BIOS…"), isBusy: true) }
+        let choose = Button(title: String(localized: "Choose BIOS…"), action: .chooseBIOS)
         let note = bios.note.map { "\n\($0)" } ?? ""
         let missing = bios.files.filter { !$0.isInstalled }
         guard bios.isReady else {
             return Step(
                 title: title,
-                text: "\(platform) games need the BIOS, the console's own software. It is copyrighted, so Mamer "
-                    + "cannot download it: use a copy from your console. \(wanted(bios))\(note)",
-                buttons: [choose, Button(title: "Search Again", action: .searchBIOS)]
+                text: String(localized: "\(platform) games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it: use a copy from your console. \(wanted(bios))\(note)"),
+                buttons: [choose, Button(title: String(localized: "Search Again"), action: .searchBIOS)]
             )
         }
         if bios.acceptsAnyVersion || missing.isEmpty {
-            return Step(title: title, text: "The BIOS is installed.\(note)", isDone: true)
+            return Step(title: title, text: String(localized: "The BIOS is installed.\(note)"), isDone: true)
         }
         return Step(
             title: title,
-            text: "Installed: \(list(bios.files.filter(\.isInstalled))). "
-                + "Games from other regions need their own: \(list(missing)).\(note)",
+            text: String(localized: "Installed: \(list(bios.files.filter(\.isInstalled))). Games from other regions need their own: \(list(missing)).\(note)"),
             isDone: true,
             buttons: [choose]
         )
@@ -85,29 +83,28 @@ struct PlatformPlayerGuide: Equatable {
     private static func wanted(_ bios: PlatformBIOS) -> String {
         if let hint = bios.hint { return hint }
         guard let bytes = bios.size else {
-            return "You need \(list(bios.files)), a zip of several BIOS files. Leave it packed."
+            return String(localized: "You need \(list(bios.files)), a zip of several BIOS files. Leave it packed.")
         }
         let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
         return bios.acceptsAnyVersion
-            ? "Any version works; the file is \(size)."
-            : "One of these is enough to start, \(size) each: \(list(bios.files)). "
-                + "Your file may have another name; Mamer checks its contents."
+            ? String(localized: "Any version works; the file is \(size).")
+            : String(localized: "One of these is enough to start, \(size) each: \(list(bios.files)). Your file may have another name; Mamer checks its contents.")
     }
 
     private static func playerStep(platform: String, isReady: Bool, isInUse: Bool) -> Step {
-        let title = "Play in Mamer"
+        let title = String(localized: "Play in Mamer")
         if isInUse {
             let text = isReady
-                ? "The built-in player runs \(platform) games."
-                : "The built-in player is chosen. \(platform) games start once the steps above are done."
+                ? String(localized: "The built-in player runs \(platform) games.")
+                : String(localized: "The built-in player is chosen. \(platform) games start once the steps above are done.")
             return Step(title: title, text: text, isDone: isReady)
         }
         return Step(
             title: title,
             text: isReady
-                ? "Everything is ready. Switch \(platform) to the built-in player."
-                : "Finish the steps above first.",
-            buttons: [Button(title: "Use Built-in Player", action: .usePlayer, isEnabled: isReady)]
+                ? String(localized: "Everything is ready. Switch \(platform) to the built-in player.")
+                : String(localized: "Finish the steps above first."),
+            buttons: [Button(title: String(localized: "Use Built-in Player"), action: .usePlayer, isEnabled: isReady)]
         )
     }
 

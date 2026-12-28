@@ -46,6 +46,6 @@ final class ControlChoiceTests: XCTestCase {
     }
 
     func testMarqueeNamesTheChoice() {
-        XCTAssertEqual(catalog.choice(withID: "flightStick")?.filterMarquee, "flight stick games")
+        XCTAssertEqual(catalog.choice(withID: "flightStick")?.filterMarquee, "Flight Stick games")
     }
 }

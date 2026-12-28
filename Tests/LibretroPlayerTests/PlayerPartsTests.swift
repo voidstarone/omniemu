@@ -21,6 +21,14 @@ final class PlayerOptionsTests: XCTestCase {
         XCTAssertTrue(full.windowed)
     }
 
+    /// macOS reads the language from the same arguments.
+    func testLanguageForMacOSIsNotAnUnknownOption() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c.dylib", "--game", "/g.nes"] + PlayerLanguage.arguments("ja"), support: support
+        )
+        XCTAssertEqual(options.game.path, "/g.nes")
+    }
+
     func testGunsStatesAndCoreSetup() throws {
         let options = try PlayerOptions(
             arguments: ["--core", "/c.dylib", "--game", "/g/A.B (U).nes", "--states", "/st", "--guns", "--resume",

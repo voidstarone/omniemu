@@ -12,8 +12,8 @@ struct MetadataSourceList: Equatable {
         /// "All platforms", or the names of the ones still on.
         var platformSummary: String {
             let used = descriptor.platforms.filter { !excludedPlatforms.contains($0.key) }
-            if used.isEmpty { return "None" }
-            if used.count == ConsoleCatalog.all.count { return "All platforms" }
+            if used.isEmpty { return String(localized: "None") }
+            if used.count == ConsoleCatalog.all.count { return String(localized: "All platforms") }
             return used.map(\.title).joined(separator: ", ")
         }
     }

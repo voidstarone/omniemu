@@ -56,6 +56,8 @@ struct HostServices {
     let processID: Int32
     /// Mamer's own, which the emulators inherit.
     let environment: [String: String]
+    /// Where the user is, as set in System Settings.
+    let region: Locale.Region?
     let processes: ProcessRunner
     /// Each launcher runs one game at a time, so each gets its own.
     let makeProcessLauncher: @MainActor () -> ProcessLaunching
@@ -73,6 +75,7 @@ struct HostServices {
             bundle: .main,
             processID: ProcessInfo.processInfo.processIdentifier,
             environment: ProcessInfo.processInfo.environment,
+            region: Locale.current.region,
             processes: processes,
             makeProcessLauncher: { ProcessLauncherImpl() },
             network: URLSessionHTTPClientImpl(files: files),
@@ -85,6 +88,12 @@ struct HostServices {
 
     /// Mamer's own per-user folders.
     var standardPaths: AppPaths { .standard(in: files) }
+
+    /// Whose console names to use.
+    var consoleNaming: ConsoleNaming { ConsoleNaming(macRegion: ConsoleNameRegion(macRegion: region)) }
+
+    /// The language Mamer is shown in, which its player follows.
+    var language: String? { bundle.preferredLocalizations.first }
 
     /// Lists the games in the user's folders.
     var mediaScanner: MediaScanning { MediaScannerImpl(fs: files) }

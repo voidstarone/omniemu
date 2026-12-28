@@ -137,11 +137,11 @@ enum PreferencesModel {
         }
         let host = host.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !host.isEmpty else {
-            throw ValidationError(message: "Recoil host cannot be empty.")
+            throw ValidationError(message: String(localized: "Recoil host cannot be empty."))
         }
         let portText = portText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let port = UInt16(portText), port > 0 else {
-            throw ValidationError(message: "Recoil port must be a number between 1 and 65535.")
+            throw ValidationError(message: String(localized: "Recoil port must be a number between 1 and 65535."))
         }
         var config = existing ?? RecoilConfig()
         config.enabled = true
@@ -165,7 +165,7 @@ enum PreferencesModel {
         }
         let thicknessText = thicknessText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let thickness = Double(thicknessText), thickness > 0, thickness < 1 else {
-            throw ValidationError(message: "Sinden border thickness must be a number greater than 0 and less than 1.")
+            throw ValidationError(message: String(localized: "Sinden border thickness must be a number greater than 0 and less than 1."))
         }
         var config = existing ?? SindenBorderConfig()
         config.enabled = true
@@ -174,9 +174,9 @@ enum PreferencesModel {
     }
 
     /// Display label of a mapping row in validation messages.
-    private static let gunMouseLabel = "Gun mouse"
-    private static let fightStickLabel = "Fight stick"
-    private static let gamepadLabel = "Gamepad"
+    private static let gunMouseLabel = String(localized: "Gun mouse")
+    private static let fightStickLabel = String(localized: "Fight stick")
+    private static let gamepadLabel = String(localized: "Gamepad")
 
     /// nil means the user cleared every field: fall back to the built-in
     /// defaults. A cleared pair keeps its current assignment;
@@ -211,14 +211,14 @@ enum PreferencesModel {
         let pair = pair.trimmed
         if pair.player1.isEmpty && pair.player2.isEmpty { return nil }
         guard let p1 = Int(pair.player1), let p2 = Int(pair.player2) else {
-            throw ValidationError(message: "\(label) device indices must be whole numbers (MAME's device order).")
+            throw ValidationError(message: String(localized: "\(label) device indices must be whole numbers (MAME's device order)."))
         }
         let minimum = MAMEMappingResolver.minimumIndex(for: kind)
         guard p1 >= minimum, p2 >= minimum else {
-            throw ValidationError(message: "\(label) device indices must be \(minimum) or higher.")
+            throw ValidationError(message: String(localized: "\(label) device indices must be \(minimum) or higher."))
         }
         guard p1 != p2 else {
-            throw ValidationError(message: "The two \(label.lowercased()) players need different device indices.")
+            throw ValidationError(message: String(localized: "\(label): the two players need different device indices."))
         }
         return MAMEDeviceAssignment(player1Index: p1, player2Index: p2)
     }
@@ -232,10 +232,10 @@ enum PreferencesModel {
         emulators.compactMap { emulator in
             let path = expandPath(emulator.executable)
             if path.isEmpty {
-                return "\(emulator.displayName): no executable selected"
+                return String(localized: "\(emulator.displayName): no executable selected")
             }
             guard isExecutable(path) else {
-                return "\(emulator.displayName): \(path) is missing or not executable"
+                return String(localized: "\(emulator.displayName): \(path) is missing or not executable")
             }
             return nil
         }
@@ -244,7 +244,7 @@ enum PreferencesModel {
     static func cabinetScreenIndex(_ text: String) throws -> Int {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let index = Int(text), index >= 0 else {
-            throw ValidationError(message: "Cabinet screen index must be zero or a positive whole number.")
+            throw ValidationError(message: String(localized: "Cabinet screen index must be zero or a positive whole number."))
         }
         return index
     }

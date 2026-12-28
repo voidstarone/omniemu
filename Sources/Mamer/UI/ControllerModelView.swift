@@ -87,7 +87,7 @@ final class ControllerModelView: SCNView {
         static let directionOffset = 16.0
     }
 
-    init(descriptor: ControllerModelDescriptor, bundle: Bundle) {
+    init(descriptor: ControllerModelDescriptor, bundle: Bundle, region: ConsoleNameRegion = ConsoleNames.standard.region) {
         self.descriptor = descriptor
         super.init(frame: .zero, options: nil)
         translatesAutoresizingMaskIntoConstraints = false
@@ -96,7 +96,7 @@ final class ControllerModelView: SCNView {
         autoenablesDefaultLighting = true
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
-        setAccessibilityLabel("3D model of the \(descriptor.displayName)")
+        setAccessibilityLabel(String(localized: "3D model of the \(descriptor.displayName(in: region))"))
         loadModel(from: bundle)
     }
 

@@ -16,11 +16,11 @@ struct GameInfoGenreMenu: Equatable {
     /// outside the known buckets, then every bucket in display order. The
     /// override's genre is selected; no override selects "Auto".
     init(overrideGenre: String?, buckets: [String] = GameGenre.allBuckets) {
-        var options = [Option(title: "Auto", genre: nil)]
+        var options = [Option(title: String(localized: "Auto"), genre: nil)]
         if let custom = overrideGenre, !buckets.contains(custom) {
-            options.append(Option(title: "\(custom) (custom)", genre: custom))
+            options.append(Option(title: String(localized: "\(custom) (custom)"), genre: custom))
         }
-        options.append(contentsOf: buckets.map { Option(title: $0, genre: $0) })
+        options.append(contentsOf: buckets.map { Option(title: GameGenre.title(ofBucket: $0), genre: $0) })
         self.options = options
         if let overrideGenre, let index = options.firstIndex(where: { $0.genre == overrideGenre }) {
             selectedIndex = index
@@ -46,7 +46,7 @@ struct GameInfoArtworkMenu: Equatable {
     /// (switched off, platform removed) shows as "Automatic", which is how
     /// the fetcher treats it.
     init(pinnedAgentID: String?, sources: [AgentDescriptor]) {
-        let options = [Option(title: "Automatic (by priority)", agentID: nil)]
+        let options = [Option(title: String(localized: "Automatic (by priority)"), agentID: nil)]
             + sources.map { Option(title: $0.displayName, agentID: $0.id) }
         self.options = options
         selectedIndex = pinnedAgentID.flatMap { pin in options.firstIndex { $0.agentID == pin } } ?? 0
@@ -72,7 +72,7 @@ struct GameInfoMediaMenu: Equatable {
         let options = choices.map { choice in
             let isDefault = choice.url == defaultURL
             return Option(
-                title: choice.label + (isDefault ? " (default)" : ""),
+                title: isDefault ? String(localized: "\(choice.label) (default)") : choice.label,
                 path: isDefault ? nil : choice.url.path
             )
         }
@@ -89,7 +89,8 @@ struct GameInfoMediaMenu: Equatable {
 /// AppKit-free copy shown in the Get Info panel.
 enum GameInfoText {
     static func subtitle(for game: GameDefinition) -> String {
-        "\(game.systemTitle) · \(game.emulatorID)" + (game.isManual ? " · added by hand" : "")
+        [game.systemTitle, game.emulatorID, game.isManual ? String(localized: "added by hand") : nil]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Empty text, or the game's own title, clears the custom title.
@@ -120,20 +121,18 @@ enum GameInfoText {
     /// The game's player count and what the info sources say about it, for
     /// the panel's description area.
     static func description(_ info: GameMetadata, players: Int?) -> String {
-        let players = players.map { $0 == 1 ? "1 player" : "\($0) players" }
+        let players = players.map { String(localized: "\($0) players") }
         return [players, info.summary].compactMap { $0 }.joined(separator: "\n\n")
     }
 
     static func genreHint(for game: GameDefinition) -> String {
-        "Metadata: \(game.genre ?? "none")"
+        game.genre.map { String(localized: "Metadata: \($0)") } ?? String(localized: "Metadata: none")
     }
 
     static func detectedControllers(_ kinds: Set<ControllerKind>) -> String {
-        "Detected: " + (
-            kinds.isEmpty
-                ? "none"
-                : kinds.map(\.label).sorted().joined(separator: ", ")
-        )
+        guard !kinds.isEmpty else { return String(localized: "Detected: none") }
+        let labels = kinds.map(\.label).sorted().joined(separator: ", ")
+        return String(localized: "Detected: \(labels)")
     }
 
     /// Empty text clears the year override.
@@ -207,10 +206,10 @@ enum GameInfoPortOverrides {
     /// One line describing a game's port overrides.
     static func summary(_ ports: MAMEPortOverrides) -> String {
         guard !ports.isEmpty else {
-            return "No per-game overrides: every input uses the global controls."
+            return String(localized: "No per-game overrides: every input uses the global controls.")
         }
         let names = ports.sorted.map(\.port)
-        let count = names.count == 1 ? "1 port overridden" : "\(names.count) ports overridden"
+        let count = String(localized: "\(names.count) ports overridden")
         return "\(count): \(names.joined(separator: ", "))"
     }
 }

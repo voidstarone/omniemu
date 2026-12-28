@@ -39,6 +39,7 @@ final class SetupChoices {
     private let cores: LibretroCoreStore
     private let backends: [EmulatorBackend]
     private let offers: [SetupCoreOffer]
+    private let consoleNames: ConsoleNames
     /// What `detect` last found, by emulator id.
     private var detected: [String: EmulatorConfig] = [:]
     /// Executables the user pointed at, overriding detection.
@@ -51,13 +52,15 @@ final class SetupChoices {
         installers: EmulatorInstallerCatalog,
         cores: LibretroCoreStore,
         backends: [EmulatorBackend] = EmulatorBackend.all,
-        offers: [SetupCoreOffer] = SetupCoreOffer.offers()
+        offers: [SetupCoreOffer] = SetupCoreOffer.offers(),
+        consoleNames: ConsoleNames = .standard
     ) {
         self.detect = detect
         self.installers = installers
         self.cores = cores
         self.backends = backends
         self.offers = offers
+        self.consoleNames = consoleNames
         refresh()
         installers.all.forEach { $0.addObserver { [weak self] in self?.refresh() } }
         cores.addObserver { [weak self] in self?.onChange?() }
@@ -68,10 +71,10 @@ final class SetupChoices {
     var groups: [SetupChoiceGroup] {
         let emulators = backends.filter { $0.detection != nil }
         return [
-            SetupChoiceGroup(title: "Emulators", rows: emulators.filter { isUsable($0) }.map(row(for:))),
-            SetupChoiceGroup(title: "Built-In Player", rows: hasPlayer ? offers.map(row(for:)) : []),
+            SetupChoiceGroup(title: String(localized: "Emulators"), rows: emulators.filter { isUsable($0) }.map(row(for:))),
+            SetupChoiceGroup(title: String(localized: "Built-In Player"), rows: hasPlayer ? offers.map(row(for:)) : []),
             // Last, as there is nothing to choose.
-            SetupChoiceGroup(title: "Not on This Mac", rows: emulators.filter { !isUsable($0) }.map(row(for:))),
+            SetupChoiceGroup(title: String(localized: "Not on This Mac"), rows: emulators.filter { !isUsable($0) }.map(row(for:))),
         ].filter { !$0.rows.isEmpty }
     }
 
@@ -91,8 +94,8 @@ final class SetupChoices {
         return SetupChoiceRow(
             id: id,
             name: backend.displayName,
-            systems: Self.systems(of: backend),
-            status: config != nil ? "Installed" : installer?.setupStatus ?? "Not installed",
+            systems: systems(of: backend),
+            status: config != nil ? String(localized: "Installed") : installer?.setupStatus ?? String(localized: "Not installed"),
             isSelected: isUsable(backend) && (isInstalling || ticks[id] ?? true),
             canToggle: isUsable(backend) && !isInstalling,
             canLocate: config == nil && !isInstalling && backend.detection?.installation != nil,
@@ -105,19 +108,19 @@ final class SetupChoices {
     private func row(for offer: SetupCoreOffer) -> SetupChoiceRow {
         let failure = cores.failure(of: offer.core)
         let isInstalling = cores.isInstalling(offer.core)
-        let status = if cores.installedCore(offer.core) != nil { "Installed" }
-            else if isInstalling { "Downloading…" }
-            else { failure == nil ? "Download" : "Failed" }
+        let status = if cores.installedCore(offer.core) != nil { String(localized: "Installed") }
+            else if isInstalling { String(localized: "Downloading…") }
+            else { failure == nil ? String(localized: "Download") : String(localized: "Failed") }
         return SetupChoiceRow(
             id: .core(offer.core.name),
             name: offer.core.displayName,
-            systems: Self.titles(offer.consoles),
+            systems: titles(offer.consoles),
             status: status,
             isSelected: isTicked(offer),
             canToggle: !isInstalling,
             canLocate: false,
             toolTip: failure ?? (offer.needsFirmware
-                ? "Some of its games need the console's BIOS files, which you can add in Preferences → Platforms."
+                ? String(localized: "Some of its games need the console's BIOS files, which you can add in Preferences → Platforms.")
                 : nil)
         )
     }
@@ -126,13 +129,13 @@ final class SetupChoices {
         cores.isInstalling(offer.core) || ticks[.core(offer.core.name)] ?? !offer.isOptIn
     }
 
-    private static func systems(of backend: EmulatorBackend) -> String {
+    private func systems(of backend: EmulatorBackend) -> String {
         backend.consoles.isEmpty && !backend.unlistedConsoles.isEmpty
-            ? "Many systems" : titles(backend.consoles)
+            ? String(localized: "Many systems") : titles(backend.consoles)
     }
 
-    private static func titles(_ consoles: [ConsoleCatalog.Console]) -> String {
-        consoles.map(\.title).joined(separator: ", ")
+    private func titles(_ consoles: [ConsoleCatalog.Console]) -> String {
+        consoles.map(consoleNames.name(of:)).joined(separator: ", ")
     }
 
     // MARK: - Choosing
@@ -212,9 +215,9 @@ private extension EmulatorInstaller {
 
     var setupStatus: String {
         switch state {
-        case .missing, .installed: "Download"
-        case .installing: "Downloading…"
-        case .failed: "Failed"
+        case .missing, .installed: String(localized: "Download")
+        case .installing: String(localized: "Downloading…")
+        case .failed: String(localized: "Failed")
         }
     }
 }

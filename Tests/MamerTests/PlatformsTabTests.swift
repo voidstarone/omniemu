@@ -214,7 +214,7 @@ final class PlatformsTabTests: XCTestCase {
         let wrong = folder.appendingPathComponent("wrong.bin")
         try fs.writeData(Data(count: 4 << 20), to: wrong, options: [])
 
-        for (file, ready, words) in [(wrong, false, "not a PlayStation 2 BIOS"), (folder.appendingPathComponent("b.zip"), false, "Unpack")] {
+        for (file, ready, words) in [(wrong, false, "cannot use that BIOS"), (folder.appendingPathComponent("b.zip"), false, "Unpack")] {
             installer.add([file], consoleKey: "ps2")
             XCTAssertEqual(installer.bios(for: "ps2")?.isSearching, true)
             for _ in 0 ..< 500 where installer.bios(for: "ps2")?.isSearching == true { try await Task.sleep(for: .milliseconds(10)) }
@@ -366,7 +366,7 @@ final class PlatformsTabTests: XCTestCase {
 
     /// Look at the layout with MAMER_SNAPSHOT_DIR set.
     func testLayout() throws {
-        for (key, inner) in [("psx", "Games"), ("psx", "Emulator"), ("wii", "Emulator"), ("n64", "Emulator"), ("retro", "Emulator"), ("builtin", "Emulator")] {
+        for (key, inner) in [("psx", "games"), ("psx", "emulator"), ("wii", "emulator"), ("n64", "emulator"), ("retro", "emulator"), ("builtin", "emulator")] {
             let (tab, _, window) = makeTab(selecting: ["retro", "builtin"].contains(key) ? "psx" : key)
             if ["retro", "builtin"].contains(key) {
                 let popUp = tab.emulatorView.emulatorPopUp

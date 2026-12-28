@@ -73,7 +73,7 @@ final class RecoilService: @unchecked Sendable {
                 self.queue.async { self.handle(event) }
             }
             self.client.start(host: self.config.host, port: self.config.port)
-            self.publish("Recoil: waiting for MAME (\(self.config.host):\(self.config.port))")
+            self.publish(String(localized: "Recoil: waiting for MAME (\(self.config.host):\(String(self.config.port)))"))
         }
     }
 
@@ -104,7 +104,7 @@ final class RecoilService: @unchecked Sendable {
             let ini = loadINI(name)
             let guns = buildGuns()
             guard !guns.isEmpty else {
-                publish("Recoil: \(name) — no light guns detected")
+                publish(String(localized: "Recoil: \(name) — no light guns detected"))
                 return
             }
             let session = RecoilSession(
@@ -124,12 +124,12 @@ final class RecoilService: @unchecked Sendable {
                 let brand = registry.driver(typeID: device.descriptor.driverTypeID)?.displayName ?? device.descriptor.driverTypeID
                 return "\(device.descriptor.playerLabel) \(brand)"
             }.joined(separator: ", ")
-            publish("Recoil: \(name) — armed \(labels)")
+            publish(String(localized: "Recoil: \(name) — armed \(labels)"))
         case .gameStop(let name):
             session?.end()
             session = nil
             notifySessionChanged(armed: false)
-            publish("Recoil: \(name) ended")
+            publish(String(localized: "Recoil: \(name) ended"))
         case .output(let name, let value):
             session?.handleOutput(name: name, value: value)
         }
@@ -176,7 +176,7 @@ final class RecoilService: @unchecked Sendable {
             // Pinned driver: path required (VID detection bypassed).
             guard !slot.serialPath.isEmpty,
                   let descriptor = registry.descriptor(typeID: slot.driver, serialPath: slot.serialPath) else {
-                publish("Recoil: unknown driver or missing path for slot (driver: \(slot.driver), path: \(slot.serialPath))")
+                publish(String(localized: "Recoil: unknown driver or missing path for slot (driver: \(slot.driver), path: \(slot.serialPath))"))
                 return nil
             }
             return descriptor
@@ -187,7 +187,7 @@ final class RecoilService: @unchecked Sendable {
             if let match = detected.first(where: { $0.serialPath == slot.serialPath }) {
                 return match
             }
-            publish("Recoil: pinned path \(slot.serialPath) not found among detected guns")
+            publish(String(localized: "Recoil: pinned path \(slot.serialPath) not found among detected guns"))
             return nil
         }
         return nil

@@ -4,10 +4,10 @@ import Foundation
 /// register a new controller here.
 extension ControlChoiceCatalog {
     static let standard = ControlChoiceCatalog(choices: [
-        ControlChoice(id: "lightGun", title: "Light Gun", filter: LightGunFilter(), prop: LightGunProp()),
-        ControlChoice(id: "fightStick", title: "Fight Stick", filter: ControllerKindFilter(kind: .fightPad), prop: FightStickProp()),
-        ControlChoice(id: "gamepad", title: "Gamepad", filter: ControllerKindFilter(kind: .gamepad), prop: GamepadProp()),
-        ControlChoice(id: "drivingWheel", title: "Driving Wheel", filter: ControllerKindFilter(kind: .wheel), prop: DrivingWheelProp()),
-        ControlChoice(id: "flightStick", title: "Flight Stick", filter: ControllerKindFilter(kind: .flightStick), prop: FlightStickProp()),
+        ControlChoice(id: "lightGun", title: String(localized: "Light Gun"), filter: LightGunFilter(), prop: LightGunProp()),
+        ControlChoice(id: "fightStick", title: String(localized: "Fight Stick"), filter: ControllerKindFilter(kind: .fightPad), prop: FightStickProp()),
+        ControlChoice(id: "gamepad", title: String(localized: "Gamepad"), filter: ControllerKindFilter(kind: .gamepad), prop: GamepadProp()),
+        ControlChoice(id: "drivingWheel", title: String(localized: "Driving Wheel"), filter: ControllerKindFilter(kind: .wheel), prop: DrivingWheelProp()),
+        ControlChoice(id: "flightStick", title: String(localized: "Flight Stick"), filter: ControllerKindFilter(kind: .flightStick), prop: FlightStickProp()),
     ])
 }

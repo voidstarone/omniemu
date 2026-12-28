@@ -196,7 +196,7 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     private var nesGame: GameDefinition {
-        .fixture(emulatorID: BackendID.libretro, mediaPath: "/games/Tetris.zip", consoleKey: "nes")
+        .fixture(emulatorID: BackendID.libretro, mediaPath: "/games/Tetris.zip", consoleKey: "nes").named(by: .standard)
     }
 
     func testListsGamesPerConsoleAndFetchesOnlyTheirCores() async {

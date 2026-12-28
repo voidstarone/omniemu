@@ -11,7 +11,7 @@ final class ArtworkChooserController: NSViewController {
     private var search: Task<Void, Never>?
 
     private let rows = NSStackView()
-    private let statusLabel = NSTextField(labelWithString: "Searching the sources…")
+    private let statusLabel = NSTextField(labelWithString: String(localized: "Searching the sources…"))
 
     private static let columns = 4
     private static let thumbnailSize = NSSize(width: 150, height: 150)
@@ -28,7 +28,7 @@ final class ArtworkChooserController: NSViewController {
     }
 
     override func loadView() {
-        let title = NSTextField(labelWithString: "Choose an image for \(gameTitle)")
+        let title = NSTextField(labelWithString: String(localized: "Choose an image for \(gameTitle)"))
         title.font = .systemFont(ofSize: 13, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail
 
@@ -48,7 +48,7 @@ final class ArtworkChooserController: NSViewController {
 
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.textColor = .secondaryLabelColor
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel(_:)))
+        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancel(_:)))
         cancel.keyEquivalent = "\u{1b}"
         let footer = NSStackView(views: [statusLabel, NSView(), cancel])
         footer.orientation = .horizontal
@@ -125,13 +125,13 @@ final class ArtworkChooserController: NSViewController {
             rows.addArrangedSubview(row)
         }
         (rows.arrangedSubviews.last as? NSStackView)?.addArrangedSubview(tile)
-        statusLabel.stringValue = "Searching the sources… \(found.count) found"
+        statusLabel.stringValue = String(localized: "Searching the sources… \(found.count) found")
     }
 
     private func searchFinished() {
         statusLabel.stringValue = found.isEmpty
-            ? "No source has an image for this game."
-            : "\(found.count) image\(found.count == 1 ? "" : "s") found. Click one to use it."
+            ? String(localized: "No source has an image for this game.")
+            : String(localized: "\(found.count) images found. Click one to use it.")
     }
 
     @objc private func choose(_ sender: NSButton) {

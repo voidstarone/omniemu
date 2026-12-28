@@ -142,7 +142,7 @@ final class ControlFieldButton: NSButton {
         title = ""
         isBordered = false
         setButtonType(.momentaryChange)
-        setAccessibilityHelp("To assign a new button to \(input.label), press this button, then press the button on your gamepad.")
+        setAccessibilityHelp(String(localized: "To assign a new button to \(input.label), press this button, then press the button on your gamepad."))
     }
 
     required init?(coder: NSCoder) {
@@ -172,6 +172,6 @@ final class ControlFieldButton: NSButton {
     override func menu(for event: NSEvent) -> NSMenu? { makeMenu?() }
 
     override func accessibilityLabel() -> String? {
-        "\(input.label): \(assignment.text.isEmpty ? "Not assigned" : assignment.text)"
+        "\(input.label): \(assignment.text.isEmpty ? String(localized: "Not assigned") : assignment.text)"
     }
 }

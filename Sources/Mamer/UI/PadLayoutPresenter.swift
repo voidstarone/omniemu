@@ -10,15 +10,18 @@ final class PadLayoutPresenter {
     private let paneServices: ControlsPaneServices
     /// Executables of the set-up emulators, by `BackendID`.
     var executables: [String: String]
+    /// What the consoles and their controllers are called.
+    var consoleNames: ConsoleNames
 
     init(
         store: PadLayoutStore, finder: PadFinder, watcher: JoystickWatcher,
-        executables: [String: String], paneServices: ControlsPaneServices
+        executables: [String: String], consoleNames: ConsoleNames, paneServices: ControlsPaneServices
     ) {
         self.store = store
         self.finder = finder
         self.watcher = watcher
         self.executables = executables
+        self.consoleNames = consoleNames
         self.paneServices = paneServices
     }
 
@@ -47,8 +50,8 @@ final class PadLayoutPresenter {
     /// One line on how a game's layout relates to its system's.
     func summary(for game: GameDefinition) -> String {
         store.hasChanges(for: .game(id: game.id, consoleKey: game.consoleKey))
-            ? "This game has its own controller changes."
-            : "Uses the \(game.consoleTitle) layout from Preferences."
+            ? String(localized: "This game has its own controller changes.")
+            : String(localized: "Uses the \(game.consoleTitle) layout from Preferences.")
     }
 
     /// The pane for all consoles; nil when no emulator that takes layouts
@@ -56,11 +59,11 @@ final class PadLayoutPresenter {
     func makeControlsPane() -> ControlsPaneController? {
         let subjects = consoles.compactMap { console in
             subject(
-                .console(key: console.key), title: console.title, emulator: padEmulator(forConsoleKey: console.key),
+                .console(key: console.key), title: consoleNames.name(of: console), emulator: padEmulator(forConsoleKey: console.key),
                 guns: takesGuns(consoleKey: console.key) ? ConsoleGunCatalog.keys(forConsoleKey: console.key) : []
             )
         }
-        return subjects.isEmpty ? nil : ControlsPaneController(subjects: subjects, store: store, services: paneServices)
+        return subjects.isEmpty ? nil : makePane(subjects)
     }
 
     func editGame(_ game: GameDefinition, on window: NSWindow, onClose: @escaping () -> Void) {
@@ -68,8 +71,12 @@ final class PadLayoutPresenter {
             .game(id: game.id, consoleKey: game.consoleKey), title: game.displayTitle, emulator: padEmulator(for: game),
             guns: GunEmulator.gunKeys(for: game)
         ) else { return }
-        let pane = ControlsPaneController(subjects: [subject], store: store, services: paneServices)
+        let pane = makePane([subject])
         window.beginSheet(NSWindow(contentViewController: GameControlsSheetController(pane: pane, onClose: onClose)))
+    }
+
+    private func makePane(_ subjects: [ControlsPaneController.Subject]) -> ControlsPaneController {
+        ControlsPaneController(subjects: subjects, store: store, services: paneServices, region: consoleNames.region)
     }
 
     /// - Parameter emulator: what takes pad layouts there, if anything does.

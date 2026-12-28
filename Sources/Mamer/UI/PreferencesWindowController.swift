@@ -15,7 +15,8 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
     private let platformsTab: PlatformsTabView
     private let directoriesTab = DirectoriesTabView()
-    private let featuresTab = FeaturesTabView()
+    private let featuresTab: FeaturesTabView
+    private let consoleNaming: ConsoleNaming
     private let cabinetTab: CabinetTabView
     private let metadataSourcesTab: MetadataSourcesTabView
 
@@ -64,6 +65,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     init(
         config: AppConfig,
         controlChoices: ControlChoiceCatalog,
+        consoleNaming: ConsoleNaming,
         metadataSources: [AgentDescriptor],
         metadataAccounts: MetadataAccounts,
         gunCalibration: GunCalibrationClient,
@@ -75,12 +77,16 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         onSyncMedia: @escaping @MainActor () -> Void
     ) {
         self.currentConfig = config
-        self.platformsTab = PlatformsTabView(application: application)
+        self.consoleNaming = consoleNaming
+        let consoleNames = consoleNaming.names(for: config)
+        self.featuresTab = FeaturesTabView(macRegion: consoleNaming.macRegion)
+        self.platformsTab = PlatformsTabView(application: application, consoleNames: consoleNames)
         self.cabinetTab = CabinetTabView(catalog: controlChoices)
         self.metadataSourcesTab = MetadataSourcesTabView(
             descriptors: metadataSources,
             accounts: metadataAccounts,
-            links: links
+            links: links,
+            consoleNames: consoleNames
         )
         self.gunCalibration = gunCalibration
         self.app = app
@@ -94,7 +100,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             backing: .buffered,
             defer: false
         )
-        window.title = "Mamer Preferences"
+        window.title = String(localized: "Mamer Preferences")
         window.minSize = NSSize(width: 860, height: 480)
         window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -162,31 +168,31 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         tabView.frame = NSRect(x: 0, y: 0, width: 940, height: 520)
 
         let platformsItem = NSTabViewItem(identifier: "platforms")
-        platformsItem.label = "Platforms"
+        platformsItem.label = String(localized: "Platforms")
         platformsItem.view = platformsTab
         tabView.addTabViewItem(platformsItem)
 
         let directoriesItem = NSTabViewItem(identifier: "directories")
-        directoriesItem.label = "Directories"
+        directoriesItem.label = String(localized: "Directories")
         directoriesItem.view = VerticalScrollContainer(content: directoriesTab)
         tabView.addTabViewItem(directoriesItem)
 
-        controlsItem.label = "Controls"
+        controlsItem.label = String(localized: "Controls")
         showControlsPane()
         tabView.addTabViewItem(controlsItem)
 
         let featuresItem = NSTabViewItem(identifier: "features")
-        featuresItem.label = "Features"
+        featuresItem.label = String(localized: "Features")
         featuresItem.view = VerticalScrollContainer(content: featuresTab)
         tabView.addTabViewItem(featuresItem)
 
         let metadataItem = NSTabViewItem(identifier: "metadataSources")
-        metadataItem.label = "Metadata Sources"
+        metadataItem.label = String(localized: "Metadata Sources")
         metadataItem.view = VerticalScrollContainer(content: metadataSourcesTab)
         tabView.addTabViewItem(metadataItem)
 
         let cabinetItem = NSTabViewItem(identifier: "cabinet")
-        cabinetItem.label = "Cabinet"
+        cabinetItem.label = String(localized: "Cabinet")
         cabinetItem.view = VerticalScrollContainer(content: cabinetTab)
         tabView.addTabViewItem(cabinetItem)
 
@@ -216,7 +222,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     }
 
     private static func noControlsView() -> NSView {
-        let label = NSTextField(wrappingLabelWithString: "Set up MAME, RetroArch, DuckStation, PCSX2, RPCS3, Dolphin or the built-in player in Platforms to choose what the buttons of gamepads and light guns do.")
+        let label = NSTextField(wrappingLabelWithString: String(localized: "Set up MAME, RetroArch, DuckStation, PCSX2, RPCS3, Dolphin or the built-in player in Platforms to choose what the buttons of gamepads and light guns do."))
         label.alignment = .center
         label.textColor = .secondaryLabelColor
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -291,13 +297,23 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             do {
                 try result.config.save(fs: fs)
             } catch {
-                problems.insert("Settings could not be saved: \(error.localizedDescription)", at: 0)
+                problems.insert(String(localized: "Settings could not be saved: \(error.localizedDescription)"), at: 0)
             }
             currentConfig = result.config
             platformsTab.stored(config: result.config)
             onApply(result.config)
+            showConsoleNames()
         }
         showStatus(problems: problems + executableIssues())
+    }
+
+    /// Puts the names of the region in force on every tab.
+    private func showConsoleNames() {
+        let names = consoleNaming.names(for: currentConfig)
+        guard names != platformsTab.consoleNames else { return }
+        platformsTab.consoleNames = names
+        metadataSourcesTab.consoleNames = names
+        showControlsPane()
     }
 
     private var draft: PreferencesConfigBuilder.Draft {
@@ -320,7 +336,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     }
 
     private func showStatus(problems: [String]) {
-        statusLabel.stringValue = problems.first ?? "Changes apply right away."
+        statusLabel.stringValue = problems.first ?? String(localized: "Changes apply right away.")
         statusLabel.textColor = problems.isEmpty ? .secondaryLabelColor : .systemRed
         statusLabel.toolTip = problems.isEmpty ? nil : problems.joined(separator: "\n")
     }
@@ -338,7 +354,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         alert.alertStyle = style
         alert.messageText = title
         alert.informativeText = message
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: String(localized: "OK"))
         alert.runModal()
     }
 
@@ -352,7 +368,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     func directoriesTabSyncMedia() { onSyncMedia() }
 
     func featuresTabRejectedCalibration(message: String) {
-        presentAlert(title: "Cannot start calibration", message: message, style: .warning)
+        presentAlert(title: String(localized: "Cannot start calibration"), message: message, style: .warning)
     }
 
     func platformsTabChooseExecutable(initialPath: String) -> String? {
@@ -361,8 +377,8 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.treatsFilePackagesAsDirectories = true
-        panel.prompt = "Choose"
-        panel.message = "Choose the emulator executable"
+        panel.prompt = String(localized: "Choose")
+        panel.message = String(localized: "Choose the emulator executable")
         let current = PreferencesModel.expandPath(initialPath)
         if !current.isEmpty {
             panel.directoryURL = URL(fileURLWithPath: current).deletingLastPathComponent()
@@ -376,7 +392,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.prompt = "Choose"
+        panel.prompt = String(localized: "Choose")
         panel.message = message
         return panel.runModal() == .OK ? panel.urls : []
     }
@@ -387,7 +403,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.canCreateDirectories = true
-        panel.prompt = "Add"
+        panel.prompt = String(localized: "Add")
         panel.message = message
         if let path, !path.isEmpty {
             panel.directoryURL = URL(fileURLWithPath: PreferencesModel.expandPath(path))

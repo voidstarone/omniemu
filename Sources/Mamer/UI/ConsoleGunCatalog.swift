@@ -51,7 +51,7 @@ enum ConsoleGunCatalog {
     private static let inFront = ControllerViewAngle(yaw: 45, pitch: -30)
     private static let below = ControllerViewAngle(pitch: -60)
 
-    private static func control(_ id: String, _ label: String, _ angle: ControllerViewAngle? = nil) -> Control {
+    private static func control(_ id: String, _ label: LocalizedStringResource, _ angle: ControllerViewAngle? = nil) -> Control {
         Control(id: id, label: label, nodeNames: [id], viewAngle: angle)
     }
 
@@ -63,13 +63,14 @@ enum ConsoleGunCatalog {
     }
 
     private static func dpad(_ angle: ControllerViewAngle?) -> [Control] {
-        [("up", "Up"), ("down", "Down"), ("left", "Left"), ("right", "Right")].map {
-            control("dpad_\($0.0)", "D-pad \($0.1.lowercased())", angle)
-        }
+        [
+            control("dpad_up", "D-pad up", angle), control("dpad_down", "D-pad down", angle),
+            control("dpad_left", "D-pad left", angle), control("dpad_right", "D-pad right", angle),
+        ]
     }
 
     private static func gun(
-        _ key: String, _ consoleKeys: [String], _ name: String, _ resource: String, _ controls: [Control],
+        _ key: String, _ consoleKeys: [String], _ name: LocalizedStringResource, _ resource: String, _ controls: [Control],
         _ defaults: PadBindings = [:], aimedWith front: String? = "muzzle"
     ) -> ConsoleGun {
         let model = ControllerModelDescriptor(

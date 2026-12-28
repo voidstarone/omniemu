@@ -33,11 +33,11 @@ final class MAMEGameControlsSheetController: NSViewController {
     }
 
     override func loadView() {
-        let heading = NSTextField(labelWithString: "MAME controls for \(gameTitle)")
+        let heading = NSTextField(labelWithString: String(localized: "MAME controls for \(gameTitle)"))
         heading.font = .systemFont(ofSize: 13, weight: .semibold)
         heading.lineBreakMode = .byTruncatingTail
 
-        let explanation = NSTextField(wrappingLabelWithString: "Each row sets the input sequence MAME reads for one port in \(shortName) only. Ports not listed use the global controls from Preferences > Controllers; the grey text shows the global override where there is one. Join codes with OR (KEYCODE_A OR JOYCODE_1_BUTTON1); NONE unbinds a port.")
+        let explanation = NSTextField(wrappingLabelWithString: String(localized: "Each row sets the input sequence MAME reads for one port in \(shortName) only. Ports not listed use the global controls from Preferences > Controllers; the grey text shows the global override where there is one. Join codes with OR (KEYCODE_A OR JOYCODE_1_BUTTON1); NONE unbinds a port."))
         explanation.font = .systemFont(ofSize: 11)
         explanation.textColor = .secondaryLabelColor
         explanation.preferredMaxLayoutWidth = 500
@@ -46,9 +46,9 @@ final class MAMEGameControlsSheetController: NSViewController {
         editor.fallbackSequence = { globalPorts[$0] }
         editor.load(initialOverrides)
 
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancel(_:)))
+        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancel(_:)))
         cancel.keyEquivalent = "\u{1b}"
-        let save = NSButton(title: "Save", target: self, action: #selector(save(_:)))
+        let save = NSButton(title: String(localized: "Save"), target: self, action: #selector(save(_:)))
         save.keyEquivalent = "\r"
         let buttons = NSStackView()
         buttons.orientation = .horizontal

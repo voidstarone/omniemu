@@ -47,8 +47,8 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
     private let settingsTitle = PrefsLayout.sectionLabel("")
     private let sharedHint = PrefsLayout.hintLabel("")
     private let browseButton = NSButton()
-    let bundledHint = PrefsLayout.hintLabel("Included with Mamer; there is nothing to install or locate.")
-    private(set) lazy var executableRow = row("Executable", .executable, browseButton)
+    let bundledHint = PrefsLayout.hintLabel(String(localized: "Included with Mamer; there is nothing to install or locate."))
+    private(set) lazy var executableRow = row(String(localized: "Executable"), .executable, browseButton)
     private let removeButton = NSButton()
     private let fields: [EmulatorDetailField: NSTextField] = Dictionary(
         uniqueKeysWithValues: EmulatorDetailField.allCases.map { ($0, NSTextField()) }
@@ -63,17 +63,17 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
             store: { draft.ownDirectories = $0; onEdit() }
         )
         ownArtwork = FolderListSection(
-            title: "Artwork folders for those games", height: 54,
+            title: String(localized: "Artwork folders for those games"), height: 54,
             paths: { draft.ownArtworkDirectories },
             store: { draft.ownArtworkDirectories = $0; onEdit() }
         )
         super.init(frame: .zero)
         emulatorPopUp.target = self
         emulatorPopUp.action = #selector(emulatorPicked(_:))
-        emulatorPopUp.setAccessibilityLabel("Emulator")
-        PrefsLayout.configureButton(browseButton, title: "Browse…", target: self, action: #selector(browseExecutable(_:)))
-        PrefsLayout.configureButton(removeButton, title: "Remove Emulator", target: self, action: #selector(removeEmulator(_:)))
-        removeButton.toolTip = "Removes this emulator from Mamer. The app itself stays installed."
+        emulatorPopUp.setAccessibilityLabel(String(localized: "Emulator"))
+        PrefsLayout.configureButton(browseButton, title: String(localized: "Browse…"), target: self, action: #selector(browseExecutable(_:)))
+        PrefsLayout.configureButton(removeButton, title: String(localized: "Remove Emulator"), target: self, action: #selector(removeEmulator(_:)))
+        removeButton.toolTip = String(localized: "Removes this emulator from Mamer. The app itself stays installed.")
         playerGuide.onAction = { [weak self] in self?.perform($0) }
         installView.onInstall = { [weak self] in self?.currentInstaller?.install() }
         layOut()
@@ -100,18 +100,18 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         PrefsLayout.addFullWidth(settingsTitle, to: settings)
         PrefsLayout.addFullWidth(bundledHint, to: settings)
         PrefsLayout.addFullWidth(sharedHint, to: settings)
-        PrefsLayout.addFullWidth(row("Name", .displayName), to: settings)
+        PrefsLayout.addFullWidth(row(String(localized: "Name"), .displayName), to: settings)
         PrefsLayout.addFullWidth(executableRow, to: settings)
         PrefsLayout.addFullWidth(installView, to: settings)
-        PrefsLayout.addFullWidth(row("Extra args", .extraArgs), to: settings)
-        PrefsLayout.addFullWidth(row("Light gun args", .lightgunArgs), to: settings)
+        PrefsLayout.addFullWidth(row(String(localized: "Extra args"), .extraArgs), to: settings)
+        PrefsLayout.addFullWidth(row(String(localized: "Light gun args"), .lightgunArgs), to: settings)
         PrefsLayout.addFullWidth(ownFolders, to: settings)
         PrefsLayout.addFullWidth(ownArtwork, to: settings)
         settings.addArrangedSubview(removeButton)
 
         let stack = PrefsLayout.column(spacing: 12)
         emulatorPopUp.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
-        stack.addArrangedSubview(PrefsLayout.labeledRow("Run games with", controls: [emulatorPopUp], labelWidth: 100))
+        stack.addArrangedSubview(PrefsLayout.labeledRow(String(localized: "Run games with"), controls: [emulatorPopUp], labelWidth: 100))
         PrefsLayout.addFullWidth(explanation, to: stack)
         PrefsLayout.addFullWidth(playerGuide, to: stack)
         PrefsLayout.addFullWidth(settings, to: stack)
@@ -134,9 +134,9 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         settings.isHidden = emulator == nil
         guard let emulator else { return }
 
-        settingsTitle.stringValue = "\(emulator.displayName) settings"
+        settingsTitle.stringValue = String(localized: "\(emulator.displayName) settings")
         let platforms = draft.platformsOfCurrentEmulator
-        sharedHint.stringValue = "These apply to every platform it runs: \(platforms.joined(separator: ", "))."
+        sharedHint.stringValue = String(localized: "These apply to every platform it runs: \(platforms.joined(separator: ", ")).")
         sharedHint.isHidden = platforms.count < 2
         for (kind, field) in fields {
             field.stringValue = kind.text(for: emulator)
@@ -169,7 +169,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         }
         let bios = bios?.bios(for: platform.key)
         playerGuide.show(PlatformPlayerGuide(
-            platform: platform.console.title,
+            platform: draft.title(of: platform),
             core: core,
             bios: bios,
             isInUse: draft.currentEmulator?.id == BackendID.libretro
@@ -184,10 +184,10 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         emulatorPopUp.removeAllItems()
         emulatorPopUp.isEnabled = draft.selectedKey != nil
         guard draft.selectedKey != nil else { return }
-        addItem(draft.automaticEmulator.map { "Automatic (\($0.displayName))" } ?? "Choose an emulator…", id: nil)
+        addItem(draft.automaticEmulator.map { String(localized: "Automatic (\($0.displayName))") } ?? String(localized: "Choose an emulator…"), id: nil)
         emulatorPopUp.menu?.addItem(.separator())
         for option in draft.emulatorOptions {
-            addItem(option.isSetUp ? option.displayName : "\(option.displayName) (not set up)", id: option.id)
+            addItem(option.isSetUp ? option.displayName : String(localized: "\(option.displayName) (not set up)"), id: option.id)
         }
         let index = draft.currentPick.map { emulatorPopUp.indexOfItem(withRepresentedObject: $0) } ?? 0
         emulatorPopUp.selectItem(at: max(index, 0))
@@ -221,7 +221,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         case .searchBIOS:
             bios?.search(consoleKey: platform.key, gameFolders: platform.gameDirectories)
         case .chooseBIOS:
-            let message = "Choose your \(platform.console.title) BIOS file, or the folder it is in"
+            let message = String(localized: "Choose your \(draft.title(of: platform)) BIOS file, or the folder it is in")
             bios?.add(chooseBIOS?(message) ?? [], consoleKey: platform.key)
         case .usePlayer:
             pick(BackendID.libretro)

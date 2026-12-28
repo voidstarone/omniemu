@@ -73,7 +73,7 @@ final class CoinSlotNode {
         node.addChildNode(slot)
 
         let legend = Self.centeredLabel(
-            "INSERT COIN",
+            String(localized: "INSERT COIN"),
             size: 9,
             color: NSColor(calibratedWhite: 0.55, alpha: 1),
             weight: .semibold

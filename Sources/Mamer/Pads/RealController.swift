@@ -15,13 +15,13 @@ struct RealController: Equatable, Sendable {
             vendorID: SDLWiiRemote.vendorID, productID: 0, serial: nil,
             family: .standard, name: "Real Wii Remote", joystickOnly: true
         ),
-        note: """
+        note: String(localized: """
         A real Wii Remote works the game by itself, with whatever is plugged into it. There is nothing to set here.
 
         If several players have one, the first remote to connect goes to the lowest player number. Its lights show which.
 
         Pointing needs a sensor bar.
-        """
+        """)
     )
 }
 
@@ -37,9 +37,9 @@ struct PairingHelp: Equatable, Sendable {
     /// OpenEmu issue 4612). WiimotePair, by Dolphin's makers, answers with
     /// the right one.
     static let wiiRemote = PairingHelp(
-        menuTitle: "Add a Wiimote…",
-        title: "Connect a Wii Remote",
-        steps: """
+        menuTitle: String(localized: "Add a Wiimote…"),
+        title: String(localized: "Connect a Wii Remote"),
+        steps: String(localized: """
         System Settings cannot pair a Wii Remote by itself. The free app WiimotePair can:
 
         1. Open WiimotePair. Press the red SYNC button under the remote's battery cover once; do not hold it.
@@ -47,8 +47,18 @@ struct PairingHelp: Equatable, Sendable {
         3. From then on, press any button on the remote to connect it.
 
         Remotes from other makers often cannot be paired. For Wii games in Dolphin, a Mayflash DolphinBar in mode 4 also works, without pairing.
-        """,
-        linkTitle: "Get WiimotePair",
+        """),
+        linkTitle: String(localized: "Get WiimotePair"),
         link: URL(string: "https://github.com/dolphin-emu/WiimotePair")!
     )
+}
+
+extension PadReference {
+    /// What to call it on screen. `name` is saved with the player's choice,
+    /// so the names Mamer gives stay English there.
+    var title: String {
+        if isMouse { return String(localized: "Mouse or Trackball") }
+        if self == RealController.wiiRemote.reference { return String(localized: "Real Wii Remote") }
+        return name
+    }
 }

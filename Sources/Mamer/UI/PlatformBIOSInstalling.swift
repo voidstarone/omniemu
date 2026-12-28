@@ -90,7 +90,7 @@ final class PlatformBIOSInstallerImpl: PlatformBIOSInstalling {
         }
         run(consoleKey, { firmware, system in
             firmware.collect(for: system, near: folders)
-            return firmware.isReady(system) ? nil : "Mamer found none near your games or in other emulators' folders."
+            return firmware.isReady(system) ? nil : String(localized: "Mamer found none near your games or in other emulators' folders.")
         })
     }
 
@@ -99,10 +99,9 @@ final class PlatformBIOSInstallerImpl: PlatformBIOSInstalling {
         run(consoleKey, { firmware, system in
             guard !firmware.add(picked, for: system) else { return nil }
             if !system.firmware.contains(where: \.isArchive), picked.contains(where: { ["zip", "7z", "rar"].contains($0.pathExtension.lowercased()) }) {
-                return "Unpack the archive first, then choose the file inside it."
+                return String(localized: "Unpack the archive first, then choose the file inside it.")
             }
-            return "That is not a \(system.console.title) BIOS the core can use. "
-                + "The copy may be damaged or a different version."
+            return String(localized: "The core cannot use that BIOS. The copy may be damaged or a different version.")
         })
     }
 

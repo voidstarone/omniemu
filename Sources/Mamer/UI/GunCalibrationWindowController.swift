@@ -26,10 +26,10 @@ final class GunCalibrationWindowController: NSWindowController {
     /// the whole sequence.
     private static let targets: [(name: String, x: Double, y: Double)] = [
         ("centre", 0.5, 0.5),
-        ("upper left", 0.15, 0.15),
-        ("upper right", 0.85, 0.15),
-        ("lower right", 0.85, 0.85),
-        ("lower left", 0.15, 0.85),
+        (String(localized: "upper left"), 0.15, 0.15),
+        (String(localized: "upper right"), 0.85, 0.15),
+        (String(localized: "lower right"), 0.85, 0.85),
+        (String(localized: "lower left"), 0.15, 0.85),
     ]
 
     private static let log = Logger(subsystem: "com.tlee.Mamer", category: "aim")
@@ -112,9 +112,9 @@ final class GunCalibrationWindowController: NSWindowController {
         // second; a lone gun runs its own pass. Banner, border and target
         // wear the player's colour for the whole pass.
         let player = expectedSlot() ?? 1
-        overlay.banner = "PLAYER \(player)"
+        overlay.banner = String(localized: "PLAYER \(player)")
         overlay.accent = Self.color(forPlayer: player)
-        overlay.message = "Player \(player): aim at the \(target.name) target and pull the trigger  (\(step % Self.targets.count + 1)/\(Self.targets.count))"
+        overlay.message = String(localized: "Player \(player): aim at the \(target.name) target and pull the trigger  (\(step % Self.targets.count + 1)/\(Self.targets.count))")
     }
 
     /// Time Crisis colours: player 1 pink, player 2 blue.
@@ -199,7 +199,7 @@ final class GunCalibrationWindowController: NSWindowController {
         }
         if samples.count > Self.targets.count, let gunB = progress.gunB {
             guard let slotA = slot(for: gunA), let slotB = slot(for: gunB), slotA != slotB else {
-                overlay.message = "Gun slots could not be identified (gun names: \(gunA.name), \(gunB.name)). Press Esc to cancel."
+                overlay.message = String(localized: "Gun slots could not be identified (gun names: \(gunA.name), \(gunB.name)). Press Esc to cancel.")
                 return
             }
             let passB = Array(samples[Self.targets.count..<Self.targets.count * 2])
@@ -215,7 +215,7 @@ final class GunCalibrationWindowController: NSWindowController {
         // uncalibrated until the second gun is plugged in and
         // calibration runs again.
         guard let slotA = slot(for: gunA) else {
-            overlay.message = "Gun slot could not be identified (gun name: \(gunA.name)). Press Esc to cancel."
+            overlay.message = String(localized: "Gun slot could not be identified (gun name: \(gunA.name)). Press Esc to cancel.")
             return
         }
         complete([slotA: configA])
@@ -227,9 +227,10 @@ final class GunCalibrationWindowController: NSWindowController {
             Self.log.notice("aim fine-tune saved slot \(slot, privacy: .public): x \(config.xMin, privacy: .public)...\(config.xMax, privacy: .public) y \(config.yMin, privacy: .public)...\(config.yMax, privacy: .public)")
         }
         progress.markFinished()
-        overlay.banner = "SAVED"
+        overlay.banner = String(localized: "SAVED")
         overlay.accent = .systemGreen
-        overlay.message = "Aim corrected for " + result.keys.sorted().map { "player \($0)" }.joined(separator: " and ") + "."
+        let players = result.keys.sorted().map { String(localized: "player \($0)") }.formatted(.list(type: .and))
+        overlay.message = String(localized: "Aim corrected for \(players).")
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
             self.tearDown()
@@ -240,7 +241,7 @@ final class GunCalibrationWindowController: NSWindowController {
 
     /// Fits one pass; the failure is a message for the player.
     private func fit(_ passSamples: [(x: Double, y: Double)], player: Int?) -> Result<GunCalibrationConfig, PassProblem> {
-        let name = player.map { "Player \($0)" } ?? "This gun"
+        let name = player.map { String(localized: "Player \($0)") } ?? String(localized: "This gun")
         let shots = zip(Self.targets, passSamples).map { target, sample in
             GunAimFit.Shot(targetX: target.x, targetY: target.y, rawX: sample.x, rawY: sample.y)
         }
@@ -251,11 +252,11 @@ final class GunCalibrationWindowController: NSWindowController {
             Self.log.error("aim fine-tune rejected for \(name, privacy: .public): \(String(describing: failure), privacy: .public) samples \(String(describing: passSamples), privacy: .public)")
             switch failure {
             case .inconsistent(let worst, let shot):
-                return .failure(PassProblem(text: "\(name): the \(Self.targets[shot].name) shot missed by \(Int((worst * 100).rounded()))% of the screen — shoot your five targets again."))
+                return .failure(PassProblem(text: String(localized: "\(name): the \(Self.targets[shot].name) shot missed by \(Int((worst * 100).rounded()))% of the screen — shoot your five targets again.")))
             case .notTracking:
                 return .failure(PassProblem(text: failureMessage(for: passSamples)))
             case .tooFewShots:
-                return .failure(PassProblem(text: "\(name): not enough shots — shoot your five targets again."))
+                return .failure(PassProblem(text: String(localized: "\(name): not enough shots — shoot your five targets again.")))
             }
         }
     }
@@ -285,9 +286,9 @@ final class GunCalibrationWindowController: NSWindowController {
         let ys = passSamples.map(\.y)
         if let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max(),
            maxX - minX < 0.005, maxY - minY < 0.005 {
-            return "Gun position is not tracking (frozen axes) — unplug both guns, plug them back in, then try again."
+            return String(localized: "Gun position is not tracking (frozen axes) — unplug both guns, plug them back in, then try again.")
         }
-        return "The shots did not follow the targets — shoot your five targets again."
+        return String(localized: "The shots did not follow the targets — shoot your five targets again.")
     }
 
     private func cancel() {

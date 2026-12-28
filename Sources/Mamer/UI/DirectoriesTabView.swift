@@ -25,10 +25,10 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         PrefsLayout.configureField(supportDirectoryField, delegate: self)
         PrefsLayout.configureField(cacheDirectoryField, delegate: self)
 
-        let supportBrowse = NSButton(title: "Browse…", target: self, action: #selector(browseSupportDirectory(_:)))
+        let supportBrowse = NSButton(title: String(localized: "Browse…"), target: self, action: #selector(browseSupportDirectory(_:)))
         supportBrowse.bezelStyle = .rounded
         supportBrowse.translatesAutoresizingMaskIntoConstraints = false
-        let cacheBrowse = NSButton(title: "Browse…", target: self, action: #selector(browseCacheDirectory(_:)))
+        let cacheBrowse = NSButton(title: String(localized: "Browse…"), target: self, action: #selector(browseCacheDirectory(_:)))
         cacheBrowse.bezelStyle = .rounded
         cacheBrowse.translatesAutoresizingMaskIntoConstraints = false
 
@@ -37,12 +37,12 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         configPathSummaryLabel.isSelectable = true
         configPathSummaryLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let note = NSTextField(wrappingLabelWithString: "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Changing a directory switches to what the new one holds; nothing is moved or deleted.")
+        let note = NSTextField(wrappingLabelWithString: String(localized: "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Changing a directory switches to what the new one holds; nothing is moved or deleted."))
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
 
-        let syncMediaButton = NSButton(title: "Sync Media Now", target: self, action: #selector(syncMediaClicked(_:)))
+        let syncMediaButton = NSButton(title: String(localized: "Sync Media Now"), target: self, action: #selector(syncMediaClicked(_:)))
         syncMediaButton.bezelStyle = .rounded
         syncMediaButton.translatesAutoresizingMaskIntoConstraints = false
 
@@ -50,7 +50,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         syncMediaStatusLabel.textColor = .secondaryLabelColor
         syncMediaStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let syncNote = NSTextField(wrappingLabelWithString: "Rescans the platforms' game folders and stores the result in the library database (library.sqlite); launch shows the stored library without scanning. Run this (or Library > Rescan Library) after adding or removing game files.")
+        let syncNote = NSTextField(wrappingLabelWithString: String(localized: "Rescans the platforms' game folders and stores the result in the library database (library.sqlite); launch shows the stored library without scanning. Run this (or Library > Rescan Library) after adding or removing game files."))
         syncNote.font = .systemFont(ofSize: 11)
         syncNote.textColor = .secondaryLabelColor
         syncNote.translatesAutoresizingMaskIntoConstraints = false
@@ -67,13 +67,13 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Storage locations"), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Support directory", controls: [supportDirectoryField, supportBrowse]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Cache directory", controls: [cacheDirectoryField, cacheBrowse]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Library cache"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Storage locations")), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Support directory"), controls: [supportDirectoryField, supportBrowse]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Cache directory"), controls: [cacheDirectoryField, cacheBrowse]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Library cache")), to: stack)
         PrefsLayout.addFullWidth(syncRow, to: stack)
         PrefsLayout.addFullWidth(syncNote, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Where files land"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Where files land")), to: stack)
         PrefsLayout.addFullWidth(configPathSummaryLabel, to: stack)
         PrefsLayout.addFullWidth(note, to: stack)
 
@@ -122,26 +122,26 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         let supportPath = supportPath
         let supportURL = supportPath.isEmpty ? nil : URL(fileURLWithPath: supportPath, isDirectory: true)
 
-        let configPath = supportURL?.appendingPathComponent("config.plist").path ?? "(support directory not set)"
+        let configPath = supportURL?.appendingPathComponent("config.plist").path ?? String(localized: "(support directory not set)")
         let libraryFile = supportURL.map {
             AppPaths(supportDirectory: $0, cacheDirectory: URL(fileURLWithPath: cachePath, isDirectory: true)).libraryDatabase.path
-        } ?? "(support directory not set)"
-        let artworkPath = supportURL?.appendingPathComponent("artwork", isDirectory: true).path ?? "(support directory not set)"
-        configPathSummaryLabel.stringValue = """
-        config.plist: \(configPath)
-        Library database: \(libraryFile)
-        Downloaded artwork: \(artworkPath)/<backend>/
-        """
+        } ?? String(localized: "(support directory not set)")
+        let artworkPath = supportURL?.appendingPathComponent("artwork", isDirectory: true).path ?? String(localized: "(support directory not set)")
+        configPathSummaryLabel.stringValue = [
+            "config.plist: \(configPath)",
+            String(localized: "Library database: \(libraryFile)"),
+            String(localized: "Downloaded artwork: \(artworkPath)/<backend>/"),
+        ].joined(separator: "\n")
     }
 
     // MARK: - Actions
 
     @objc private func browseSupportDirectory(_ sender: NSButton) {
-        browseDirectory(into: supportDirectoryField, message: "Choose the support directory")
+        browseDirectory(into: supportDirectoryField, message: String(localized: "Choose the support directory"))
     }
 
     @objc private func browseCacheDirectory(_ sender: NSButton) {
-        browseDirectory(into: cacheDirectoryField, message: "Choose the cache directory")
+        browseDirectory(into: cacheDirectoryField, message: String(localized: "Choose the cache directory"))
     }
 
     private func browseDirectory(into field: NSTextField, message: String) {
@@ -150,7 +150,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
-        panel.prompt = "Choose"
+        panel.prompt = String(localized: "Choose")
         panel.message = message
         let current = PreferencesModel.expandPath(field.stringValue)
         if !current.isEmpty {
@@ -163,9 +163,9 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
     }
 
     @objc private func syncMediaClicked(_ sender: NSButton) {
-        syncMediaStatusLabel.stringValue = "Scanning…"
+        syncMediaStatusLabel.stringValue = String(localized: "Scanning…")
         delegate?.directoriesTabSyncMedia()
-        syncMediaStatusLabel.stringValue = "Scan started; the library refreshes when it finishes."
+        syncMediaStatusLabel.stringValue = String(localized: "Scan started; the library refreshes when it finishes.")
     }
 
     // MARK: - NSTextFieldDelegate

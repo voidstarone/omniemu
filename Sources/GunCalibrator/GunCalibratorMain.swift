@@ -70,7 +70,7 @@ enum GunCalibratorMain {
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
         appMenu.addItem(
-            withTitle: "Quit Gun Calibrator",
+            withTitle: String(localized: "Quit Gun Calibrator"),
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )

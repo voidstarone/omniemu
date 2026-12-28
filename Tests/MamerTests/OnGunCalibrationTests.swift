@@ -45,7 +45,7 @@ final class RetroShooterCalibrationSessionTests: XCTestCase {
 
     func testTargetsMatchVendorLayout() {
         let targets = RetroShooterCalibrationSession.vendorTargets
-        XCTAssertEqual(targets.map(\.name), ["centre", "upper left", "lower right", "upper right"])
+        XCTAssertEqual(targets.map(\.name), ["center", "upper left", "lower right", "upper right"])
         XCTAssertEqual(targets.map(\.x), [0.5, 0.1, 0.9, 0.9])
         XCTAssertEqual(targets.map(\.y), [0.5, 0.1, 0.9, 0.1])
     }

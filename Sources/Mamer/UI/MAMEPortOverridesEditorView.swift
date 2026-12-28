@@ -39,8 +39,8 @@ final class MAMEPortOverridesEditorView: NSView, NSTableViewDataSource, NSTableV
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
-        let portColumn = PrefsLayout.makeColumn(identifier: Column.port.rawValue, title: "MAME port", width: 170)
-        let sequenceColumn = PrefsLayout.makeColumn(identifier: Column.sequence.rawValue, title: "Input sequence", width: 300)
+        let portColumn = PrefsLayout.makeColumn(identifier: Column.port.rawValue, title: String(localized: "MAME port"), width: 170)
+        let sequenceColumn = PrefsLayout.makeColumn(identifier: Column.sequence.rawValue, title: String(localized: "Input sequence"), width: 300)
         portColumn.minWidth = 140
         sequenceColumn.minWidth = 160
         table.addTableColumn(portColumn)
@@ -50,7 +50,7 @@ final class MAMEPortOverridesEditorView: NSView, NSTableViewDataSource, NSTableV
         table.usesAlternatingRowBackgroundColors = true
         table.dataSource = self
         table.delegate = self
-        table.setAccessibilityLabel("MAME port overrides")
+        table.setAccessibilityLabel(String(localized: "MAME port overrides"))
         let scroll = PrefsLayout.makeScrollView(for: table)
 
         addRemoveControl.segmentCount = 2
@@ -58,8 +58,8 @@ final class MAMEPortOverridesEditorView: NSView, NSTableViewDataSource, NSTableV
         addRemoveControl.segmentStyle = .smallSquare
         addRemoveControl.setImage(NSImage(named: NSImage.addTemplateName), forSegment: Segment.add)
         addRemoveControl.setImage(NSImage(named: NSImage.removeTemplateName), forSegment: Segment.remove)
-        addRemoveControl.setToolTip("Add a port override", forSegment: Segment.add)
-        addRemoveControl.setToolTip("Remove the selected override", forSegment: Segment.remove)
+        addRemoveControl.setToolTip(String(localized: "Add a port override"), forSegment: Segment.add)
+        addRemoveControl.setToolTip(String(localized: "Remove the selected override"), forSegment: Segment.remove)
         addRemoveControl.setEnabled(false, forSegment: Segment.remove)
         addRemoveControl.target = self
         addRemoveControl.action = #selector(addRemoveClicked(_:))
@@ -217,7 +217,7 @@ final class MAMEPortOverridesEditorView: NSView, NSTableViewDataSource, NSTableV
             combo.placeholderString = "P1_BUTTON1"
             combo.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
             combo.delegate = self
-            combo.setAccessibilityLabel("MAME port")
+            combo.setAccessibilityLabel(String(localized: "MAME port"))
             return combo
         }
         let field = NSTextField()
@@ -228,7 +228,7 @@ final class MAMEPortOverridesEditorView: NSView, NSTableViewDataSource, NSTableV
         field.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         field.lineBreakMode = .byTruncatingTail
         field.delegate = self
-        field.setAccessibilityLabel("Input sequence")
+        field.setAccessibilityLabel(String(localized: "Input sequence"))
         return field
     }
 

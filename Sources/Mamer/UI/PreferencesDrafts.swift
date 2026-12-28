@@ -69,6 +69,8 @@ struct FeaturesDraft: Equatable {
     var gunCursorEnabled: Bool
     /// Console and year lines under grid titles.
     var gameTileCaptions: GameTileCaptions
+    /// Whose console names to show; nil follows the Mac's region.
+    var consoleNameRegion: ConsoleNameRegion?
     /// Fight stick and gamepad joystick entries.
     var mameMappings: MAMEMappingDraft
     /// Global MAME port override rows as edited, validated on save; nil

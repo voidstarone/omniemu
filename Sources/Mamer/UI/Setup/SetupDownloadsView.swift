@@ -29,6 +29,6 @@ final class SetupDownloadsView: NSStackView {
     }
 
     static func text(for names: [String]) -> String {
-        names.count > 2 ? "Downloading \(names.count) items…" : "Downloading \(names.joined(separator: " and "))…"
+        names.count > 2 ? String(localized: "Downloading \(names.count) items…") : String(localized: "Downloading \(names.formatted(.list(type: .and)))…")
     }
 }

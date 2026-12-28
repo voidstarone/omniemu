@@ -7,6 +7,7 @@ extension LaunchServices {
     @MainActor
     func apply(from previous: AppConfig, to next: AppConfig) {
         applyEmulators(next)
+        applyConsoleNames(next)
         applyArtwork(from: previous, to: next)
         applyGuns(next)
         cabinetController.screenIndex = next.cabinetScreenIndex
@@ -25,6 +26,13 @@ extension LaunchServices {
             mameSuspension.executable = mame
         }
         cabinetController.mameDirectory = executables[BackendID.mame]?.deletingLastPathComponent()
+    }
+
+    @MainActor
+    private func applyConsoleNames(_ config: AppConfig) {
+        let names = host.consoleNaming.names(for: config)
+        library.consoleNames = names
+        padLayouts.consoleNames = names
     }
 
     @MainActor

@@ -14,9 +14,9 @@ enum PlatformScanState: Equatable {
     /// The line beside the button.
     var text: String {
         switch self {
-        case .ready(let count): count == 1 ? "1 game" : "\(count) games"
-        case .scanning: "Scanning…"
-        case .noEmulator: "No emulator set up"
+        case .ready(let count): String(localized: "\(count) games")
+        case .scanning: String(localized: "Scanning…")
+        case .noEmulator: String(localized: "No emulator set up")
         }
     }
 }

@@ -43,10 +43,10 @@ enum PreferencesConfigBuilder {
         }
 
         take(\.paths.supportDirectory) {
-            try directory(draft.directories.supportPath, "Support", saved: saved.paths.supportDirectory, exists: directoryExists)
+            try directory(.support, draft.directories.supportPath, saved: saved.paths.supportDirectory, exists: directoryExists)
         }
         take(\.paths.cacheDirectory) {
-            try directory(draft.directories.cachePath, "Cache", saved: saved.paths.cacheDirectory, exists: directoryExists)
+            try directory(.cache, draft.directories.cachePath, saved: saved.paths.cacheDirectory, exists: directoryExists)
         }
         take(\.recoil) {
             try PreferencesModel.recoilConfig(
@@ -85,6 +85,7 @@ enum PreferencesConfigBuilder {
         config.gunDaemonEnabled = features.gunDaemonEnabled
         config.gunCursorEnabled = features.gunCursorEnabled
         config.gameTileCaptions = features.gameTileCaptions
+        config.consoleNameRegion = features.consoleNameRegion
         config.hiddenControlChoiceIDs = draft.cabinet.hiddenControlChoiceIDs
         config.metadataAgents = draft.metadataSources
         config.consoleEmulators = draft.consoleEmulators ?? saved.consoleEmulators
@@ -94,18 +95,36 @@ enum PreferencesConfigBuilder {
         return Result(config: config, problems: problems)
     }
 
+    private enum DataFolder {
+        case support, cache
+
+        var emptyMessage: String {
+            switch self {
+            case .support: String(localized: "Support directory cannot be empty.")
+            case .cache: String(localized: "Cache directory cannot be empty.")
+            }
+        }
+
+        func missingMessage(_ path: String, saved: String) -> String {
+            switch self {
+            case .support: String(localized: "Support directory \(path) does not exist; still using \(saved).")
+            case .cache: String(localized: "Cache directory \(path) does not exist; still using \(saved).")
+            }
+        }
+    }
+
     /// A changed folder must exist: a mistyped one would look like an empty
     /// library.
     private static func directory(
-        _ path: String, _ name: String, saved: URL, exists: (String) -> Bool
+        _ folder: DataFolder, _ path: String, saved: URL, exists: (String) -> Bool
     ) throws -> URL {
         guard !path.isEmpty else {
-            throw PreferencesModel.ValidationError(message: "\(name) directory cannot be empty.")
+            throw PreferencesModel.ValidationError(message: folder.emptyMessage)
         }
         let url = URL(fileURLWithPath: path, isDirectory: true)
         guard url.path != saved.path else { return saved }
         guard exists(url.path) else {
-            throw PreferencesModel.ValidationError(message: "\(name) directory \(path) does not exist; still using \(saved.path).")
+            throw PreferencesModel.ValidationError(message: folder.missingMessage(path, saved: saved.path))
         }
         return url
     }

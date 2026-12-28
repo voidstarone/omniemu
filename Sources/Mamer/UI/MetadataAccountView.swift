@@ -15,7 +15,7 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
     private var fields: [String: NSTextField] = [:]
 
     private let stack = NSStackView()
-    private let titleLabel = PrefsLayout.sectionLabel("Account")
+    private let titleLabel = PrefsLayout.sectionLabel(String(localized: "Account"))
     private let statusLabel = NSTextField(wrappingLabelWithString: "")
     private let instructionsLabel = NSTextField(wrappingLabelWithString: "")
     private let formStack = NSStackView()
@@ -52,9 +52,9 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
         formStack.spacing = 6
         formStack.translatesAutoresizingMaskIntoConstraints = false
 
-        PrefsLayout.configureButton(signUpButton, title: "Get Credentials…", target: self, action: #selector(openSignUp(_:)))
-        PrefsLayout.configureButton(signInButton, title: "Sign In", target: self, action: #selector(signIn(_:)))
-        PrefsLayout.configureButton(signOutButton, title: "Sign Out", target: self, action: #selector(signOut(_:)))
+        PrefsLayout.configureButton(signUpButton, title: String(localized: "Get Credentials…"), target: self, action: #selector(openSignUp(_:)))
+        PrefsLayout.configureButton(signInButton, title: String(localized: "Sign In"), target: self, action: #selector(signIn(_:)))
+        PrefsLayout.configureButton(signOutButton, title: String(localized: "Sign Out"), target: self, action: #selector(signOut(_:)))
         progress.style = .spinning
         progress.controlSize = .small
         progress.isDisplayedWhenStopped = false
@@ -107,7 +107,7 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
             return
         }
         isHidden = false
-        titleLabel.stringValue = "\(descriptor.displayName) account (Twitch developer app)"
+        titleLabel.stringValue = String(localized: "\(descriptor.displayName) account (Twitch developer app)")
         instructionsLabel.stringValue = account.instructions
         signUpButton.isHidden = account.signUpURL == nil
         let saved = accounts.visibleCredentials(agentID: descriptor.id)
@@ -126,7 +126,7 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
         let signedIn = accounts.isSignedIn(agentID: descriptor.id)
         let busy = signInTask != nil
         statusLabel.stringValue = MetadataAccountPresentation.status(signedIn: signedIn, sourceName: descriptor.displayName)
-        signInButton.title = signedIn ? "Sign In Again" : "Sign In"
+        signInButton.title = signedIn ? String(localized: "Sign In Again") : String(localized: "Sign In")
         signInButton.isEnabled = !busy && MetadataAccountPresentation.canSignIn(fields: account.fields, values: values)
         signOutButton.isHidden = !signedIn
         signOutButton.isEnabled = !busy
@@ -149,7 +149,7 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
     @objc private func signIn(_ sender: NSButton) {
         guard let agentID = descriptor?.id, signInTask == nil else { return }
         let credentials = values
-        messageLabel.stringValue = "Signing in…"
+        messageLabel.stringValue = String(localized: "Signing in…")
         progress.startAnimation(nil)
         signInTask = Task { [weak self] in
             guard let self else { return }
@@ -176,7 +176,7 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
         for input in fields.values {
             input.stringValue = ""
         }
-        messageLabel.stringValue = "Signed out. The saved credentials were removed from your keychain."
+        messageLabel.stringValue = String(localized: "Signed out. The saved credentials were removed from your keychain.")
         onChange?()
         refresh()
     }

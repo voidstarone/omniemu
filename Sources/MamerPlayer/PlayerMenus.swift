@@ -12,7 +12,7 @@ final class PlayerMenuBar {
 
     init(player: PlayerControlling, notifications: NotificationCenter, toggleControls: @escaping @MainActor () -> Void) {
         let app = NSMenu()
-        app.addItem(ActionItem("Quit Game", key: "q") { [weak player] in player?.quit() })
+        app.addItem(ActionItem(String(localized: "Quit Game"), key: "q") { [weak player] in player?.quit() })
         add(app)
         add(GameMenu(player: player, toggleControls: toggleControls))
         add(StatesMenu(player: player))
@@ -106,15 +106,15 @@ final class GameMenu: LiveMenu {
 
     init(player: PlayerControlling, toggleControls: @escaping @MainActor () -> Void) {
         self.toggleControls = toggleControls
-        super.init(title: "Game", player: player)
+        super.init(title: String(localized: "Game"), player: player)
     }
 
     override func entries(for player: PlayerControlling) -> [NSMenuItem] {
         [
-            ActionItem(player.isPaused ? "Continue" : "Pause", key: "p") { [weak player] in player?.isPaused.toggle() },
+            ActionItem(player.isPaused ? String(localized: "Continue") : String(localized: "Pause"), key: "p") { [weak player] in player?.isPaused.toggle() },
             ResetMenu.item(for: player),
             .separator(),
-            ActionItem("Show or Hide Controls", key: "b", action: toggleControls),
+            ActionItem(String(localized: "Show or Hide Controls"), key: "b", action: toggleControls),
         ]
     }
 }
@@ -123,7 +123,7 @@ final class GameMenu: LiveMenu {
 /// shortcut takes two modifiers.
 final class ResetMenu: LiveMenu {
     static func item(for player: PlayerControlling) -> NSMenuItem {
-        ActionItem("Reset the Game", key: "r", modifiers: [.command, .option]) { [weak player] in player?.reset() }
+        ActionItem(String(localized: "Reset the Game"), key: "r", modifiers: [.command, .option]) { [weak player] in player?.reset() }
     }
 
     override func entries(for player: PlayerControlling) -> [NSMenuItem] { [Self.item(for: player)] }
@@ -133,21 +133,21 @@ final class ResetMenu: LiveMenu {
 final class StatesMenu: LiveMenu {
     private static let thumbnailSize = NSSize(width: 96, height: 72)
 
-    init(player: PlayerControlling) { super.init(title: "States", player: player) }
+    init(player: PlayerControlling) { super.init(title: String(localized: "States"), player: player) }
 
     override func entries(for player: PlayerControlling) -> [NSMenuItem] {
         let states = player.savedStates
-        var entries: [NSMenuItem] = [ActionItem("Save State", key: "s") { [weak player] in player?.saveState() }]
+        var entries: [NSMenuItem] = [ActionItem(String(localized: "Save State"), key: "s") { [weak player] in player?.saveState() }]
         if player.hasQuickState || !states.isEmpty {
-            entries += [.separator(), .sectionHeader(title: "Load")]
+            entries += [.separator(), .sectionHeader(title: String(localized: "Load"))]
         }
         if player.hasQuickState {
-            entries.append(ActionItem("Quick State", key: "0") { [weak player] in player?.loadQuickState() })
+            entries.append(ActionItem(String(localized: "Quick State"), key: "0") { [weak player] in player?.loadQuickState() })
         }
         entries += items(for: states, modifiers: .command) { [weak player] in player?.load($0) }
         if !states.isEmpty {
-            let delete = NSMenuItem(title: "Delete", action: nil, keyEquivalent: "")
-            let submenu = NSMenu(title: "Delete")
+            let delete = NSMenuItem(title: String(localized: "Delete"), action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: String(localized: "Delete"))
             submenu.items = items(for: states, modifiers: [.command, .option]) { [weak player] in player?.delete($0) }
             delete.submenu = submenu
             entries += [.separator(), delete]
@@ -180,7 +180,7 @@ final class StatesMenu: LiveMenu {
 }
 
 final class PictureMenu: LiveMenu {
-    init(player: PlayerControlling) { super.init(title: "Picture", player: player) }
+    init(player: PlayerControlling) { super.init(title: String(localized: "Picture"), player: player) }
 
     override func entries(for player: PlayerControlling) -> [NSMenuItem] {
         player.filters.map { filter in
@@ -201,12 +201,12 @@ final class SoundMenu: LiveMenu {
     private static let upArrow = "\u{F700}"
     private static let downArrow = "\u{F701}"
 
-    init(player: PlayerControlling) { super.init(title: "Sound", player: player) }
+    init(player: PlayerControlling) { super.init(title: String(localized: "Sound"), player: player) }
 
     override func entries(for player: PlayerControlling) -> [NSMenuItem] {
         [
-            ActionItem("Volume Up", key: Self.upArrow) { [weak player] in Self.change(player, by: Self.step) },
-            ActionItem("Volume Down", key: Self.downArrow) { [weak player] in Self.change(player, by: -Self.step) },
+            ActionItem(String(localized: "Volume Up"), key: Self.upArrow) { [weak player] in Self.change(player, by: Self.step) },
+            ActionItem(String(localized: "Volume Down"), key: Self.downArrow) { [weak player] in Self.change(player, by: -Self.step) },
         ]
     }
 

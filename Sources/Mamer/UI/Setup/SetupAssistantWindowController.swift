@@ -66,7 +66,7 @@ final class SetupAssistantWindowController: NSWindowController {
             backing: .buffered,
             defer: false
         )
-        window.title = "Mamer Setup"
+        window.title = String(localized: "Mamer Setup")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
@@ -119,10 +119,10 @@ final class SetupAssistantWindowController: NSWindowController {
 
     private func makePanels() -> [SetupStep: SetupPanelView] {
         let panels: [SetupStep: SetupPanelView] = [
-            .welcome: SetupPanelView(title: "Welcome to Mamer!", content: SetupPanelView.body(Self.welcomeText), hasBack: false),
-            .emulators: SetupPanelView(title: "Emulators and Cores", content: makeEmulatorsContent()),
-            .lightGuns: SetupPanelView(title: "Light Guns", content: lightGunsView),
-            .ready: SetupPanelView(title: "Let’s Go!", content: readyText, next: "Go", tint: .green),
+            .welcome: SetupPanelView(title: String(localized: "Welcome to Mamer!"), content: SetupPanelView.body(Self.welcomeText), hasBack: false),
+            .emulators: SetupPanelView(title: String(localized: "Emulators and Cores"), content: makeEmulatorsContent()),
+            .lightGuns: SetupPanelView(title: String(localized: "Light Guns"), content: lightGunsView),
+            .ready: SetupPanelView(title: String(localized: "Let’s Go!"), content: readyText, next: String(localized: "Go"), tint: .green),
         ]
         for panel in panels.values {
             panel.onNext = { [weak self] in self?.goForward() }
@@ -213,8 +213,8 @@ final class SetupAssistantWindowController: NSWindowController {
     private func locate(_ id: SetupChoiceRow.ID) {
         guard case .emulator(let emulatorID) = id, let backend = EmulatorBackend.backend(id: emulatorID) else { return }
         let panel = NSOpenPanel()
-        panel.message = "Choose the \(backend.displayName) executable"
-        panel.prompt = "Use This \(backend.displayName)"
+        panel.message = String(localized: "Choose the \(backend.displayName) executable")
+        panel.prompt = String(localized: "Use This \(backend.displayName)")
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
@@ -247,9 +247,9 @@ final class SetupAssistantWindowController: NSWindowController {
     static func presentSaveFailureAlert(_ error: Error) {
         let alert = NSAlert()
         alert.alertStyle = .critical
-        alert.messageText = "Could not save your setup"
-        alert.informativeText = "\(error.localizedDescription)\n\nFix the problem and click Go again."
-        alert.addButton(withTitle: "OK")
+        alert.messageText = String(localized: "Could not save your setup")
+        alert.informativeText = String(localized: "\(error.localizedDescription)\n\nFix the problem and click Go again.")
+        alert.addButton(withTitle: String(localized: "OK"))
         alert.runModal()
     }
 
@@ -274,15 +274,15 @@ final class SetupAssistantWindowController: NSWindowController {
 
     static func readyText(failed: [String]) -> String {
         var paragraphs = [
-            "Great! You are all set up now and ready to get gaming!",
-            "Remember you can change the controls for yourself and other players, the emulators and the game folders via the Preferences at any time.",
+            String(localized: "Great! You are all set up now and ready to get gaming!"),
+            String(localized: "Remember you can change the controls for yourself and other players, the emulators and the game folders via the Preferences at any time."),
         ]
         if !failed.isEmpty {
             paragraphs.append(
-                "Could not download: \(failed.joined(separator: ", ")). Go back and click ‘Next’ to try again, or do it later in Preferences → Platforms."
+                String(localized: "Could not download: \(failed.joined(separator: ", ")). Go back and click ‘Next’ to try again, or do it later in Preferences → Platforms.")
             )
         }
-        paragraphs.append("Click the ‘Go’ button to begin your adventure.")
+        paragraphs.append(String(localized: "Click the ‘Go’ button to begin your adventure."))
         return paragraphs.joined(separator: "\n\n")
     }
 }

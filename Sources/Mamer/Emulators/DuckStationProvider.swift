@@ -196,7 +196,7 @@ extension EmulatorBackend {
         },
         matchSource: { config, means in
             DiscCatalogMatchSource(
-                displayName: "DuckStation game database",
+                displayName: String(localized: "DuckStation game database"),
                 consoleKey: DuckStationProvider.console.key,
                 catalog: DiscCatalog(load: DiscCatalog.loader(
                     candidates: DuckStationGameDB.standardCandidates(
@@ -205,7 +205,7 @@ extension EmulatorBackend {
                     fs: means.fs,
                     parse: DuckStationGameDB.catalogEntries
                 )),
-                missingHint: "gamedb.yaml not found in the DuckStation set in Preferences.",
+                missingHint: String(localized: "gamedb.yaml not found in the DuckStation set in Preferences."),
                 covers: SerialCoverAgent()
             )
         },

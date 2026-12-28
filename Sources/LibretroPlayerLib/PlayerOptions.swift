@@ -99,6 +99,9 @@ public struct PlayerOptions: Equatable, Sendable {
                     throw ParseError.malformed("\(argument) \(value)")
                 }
                 gunButtons[gun, default: [:]][action] = buttons
+            case PlayerLanguage.option:
+                // For macOS, not for the player.
+                guard remaining.popFirst() != nil else { throw ParseError.missingValue(argument) }
             case "--short-saves": allowsShortSaves = true
             case "--resume": resumes = true
             case "--windowed":

@@ -98,14 +98,14 @@ struct MatchSearchCatalog: Sendable {
         }
         return MatchSearchCatalog(sources: emulatorSources + [
             DiscCatalogMatchSource(
-                displayName: "GameTDB PS3 titles",
+                displayName: String(localized: "GameTDB PS3 titles"),
                 consoleKey: RPCS3Provider.console.key,
                 catalog: DiscCatalog(load: GameTDBTitleList(
                     http: http,
                     cacheFile: config.paths.cacheDirectory.appendingPathComponent("gametdb-ps3.json"),
                     fs: fs
                 ).entries),
-                missingHint: "GameTDB's PS3 title list could not be downloaded.",
+                missingHint: String(localized: "GameTDB's PS3 title list could not be downloaded."),
                 covers: GameTDBAgent(database: NoGameTDBLookup())
             ),
             LibretroIndexMatchSource(

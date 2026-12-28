@@ -12,8 +12,8 @@ enum CabinetPanelKind: CaseIterable {
 
     var title: String {
         switch self {
-        case .controls: return "Controls"
-        case .controlSelector: return "Control Selector"
+        case .controls: return String(localized: "Controls")
+        case .controlSelector: return String(localized: "Control Selector")
         }
     }
 }

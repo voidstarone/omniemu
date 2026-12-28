@@ -91,20 +91,20 @@ actor LibretroThumbnailIndex {
 
     private func tree(repository: String, reference: String) async -> Result<Tree, Failure> {
         guard let url = URL(string: "\(Self.apiBase)/\(repository)/git/trees/\(reference)") else {
-            return .failure(.unreachable("Bad repository name \(repository)"))
+            return .failure(.unreachable(String(localized: "Bad repository name \(repository)")))
         }
         switch await http.get(url) {
         case .ok(let data):
             guard let tree = try? JSONDecoder().decode(Tree.self, from: data) else {
-                return .failure(.unreachable("GitHub sent an unreadable listing."))
+                return .failure(.unreachable(String(localized: "GitHub sent an unreadable listing.")))
             }
             return .success(tree)
         case .status(403), .status(429):
-            return .failure(.unreachable("GitHub's hourly limit is reached. Try again later."))
+            return .failure(.unreachable(String(localized: "GitHub's hourly limit is reached. Try again later.")))
         case .status(404):
-            return .failure(.unreachable("libretro has no thumbnails for \(repository)."))
+            return .failure(.unreachable(String(localized: "libretro has no thumbnails for \(repository).")))
         case .status(let code):
-            return .failure(.unreachable("GitHub answered HTTP \(code)."))
+            return .failure(.unreachable(String(localized: "GitHub answered HTTP \(code).")))
         case .failed(let message):
             return .failure(.unreachable(message))
         }

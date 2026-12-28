@@ -14,21 +14,21 @@ final class AddPlatformSheet: NSObject {
             popUp.lastItem?.representedObject = console.key
         }
         popUp.menu?.addItem(.separator())
-        popUp.addItem(withTitle: "Other MAME software list…")
+        popUp.addItem(withTitle: String(localized: "Other MAME software list…"))
         popUp.target = self
         popUp.action = #selector(consoleChanged(_:))
-        listField.placeholderString = "Software list machine, such as c64"
+        listField.placeholderString = String(localized: "Software list machine, such as c64")
         consoleChanged(popUp)
 
         let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 64))
         accessory.addSubview(popUp)
         accessory.addSubview(listField)
         let alert = NSAlert()
-        alert.messageText = "Add Platform"
-        alert.informativeText = "Then add its game folders and choose the emulator that runs them."
+        alert.messageText = String(localized: "Add Platform")
+        alert.informativeText = String(localized: "Then add its game folders and choose the emulator that runs them.")
         alert.accessoryView = accessory
-        alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Add"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return popUp.selectedItem?.representedObject as? String ?? listField.stringValue
     }

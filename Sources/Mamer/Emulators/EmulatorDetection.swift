@@ -42,7 +42,7 @@ struct EmulatorDetection: Sendable {
         return fs.isExecutableFile(atPath: path)
     }
 
-    static let usualMissingStatus = "Not installed — look in /Applications or ~/Applications"
+    static let usualMissingStatus = String(localized: "Not installed — look in /Applications or ~/Applications")
 
     let find: @Sendable (Place) -> Installation?
     /// Describes an executable the user points at, for an emulator that can

@@ -185,7 +185,7 @@ final class RPCS3PackageInstallerTests: XCTestCase {
         XCTAssertEqual(try RealDisk.files.readData(from: copied), rap)
         XCTAssertEqual(
             PackageInstallSummary.text(for: outcome, gameTitle: "Resistance: Fall of Man"),
-            "Add-on content (DLC) for Resistance: Fall of Man installed (\(contentID)). Its licence was copied too."
+            "Add-on content (DLC) for Resistance: Fall of Man installed (\(contentID)). Its license was copied too."
                 + " It does not get its own entry in Mamer or RPCS3: it is used when you play Resistance: Fall of Man."
         )
         XCTAssertTrue(

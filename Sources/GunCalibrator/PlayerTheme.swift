@@ -10,8 +10,8 @@ struct PlayerTheme {
     let title: String
     let color: NSColor
 
-    static let player1 = PlayerTheme(player: 1, title: "PLAYER 1", color: NSColor(srgbRed: 1.0, green: 0.22, blue: 0.62, alpha: 1))
-    static let player2 = PlayerTheme(player: 2, title: "PLAYER 2", color: NSColor(srgbRed: 0.16, green: 0.55, blue: 1.0, alpha: 1))
+    static let player1 = PlayerTheme(player: 1, title: String(localized: "PLAYER 1"), color: NSColor(srgbRed: 1.0, green: 0.22, blue: 0.62, alpha: 1))
+    static let player2 = PlayerTheme(player: 2, title: String(localized: "PLAYER 2"), color: NSColor(srgbRed: 0.16, green: 0.55, blue: 1.0, alpha: 1))
 
     static func forGun(pid: Int32, fallbackTitle: String) -> PlayerTheme {
         switch GunModel.productPlayer(pid: pid) {

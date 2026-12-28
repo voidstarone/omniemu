@@ -93,17 +93,17 @@ struct LibretroSystem: Equatable, Sendable {
             $0.devices = [0: 517, 1: 517]
             $0.options = ["beetle_psx_hw_analog_toggle": "enabled"]
             $0.firmware = [
-                LibretroFirmware(fileName: "scph5500.bin", md5: "8dd7d5296a650fac7319bce665a6a53c", region: "Japan"),
-                LibretroFirmware(fileName: "scph5501.bin", md5: "490f666e1afb15b7362b406ed1cea246", region: "USA"),
-                LibretroFirmware(fileName: "scph5502.bin", md5: "32736f17079d0b2b7024407c39bd3050", region: "Europe"),
+                LibretroFirmware(fileName: "scph5500.bin", md5: "8dd7d5296a650fac7319bce665a6a53c", region: String(localized: "Japan")),
+                LibretroFirmware(fileName: "scph5501.bin", md5: "490f666e1afb15b7362b406ed1cea246", region: String(localized: "USA")),
+                LibretroFirmware(fileName: "scph5502.bin", md5: "32736f17079d0b2b7024407c39bd3050", region: String(localized: "Europe")),
             ]
             $0.firmwareFolders = ["~/Library/Application Support/DuckStation/bios"]
         },
         make("saturn", LibretroCoreID(name: "mednafen_saturn", displayName: "Beetle Saturn"), ["cue", "chd"]) {
             $0.folderNames = ["saturn", "segasaturn"]
             $0.firmware = [
-                LibretroFirmware(fileName: "sega_101.bin", md5: "85ec9ca47d8f6807718151cbcca8b964", region: "Japan"),
-                LibretroFirmware(fileName: "mpr-17933.bin", md5: "3240872c70984b6cbfda1586cab68dbe", region: "USA and Europe"),
+                LibretroFirmware(fileName: "sega_101.bin", md5: "85ec9ca47d8f6807718151cbcca8b964", region: String(localized: "Japan")),
+                LibretroFirmware(fileName: "mpr-17933.bin", md5: "3240872c70984b6cbfda1586cab68dbe", region: String(localized: "USA and Europe")),
             ]
         },
         make("dreamcast", LibretroCoreID(name: "flycast", displayName: "Flycast"), ["gdi", "cdi", "chd"]) {
@@ -159,8 +159,7 @@ struct LibretroSystem: Equatable, Sendable {
                 LibretroFirmware(fileName: "rpcs3/PS3UPDAT.PUP", startingWith: "SCEUF"),
             ]
             $0.firmwareFolders = ["~/Library/Application Support/rpcs3"]
-            $0.firmwareHint = "You need the PlayStation 3 system software, a file called PS3UPDAT.PUP. "
-                + "If RPCS3 has it installed, Mamer copies it from there."
+            $0.firmwareHint = String(localized: "You need the PlayStation 3 system software, a file called PS3UPDAT.PUP. If RPCS3 has it installed, Mamer copies it from there.")
         },
         make("pce", LibretroCoreID(name: "mednafen_pce_fast", displayName: "Beetle PCE Fast"), ["pce"]),
         make("a2600", LibretroCoreID(name: "stella", displayName: "Stella"), ["a26"]),

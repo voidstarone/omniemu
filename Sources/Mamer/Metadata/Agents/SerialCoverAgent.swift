@@ -4,7 +4,7 @@ import Foundation
 /// one box art per disc serial, so a match never depends on title spelling.
 struct SerialCoverAgent: SerialArtworkAgent {
     let id = "serial-covers"
-    let displayName = "PlayStation Covers (by serial)"
+    let displayName = String(localized: "PlayStation Covers (by serial)")
 
     /// Console key -> GitHub repository.
     private static let repositories = [

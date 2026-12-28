@@ -67,16 +67,16 @@ struct MAMEPortOverrides: Equatable, Sendable {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         guard !port.isEmpty else {
-            throw ValidationError(message: "Enter a MAME port, such as P1_BUTTON1.")
+            throw ValidationError(message: String(localized: "Enter a MAME port, such as P1_BUTTON1."))
         }
         guard port.unicodeScalars.allSatisfy(portCharacters.contains) else {
-            throw ValidationError(message: "\(port) is not a MAME port name: use letters, digits and underscores, such as P1_BUTTON1.")
+            throw ValidationError(message: String(localized: "\(port) is not a MAME port name: use letters, digits and underscores, such as P1_BUTTON1."))
         }
         guard !sequence.isEmpty else {
-            throw ValidationError(message: "Enter an input sequence for \(port), such as KEYCODE_A or JOYCODE_1_BUTTON1 (NONE unbinds it).")
+            throw ValidationError(message: String(localized: "Enter an input sequence for \(port), such as KEYCODE_A or JOYCODE_1_BUTTON1 (NONE unbinds it)."))
         }
         guard sequence.unicodeScalars.allSatisfy(sequenceCharacters.contains) else {
-            throw ValidationError(message: "The sequence for \(port) can only hold MAME input codes separated by spaces, such as KEYCODE_A OR JOYCODE_1_BUTTON1.")
+            throw ValidationError(message: String(localized: "The sequence for \(port) can only hold MAME input codes separated by spaces, such as KEYCODE_A OR JOYCODE_1_BUTTON1."))
         }
         return (port, sequence)
     }

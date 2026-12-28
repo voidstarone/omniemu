@@ -12,7 +12,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     /// "mame:neogeo", "pcsx2:ps2".
     let systemKey: String
     /// Human readable group label.
-    let systemTitle: String
+    private(set) var systemTitle: String
     /// Backend that launches this game.
     let emulatorID: String
     /// The media file on disk the launch boots.
@@ -35,7 +35,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     /// same platform groups together across emulators ("ps2", "arcade").
     let consoleKey: String
     /// Human readable console label ("PlayStation 2", "Arcade").
-    let consoleTitle: String
+    private(set) var consoleTitle: String
     /// Backend-specific launch hints, e.g. the RetroArch core path.
     let launchHints: [String: String]
     /// True when the game declares lightgun controls (from emulator metadata).
@@ -129,6 +129,17 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     func loading(from url: URL) -> GameDefinition {
         var copy = self
         copy.mediaURL = url
+        return copy
+    }
+
+    /// This game with its console under the name `names` has for it. For the
+    /// screen only: the library stores the catalog's titles.
+    func named(by names: ConsoleNames) -> GameDefinition {
+        let name = names.name(of: ConsoleCatalog.Console(key: consoleKey, title: consoleTitle))
+        guard name != consoleTitle else { return self }
+        var copy = self
+        copy.consoleTitle = name
+        if systemTitle == consoleTitle { copy.systemTitle = name }
         return copy
     }
 
@@ -441,7 +452,10 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(available, forKey: .available)
     }
 
-    static func orphan(emulatorID: String, mediaURL: URL, systemTitle: String = "Unknown", displayName: String? = nil) -> GameDefinition {
+    /// Stored with the library; `ConsoleNames` has what the screen shows.
+    static let unknownSystem = "Unknown"
+
+    static func orphan(emulatorID: String, mediaURL: URL, systemTitle: String = unknownSystem, displayName: String? = nil) -> GameDefinition {
         let name = displayName ?? mediaURL.deletingPathExtension().lastPathComponent
         return GameDefinition(
             shortName: name,
@@ -471,7 +485,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     }
 
     static func prettySystem(_ key: String) -> String {
-        guard !key.isEmpty else { return "Unknown" }
+        guard !key.isEmpty else { return unknownSystem }
         let upper = key.prefix(1).uppercased() + key.dropFirst()
         return upper.replacingOccurrences(of: "_", with: " ")
     }

@@ -148,6 +148,7 @@ struct LaunchServicesFactory {
             finder: padFinder,
             watcher: JoystickWatcherImpl(fs: files, helper: padLister, environment: host.padListerEnvironment),
             executables: config.availableExecutables(fs: files).mapValues(\.path),
+            consoleNames: consoleNames,
             paneServices: controlsPaneServices
         )
         let libraryController = makeLibraryController(
@@ -230,6 +231,7 @@ struct LaunchServicesFactory {
 
     private var files: HostFileSystem { host.files }
     private var desktop: DesktopServices { host.desktop }
+    private var consoleNames: ConsoleNames { host.consoleNaming.names(for: config) }
     private var controlsPaneServices: ControlsPaneServices {
         ControlsPaneServices(
             makePadMonitor: { PadPressMonitorImpl() },
@@ -324,7 +326,8 @@ struct LaunchServicesFactory {
             repository: makeLibraryRepository(),
             fs: files,
             configuredConsoles: sources.configuredConsoles,
-            consoleEmulators: sources.consoleEmulators
+            consoleEmulators: sources.consoleEmulators,
+            consoleNames: consoleNames
         )
     }
 

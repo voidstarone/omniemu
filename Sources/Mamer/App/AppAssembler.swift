@@ -186,7 +186,8 @@ final class AppAssemblerImpl: AppAssembling {
                     EmulatorDetector.detect(fs: host.files, home: home, application: application)
                 },
                 installers: emulatorInstallers,
-                cores: libretroCores(for: config)
+                cores: libretroCores(for: config),
+                consoleNames: host.consoleNaming.names(for: config)
             ),
             lightGuns: LightGunSetupController(
                 detector: ConnectedGunDetectorImpl(),
@@ -209,6 +210,7 @@ final class AppAssemblerImpl: AppAssembling {
         let preferences = PreferencesWindowController(
             config: config,
             controlChoices: controlChoices,
+            consoleNaming: host.consoleNaming,
             metadataSources: MetadataAgentCatalog.standard(http: host.network, sources: .unavailable).descriptors,
             metadataAccounts: accounts ?? standaloneAccounts(config: config),
             gunCalibration: GunCalibrationClient(

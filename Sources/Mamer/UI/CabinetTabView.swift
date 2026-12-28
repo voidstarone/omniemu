@@ -28,14 +28,14 @@ final class CabinetTabView: NSView {
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Control selector"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Control selector")), to: stack)
         for choice in catalog.choices {
             let button = NSButton(checkboxWithTitle: choice.title, target: self, action: #selector(choiceToggled(_:)))
             button.translatesAutoresizingMaskIntoConstraints = false
             checkboxes.append((choice, button))
             PrefsLayout.addFullWidth(button, to: stack)
         }
-        let note = NSTextField(wrappingLabelWithString: "Docked controllers shown on the cabinet's Control Selector panel (P swaps panels). Shooting one filters the library to games for that controller. Changes apply to an open cabinet too.")
+        let note = NSTextField(wrappingLabelWithString: String(localized: "Docked controllers shown on the cabinet's Control Selector panel (P swaps panels). Shooting one filters the library to games for that controller. Changes apply to an open cabinet too."))
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false

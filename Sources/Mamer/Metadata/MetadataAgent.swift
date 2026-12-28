@@ -44,6 +44,13 @@ struct AgentDescriptor: Equatable, Sendable {
     let platforms: [ConsoleCatalog.Console]
     /// What signing in takes; nil for sources open to everyone.
     var account: AgentAccountRequirement? = nil
+
+    /// The same source with its platforms under the names `names` has.
+    func named(by names: ConsoleNames) -> AgentDescriptor {
+        AgentDescriptor(
+            id: id, displayName: displayName, provides: provides, platforms: platforms.map(names.naming), account: account
+        )
+    }
 }
 
 extension MetadataAgent {
@@ -52,7 +59,7 @@ extension MetadataAgent {
         return AgentDescriptor(
             id: id,
             displayName: displayName,
-            provides: (self is ArtworkAgent ? ["Artwork"] : []) + (self is InfoAgent ? ["Info"] : []),
+            provides: (self is ArtworkAgent ? [String(localized: "Artwork")] : []) + (self is InfoAgent ? [String(localized: "Info")] : []),
             platforms: ConsoleCatalog.all.filter { keys?.contains($0.key) ?? true },
             account: (self as? AccountAgent)?.account
         )
@@ -73,13 +80,13 @@ enum ArtworkKind: String, Sendable {
 
     var label: String {
         switch self {
-        case .snap: return "Screenshot"
-        case .title: return "Title screen"
-        case .boxart: return "Box art"
-        case .poster: return "Poster"
-        case .flyer: return "Flyer"
-        case .icon: return "Icon"
-        case .background: return "Background"
+        case .snap: return String(localized: "Screenshot")
+        case .title: return String(localized: "Title screen")
+        case .boxart: return String(localized: "Box art")
+        case .poster: return String(localized: "Poster")
+        case .flyer: return String(localized: "Flyer")
+        case .icon: return String(localized: "Icon")
+        case .background: return String(localized: "Background")
         }
     }
 

@@ -17,17 +17,16 @@ struct MAMESetup: EmulatorSetup {
 
     var release: EmulatorRelease {
         EmulatorRelease(
-            name: "MAME \(mame.version)",
+            name: String(localized: "MAME \(mame.version)"),
             downloadSize: mame.archive.size + mame.sdl.size,
-            limitation: "This is the standard MAME: it cannot tell light guns apart. "
-                + "For those, choose a MAME with the iohid gun input under Executable."
+            limitation: String(localized: "This is the standard MAME: it cannot tell light guns apart. For those, choose a MAME with the iohid gun input under Executable.")
         )
     }
 
     func run(into folder: URL, report: @escaping @Sendable (String) -> Void) async throws {
         // It may hold the user's roms: never replaced.
         guard !files.fileExists(atPath: folder.path) else {
-            throw EmulatorInstallError("There is already a folder without a working MAME at \(folder.path). Move it away first.")
+            throw EmulatorInstallError(String(localized: "There is already a folder without a working MAME at \(folder.path). Move it away first."))
         }
         // Beside the folder, so that the finished copy moves in one step.
         let work = folder.deletingLastPathComponent().appendingPathComponent(".mame-incoming", isDirectory: true)
@@ -37,19 +36,19 @@ struct MAMESetup: EmulatorSetup {
 
         let archive = work.appendingPathComponent("mame.zip")
         let image = work.appendingPathComponent("sdl.dmg")
-        report("Downloading MAME \(mame.version)…")
+        report(String(localized: "Downloading MAME \(mame.version)…"))
         try await download(mame.archive, to: archive)
-        report("Downloading SDL…")
+        report(String(localized: "Downloading SDL…"))
         try await download(mame.sdl, to: image)
         try await Self.blocking {
-            report("Checking the downloads…")
+            report(String(localized: "Checking the downloads…"))
             try check(archive, against: mame.archive)
             try check(image, against: mame.sdl)
-            report("Unpacking MAME \(mame.version)…")
+            report(String(localized: "Unpacking MAME \(mame.version)…"))
             let unpacked = work.appendingPathComponent("unpacked", isDirectory: true)
             try archives.extract(archive, to: unpacked)
             let copy = unpacked.appendingPathComponent(mame.folder, isDirectory: true)
-            report("Setting up MAME \(mame.version)…")
+            report(String(localized: "Setting up MAME \(mame.version)…"))
             try addSDL(from: image, to: copy)
             try verify(copy)
             try files.moveItem(at: copy, to: folder)
@@ -68,7 +67,7 @@ struct MAMESetup: EmulatorSetup {
     private func check(_ file: URL, against item: PinnedDownload) throws {
         let digest = SHA256.hash(data: try files.readData(from: file))
         guard digest.map({ String(format: "%02x", $0) }).joined() == item.sha256 else {
-            throw EmulatorInstallError("The download from \(item.url.host ?? "") is not the expected file, so it was not used.")
+            throw EmulatorInstallError(String(localized: "The download from \(item.url.host ?? "") is not the expected file, so it was not used."))
         }
     }
 
@@ -88,7 +87,7 @@ struct MAMESetup: EmulatorSetup {
         let executable = copy.appendingPathComponent(OwnMAMEFolder.executableName).path
         let version = MAMEVersionResolver(runner: runner, timeout: 60).version(executable: executable)
         guard version == mame.version else {
-            throw EmulatorInstallError("MAME \(mame.version) was downloaded but does not start on this Mac.")
+            throw EmulatorInstallError(String(localized: "MAME \(mame.version) was downloaded but does not start on this Mac."))
         }
     }
 

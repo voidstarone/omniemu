@@ -21,6 +21,7 @@ final class InstantSettingsTests: XCTestCase {
         )
         controller = PreferencesWindowController(
             config: config, controlChoices: .standard,
+            consoleNaming: ConsoleNaming(macRegion: .northAmerica),
             metadataSources: MetadataAgentCatalog.standard(http: OfflineNetwork(), sources: .fake()).descriptors,
             metadataAccounts: MetadataAccountsImpl(agents: [], store: MemoryCredentialStore()),
             gunCalibration: GunCalibrationClient(
@@ -73,6 +74,16 @@ final class InstantSettingsTests: XCTestCase {
             AppConfig.self, from: fs.readData(from: directory.appendingPathComponent("config.plist"))
         )
         XCTAssertEqual(saved.gameTileCaptions, applied[0].gameTileCaptions)
+    }
+
+    func testConsoleNamesOfAnotherRegionApplyAtOnce() throws {
+        let popup = try XCTUnwrap(views(NSPopUpButton.self, in: tab("Features")).first {
+            $0.itemTitles.contains("Japan") && $0.itemTitles.contains("Europe and Australia")
+        })
+        popup.selectItem(withTitle: "Japan")
+        popup.sendAction(popup.action, to: popup.target)
+
+        XCTAssertEqual(applied.last?.consoleNameRegion, .japan)
     }
 
     func testTextAppliesOnceItsFieldIsLeft() throws {

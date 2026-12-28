@@ -198,7 +198,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         divider.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(divider)
 
-        let cabinetButton = NSButton(title: "Cabinet Mode", target: self, action: #selector(cabinetTapped))
+        let cabinetButton = NSButton(title: String(localized: "Cabinet Mode"), target: self, action: #selector(cabinetTapped))
         cabinetButton.bezelStyle = .rounded
         cabinetButton.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(cabinetButton)
@@ -369,12 +369,12 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         }
         let game = visibleGames[indexPath.item]
         let items: [NSMenuItem?] = [
-            contextItem("Launch Game", #selector(launchSelectedGame(_:))),
-            contextItem(game.isFavorite ? "Remove from Favorites" : "Add to Favorites", #selector(toggleFavorite(_:))),
+            contextItem(String(localized: "Launch Game"), #selector(launchSelectedGame(_:))),
+            contextItem(game.isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"), #selector(toggleFavorite(_:))),
             nil,
-            contextItem("Get Info", #selector(showGameInfo(_:))),
-            contextItem("Show in Finder", #selector(showInFinder(_:))),
-        ] + (game.isManual ? [nil, contextItem("Remove from Library", #selector(removeFromLibrary(_:)))] : [])
+            contextItem(String(localized: "Get Info"), #selector(showGameInfo(_:))),
+            contextItem(String(localized: "Show in Finder"), #selector(showInFinder(_:))),
+        ] + (game.isManual ? [nil, contextItem(String(localized: "Remove from Library"), #selector(removeFromLibrary(_:)))] : [])
         for item in items {
             menu.addItem(item ?? .separator())
         }
@@ -414,7 +414,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         }
         if !plan.unsupported.isEmpty {
             let alert = NSAlert()
-            alert.messageText = "No configured emulator runs these files"
+            alert.messageText = String(localized: "No configured emulator runs these files")
             alert.informativeText = plan.unsupported.map(\.lastPathComponent).joined(separator: "\n")
             alert.runModal()
         }
@@ -425,11 +425,11 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     private func install(_ packages: [URL], emulatorID: String) {
         let name = library.emulators(accepting: packages[0]).first { $0.id == emulatorID }?.displayName ?? emulatorID
         let alert = NSAlert()
-        alert.messageText = "Install into \(name)?"
+        alert.messageText = String(localized: "Install into \(name)?")
         alert.informativeText = packages.map(\.lastPathComponent).joined(separator: "\n")
-            + "\n\n\(name) opens while it installs and closes when done. Licences (.rap) next to a package are copied too."
-        alert.addButton(withTitle: "Install")
-        alert.addButton(withTitle: "Cancel")
+            + "\n\n" + String(localized: "\(name) opens while it installs and closes when done. Licences (.rap) next to a package are copied too.")
+        alert.addButton(withTitle: String(localized: "Install"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         library.installPackages(packages, emulatorID: emulatorID) { [weak self] reports in
             self?.reportInstalls(reports, emulatorName: name)
@@ -464,7 +464,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         }
         let alert = NSAlert()
         alert.alertStyle = failed ? .warning : .informational
-        alert.messageText = failed ? "\(emulatorName) could not install everything" : "Installed into \(emulatorName)"
+        alert.messageText = failed ? String(localized: "\(emulatorName) could not install everything") : String(localized: "Installed into \(emulatorName)")
         alert.informativeText = lines.joined(separator: "\n\n")
         alert.runModal()
     }
@@ -472,7 +472,9 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// Asks which emulator runs a batch; nil when cancelled.
     private func chooseEmulator(for batch: ManualImportPlan.Batch) -> String? {
         let alert = NSAlert()
-        alert.messageText = "Which emulator should run \(batch.urls.count == 1 ? "this game" : "these games")?"
+        alert.messageText = batch.urls.count == 1
+            ? String(localized: "Which emulator should run this game?")
+            : String(localized: "Which emulator should run these games?")
         alert.informativeText = batch.urls.map(\.lastPathComponent).joined(separator: "\n")
         let popup = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 240, height: 26))
         for emulator in batch.emulators {
@@ -480,8 +482,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             popup.lastItem?.representedObject = emulator.id
         }
         alert.accessoryView = popup
-        alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Add"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return popup.selectedItem?.representedObject as? String
     }

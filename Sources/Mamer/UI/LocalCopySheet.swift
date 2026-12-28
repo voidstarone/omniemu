@@ -15,13 +15,13 @@ final class LocalCopySheet: NSObject {
         self.parent = parent
         self.onCancel = onCancel
         super.init()
-        let heading = NSTextField(labelWithString: "Copying \(title) to this Mac…")
+        let heading = NSTextField(labelWithString: String(localized: "Copying \(title) to this Mac…"))
         heading.lineBreakMode = .byTruncatingTail
         heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         bar.isIndeterminate = false
         bar.maxValue = 1
-        bar.setAccessibilityLabel("Copy progress")
-        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelled))
+        bar.setAccessibilityLabel(String(localized: "Copy progress"))
+        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancelled))
         cancel.keyEquivalent = "\u{1b}"
 
         let stack = PrefsLayout.column(spacing: 10)
@@ -39,7 +39,7 @@ final class LocalCopySheet: NSObject {
     func show(_ progress: LocalCopyProgress) {
         bar.doubleValue = progress.fraction
         func text(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
-        status.stringValue = "\(text(progress.copied)) of \(text(progress.total))"
+        status.stringValue = String(localized: "\(text(progress.copied)) of \(text(progress.total))")
     }
 
     func close() { parent?.endSheet(panel) }

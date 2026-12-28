@@ -27,7 +27,7 @@ final class LibraryScanProgressBar: NSView {
         indicator.minValue = 0
         indicator.maxValue = 1
         indicator.translatesAutoresizingMaskIntoConstraints = false
-        indicator.setAccessibilityLabel("Library scan progress")
+        indicator.setAccessibilityLabel(String(localized: "Library scan progress"))
         addSubview(indicator)
 
         label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)

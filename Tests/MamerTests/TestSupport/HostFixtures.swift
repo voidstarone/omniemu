@@ -93,6 +93,7 @@ extension HostServices {
             bundle: bundle,
             processID: 1,
             environment: [:],
+            region: .unitedStates,
             processes: ScriptedProcessRunner.failingToLaunch(),
             makeProcessLauncher: { IdleProcess() },
             network: OfflineNetwork(),

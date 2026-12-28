@@ -104,60 +104,60 @@ struct LightGunSetupStatus: Equatable {
     }
 
     private var inputMonitoringItem: LightGunSetupItem {
-        let title = "Input Monitoring"
+        let title = String(localized: "Input Monitoring")
         switch inputMonitoring {
         case .granted:
-            return LightGunSetupItem(kind: .inputMonitoring, title: title, detail: "Allowed. Mamer can read the guns.", state: .ready)
+            return LightGunSetupItem(kind: .inputMonitoring, title: title, detail: String(localized: "Allowed. Mamer can read the guns."), state: .ready)
         case .notDetermined:
             return LightGunSetupItem(
                 kind: .inputMonitoring, title: title,
-                detail: "Mamer needs this to read the guns.",
-                state: .needsAction, action: .requestInputMonitoring, actionTitle: "Allow…"
+                detail: String(localized: "Mamer needs this to read the guns."),
+                state: .needsAction, action: .requestInputMonitoring, actionTitle: String(localized: "Allow…")
             )
         case .denied:
             return LightGunSetupItem(
                 kind: .inputMonitoring, title: title,
-                detail: "Turned off. Turn Mamer on in Privacy & Security → Input Monitoring.",
-                state: .needsAction, action: .openSettings(.inputMonitoring), actionTitle: "Open System Settings"
+                detail: String(localized: "Turned off. Turn Mamer on in Privacy & Security → Input Monitoring."),
+                state: .needsAction, action: .openSettings(.inputMonitoring), actionTitle: String(localized: "Open System Settings")
             )
         }
     }
 
     private var driverItem: LightGunSetupItem {
-        let title = "Light gun driver"
+        let title = String(localized: "Light gun driver")
         switch driver {
         case .notRequested, .activating:
-            return LightGunSetupItem(kind: .driver, title: title, detail: "Installing…", state: .waiting)
+            return LightGunSetupItem(kind: .driver, title: title, detail: String(localized: "Installing…"), state: .waiting)
         case .needsApproval:
             return LightGunSetupItem(
                 kind: .driver, title: title,
-                detail: "Allow Mamer in General → Login Items & Extensions → Driver Extensions.",
-                state: .needsAction, action: .openSettings(.loginItemsAndExtensions), actionTitle: "Open System Settings"
+                detail: String(localized: "Allow Mamer in General → Login Items & Extensions → Driver Extensions."),
+                state: .needsAction, action: .openSettings(.loginItemsAndExtensions), actionTitle: String(localized: "Open System Settings")
             )
         case .activated:
-            return LightGunSetupItem(kind: .driver, title: title, detail: "Installed. Guns no longer move the pointer.", state: .ready)
+            return LightGunSetupItem(kind: .driver, title: title, detail: String(localized: "Installed. Guns no longer move the pointer."), state: .ready)
         case .needsRestart:
-            return LightGunSetupItem(kind: .driver, title: title, detail: "Allowed. Restart the Mac to finish installing it.", state: .ready)
+            return LightGunSetupItem(kind: .driver, title: title, detail: String(localized: "Allowed. Restart the Mac to finish installing it."), state: .ready)
         case .failed(let reason):
-            return LightGunSetupItem(kind: .driver, title: title, detail: "Could not install: \(reason)", state: .failed)
+            return LightGunSetupItem(kind: .driver, title: title, detail: String(localized: "Could not install: \(reason)"), state: .failed)
         }
     }
 
     private var watchdogItem: LightGunSetupItem {
-        let title = "Gun watchdog"
+        let title = String(localized: "Gun watchdog")
         switch watchdog {
         case nil, .unregistered:
-            return LightGunSetupItem(kind: .watchdog, title: title, detail: "Registering…", state: .waiting)
+            return LightGunSetupItem(kind: .watchdog, title: title, detail: String(localized: "Registering…"), state: .waiting)
         case .registered, .alreadyEnabled:
-            return LightGunSetupItem(kind: .watchdog, title: title, detail: "Running in the background.", state: .ready)
+            return LightGunSetupItem(kind: .watchdog, title: title, detail: String(localized: "Running in the background."), state: .ready)
         case .requiresApproval:
             return LightGunSetupItem(
                 kind: .watchdog, title: title,
-                detail: "Allow Mamer under Allow in the Background in General → Login Items & Extensions.",
-                state: .needsAction, action: .openSettings(.loginItemsAndExtensions), actionTitle: "Open System Settings"
+                detail: String(localized: "Allow Mamer under Allow in the Background in General → Login Items & Extensions."),
+                state: .needsAction, action: .openSettings(.loginItemsAndExtensions), actionTitle: String(localized: "Open System Settings")
             )
         case .failed(let reason):
-            return LightGunSetupItem(kind: .watchdog, title: title, detail: "Could not register: \(reason)", state: .failed)
+            return LightGunSetupItem(kind: .watchdog, title: title, detail: String(localized: "Could not register: \(reason)"), state: .failed)
         }
     }
 }

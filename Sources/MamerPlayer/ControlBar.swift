@@ -29,7 +29,7 @@ final class ControlBar: NSVisualEffectView {
     /// Shows what the game does now; the menu bar changes it too.
     func refresh() {
         let isPaused = player?.isPaused ?? false
-        set(pauseButton, symbol: isPaused ? "play.fill" : "pause.fill", label: isPaused ? "Continue" : "Pause")
+        set(pauseButton, symbol: isPaused ? "play.fill" : "pause.fill", label: isPaused ? String(localized: "Continue") : String(localized: "Pause"))
         volumeSlider.floatValue = player?.volume ?? 1
     }
 
@@ -42,18 +42,18 @@ final class ControlBar: NSVisualEffectView {
         volumeSlider.action = #selector(changeVolume(_:))
         volumeSlider.refusesFirstResponder = true
         volumeSlider.controlSize = .small
-        volumeSlider.setAccessibilityLabel("Volume")
+        volumeSlider.setAccessibilityLabel(String(localized: "Volume"))
         volumeSlider.widthAnchor.constraint(equalToConstant: 110).isActive = true
         let speaker = NSImageView(image: NSImage(systemSymbolName: "speaker.wave.2.fill", accessibilityDescription: nil) ?? NSImage())
         speaker.contentTintColor = .secondaryLabelColor
 
         prepare(pauseButton, action: #selector(togglePause))
         let row = NSStackView(views: [
-            button("power", "Quit Game", #selector(quit)),
+            button("power", String(localized: "Quit Game"), #selector(quit)),
             pauseButton,
-            button("arrow.counterclockwise", "Reset", #selector(showResetMenu(_:))),
-            button("square.and.arrow.down.on.square", "Save States", #selector(showStatesMenu(_:))),
-            button("tv", "Picture", #selector(showPictureMenu(_:))),
+            button("arrow.counterclockwise", String(localized: "Reset"), #selector(showResetMenu(_:))),
+            button("square.and.arrow.down.on.square", String(localized: "Save States"), #selector(showStatesMenu(_:))),
+            button("tv", String(localized: "Picture"), #selector(showPictureMenu(_:))),
             speaker,
             volumeSlider,
         ])
@@ -108,7 +108,7 @@ final class ControlBar: NSVisualEffectView {
     // MARK: - Menus
 
     @objc private func showResetMenu(_ sender: NSButton) {
-        if let player { open(ResetMenu(title: "Reset", player: player), above: sender) }
+        if let player { open(ResetMenu(title: String(localized: "Reset"), player: player), above: sender) }
     }
 
     @objc private func showPictureMenu(_ sender: NSButton) {

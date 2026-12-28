@@ -95,9 +95,9 @@ final class AimCalibrationFlow {
     private func presentSaveFailure(_ error: Error) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Aim calibration could not be saved"
-        alert.informativeText = "The new calibration is in use now, but it will be lost when Mamer quits.\n\n\(error.localizedDescription)"
-        alert.addButton(withTitle: "OK")
+        alert.messageText = String(localized: "Aim calibration could not be saved")
+        alert.informativeText = String(localized: "The new calibration is in use now, but it will be lost when Mamer quits.\n\n\(error.localizedDescription)")
+        alert.addButton(withTitle: String(localized: "OK"))
         alert.runModal()
     }
 }

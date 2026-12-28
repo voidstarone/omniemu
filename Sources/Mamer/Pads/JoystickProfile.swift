@@ -70,34 +70,35 @@ struct JoystickProfile: Sendable {
         gas: Int, brake: Int, clutch: Int? = nil, extras: [String: Int] = [:], reverse: Int? = nil
     ) -> JoystickProfile {
         // Pedals read highest when let go.
-        let pedals = [("pedal_gas", "Gas pedal", gas), ("pedal_brake", "Brake pedal", brake)]
-            + (clutch.map { [("pedal_clutch", "Clutch pedal", $0)] } ?? [])
+        let pedals = [("pedal_gas", String(localized: "Gas pedal"), gas), ("pedal_brake", String(localized: "Brake pedal"), brake)]
+            + (clutch.map { [("pedal_clutch", String(localized: "Clutch pedal"), $0)] } ?? [])
         let gears = reverse.map { reverse in
-            (1...6).map { ("gear_\($0)", "Gear \($0)", $0 + 11) } + [("gear_r", "Reverse gear", reverse)]
+            (1...6).map { ("gear_\($0)", String(localized: "Gear \($0)"), $0 + 11) } + [("gear_r", String(localized: "Reverse gear"), reverse)]
         } ?? []
         var profile = JoystickProfile(controls: dpad)
         func add(_ control: PadControl, _ input: JoystickInput, _ name: String) {
             profile.controls[control] = input
             profile.names[input] = name
         }
-        add(.leftStickLeft, .axis(0, .negativeHalf), "Wheel left")
-        add(.leftStickRight, .axis(0, .positiveHalf), "Wheel right")
-        add(.rightTrigger, .axis(gas, .fullInverted), "Gas pedal")
-        add(.leftTrigger, .axis(brake, .fullInverted), "Brake pedal")
+        add(.leftStickLeft, .axis(0, .negativeHalf), String(localized: "Wheel left"))
+        add(.leftStickRight, .axis(0, .positiveHalf), String(localized: "Wheel right"))
+        add(.rightTrigger, .axis(gas, .fullInverted), String(localized: "Gas pedal"))
+        add(.leftTrigger, .axis(brake, .fullInverted), String(localized: "Brake pedal"))
         let buttons: [(PadControl, String)] = [
-            (.south, "Cross"), (.west, "Square"), (.east, "Circle"), (.north, "Triangle"),
-            (.rightShoulder, "Right paddle"), (.leftShoulder, "Left paddle"),
+            (.south, String(localized: "Cross")), (.west, String(localized: "Square")),
+            (.east, String(localized: "Circle")), (.north, String(localized: "Triangle")),
+            (.rightShoulder, String(localized: "Right paddle")), (.leftShoulder, String(localized: "Left paddle")),
         ]
         for (number, button) in buttons.enumerated() { add(button.0, .button(number), button.1) }
         // Where a gamepad has run out of buttons, its right stick stands in.
         add(.rightStickRight, .button(6), "R2")
         add(.rightStickLeft, .button(7), "L2")
-        add(.select, .button(8), "Select")
-        add(.start, .button(9), "Start")
+        add(.select, .button(8), String(localized: "Select"))
+        add(.start, .button(9), String(localized: "Start"))
         add(.rightStickPress, .button(10), "R3")
         add(.leftStickPress, .button(11), "L3")
-        for (direction, name) in [(ControlDirection.up, "D-pad up"), (.down, "D-pad down"), (.left, "D-pad left"), (.right, "D-pad right")] {
-            profile.names[.hat(0, direction)] = name
+        for direction in ControlDirection.allCases {
+            profile.names[.hat(0, direction)] = direction.label(of: String(localized: "D-pad"))
         }
         // The pedals do the triggers' work, so L2 and R2 are the buttons.
         profile.consoleInputs = ["trigger_right": .button(6), "trigger_left": .button(7)]
@@ -117,6 +118,7 @@ struct JoystickProfile: Sendable {
     }
 
     private static let extraNames = [
-        "button_plus": "+", "button_minus": "−", "button_dial": "Dial press", "dial.left": "Dial left", "dial.right": "Dial right",
+        "button_plus": "+", "button_minus": "−", "button_dial": String(localized: "Dial press"),
+        "dial.left": String(localized: "Dial left"), "dial.right": String(localized: "Dial right"),
     ]
 }

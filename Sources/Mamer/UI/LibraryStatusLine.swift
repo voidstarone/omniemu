@@ -7,7 +7,7 @@ enum LibraryStatusLine {
     /// nothing is selected. The scan bar beside it tells about scans.
     static func text(selected: GameDefinition?) -> String {
         guard let selected else {
-            return "Select a game"
+            return String(localized: "Select a game")
         }
         var parts = [selected.displayTitle]
         if let year = selected.year, !year.isEmpty { parts.append("(\(year))") }
@@ -16,7 +16,7 @@ enum LibraryStatusLine {
     }
 
     static func countText(visibleGames: Int) -> String {
-        "\(visibleGames) games"
+        String(localized: "\(visibleGames) games")
     }
 
     /// Message covering the grid while the library is empty; nil once any
@@ -24,7 +24,7 @@ enum LibraryStatusLine {
     static func overlayMessage(isScanning: Bool, isEmpty: Bool) -> String? {
         guard isEmpty else { return nil }
         return isScanning
-            ? "Scanning game library…"
-            : "No games found. Add rom directories in config.plist."
+            ? String(localized: "Scanning game library…")
+            : String(localized: "No games found. Add rom directories in config.plist.")
     }
 }

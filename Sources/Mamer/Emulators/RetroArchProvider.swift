@@ -189,8 +189,8 @@ extension EmulatorBackend {
         unlistedConsoles: ConsoleCatalog.all,
         scansPlatformFolders: false,
         ownFolders: OwnFolders(
-            title: "Playlist folders",
-            hint: "RetroArch's games come from its playlists (.lpl files), which can cover several platforms. It does not scan a platform's own game folders."
+            title: String(localized: "Playlist folders"),
+            hint: String(localized: "RetroArch's games come from its playlists (.lpl files), which can cover several platforms. It does not scan a platform's own game folders.")
         ),
         // Playlists live in the standard support folder; no settings file
         // lists them. Named even before it exists, so playlists made later

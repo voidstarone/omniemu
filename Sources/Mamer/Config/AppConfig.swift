@@ -262,6 +262,8 @@ struct AppConfig: Codable, Sendable {
     var hiddenControlChoiceIDs: [String] = []
     /// Details shown under each title in the desktop and cabinet grids.
     var gameTileCaptions = GameTileCaptions()
+    /// Whose names consoles go by; nil follows the region the Mac is set to.
+    var consoleNameRegion: ConsoleNameRegion?
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
     /// e.g. "mame:megadriv" -> "Sega - Mega Drive - Genesis".
     var thumbnailSystems: [String: String]
@@ -691,6 +693,7 @@ extension AppConfig {
         case gunCursorEnabled
         case hiddenControlChoiceIDs
         case gameTileCaptions
+        case consoleNameRegion
         case thumbnailSystems
         case metadataAgents
         case recoil
@@ -725,6 +728,7 @@ extension AppConfig {
         gunCursorEnabled = container.decodeLenient(Bool.self, forKey: .gunCursorEnabled) ?? false
         hiddenControlChoiceIDs = container.decodeLenient([String].self, forKey: .hiddenControlChoiceIDs) ?? []
         gameTileCaptions = container.decodeLenient(GameTileCaptions.self, forKey: .gameTileCaptions) ?? GameTileCaptions()
+        consoleNameRegion = container.decodeLenient(ConsoleNameRegion.self, forKey: .consoleNameRegion)
         thumbnailSystems = container.decodeLenient([String: String].self, forKey: .thumbnailSystems) ?? [:]
         metadataAgents = container.decodeLenient(MetadataAgentSettings.self, forKey: .metadataAgents) ?? MetadataAgentSettings()
         recoil = container.decodeLenient(RecoilConfig.self, forKey: .recoil)
@@ -758,6 +762,7 @@ extension AppConfig {
         try container.encode(gunCursorEnabled, forKey: .gunCursorEnabled)
         try container.encode(hiddenControlChoiceIDs, forKey: .hiddenControlChoiceIDs)
         try container.encode(gameTileCaptions, forKey: .gameTileCaptions)
+        try container.encodeIfPresent(consoleNameRegion, forKey: .consoleNameRegion)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
         try container.encode(metadataAgents, forKey: .metadataAgents)
         try container.encodeIfPresent(recoil, forKey: .recoil)

@@ -1,11 +1,12 @@
 import Foundation
+import PlayerControl
 
 /// The built-in player: runs games in libretro cores through the
 /// bundled MamerPlayer, with no emulator to install. Scans directories for
 /// games, plain or zipped; one folder can hold several consoles' games.
 @MainActor
 final class LibretroProvider: EmulatorProvider {
-    nonisolated static let builtInName = "Built-in Player"
+    nonisolated static let builtInName = String(localized: "Built-in Player")
 
     /// What can be dragged in without picking the player for a console.
     nonisolated static let gameExtensions = extensions(of: LibretroSystem.standard)
@@ -45,7 +46,8 @@ final class LibretroProvider: EmulatorProvider {
         preparations: [String: LibretroLaunchPreparing] = [:],
         resuming: GameResuming? = nil,
         processLauncher: ProcessLaunching,
-        inheritedEnvironment: [String: String]
+        inheritedEnvironment: [String: String],
+        language: String? = nil
     ) {
         self.gameFacts = gameFacts
         self.displayName = config.displayName
@@ -67,7 +69,8 @@ final class LibretroProvider: EmulatorProvider {
             preparations: preparations,
             resuming: resuming,
             processLauncher: processLauncher,
-            inheritedEnvironment: inheritedEnvironment
+            inheritedEnvironment: inheritedEnvironment,
+            language: language
         )
     }
 
@@ -192,7 +195,8 @@ final class LibretroLauncher: LaunchReadinessChecking {
         preparations: [String: LibretroLaunchPreparing],
         resuming: GameResuming?,
         processLauncher: ProcessLaunching,
-        inheritedEnvironment: [String: String]
+        inheritedEnvironment: [String: String],
+        language: String?
     ) {
         self.cores = cores
         self.firmware = firmware
@@ -222,6 +226,7 @@ final class LibretroLauncher: LaunchReadinessChecking {
                     + (gun.map {
                         $0.buttonArguments(gunLayouts?.gunLayouts(of: $0.key, for: game) ?? GunLayout.standards($0.key))
                     } ?? [])
+                    + (language.map(PlayerLanguage.arguments) ?? [])
             },
             resuming: resuming,
             processLauncher: processLauncher,
@@ -255,19 +260,18 @@ final class LibretroLauncher: LaunchReadinessChecking {
     /// Asking also starts (or restarts) the download of a missing core.
     func launchProblem(for game: GameDefinition) -> String? {
         guard let system = LibretroSystem.system(forConsoleKey: game.consoleKey) else {
-            return "The built-in player cannot run \(game.consoleTitle) games."
+            return String(localized: "The built-in player cannot run \(game.consoleTitle) games.")
         }
         guard firmware.isReady(system) else {
-            return "\(system.console.title) games need the console's BIOS file. "
-                + "To add yours, open Preferences > Platforms, select \(system.console.title) and follow the steps in its Emulator tab."
+            return String(localized: "\(game.consoleTitle) games need the console's BIOS file. To add yours, open Preferences > Platforms, select \(game.consoleTitle) and follow the steps in its Emulator tab.")
         }
         guard cores.installedCore(system.core) == nil else { return nil }
         let failure = cores.failure(of: system.core)
         cores.install(system.core)
         if let failure {
-            return "The \(system.core.displayName) core could not be downloaded (\(failure)). Trying again now."
+            return String(localized: "The \(system.core.displayName) core could not be downloaded (\(failure)). Trying again now.")
         }
-        return "Downloading the \(system.core.displayName) core for \(system.console.title) games. Try again in a moment."
+        return String(localized: "Downloading the \(system.core.displayName) core for \(game.consoleTitle) games. Try again in a moment.")
     }
 
     @discardableResult
@@ -321,7 +325,8 @@ extension EmulatorBackend {
                 ],
                 resuming: deps.resuming,
                 processLauncher: deps.host.makeProcessLauncher(),
-                inheritedEnvironment: deps.host.environment
+                inheritedEnvironment: deps.host.environment,
+                language: deps.host.language
             )
         }, consoles: LibretroSystem.standard.map(\.console),
         bundledExecutable: "Contents/Helpers/MamerPlayer.app/Contents/MacOS/MamerPlayer",
@@ -330,8 +335,8 @@ extension EmulatorBackend {
             EmulatorBackend.OptionalConsole(console: $0.console, importExtensions: $0.extensions)
         },
         ownFolders: OwnFolders(
-            title: "Folders with games for several platforms",
-            hint: "The player tells the platform from the file type, and for disc images from the name of the folder they are in."
+            title: String(localized: "Folders with games for several platforms"),
+            hint: String(localized: "The player tells the platform from the file type, and for disc images from the name of the folder they are in.")
         ),
         // Disc images look alike; the platform's folder settles it.
         folderGroups: FolderGroups(group: { $0 }, consoleKey: { ConsoleCatalog.isKnown($0) ? $0 : nil }),

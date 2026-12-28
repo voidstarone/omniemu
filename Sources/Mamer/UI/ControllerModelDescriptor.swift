@@ -13,7 +13,7 @@ struct ControllerModelDescriptor: Equatable, Sendable {
     struct Control: Equatable, Sendable {
         let id: String
         /// What is printed on, or commonly said for, the control.
-        let label: String
+        let label: LocalizedStringResource
         /// Nodes of the model that make up the control.
         let nodeNames: [String]
         /// Pose that brings the control into view when it is selected; nil
@@ -37,21 +37,29 @@ struct ControllerModelDescriptor: Equatable, Sendable {
             case turn
         }
 
+        /// A stick pushed in.
+        private static func pressLabel(of name: String) -> String { String(localized: "\(name) press") }
+
         /// What a player can do with the control. A button is one input
         /// with the control's own id; a stick has one per direction.
         var inputs: [Input] {
-            let directions = ["up", "down", "left", "right"]
+            let name = String(localized: label)
+            func pushes(_ directions: [ControlDirection] = ControlDirection.allCases) -> [Input] {
+                directions.map { Input(id: "\(id).\($0.rawValue)", label: $0.label(of: name), group: name) }
+            }
             switch kind {
             case .button:
-                return [Input(id: id, label: label)]
+                return [Input(id: id, label: name)]
             case .stick:
-                return directions.map { Input(id: "\(id).\($0)", label: "\(label) \($0)") }
+                return pushes()
             case .pressableStick:
-                return (directions + ["press"]).map { Input(id: "\(id).\($0)", label: "\(label) \($0)") }
+                return pushes() + [Input(id: "\(id).press", label: Self.pressLabel(of: name), group: name)]
             case .gamepadStick:
-                return (directions + ["press"]).map { Input(id: id + $0.capitalized, label: "\(label) \($0)") }
+                return ControlDirection.allCases.map {
+                    Input(id: id + $0.rawValue.capitalized, label: $0.label(of: name), group: name)
+                } + [Input(id: id + "Press", label: Self.pressLabel(of: name), group: name)]
             case .turn:
-                return ["left", "right"].map { Input(id: "\(id).\($0)", label: "\(label) \($0)") }
+                return pushes([.left, .right])
             }
         }
     }
@@ -59,14 +67,22 @@ struct ControllerModelDescriptor: Equatable, Sendable {
     struct Input: Equatable, Sendable {
         let id: String
         let label: String
+        /// The name of the stick or dial this is one direction of.
+        var group: String?
     }
 
-    let displayName: String
+    let displayName: LocalizedStringResource
+    /// What it is called where the console goes by another name.
+    var regionalNames: [ConsoleNameRegion: LocalizedStringResource] = [:]
     /// USDZ file in the app's resources, without the extension.
     let resourceName: String
     let controls: [Control]
     /// Pose the model is first shown in.
     var restAngle = ControllerViewAngle()
+
+    func displayName(in region: ConsoleNameRegion) -> String {
+        RegionalName(standard: displayName, elsewhere: regionalNames).text(in: region)
+    }
 
     func control(id: String) -> Control? {
         controls.first { $0.id == id }
@@ -104,7 +120,7 @@ extension ControllerModelDescriptor {
 
     private static let playStationFaceNodes = ["button_cross", "button_circle", "button_square", "button_triangle"]
 
-    private static func playStationLabels(select: String) -> GamepadLabels {
+    private static func playStationLabels(select: LocalizedStringResource) -> GamepadLabels {
         GamepadLabels(
             face: ["Cross", "Circle", "Square", "Triangle"], shoulders: ["L1", "R1"], triggers: ["L2", "R2"],
             select: select, start: "Options"
@@ -114,21 +130,21 @@ extension ControllerModelDescriptor {
     /// What is printed on a gamepad. Face buttons go south, east, west,
     /// north; pairs go left, right.
     private struct GamepadLabels {
-        let face: [String]
-        let shoulders: [String]
-        let triggers: [String]
-        let select: String
-        let start: String
+        let face: [LocalizedStringResource]
+        let shoulders: [LocalizedStringResource]
+        let triggers: [LocalizedStringResource]
+        let select: LocalizedStringResource
+        let start: LocalizedStringResource
     }
 
     /// A modern twin-stick pad. The ids of its inputs are `PadControl` raw
     /// values, so a stick is called "leftStick" and splits into
     /// "leftStickUp", "leftStickPress" and so on.
     private static func gamepad(
-        displayName: String, resourceName: String, faceNodes: [String], labels: GamepadLabels
+        displayName: LocalizedStringResource, resourceName: String, faceNodes: [String], labels: GamepadLabels
     ) -> ControllerModelDescriptor {
         let topEdge = ControllerViewAngle(pitch: 50)
-        func control(_ control: PadControl, _ label: String, _ node: String, _ angle: ControllerViewAngle? = nil) -> Control {
+        func control(_ control: PadControl, _ label: LocalizedStringResource, _ node: String, _ angle: ControllerViewAngle? = nil) -> Control {
             Control(id: control.rawValue, label: label, nodeNames: [node], viewAngle: angle)
         }
         let face = zip([PadControl.south, .east, .west, .north], zip(labels.face, faceNodes)).map {

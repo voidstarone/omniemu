@@ -35,7 +35,7 @@ final class RecoilCoordinator {
         if recoil.enabled {
             service = makeService(config: recoil, paths: config.paths)
         } else {
-            status.showRecoilStatus("Recoil: disabled")
+            status.showRecoilStatus(String(localized: "Recoil: disabled"))
         }
     }
 

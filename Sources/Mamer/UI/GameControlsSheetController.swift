@@ -19,8 +19,8 @@ final class GameControlsSheetController: NSViewController {
 
     override func loadView() {
         addChild(pane)
-        let restore = NSButton(title: "Use System Layout", target: self, action: #selector(restore(_:)))
-        let done = NSButton(title: "Done", target: self, action: #selector(done(_:)))
+        let restore = NSButton(title: String(localized: "Use System Layout"), target: self, action: #selector(restore(_:)))
+        let done = NSButton(title: String(localized: "Done"), target: self, action: #selector(done(_:)))
         done.keyEquivalent = "\r"
         let root = NSView()
         for view in [pane.view, restore, done] {

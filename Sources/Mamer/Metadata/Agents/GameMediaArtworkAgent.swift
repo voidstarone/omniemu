@@ -6,7 +6,7 @@ import Foundation
 /// so it is the fallback after the online sources.
 struct GameMediaArtworkAgent: IncludedArtworkAgent {
     let id = "game-media"
-    let displayName = "Game's own art (PS3 icon)"
+    let displayName = String(localized: "Game's own art (PS3 icon)")
     let consoleKeys: [String]? = ["ps3"]
 
     /// Images in their order of preference; the icon identifies the game

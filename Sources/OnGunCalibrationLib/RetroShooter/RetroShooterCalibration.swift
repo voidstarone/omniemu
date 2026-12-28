@@ -42,10 +42,10 @@ public final class RetroShooterCalibrationSession: OnGunCalibrationSession {
     /// (-768,432), (768,-432), (768,432) from the centre). The firmware
     /// assumes these positions when it computes its mapping.
     public static let vendorTargets: [OnGunCalibrationTarget] = [
-        OnGunCalibrationTarget(name: "centre", x: 0.5, y: 0.5),
-        OnGunCalibrationTarget(name: "upper left", x: 0.1, y: 0.1),
-        OnGunCalibrationTarget(name: "lower right", x: 0.9, y: 0.9),
-        OnGunCalibrationTarget(name: "upper right", x: 0.9, y: 0.1),
+        OnGunCalibrationTarget(name: String(localized: "centre"), x: 0.5, y: 0.5),
+        OnGunCalibrationTarget(name: String(localized: "upper left"), x: 0.1, y: 0.1),
+        OnGunCalibrationTarget(name: String(localized: "lower right"), x: 0.9, y: 0.9),
+        OnGunCalibrationTarget(name: String(localized: "upper right"), x: 0.9, y: 0.1),
     ]
 
     public var targets: [OnGunCalibrationTarget] { Self.vendorTargets }

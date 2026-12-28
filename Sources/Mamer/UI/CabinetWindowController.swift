@@ -696,7 +696,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         bezel.setSelected(selected)
         bezel.flash(choice)
         libraryVC.setControlChoice(selected)
-        flashMarquee(selected.map(\.filterMarquee) ?? "All games")
+        flashMarquee(selected.map(\.filterMarquee) ?? String(localized: "All games"))
     }
 
     /// Replaces the docked controllers the control-selector panel offers
@@ -727,7 +727,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         bezel.panelKind = next
         bezel.setSelected(nil)
         libraryVC.setControlChoice(nil)
-        flashMarquee("Panel: \(next.title)")
+        flashMarquee(String(localized: "Panel: \(next.title)"))
     }
 
     // MARK: - Search
@@ -761,12 +761,12 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// the count instead.
     private func insertCoin() {
         guard coinBank.insert() else {
-            flashMarquee("Coin box full")
+            flashMarquee(String(localized: "Coin box full"))
             return
         }
         bezel.insertCoin(showingCredits: coinBank.credits)
         if panelKind != .controls {
-            flashMarquee("Credits: \(coinBank.credits)")
+            flashMarquee(String(localized: "Credits: \(coinBank.credits)"))
         }
     }
 
@@ -776,10 +776,10 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// the marquee so cabinet users get feedback without leaving the grid.
     private func toggleSindenBorder() {
         guard let enabled = manualSindenBorderToggle() else {
-            flashMarquee("Sinden border: unavailable")
+            flashMarquee(String(localized: "Sinden border: unavailable"))
             return
         }
-        flashMarquee(enabled ? "Sinden border: ON" : "Sinden border: OFF")
+        flashMarquee(enabled ? String(localized: "Sinden border: ON") : String(localized: "Sinden border: OFF"))
     }
 
     /// Shows a transient message on the marquee, then restores the selected

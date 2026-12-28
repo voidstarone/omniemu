@@ -19,7 +19,7 @@ final class PlatformPlayerGuideView: NSStackView {
         alignment = .leading
         spacing = 10
         translatesAutoresizingMaskIntoConstraints = false
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Play inside Mamer"), to: self)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Play inside Mamer")), to: self)
         isHidden = true
     }
 
@@ -61,7 +61,7 @@ final class PlatformPlayerGuideView: NSStackView {
         } else {
             let image = NSImage(
                 systemSymbolName: step.isDone ? "checkmark.circle.fill" : "\(number).circle",
-                accessibilityDescription: step.isDone ? "Done" : "Step \(number)"
+                accessibilityDescription: step.isDone ? String(localized: "Done") : String(localized: "Step \(number)")
             )
             let view = NSImageView(image: image ?? NSImage())
             view.contentTintColor = step.isDone ? .systemGreen : .secondaryLabelColor

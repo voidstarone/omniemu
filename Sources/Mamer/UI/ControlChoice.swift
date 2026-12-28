@@ -70,7 +70,7 @@ struct ControlChoice: Identifiable, Sendable {
 
     /// Marquee flash text shown when the choice restricts the grid.
     var filterMarquee: String {
-        "\(title.lowercased()) games"
+        String(localized: "\(title) games")
     }
 }
 

@@ -232,7 +232,7 @@ extension EmulatorBackend {
                     fs: means.fs,
                     parse: GameIndexStore.catalogEntries
                 )),
-                missingHint: "GameIndex.yaml not found next to the PCSX2 set in Preferences.",
+                missingHint: String(localized: "GameIndex.yaml not found next to the PCSX2 set in Preferences."),
                 covers: SerialCoverAgent()
             )
         },

@@ -21,6 +21,7 @@ final class FeaturesTabView: NSView {
     private let sindenEnabledButton = NSButton()
     private let sindenThicknessField = NSTextField()
     private let downloadArtworkButton = NSButton()
+    private let consoleNamesPopUp = NSPopUpButton()
     private let showConsoleButton = NSButton()
     private let showYearButton = NSButton()
     private let pinCursorButton = NSButton()
@@ -41,8 +42,9 @@ final class FeaturesTabView: NSView {
     /// at the screen edges and stores the bounds MAME maps to the screen).
     var onCalibrateMAMEAim: (() -> Void)?
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    /// - Parameter macRegion: whose console names the Mac's own region means.
+    init(macRegion: ConsoleNameRegion) {
+        super.init(frame: .zero)
         autoresizingMask = [.width, .height]
         PrefsLayout.configureField(recoilHostField, placeholder: "127.0.0.1", delegate: self)
         PrefsLayout.configureField(recoilPortField, placeholder: "8000", delegate: self)
@@ -52,15 +54,16 @@ final class FeaturesTabView: NSView {
         PrefsLayout.configureField(fightP2JoyField, placeholder: "2", delegate: self)
         PrefsLayout.configureField(gamepadP1JoyField, placeholder: "1", delegate: self)
         PrefsLayout.configureField(gamepadP2JoyField, placeholder: "2", delegate: self)
-        configureCheckbox(recoilEnabledButton, title: "Enable recoil feedback")
-        configureCheckbox(sindenEnabledButton, title: "Enable Sinden border")
-        configureCheckbox(downloadArtworkButton, title: "Also download missing artwork and metadata for older games")
-        downloadArtworkButton.toolTip = "New games are always matched and get their artwork when a scan finds them. This asks again about the others after every scan."
-        configureCheckbox(showConsoleButton, title: "Show console under game titles")
-        configureCheckbox(showYearButton, title: "Show year under game titles")
-        configureCheckbox(pinCursorButton, title: "Pin system cursor when guns move")
-        configureCheckbox(gunDaemonButton, title: "Gun daemon (virtual HID devices)")
-        configureCheckbox(gunCursorButton, title: "Gun controls system cursor")
+        configureCheckbox(recoilEnabledButton, title: String(localized: "Enable recoil feedback"))
+        configureCheckbox(sindenEnabledButton, title: String(localized: "Enable Sinden border"))
+        configureCheckbox(downloadArtworkButton, title: String(localized: "Also download missing artwork and metadata for older games"))
+        downloadArtworkButton.toolTip = String(localized: "New games are always matched and get their artwork when a scan finds them. This asks again about the others after every scan.")
+        configureConsoleNames(macRegion: macRegion)
+        configureCheckbox(showConsoleButton, title: String(localized: "Show console under game titles"))
+        configureCheckbox(showYearButton, title: String(localized: "Show year under game titles"))
+        configureCheckbox(pinCursorButton, title: String(localized: "Pin system cursor when guns move"))
+        configureCheckbox(gunDaemonButton, title: String(localized: "Gun daemon (virtual HID devices)"))
+        configureCheckbox(gunCursorButton, title: String(localized: "Gun controls system cursor"))
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -68,44 +71,44 @@ final class FeaturesTabView: NSView {
         stack.spacing = 10
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        let recoilNote = NSTextField(wrappingLabelWithString: "Connects to MAME's network output server and arms light guns during a game session.")
+        let recoilNote = NSTextField(wrappingLabelWithString: String(localized: "Connects to MAME's network output server and arms light guns during a game session."))
         recoilNote.font = .systemFont(ofSize: 11)
         recoilNote.textColor = .secondaryLabelColor
         recoilNote.translatesAutoresizingMaskIntoConstraints = false
 
-        let sindenNote = NSTextField(wrappingLabelWithString: "Sinden mode: shows a white tracking border over light-gun games. Thickness is a fraction of the screen height (0.01–0.05 sensible).")
+        let sindenNote = NSTextField(wrappingLabelWithString: String(localized: "Sinden mode: shows a white tracking border over light-gun games. Thickness is a fraction of the screen height (0.01–0.05 sensible)."))
         sindenNote.font = .systemFont(ofSize: 11)
         sindenNote.textColor = .secondaryLabelColor
         sindenNote.translatesAutoresizingMaskIntoConstraints = false
 
-        calibrateGunsButton.title = "Calibrate RetroShooter guns…"
+        calibrateGunsButton.title = String(localized: "Calibrate RetroShooter guns…")
         calibrateGunsButton.bezelStyle = .rounded
         calibrateGunsButton.target = self
         calibrateGunsButton.action = #selector(calibrateGuns(_:))
         calibrateGunsButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let calibrateNote = NSTextField(wrappingLabelWithString: "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the cabinet display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving.")
+        let calibrateNote = NSTextField(wrappingLabelWithString: String(localized: "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the cabinet display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving."))
         calibrateNote.font = .systemFont(ofSize: 11)
         calibrateNote.textColor = .secondaryLabelColor
         calibrateNote.translatesAutoresizingMaskIntoConstraints = false
 
-        calibrateMAMEAimButton.title = "Fine-tune aim…"
+        calibrateMAMEAimButton.title = String(localized: "Fine-tune aim…")
         calibrateMAMEAimButton.bezelStyle = .rounded
         calibrateMAMEAimButton.target = self
         calibrateMAMEAimButton.action = #selector(calibrateMAMEAim(_:))
         calibrateMAMEAimButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let calibrateAimNote = NSTextField(wrappingLabelWithString: "Each player shoots five targets; Mamer measures where the shots land and corrects the rest per gun, in MAME and in emulators that use the gun driver (PCSX2, DuckStation). Runs automatically after on-gun calibration.")
+        let calibrateAimNote = NSTextField(wrappingLabelWithString: String(localized: "Each player shoots five targets; Mamer measures where the shots land and corrects the rest per gun, in MAME and in emulators that use the gun driver (PCSX2, DuckStation). Runs automatically after on-gun calibration."))
         calibrateAimNote.font = .systemFont(ofSize: 11)
         calibrateAimNote.textColor = .secondaryLabelColor
         calibrateAimNote.translatesAutoresizingMaskIntoConstraints = false
 
-        let joyNote = NSTextField(wrappingLabelWithString: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working.")
+        let joyNote = NSTextField(wrappingLabelWithString: String(localized: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working."))
         joyNote.font = .systemFont(ofSize: 11)
         joyNote.textColor = .secondaryLabelColor
         joyNote.translatesAutoresizingMaskIntoConstraints = false
 
-        let portNote = NSTextField(wrappingLabelWithString: "Set the input sequence MAME reads for any port in every game, for example P1_BUTTON1 = KEYCODE_A OR JOYCODE_1_BUTTON1. A port listed here replaces what the Controls tab sets for it; NONE unbinds it. Get Info has the same for one game.")
+        let portNote = NSTextField(wrappingLabelWithString: String(localized: "Set the input sequence MAME reads for any port in every game, for example P1_BUTTON1 = KEYCODE_A OR JOYCODE_1_BUTTON1. A port listed here replaces what the Controls tab sets for it; NONE unbinds it. Get Info has the same for one game."))
         portNote.font = .systemFont(ofSize: 11)
         portNote.textColor = .secondaryLabelColor
         portNote.translatesAutoresizingMaskIntoConstraints = false
@@ -119,52 +122,53 @@ final class FeaturesTabView: NSView {
         librarySeparator.boxType = .separator
         librarySeparator.translatesAutoresizingMaskIntoConstraints = false
 
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Recoil feedback"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Recoil feedback")), to: stack)
         PrefsLayout.addFullWidth(recoilEnabledButton, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Host", controls: [recoilHostField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Port", controls: [recoilPortField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Host"), controls: [recoilHostField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Port"), controls: [recoilPortField]), to: stack)
         PrefsLayout.addFullWidth(recoilNote, to: stack)
         PrefsLayout.addFullWidth(recoilSeparator, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Sinden border"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Sinden border")), to: stack)
         PrefsLayout.addFullWidth(sindenEnabledButton, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Thickness", controls: [sindenThicknessField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Thickness"), controls: [sindenThicknessField]), to: stack)
         PrefsLayout.addFullWidth(sindenNote, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Light gun calibration"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Light gun calibration")), to: stack)
         PrefsLayout.addFullWidth(calibrateGunsButton, to: stack)
         PrefsLayout.addFullWidth(calibrateNote, to: stack)
         PrefsLayout.addFullWidth(calibrateMAMEAimButton, to: stack)
         PrefsLayout.addFullWidth(calibrateAimNote, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Fight sticks"), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 joystick", controls: [fightP1JoyField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 joystick", controls: [fightP2JoyField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Gamepads"), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 joystick", controls: [gamepadP1JoyField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 joystick", controls: [gamepadP2JoyField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Fight sticks")), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Player 1 joystick"), controls: [fightP1JoyField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Player 2 joystick"), controls: [fightP2JoyField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Gamepads")), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Player 1 joystick"), controls: [gamepadP1JoyField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Player 2 joystick"), controls: [gamepadP2JoyField]), to: stack)
         PrefsLayout.addFullWidth(joyNote, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("MAME port overrides"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "MAME port overrides")), to: stack)
         PrefsLayout.addFullWidth(portNote, to: stack)
         PrefsLayout.addFullWidth(mamePortEditor, to: stack)
         PrefsLayout.addFullWidth(librarySeparator, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Library"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Library")), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Console names"), controls: [consoleNamesPopUp]), to: stack)
         PrefsLayout.addFullWidth(showConsoleButton, to: stack)
         PrefsLayout.addFullWidth(showYearButton, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Cabinet screen", controls: [cabinetScreenField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("System cursor"), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Cabinet screen"), controls: [cabinetScreenField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "System cursor")), to: stack)
         PrefsLayout.addFullWidth(pinCursorButton, to: stack)
-        let pinCursorNote = NSTextField(wrappingLabelWithString: "Guns are absolute mice, so macOS moves the system pointer with every aim report. With this on, Mamer warps the pointer to the screen edge whenever a gun moves; the trackpad still works normally between gun reports.")
+        let pinCursorNote = NSTextField(wrappingLabelWithString: String(localized: "Guns are absolute mice, so macOS moves the system pointer with every aim report. With this on, Mamer warps the pointer to the screen edge whenever a gun moves; the trackpad still works normally between gun reports."))
         pinCursorNote.font = .systemFont(ofSize: 11)
         pinCursorNote.textColor = .secondaryLabelColor
         pinCursorNote.translatesAutoresizingMaskIntoConstraints = false
         PrefsLayout.addFullWidth(pinCursorNote, to: stack)
         PrefsLayout.addFullWidth(gunDaemonButton, to: stack)
-        let gunDaemonNote = NSTextField(wrappingLabelWithString: "The MamerGunHID system extension claims the real guns as USB HID devices and publishes virtual absolute mice and joysticks for MAME, PCSX2 and DuckStation. The real guns never touch the system pointer. Needs the system extension approved in System Settings. Turn off to calibrate the guns.")
+        let gunDaemonNote = NSTextField(wrappingLabelWithString: String(localized: "The MamerGunHID system extension claims the real guns as USB HID devices and publishes virtual absolute mice and joysticks for MAME, PCSX2 and DuckStation. The real guns never touch the system pointer. Needs the system extension approved in System Settings. Turn off to calibrate the guns."))
         gunDaemonNote.font = .systemFont(ofSize: 11)
         gunDaemonNote.textColor = .secondaryLabelColor
         gunDaemonNote.translatesAutoresizingMaskIntoConstraints = false
         PrefsLayout.addFullWidth(gunDaemonNote, to: stack)
         PrefsLayout.addFullWidth(gunCursorButton, to: stack)
-        let gunCursorNote = NSTextField(wrappingLabelWithString: "Explicit opt-in: lets the gunwarp tool warp the system cursor to the gun's aim. The watchdog daemon kills the tool the moment a gun is unplugged or this is off, so it can never pin the cursor. Needs Gun daemon above.")
+        let gunCursorNote = NSTextField(wrappingLabelWithString: String(localized: "Explicit opt-in: lets the gunwarp tool warp the system cursor to the gun's aim. The watchdog daemon kills the tool the moment a gun is unplugged or this is off, so it can never pin the cursor. Needs Gun daemon above."))
         gunCursorNote.font = .systemFont(ofSize: 11)
         gunCursorNote.textColor = .secondaryLabelColor
         gunCursorNote.translatesAutoresizingMaskIntoConstraints = false
@@ -182,6 +186,27 @@ final class FeaturesTabView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) not supported")
+    }
+
+    /// The Mac's region first, then every market with names of its own.
+    private func configureConsoleNames(macRegion: ConsoleNameRegion) {
+        let choices: [(String, ConsoleNameRegion?)] = [(String(localized: "Same as this Mac (\(macRegion.title))"), nil)]
+            + ConsoleNameRegion.allCases.map { ($0.title, $0) }
+        for (title, region) in choices {
+            // Added to the menu directly, which allows two alike.
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.representedObject = region
+            consoleNamesPopUp.menu?.addItem(item)
+        }
+        consoleNamesPopUp.menu?.insertItem(.separator(), at: 1)
+        consoleNamesPopUp.target = self
+        consoleNamesPopUp.action = #selector(consoleNamesPicked(_:))
+        consoleNamesPopUp.toolTip = String(localized: "Some consoles were sold under other names elsewhere: the Genesis is the Mega Drive in Europe and Japan, and the NES is the Famicom in Japan.")
+        consoleNamesPopUp.setAccessibilityLabel(String(localized: "Console names"))
+    }
+
+    @objc private func consoleNamesPicked(_ sender: NSPopUpButton) {
+        delegate?.featuresTabChanged()
     }
 
     private func configureCheckbox(_ button: NSButton, title: String) {
@@ -206,6 +231,10 @@ final class FeaturesTabView: NSView {
         sindenThicknessField.stringValue = String(sinden.borderThickness)
 
         downloadArtworkButton.state = config.downloadArtwork ? .on : .off
+        let names = consoleNamesPopUp.itemArray.firstIndex {
+            !$0.isSeparatorItem && $0.representedObject as? ConsoleNameRegion == config.consoleNameRegion
+        }
+        consoleNamesPopUp.selectItem(at: names ?? 0)
         showConsoleButton.state = config.gameTileCaptions.showConsole ? .on : .off
         showYearButton.state = config.gameTileCaptions.showYear ? .on : .off
         pinCursorButton.state = config.pinSystemCursor ? .on : .off
@@ -240,6 +269,7 @@ final class FeaturesTabView: NSView {
                 showConsole: showConsoleButton.state == .on,
                 showYear: showYearButton.state == .on
             ),
+            consoleNameRegion: consoleNamesPopUp.selectedItem?.representedObject as? ConsoleNameRegion,
             mameMappings: MAMEMappingDraft(pairs: [
                 .fightPad: MAMEMappingDraft.Pair(
                     player1: fightP1JoyField.stringValue,

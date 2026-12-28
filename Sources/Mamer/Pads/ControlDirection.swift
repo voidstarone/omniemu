@@ -4,6 +4,26 @@ import Foundation
 enum ControlDirection: String, CaseIterable, Sendable {
     case up, down, left, right
 
+    /// "Up", under a headline that names the control.
+    var title: String {
+        switch self {
+        case .up: String(localized: "Up")
+        case .down: String(localized: "Down")
+        case .left: String(localized: "Left")
+        case .right: String(localized: "Right")
+        }
+    }
+
+    /// "Left Stick up": this direction of the control called `name`.
+    func label(of name: String) -> String {
+        switch self {
+        case .up: String(localized: "\(name) up")
+        case .down: String(localized: "\(name) down")
+        case .left: String(localized: "\(name) left")
+        case .right: String(localized: "\(name) right")
+        }
+    }
+
     var opposite: ControlDirection {
         switch self {
         case .up: return .down
@@ -71,11 +91,18 @@ extension ConsoleInput {
     var direction: ControlDirection? { parts.flatMap { ControlDirection(rawValue: $0.member) } }
 
     /// "Up" or "Press", for lists that name the group in a headline.
-    var memberLabel: String? { parts?.member.capitalized }
+    var memberLabel: String? {
+        guard let parts else { return nil }
+        return direction?.title ?? (parts.member == "press" ? String(localized: "Press") : parts.member.capitalized)
+    }
 
     /// "Left Stick" for "Left Stick up".
     var groupLabel: String? {
-        guard let member = parts?.member, label.lowercased().hasSuffix(" " + member) else { return nil }
-        return String(label.dropLast(member.count + 1))
+        switch groupID {
+        case nil: nil
+        case "dpad": String(localized: "D-pad")
+        case "button_c": "C"
+        default: stickName
+        }
     }
 }

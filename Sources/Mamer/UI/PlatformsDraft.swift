@@ -60,10 +60,17 @@ final class PlatformsDraft {
     /// now are kept: their emulator may come back.
     private(set) var picks: [String: String] = [:]
     private(set) var selectedKey: String?
-
-    init(application: URL) {
-        self.application = application
+    /// What the consoles are called; the platforms are listed by name.
+    var consoleNames: ConsoleNames {
+        didSet { platforms = sorted(platforms) }
     }
+
+    init(application: URL, consoleNames: ConsoleNames = .standard) {
+        self.application = application
+        self.consoleNames = consoleNames
+    }
+
+    func title(of platform: PlatformConfig) -> String { consoleNames.name(of: platform.console) }
 
     /// Platform table column identifiers.
     enum Column: String {
@@ -73,14 +80,14 @@ final class PlatformsDraft {
     }
 
     func load(platforms: [PlatformConfig], emulators: [EmulatorConfig], picks: [String: String]) {
-        self.platforms = Self.sorted(platforms)
+        self.platforms = sorted(platforms)
         self.emulators = emulators
         self.picks = picks
         if selectedPlatform == nil { selectedKey = self.platforms.first?.key }
     }
 
-    private static func sorted(_ platforms: [PlatformConfig]) -> [PlatformConfig] {
-        platforms.sorted { $0.console.title.localizedStandardCompare($1.console.title) == .orderedAscending }
+    private func sorted(_ platforms: [PlatformConfig]) -> [PlatformConfig] {
+        platforms.sorted { title(of: $0).localizedStandardCompare(title(of: $1)) == .orderedAscending }
     }
 
     private var selection: ConsoleEmulatorSelection {
@@ -101,6 +108,7 @@ final class PlatformsDraft {
     var addableConsoles: [ConsoleCatalog.Console] {
         ConsoleCatalog.all
             .filter { console in !platforms.contains { $0.key == console.key } }
+            .map(consoleNames.naming)
             .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
@@ -113,7 +121,7 @@ final class PlatformsDraft {
         guard !name.isEmpty else { return false }
         let key = ConsoleCatalog.isKnown(name) ? name : ConsoleCatalog.console(forMAMESoftwareList: name)?.key ?? name
         if !platforms.contains(where: { $0.key == key }) {
-            platforms = Self.sorted(platforms + [PlatformConfig(key: key)])
+            platforms = sorted(platforms + [PlatformConfig(key: key)])
         }
         selectedKey = key
         return true
@@ -132,8 +140,8 @@ final class PlatformsDraft {
         guard platforms.indices.contains(row), let column = Column(rawValue: column) else { return nil }
         let platform = platforms[row]
         switch column {
-        case .platform: return platform.console.title
-        case .emulator: return emulator(running: platform.key)?.displayName ?? "None"
+        case .platform: return title(of: platform)
+        case .emulator: return emulator(running: platform.key)?.displayName ?? String(localized: "None")
         case .folders: return String(platform.gameDirectories.count)
         }
     }
@@ -223,7 +231,7 @@ final class PlatformsDraft {
     var platformsOfCurrentEmulator: [String] {
         guard let id = currentEmulator?.id else { return [] }
         let selection = selection
-        return platforms.filter { selection.emulatorID(for: $0.key) == id }.map(\.console.title)
+        return platforms.filter { selection.emulatorID(for: $0.key) == id }.map(title(of:))
     }
 
     /// The current emulator's own folders. A folder keeps its group hint.
@@ -247,21 +255,23 @@ final class PlatformsDraft {
     /// What the choice of emulator means for the selected platform's games.
     var emulatorExplanation: String {
         guard let platform = selectedPlatform else { return "" }
-        let title = platform.console.title
+        let title = title(of: platform)
         guard let emulator = currentEmulator, let backend = currentBackend else {
-            return "No emulator runs \(title) games yet. Choose one to list and play them."
+            return String(localized: "No emulator runs \(title) games yet. Choose one to list and play them.")
         }
         let name = emulator.displayName
         if !backend.scansPlatformFolders {
-            return "\(name) lists the \(title) games in its playlists. It does not use the folders in the Games tab."
+            return String(localized: "\(name) lists the \(title) games in its playlists. It does not use the folders in the Games tab.")
         }
         if currentPick != nil {
-            return "\(name) runs the games in this platform's folders. \(title) games of other emulators are not listed."
+            return String(localized: "\(name) runs the games in this platform's folders. \(title) games of other emulators are not listed.")
         }
         let others = emulators.filter { other in
             EmulatorBackend.backend(id: other.id)?.unlistedConsoles.contains { $0.key == platform.key } ?? false
         }.map(\.displayName)
-        let also = others.isEmpty ? "" : " \(title) games in the playlists of \(others.joined(separator: ", ")) are listed too."
-        return "\(name) runs the games in this platform's folders.\(also)"
+        let runs = String(localized: "\(name) runs the games in this platform's folders.")
+        guard !others.isEmpty else { return runs }
+        let names = others.joined(separator: ", ")
+        return runs + " " + String(localized: "\(title) games in the playlists of \(names) are listed too.")
     }
 }

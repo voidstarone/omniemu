@@ -48,7 +48,7 @@ struct MAMEPortOverrideRows: Equatable {
             if blank { continue }
             let entry = try MAMEPortOverrides.validated(port: row.port, sequence: row.sequence)
             guard sequences[entry.port] == nil else {
-                throw MAMEPortOverrides.ValidationError(message: "\(entry.port) is listed twice; keep one row per port.")
+                throw MAMEPortOverrides.ValidationError(message: String(localized: "\(entry.port) is listed twice; keep one row per port."))
             }
             sequences[entry.port] = entry.sequence
         }

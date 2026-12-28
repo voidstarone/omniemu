@@ -87,8 +87,8 @@ final class LibraryVolumePrompt {
         alert.alertStyle = .warning
         alert.messageText = MissingVolumesMessage.title(count: stillMissing.count)
         alert.informativeText = MissingVolumesMessage.body(for: stillMissing)
-        alert.addButton(withTitle: "Rescan")
-        alert.addButton(withTitle: "Continue Without It")
+        alert.addButton(withTitle: String(localized: "Rescan"))
+        alert.addButton(withTitle: String(localized: "Continue Without It"))
         if alert.runModal() == .alertFirstButtonReturn {
             library.scan()
         }
@@ -98,18 +98,18 @@ final class LibraryVolumePrompt {
 /// Wording of the "connect the game volumes" prompt. Pure.
 enum MissingVolumesMessage {
     static func title(count: Int) -> String {
-        count == 1 ? "Connect the game volume" : "Connect the game volumes"
+        count == 1 ? String(localized: "Connect the game volume") : String(localized: "Connect the game volumes")
     }
 
     static func body(for volumes: [LibraryVolume]) -> String {
         let lines = volumes.map(line(for:)).joined(separator: "\n")
-        return "Games on the following volumes are unavailable:\n\n\(lines)\n\nPlug in the drive or mount the share, then click Rescan to load its games. If the volume is connected under a different name, update your game folders in Preferences."
+        return String(localized: "Games on the following volumes are unavailable:\n\n\(lines)\n\nPlug in the drive or mount the share, then click Rescan to load its games. If the volume is connected under a different name, update your game folders in Preferences.")
     }
 
     static func line(for volume: LibraryVolume) -> String {
         var parts = [String]()
-        if volume.gameCount > 0 { parts.append("\(volume.gameCount) games") }
-        if volume.biosCount > 0 { parts.append("\(volume.biosCount) BIOS files") }
+        if volume.gameCount > 0 { parts.append(String(localized: "\(volume.gameCount) games")) }
+        if volume.biosCount > 0 { parts.append(String(localized: "\(volume.biosCount) BIOS files")) }
         let suffix = parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"
         return "• \(volume.name)\(suffix)"
     }

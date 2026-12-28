@@ -54,7 +54,7 @@ enum LibraryFilter {
 
         var genreCounts: [String: Int] = [:]
         for entry in playable { genreCounts[entry.genreBucket, default: 0] += 1 }
-        let genreOptions = genreCounts.map { FilterFacet.Option(id: $0.key, title: $0.key, count: $0.value) }
+        let genreOptions = genreCounts.map { FilterFacet.Option(id: $0.key, title: GameGenre.title(ofBucket: $0.key), count: $0.value) }
             .sorted { $0.count == $1.count ? $0.title < $1.title : $0.count > $1.count }
 
         var controllerCounts: [ControllerKind: Int] = [:]
@@ -81,11 +81,11 @@ enum LibraryFilter {
             .sorted { $0.id < $1.id }
 
         return [
-            FilterFacet(name: .console, title: "Console", options: consoleOptions),
-            FilterFacet(name: .genre, title: "Genre", options: genreOptions),
-            FilterFacet(name: .controller, title: "Controller", options: controllerOptions),
-            FilterFacet(name: .players, title: "Players", options: playerOptions),
-            FilterFacet(name: .decade, title: "Decade", options: decadeOptions),
+            FilterFacet(name: .console, title: String(localized: "Console"), options: consoleOptions),
+            FilterFacet(name: .genre, title: String(localized: "Genre"), options: genreOptions),
+            FilterFacet(name: .controller, title: String(localized: "Controller"), options: controllerOptions),
+            FilterFacet(name: .players, title: String(localized: "Players"), options: playerOptions),
+            FilterFacet(name: .decade, title: String(localized: "Decade"), options: decadeOptions),
         ]
     }
 

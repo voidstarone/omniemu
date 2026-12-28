@@ -60,7 +60,7 @@ private final class FilterCheckboxRow: NSView {
 @MainActor
 final class FilterSidebarView: NSView {
     private let searchField = NSSearchField()
-    private let favoritesCheckbox = NSButton(checkboxWithTitle: "★ Favorites", target: nil, action: nil)
+    private let favoritesCheckbox = NSButton(checkboxWithTitle: String(localized: "★ Favorites"), target: nil, action: nil)
     private let scrollView = NSScrollView()
     private let contentStack = NSStackView()
     private var sections: [FilterFacet] = []
@@ -104,7 +104,7 @@ final class FilterSidebarView: NSView {
     }
 
     private func build() {
-        searchField.placeholderString = "Search"
+        searchField.placeholderString = String(localized: "Search")
         searchField.target = self
         searchField.action = #selector(searchChanged)
         searchField.sendsSearchStringImmediately = true
@@ -201,7 +201,7 @@ final class FilterSidebarView: NSView {
     }
 
     private func scanMenu(for console: FilterFacet.Option) -> NSMenu {
-        let item = NSMenuItem(title: "Scan \(console.title) Games", action: #selector(scanConsole(_:)), keyEquivalent: "")
+        let item = NSMenuItem(title: String(localized: "Scan \(console.title) Games"), action: #selector(scanConsole(_:)), keyEquivalent: "")
         item.target = self
         item.representedObject = console.id
         let menu = NSMenu()

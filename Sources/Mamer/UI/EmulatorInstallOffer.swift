@@ -14,19 +14,19 @@ struct EmulatorInstallOffer: Equatable {
         switch state {
         case .missing:
             let size = ByteCountFormatter.string(fromByteCount: release.downloadSize, countStyle: .file)
-            text = "Mamer can download \(release.name) (\(size)) and set it up for itself.\(limitation)"
-            button = "Set Up \(release.name)"
+            text = String(localized: "Mamer can download \(release.name) (\(size)) and set it up for itself.\(limitation)")
+            button = String(localized: "Set Up \(release.name)")
         case .installing(let step):
             text = step
             isBusy = true
         case .failed(let reason):
-            text = "\(release.name) could not be set up: \(reason)"
-            button = "Try Again"
+            text = String(localized: "\(release.name) could not be set up: \(reason)")
+            button = String(localized: "Try Again")
         case .installed where isInUse:
-            text = "This is Mamer's own \(release.name).\(limitation)"
+            text = String(localized: "This is Mamer's own \(release.name).\(limitation)")
         case .installed:
-            text = "Mamer has its own \(release.name), which is not in use.\(limitation)"
-            button = "Use Mamer's Own"
+            text = String(localized: "Mamer has its own \(release.name), which is not in use.\(limitation)")
+            button = String(localized: "Use Mamer's Own")
         }
     }
 

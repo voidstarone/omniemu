@@ -21,17 +21,17 @@ enum PackageInstallError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notAPackage(let name):
-            return "\(name) is not a PS3 package."
+            return String(localized: "\(name) is not a PS3 package.")
         case .launchFailed(let reason):
-            return "RPCS3 could not be started: \(reason)"
+            return String(localized: "RPCS3 could not be started: \(reason)")
         case .installFailed(let name):
-            return "RPCS3 could not install \(name). Its log (Help > Show Log in RPCS3) has the details."
+            return String(localized: "RPCS3 could not install \(name). Its log (Help > Show Log in RPCS3) has the details.")
         case .closedEarly(let name):
-            return "RPCS3 closed before it finished installing \(name)."
+            return String(localized: "RPCS3 closed before it finished installing \(name).")
         case .timedOut(let name):
-            return "Installing \(name) took too long and was stopped."
+            return String(localized: "Installing \(name) took too long and was stopped.")
         case .licenceCopyFailed(let reason):
-            return "The package was installed, but its licence could not be copied: \(reason)"
+            return String(localized: "The package was installed, but its licence could not be copied: \(reason)")
         }
     }
 }
@@ -240,19 +240,26 @@ enum PackageInstallSummary {
     /// package's title ID), or into a game not in the library yet.
     static func text(for outcome: PackageInstallOutcome, gameTitle: String? = nil, emulatorName: String = "RPCS3") -> String {
         let info = outcome.package
-        let licence = outcome.copiedLicences.isEmpty ? "" : " Its licence was copied too."
-        let game = gameTitle ?? info.titleID.map { "game \($0)" } ?? "its game"
-        switch info.kind {
-        case .game:
-            return "Game \(gameTitle ?? info.titleID ?? info.contentID) installed; it is now in the library.\(licence)"
-        case .update, .additionalContent, .other:
-            let what = info.kind == .update ? "Update" : (info.kind == .additionalContent ? "Add-on content (DLC)" : "Content")
-            var text = "\(what) for \(game) installed (\(info.contentID)).\(licence)"
-            text += " It does not get its own entry in Mamer or \(emulatorName): it is used when you play \(game)."
+        let game = gameTitle ?? info.titleID.map { String(localized: "game \($0)") } ?? String(localized: "its game")
+        var sentences = [installed(info, for: info.kind == .game ? gameTitle ?? info.titleID ?? info.contentID : game)]
+        if !outcome.copiedLicences.isEmpty {
+            sentences.append(String(localized: "Its licence was copied too."))
+        }
+        if info.kind != .game {
+            sentences.append(String(localized: "It does not get its own entry in Mamer or \(emulatorName): it is used when you play \(game)."))
             if gameTitle == nil {
-                text += " That game is not in your library yet."
+                sentences.append(String(localized: "That game is not in your library yet."))
             }
-            return text
+        }
+        return sentences.joined(separator: " ")
+    }
+
+    private static func installed(_ info: PS3PackageInfo, for game: String) -> String {
+        switch info.kind {
+        case .update: String(localized: "Update for \(game) installed (\(info.contentID)).")
+        case .additionalContent: String(localized: "Add-on content (DLC) for \(game) installed (\(info.contentID)).")
+        case .game: String(localized: "Game \(game) installed; it is now in the library.")
+        case .other: String(localized: "Content for \(game) installed (\(info.contentID)).")
         }
     }
 }

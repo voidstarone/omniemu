@@ -30,7 +30,7 @@ final class AppLaunchDecisionsTests: XCTestCase {
     func testBodyListsEveryVolume() {
         let body = MissingVolumesMessage.body(for: [volume("a", games: 1, bios: 0), volume("b", games: 2, bios: 0)])
 
-        XCTAssertTrue(body.contains("• a (1 games)\n• b (2 games)"))
+        XCTAssertTrue(body.contains("• a (1 game)\n• b (2 games)"))
         XCTAssertTrue(body.hasPrefix("Games on the following volumes are unavailable:"))
     }
 }

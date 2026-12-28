@@ -47,6 +47,16 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         didSet { emulatorView.installers = installers }
     }
 
+    /// What the consoles are called.
+    var consoleNames: ConsoleNames {
+        get { draft.consoleNames }
+        set {
+            guard newValue != draft.consoleNames else { return }
+            draft.consoleNames = newValue
+            reloadAll()
+        }
+    }
+
     private let platformTitle = NSTextField(labelWithString: "")
     let scanButton = NSButton()
     let scanStatus = NSTextField(labelWithString: "")
@@ -54,8 +64,8 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let removeButton = NSButton()
 
     /// `application` is the running Mamer.app.
-    init(application: URL) {
-        draft = PlatformsDraft(application: application)
+    init(application: URL, consoleNames: ConsoleNames = .standard) {
+        draft = PlatformsDraft(application: application, consoleNames: consoleNames)
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
         wire()
@@ -89,18 +99,18 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = false
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
-        table.setAccessibilityLabel("Platforms")
+        table.setAccessibilityLabel(String(localized: "Platforms"))
         for (column, title, width) in [
-            (PlatformsDraft.Column.platform, "Platform", 125),
-            (.emulator, "Emulator", 105),
-            (.folders, "Folders", 50),
+            (PlatformsDraft.Column.platform, String(localized: "Platform"), 125),
+            (.emulator, String(localized: "Emulator"), 105),
+            (.folders, String(localized: "Folders"), 50),
         ] {
             table.addTableColumn(PrefsLayout.makeColumn(identifier: column.rawValue, title: title, width: CGFloat(width)))
         }
-        PrefsLayout.configureButton(addButton, title: "Add…", target: self, action: #selector(addPlatform(_:)))
-        PrefsLayout.configureButton(removeButton, title: "Remove", target: self, action: #selector(removePlatform(_:)))
+        PrefsLayout.configureButton(addButton, title: String(localized: "Add…"), target: self, action: #selector(addPlatform(_:)))
+        PrefsLayout.configureButton(removeButton, title: String(localized: "Remove"), target: self, action: #selector(removePlatform(_:)))
 
-        PrefsLayout.configureButton(scanButton, title: "Scan Games", target: self, action: #selector(scanGames(_:)))
+        PrefsLayout.configureButton(scanButton, title: String(localized: "Scan Games"), target: self, action: #selector(scanGames(_:)))
         scanStatus.font = .systemFont(ofSize: 11)
         scanStatus.textColor = .secondaryLabelColor
         scanStatus.alignment = .right
@@ -134,8 +144,11 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         detailTabs.translatesAutoresizingMaskIntoConstraints = false
         // See PreferencesWindowController: item views are laid out when added.
         detailTabs.frame = NSRect(x: 0, y: 0, width: 560, height: 440)
-        for (label, view) in [("Games", gamesView as NSView), ("Emulator", emulatorView)] {
-            let item = NSTabViewItem(identifier: label)
+        for (id, label, view) in [
+            ("games", String(localized: "Games"), gamesView as NSView),
+            ("emulator", String(localized: "Emulator"), emulatorView),
+        ] {
+            let item = NSTabViewItem(identifier: id)
             item.label = label
             item.view = VerticalScrollContainer(content: view)
             detailTabs.addTabViewItem(item)
@@ -182,7 +195,7 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func reloadDetail() {
-        platformTitle.stringValue = draft.selectedPlatform?.console.title ?? "No platform selected"
+        platformTitle.stringValue = draft.selectedPlatform.map(draft.title(of:)) ?? String(localized: "No platform selected")
         removeButton.isEnabled = draft.selectedPlatform != nil
         gamesView.reload(enabled: draft.selectedPlatform != nil)
         emulatorView.reload()

@@ -307,7 +307,7 @@ enum CustomArtworkError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAnImage(let name):
-            return "\(name) is not a PNG or JPEG image."
+            return String(localized: "\(name) is not a PNG or JPEG image.")
         }
     }
 }

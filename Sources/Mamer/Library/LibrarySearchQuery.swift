@@ -23,6 +23,20 @@ struct LibrarySearchQuery: Equatable {
         "dosbox": "dos",
         "gc": "gamecube",
         "ngc": "gamecube",
+        // Names from other regions, whichever one the screen uses.
+        "famicom": "nes",
+        "ファミコン": "nes",
+        "superfamicom": "snes",
+        "sfc": "snes",
+        "スーパーファミコン": "snes",
+        "メガドライブ": "genesis",
+        "mastersystem": "sms",
+        "markiii": "sms",
+        "megacd": "segacd",
+        "mega-cd": "segacd",
+        "turbografx-16": "pce",
+        "pcengine": "pce",
+        "turbografx-cd": "pcenginecd",
     ]
 
     /// Platform keys that are also ordinary title words ("Arcade",

@@ -40,6 +40,21 @@ enum GameGenre {
     /// the Fight Stick bucket to fighters regardless of button count.
     static let fighting = "Fighting"
 
+    /// What the screens call a bucket. The buckets' own names are ids: they
+    /// are saved in Get Info overrides and stay English.
+    static func title(ofBucket bucket: String) -> String {
+        titles[bucket].map { String(localized: $0) } ?? bucket
+    }
+
+    private static let titles: [String: LocalizedStringResource] = [
+        // Not the platform a game runs on.
+        "Platform": LocalizedStringResource("genre.platform", defaultValue: "Platform"),
+        "Fighting": "Fighting", "Shooter": "Shooter", "Sports": "Sports", "Racing": "Racing",
+        "Puzzle": "Puzzle", "Maze": "Maze", "Beat 'em Up": "Beat 'em Up", "Horror": "Horror", "Pinball": "Pinball",
+        "Music": "Music", "Quiz": "Quiz", "Casino": "Casino", "Board": "Board", "Billiards": "Billiards",
+        "Adventure": "Adventure", "RPG": "RPG", "Strategy": "Strategy", "Action": "Action", "Other": "Other",
+    ]
+
     /// "Fighter / Versus" -> "Fighting"; "Role-Playing" -> "RPG"; anything
     /// unknown or absent -> "Other".
     static func bucket(for category: String?) -> String {

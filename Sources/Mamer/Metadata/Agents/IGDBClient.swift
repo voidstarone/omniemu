@@ -61,7 +61,7 @@ final class IGDBProxyClient: IGDBQuerying {
         switch await http.send(request(title: title, platformID: platformID)) {
         case .ok(let data):
             guard let games = try? JSONDecoder().decode([IGDBResponse.Game].self, from: data) else {
-                return .failed("unexpected answer from the IGDB service")
+                return .failed(String(localized: "unexpected answer from the IGDB service"))
             }
             return games.isEmpty ? .notFound : .found(games)
         case .status(400):
@@ -71,7 +71,7 @@ final class IGDBProxyClient: IGDBQuerying {
             await wait(.seconds(60))
             return await search(title, platformID: platformID, retryingRateLimit: false)
         case .status(let code):
-            return .failed("the IGDB service answered HTTP \(code)")
+            return .failed(String(localized: "the IGDB service answered HTTP \(code)"))
         case .failed(let message):
             return .failed(message)
         }

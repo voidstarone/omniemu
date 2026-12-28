@@ -9,7 +9,7 @@ final class LightGunSetupPageView: NSView {
     var onAction: ((LightGunSetupItem.Action) -> Void)?
 
     private let summary = NSTextField(wrappingLabelWithString: "")
-    private let enableCheckbox = NSButton(checkboxWithTitle: "Use RetroShooter light guns", target: nil, action: nil)
+    private let enableCheckbox = NSButton(checkboxWithTitle: String(localized: "Use RetroShooter light guns"), target: nil, action: nil)
     private let itemStack = NSStackView()
     /// Actions of the item rows, by button tag.
     private var rowActions: [LightGunSetupItem.Action] = []
@@ -25,8 +25,8 @@ final class LightGunSetupPageView: NSView {
 
     func render(_ status: LightGunSetupStatus) {
         summary.stringValue = status.gunConnected
-            ? "A light gun is connected. macOS has to allow a few things before Mamer can use it. Next unlocks once each step below is done."
-            : "No light gun is connected. Leave this off if you do not use any; you can turn them on later in Preferences → Features."
+            ? String(localized: "A light gun is connected. macOS has to allow a few things before Mamer can use it. Next unlocks once each step below is done.")
+            : String(localized: "No light gun is connected. Leave this off if you do not use any; you can turn them on later in Preferences → Features.")
         enableCheckbox.state = status.enabled ? .on : .off
         enableCheckbox.isEnabled = !status.gunConnected
         renderItems(status.items)
@@ -127,10 +127,10 @@ final class LightGunSetupPageView: NSView {
 
     private static func symbol(for state: LightGunSetupItem.State) -> (name: String, label: String, color: NSColor) {
         switch state {
-        case .ready: return ("checkmark.circle.fill", "Done", .systemGreen)
-        case .waiting: return ("clock", "In progress", .secondaryLabelColor)
-        case .needsAction: return ("exclamationmark.circle.fill", "Needs your action", .systemOrange)
-        case .failed: return ("xmark.octagon.fill", "Failed", .systemRed)
+        case .ready: return ("checkmark.circle.fill", String(localized: "Done"), .systemGreen)
+        case .waiting: return ("clock", String(localized: "In progress"), .secondaryLabelColor)
+        case .needsAction: return ("exclamationmark.circle.fill", String(localized: "Needs your action"), .systemOrange)
+        case .failed: return ("xmark.octagon.fill", String(localized: "Failed"), .systemRed)
         }
     }
 

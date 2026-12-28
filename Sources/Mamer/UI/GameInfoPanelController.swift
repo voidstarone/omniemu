@@ -32,10 +32,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let mediaPopup = NSPopUpButton()
     /// The file the game loads, by name, beside its Show in Finder button.
     private let fileLabel = NSTextField(labelWithString: "")
-    private let showInFinderButton = NSButton(title: "Show in Finder", target: nil, action: nil)
+    private let showInFinderButton = NSButton(title: String(localized: "Show in Finder"), target: nil, action: nil)
     private var mediaRow: NSGridRow?
     /// Shown for games on network drives only.
-    let copyCheckbox = NSButton(checkboxWithTitle: "Copy to this Mac to play", target: nil, action: nil)
+    let copyCheckbox = NSButton(checkboxWithTitle: String(localized: "Copy to this Mac to play"), target: nil, action: nil)
     private(set) var copyRow: NSGridRow?
     /// What the game's platform does unless the box says otherwise.
     private let copiesRemoteGames: (_ consoleKey: String) -> Bool
@@ -48,7 +48,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let yearField = NSTextField()
     private let genrePopup = NSPopUpButton()
     private let genreHint = NSTextField(labelWithString: "")
-    private let autoControllersCheckbox = NSButton(checkboxWithTitle: "Use detected controllers", target: nil, action: nil)
+    private let autoControllersCheckbox = NSButton(checkboxWithTitle: String(localized: "Use detected controllers"), target: nil, action: nil)
     private let detectedLabel = NSTextField(labelWithString: "")
     private var kindCheckboxes: [ControllerKind: NSButton] = [:]
     private let artworkPopup = NSPopUpButton()
@@ -56,7 +56,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// "Matched: <entry> · <source> ↗", opening the entry's page; hidden
     /// when the match was typed rather than chosen.
     private let matchedLinkButton = NSButton(title: "", target: nil, action: nil)
-    private let removeImageButton = NSButton(title: "Remove Image", target: nil, action: nil)
+    private let removeImageButton = NSButton(title: String(localized: "Remove Image"), target: nil, action: nil)
     private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
     private let mappingStack = NSStackView()
     /// Shows the validation error of the last rejected device pair; hidden
@@ -116,7 +116,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Game Info"
+        window.title = String(localized: "Game Info")
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 440, height: 520)
         super.init(window: window)
@@ -201,7 +201,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
     private func populateYearGenre(_ game: GameDefinition, override: GameInfoOverrides) {
         yearField.stringValue = override.year ?? ""
-        yearField.placeholderString = game.year ?? "Unknown"
+        yearField.placeholderString = game.year ?? String(localized: "Unknown")
 
         let menu = GameInfoGenreMenu(overrideGenre: override.genre)
         genrePopup.removeAllItems()
@@ -257,7 +257,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         guard !kinds.isEmpty else { return }
 
         mappingStack.addArrangedSubview(separator())
-        mappingStack.addArrangedSubview(sectionLabel("MAME devices (empty inherits Preferences)"))
+        mappingStack.addArrangedSubview(sectionLabel(String(localized: "MAME devices (empty inherits Preferences)")))
         let system = systemMappings()
         let override = gameMappings.mapping(for: game.shortName)
         for kind in kinds {
@@ -268,18 +268,18 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             )
             mappingStack.addArrangedSubview(deviceRow(kind: kind, row: row))
         }
-        mappingStack.addArrangedSubview(hintLabel("Player 1 / player 2 device number in MAME's order (lightgun devices and joysticks both start at 1)."))
+        mappingStack.addArrangedSubview(hintLabel(String(localized: "Player 1 / player 2 device number in MAME's order (lightgun devices and joysticks both start at 1).")))
         mappingStack.addArrangedSubview(mappingErrorLabel)
     }
 
     /// The game's pad layout, where its emulator takes one.
     private func addPadLayoutSection(for game: GameDefinition) {
         guard let padLayouts, padLayouts.canEdit(game) else { return }
-        let button = NSButton(title: "Edit Button Layout…", target: self, action: #selector(editPadLayout))
+        let button = NSButton(title: String(localized: "Edit Button Layout…"), target: self, action: #selector(editPadLayout))
         button.bezelStyle = .rounded
         padLayoutLabel.stringValue = padLayouts.summary(for: game)
         controlsStack.addArrangedSubview(separator())
-        controlsStack.addArrangedSubview(sectionLabel("Gamepads"))
+        controlsStack.addArrangedSubview(sectionLabel(String(localized: "Gamepads")))
         controlsStack.addArrangedSubview(padLayoutLabel)
         controlsStack.addArrangedSubview(button)
     }
@@ -304,10 +304,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         addPadLayoutSection(for: game)
         guard GameInfoPortOverrides.isAvailable(for: game) else { return }
 
-        let editButton = NSButton(title: "Edit Controls…", target: self, action: #selector(editControls))
-        editButton.setAccessibilityHelp("Override MAME inputs for this game only.")
+        let editButton = NSButton(title: String(localized: "Edit Controls…"), target: self, action: #selector(editControls))
+        editButton.setAccessibilityHelp(String(localized: "Override MAME inputs for this game only."))
         controlsStack.addArrangedSubview(separator())
-        controlsStack.addArrangedSubview(sectionLabel("MAME controls (unlisted ports use Preferences)"))
+        controlsStack.addArrangedSubview(sectionLabel(String(localized: "MAME controls (unlisted ports use Preferences)")))
         controlsStack.addArrangedSubview(controlsSummaryLabel)
         controlsStack.addArrangedSubview(editButton)
         showControlsSummary(for: game)
@@ -386,7 +386,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     }
 
     private func deviceRow(kind: ControllerKind, row: MappingRow) -> NSView {
-        return PrefsLayout.labeledRow("\(kind.label) devices", controls: [row.player1Field, row.player2Field])
+        return PrefsLayout.labeledRow(String(localized: "\(kind.label) devices"), controls: [row.player1Field, row.player2Field])
     }
 
     private func buildContent() {
@@ -400,14 +400,14 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         configureTitleField(
             customTitleField,
             id: FieldID.customTitle,
-            accessibilityLabel: "Title",
-            help: "The title the library shows. Leave empty to use the game's own title."
+            accessibilityLabel: String(localized: "Title"),
+            help: String(localized: "The title the library shows. Leave empty to use the game's own title.")
         ) { [weak self] in self?.saveCustomTitle() }
         configureTitleField(
             sortTitleField,
             id: FieldID.sortTitle,
-            accessibilityLabel: "Sort title",
-            help: "What the library sorts the game by. Leave empty to sort by its title."
+            accessibilityLabel: String(localized: "Sort title"),
+            help: String(localized: "What the library sorts the game by. Leave empty to sort by its title.")
         ) { [weak self] in self?.saveSortTitle() }
 
         yearField.translatesAutoresizingMaskIntoConstraints = false
@@ -426,7 +426,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
         copyCheckbox.target = self
         copyCheckbox.action = #selector(copyToggled)
-        copyCheckbox.toolTip = "The copy is deleted when Mamer quits."
+        copyCheckbox.toolTip = String(localized: "The copy is deleted when Mamer quits.")
 
         mediaPopup.target = self
         mediaPopup.action = #selector(mediaChanged)
@@ -466,16 +466,16 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         matchedLinkButton.translatesAutoresizingMaskIntoConstraints = false
         matchedLinkButton.widthAnchor.constraint(lessThanOrEqualToConstant: 300).isActive = true
 
-        let findMatchButton = NSButton(title: "Find Match…", target: self, action: #selector(findMatch))
+        let findMatchButton = NSButton(title: String(localized: "Find Match…"), target: self, action: #selector(findMatch))
         let matchRow = NSStackView(views: [matchField, findMatchButton])
         matchRow.orientation = .horizontal
         matchRow.spacing = 8
 
-        let browseButton = NSButton(title: "Browse Images…", target: self, action: #selector(browseImages))
-        let chooseImageButton = NSButton(title: "Choose File…", target: self, action: #selector(chooseImage))
+        let browseButton = NSButton(title: String(localized: "Browse Images…"), target: self, action: #selector(browseImages))
+        let chooseImageButton = NSButton(title: String(localized: "Choose File…"), target: self, action: #selector(chooseImage))
         removeImageButton.target = self
         removeImageButton.action = #selector(removeImage)
-        let refreshButton = NSButton(title: "Refresh", target: self, action: #selector(refreshMetadata))
+        let refreshButton = NSButton(title: String(localized: "Refresh"), target: self, action: #selector(refreshMetadata))
         let artworkButtons = NSStackView(views: [browseButton, chooseImageButton, removeImageButton, refreshButton])
         artworkButtons.orientation = .horizontal
         artworkButtons.spacing = 8
@@ -507,22 +507,22 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [titleLabel],
             [subtitleLabel],
             [separator()],
-            [fieldLabel("Title"), customTitleField],
-            [fieldLabel("Sort as"), sortTitleField],
+            [fieldLabel(String(localized: "Title")), customTitleField],
+            [fieldLabel(String(localized: "Sort as")), sortTitleField],
             [separator()],
-            [fieldLabel("Load"), mediaPopup],
-            [fieldLabel("File"), fileRow],
+            [fieldLabel(String(localized: "Load")), mediaPopup],
+            [fieldLabel(String(localized: "File")), fileRow],
             [NSGridCell.emptyContentView, copyCheckbox],
-            [fieldLabel("Year"), yearField],
-            [fieldLabel("Genre"), genrePopup],
+            [fieldLabel(String(localized: "Year")), yearField],
+            [fieldLabel(String(localized: "Genre")), genrePopup],
             [genreHint],
             [descriptionLabel],
             [separator()],
-            [fieldLabel("Artwork"), artworkPopup],
-            [fieldLabel("Match as"), matchRow],
+            [fieldLabel(String(localized: "Artwork")), artworkPopup],
+            [fieldLabel(String(localized: "Match as")), matchRow],
             [NSGridCell.emptyContentView, matchedLinkButton],
             [artworkButtons],
-            [hintLabel("Match as: a title, disc serial or MAME set name. Find Match searches the sources by name.")],
+            [hintLabel(String(localized: "Match as: a title, disc serial or MAME set name. Find Match searches the sources by name."))],
             [separator()],
             [autoControllersCheckbox],
             [detectedLabel],
@@ -542,7 +542,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             rows.append(row)
             index += 2
         }
-        rows.append([hintLabel("Changes apply immediately and are shared with cabinet mode.")])
+        rows.append([hintLabel(String(localized: "Changes apply immediately and are shared with cabinet mode."))])
 
         let grid = NSGridView(views: rows)
         grid.rowSpacing = 9
@@ -728,7 +728,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private func showMatchedEntry(_ entry: MatchedEntry?) {
         matchedLinkButton.isHidden = entry == nil
         guard let entry else { return }
-        let text = "Matched: \(entry.title) · \(entry.sourceName)" + (entry.link == nil ? "" : " ↗")
+        let text = String(localized: "Matched: \(entry.title) · \(entry.sourceName)") + (entry.link == nil ? "" : " ↗")
         matchedLinkButton.attributedTitle = NSAttributedString(string: text, attributes: [
             .foregroundColor: entry.link == nil ? NSColor.secondaryLabelColor : NSColor.linkColor,
             .font: NSFont.systemFont(ofSize: 11),
@@ -773,7 +773,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         guard let game, let window else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png, .jpeg]
-        panel.message = "Choose an image for \(game.displayTitle)"
+        panel.message = String(localized: "Choose an image for \(game.displayTitle)")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.useImage(at: url, for: game)
