@@ -26,17 +26,23 @@ final class AimCalibrationFlow {
     private let gunSerial: GunSerialController
     private let hooks: Hooks
     private let save: (AppConfig) throws -> Void
+    private let app: AppActivating
+    private let makeCursorVisibility: () -> any CursorVisibility
     private var controller: GunCalibrationWindowController?
 
     init(
         cursors: MultiCursorController,
         gunSerial: GunSerialController,
         hooks: Hooks,
-        save: @escaping (AppConfig) throws -> Void = { try $0.save() }
+        app: AppActivating,
+        makeCursorVisibility: @escaping () -> any CursorVisibility,
+        save: @escaping (AppConfig) throws -> Void
     ) {
         self.cursors = cursors
         self.gunSerial = gunSerial
         self.hooks = hooks
+        self.app = app
+        self.makeCursorVisibility = makeCursorVisibility
         self.save = save
     }
 
@@ -45,7 +51,9 @@ final class AimCalibrationFlow {
     func start(screenIndex: Int, thenEnterCabinet: Bool) {
         let controller = GunCalibrationWindowController(
             cursors: cursors,
-            screenIndex: screenIndex
+            screenIndex: screenIndex,
+            app: app,
+            cursorVisibility: makeCursorVisibility()
         ) { [weak self] calibration in
             self?.finished(calibration, thenEnterCabinet: thenEnterCabinet)
         }

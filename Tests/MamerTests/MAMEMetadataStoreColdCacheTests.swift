@@ -8,13 +8,13 @@ final class MAMEMetadataStoreColdCacheTests: XCTestCase {
     private var root: URL!
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory
+        root = RealDisk.files.temporaryDirectory
             .appendingPathComponent("MamerMetadataTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try RealDisk.files.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
+        try? RealDisk.files.removeItem(at: root)
         root = nil
     }
 
@@ -23,8 +23,8 @@ final class MAMEMetadataStoreColdCacheTests: XCTestCase {
     private func makeFakeMAME(printing xml: String, status: Int = 0) throws -> String {
         let script = root.appendingPathComponent("fake-mame.sh")
         let body = "#!/bin/sh\ncat <<'MAMER_EOF'\n\(xml)\nMAMER_EOF\nexit \(status)\n"
-        try body.write(to: script, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+        try RealDisk.files.writeData(Data(body.utf8), to: script, options: [])
+        XCTAssertEqual(chmod(script.path, 0o755), 0)
         return script.path
     }
 
@@ -42,7 +42,7 @@ final class MAMEMetadataStoreColdCacheTests: XCTestCase {
         """
 
     private func xmlFiles(in directory: URL) -> [String] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        let names = (try? RealDisk.files.names(in: directory)) ?? []
         return names.filter { $0.hasSuffix(".xml") }
     }
 
@@ -56,13 +56,14 @@ final class MAMEMetadataStoreColdCacheTests: XCTestCase {
             machine: "megadriv",
             version: "0.test",
             cacheDirectory: cache,
-            fs: DefaultFileSystem()
+            fs: RealDisk.files,
+            runner: ProcessRunnerImpl(fs: RealDisk.files)
         )
 
         XCTAssertEqual(software["sonic"]?.description, "Sonic The Hedgehog")
         XCTAssertEqual(software["sonic"]?.year, "1991")
         XCTAssertTrue(
-            FileManager.default.fileExists(atPath: cache.appendingPathComponent("software-0.test-megadriv-v2.json").path),
+            RealDisk.files.fileExists(atPath: cache.appendingPathComponent("software-0.test-megadriv-v2.json").path),
             "the parsed list must be cached"
         )
         XCTAssertEqual(xmlFiles(in: cache), [], "the raw dump is removed after parsing")
@@ -76,7 +77,8 @@ final class MAMEMetadataStoreColdCacheTests: XCTestCase {
             machine: "megadriv",
             version: "0.test",
             cacheDirectory: cache,
-            fs: DefaultFileSystem()
+            fs: RealDisk.files,
+            runner: ProcessRunnerImpl(fs: RealDisk.files)
         )
 
         XCTAssertTrue(software.isEmpty)
@@ -92,7 +94,8 @@ final class MAMEMetadataStoreColdCacheTests: XCTestCase {
             machine: "megadriv",
             version: "0.test",
             cacheDirectory: cache,
-            fs: DefaultFileSystem()
+            fs: RealDisk.files,
+            runner: ProcessRunnerImpl(fs: RealDisk.files)
         )
 
         XCTAssertTrue(software.isEmpty)

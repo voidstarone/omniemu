@@ -15,6 +15,20 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "B4DA215AA1CE36C903BEE143"
+               BuildableName = "libFileAccess.a"
+               BlueprintName = "FileAccess"
+               ReferencedContainer = "container:Mamer.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "683732D7585ED888307D1AC5"
                BuildableName = "libGunWatchdogLib.a"
                BlueprintName = "GunWatchdogLib"

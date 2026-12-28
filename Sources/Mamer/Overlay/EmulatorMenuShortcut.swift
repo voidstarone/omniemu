@@ -12,16 +12,20 @@ protocol EmulatorMenuShortcutReading {
 struct EmulatorMenuShortcutReaderImpl: EmulatorMenuShortcutReading {
     /// Configured emulator executables by backend id.
     let executables: [String: URL]
-    var support = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-        .appendingPathComponent("Library/Application Support", isDirectory: true)
-    var fileSystem: FileSystem = DefaultFileSystem()
+    /// The user's Application Support folder.
+    let support: URL
+    let fileSystem: FileSystem
 
     func hasMenu(emulatorID: String) -> Bool {
-        EmulatorMenuShortcutSource.all[emulatorID] != nil
+        source(emulatorID: emulatorID) != nil
+    }
+
+    private func source(emulatorID: String) -> EmulatorMenuShortcutSource? {
+        EmulatorBackend.backend(id: emulatorID)?.menuShortcut
     }
 
     func currentShortcut(emulatorID: String) -> EmulatorKeyStroke? {
-        guard let source = EmulatorMenuShortcutSource.all[emulatorID],
+        guard let source = source(emulatorID: emulatorID),
               let executable = executables[emulatorID] else { return nil }
         let reader = EmulatorConfigFileReader(fileSystem: fileSystem)
         let file = source.file(executable, support, reader)
@@ -38,7 +42,8 @@ struct EmulatorMenuShortcutReaderImpl: EmulatorMenuShortcutReading {
 }
 
 /// Where one emulator keeps its menu shortcut, and how to read it.
-private struct EmulatorMenuShortcutSource: Sendable {
+/// `EmulatorBackend.menuShortcut` says which emulator uses which.
+struct EmulatorMenuShortcutSource: Sendable {
     /// The settings file, given the emulator executable and the user's
     /// Application Support folder.
     let file: @Sendable (_ executable: URL, _ support: URL, _ files: EmulatorConfigFileReader) -> URL
@@ -48,14 +53,8 @@ private struct EmulatorMenuShortcutSource: Sendable {
     /// The emulator's own default, for when it has no settings file.
     let builtIn: EmulatorKeyStroke?
 
-    /// DOSBox Staging and Dolphin are absent: they have no in-game menu.
-    static let all: [String: EmulatorMenuShortcutSource] = [
-        BackendID.duckStation: pauseMenu(settings: "DuckStation/settings.ini"),
-        BackendID.pcsx2: pauseMenu(settings: "PCSX2/inis/PCSX2.ini"),
-        BackendID.retroArch: retroArch,
-        BackendID.rpcs3: rpcs3,
-        BackendID.mame: mame,
-    ]
+    static let duckStation = pauseMenu(settings: "DuckStation/settings.ini")
+    static let pcsx2 = pauseMenu(settings: "PCSX2/inis/PCSX2.ini")
 
     /// DuckStation and PCSX2 share a format: `OpenPauseMenu =
     /// Keyboard/Shift & Keyboard/F1`, one line per binding. Both write
@@ -84,7 +83,7 @@ private struct EmulatorMenuShortcutSource: Sendable {
     }
 
     /// `input_menu_toggle = "f1"`; "nul" is unbound.
-    private static let retroArch: EmulatorMenuShortcutSource = {
+    static let retroArch: EmulatorMenuShortcutSource = {
         let builtIn = EmulatorKeyStroke(keyNames: ["f1"])
         return EmulatorMenuShortcutSource(
             file: { _, support, _ in support.appendingPathComponent("RetroArch/config/retroarch.cfg") },
@@ -99,7 +98,7 @@ private struct EmulatorMenuShortcutSource: Sendable {
 
     /// Qt shortcut text (`gw_home_menu=Shift+F10`), written only once
     /// changed. Qt calls Command "Ctrl" and Control "Meta" on the Mac.
-    private static let rpcs3: EmulatorMenuShortcutSource = {
+    static let rpcs3: EmulatorMenuShortcutSource = {
         let builtIn = EmulatorKeyStroke(keyNames: ["shift", "f10"], modifierNames: ["shift": .shift])
         return EmulatorMenuShortcutSource(
             file: { _, support, _ in support.appendingPathComponent("rpcs3/GuiConfigs/CurrentSettings.ini") },
@@ -116,7 +115,7 @@ private struct EmulatorMenuShortcutSource: Sendable {
     }()
 
     /// `cfg/default.cfg` (XML), which lists only changed inputs.
-    private static let mame: EmulatorMenuShortcutSource = {
+    static let mame: EmulatorMenuShortcutSource = {
         let builtIn = EmulatorKeyStroke(keyNames: ["tab"])
         return EmulatorMenuShortcutSource(
             file: { executable, _, files in

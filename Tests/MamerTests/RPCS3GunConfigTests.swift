@@ -65,6 +65,17 @@ final class RPCS3GunConfigTests: XCTestCase {
         XCTAssertTrue(body.contains("    Left Pad Squircling Factor: 0"))
     }
 
+    func testReboundButtonsReachTheMove() {
+        var bindings = RPCS3GunConfigWriter.standardLayout.bindings
+        bindings["button_move"] = [.control(.north), .control(.start)]
+        bindings["offscreen"] = []
+        let body = RPCS3GunConfigWriter.padBody(slot: 1, layout: GunLayout(bindings: bindings))
+        XCTAssertTrue(body.contains("    R1: \"North,Start\""), body.joined(separator: "\n"))
+        XCTAssertTrue(body.contains("    R2: \"South\""))
+        XCTAssertTrue(body.contains("    Left Stick Left: \"LS X-\""))
+        XCTAssertTrue(body.contains("    Analog Limiter Button: \"\""))
+    }
+
     func testOnlyLightGunGamesGetTheGunSetup() {
         func arguments(isLightGun: Bool, lightGuns: Bool, extra: [String] = []) -> [String] {
             RPCS3Provider.launchArguments(

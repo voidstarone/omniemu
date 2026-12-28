@@ -188,6 +188,11 @@ actor AutoMatcher {
         self.checker = checker
     }
 
+    /// Lets the next `match` search again for these games.
+    func forget(_ gameIDs: Set<String>) {
+        attempted.subtract(gameIDs)
+    }
+
     /// The best guess for `game` that has an image, or nil (none, or
     /// already searched).
     func match(_ game: GameDefinition) async -> MatchCandidate? {

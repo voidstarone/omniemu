@@ -92,6 +92,135 @@ final class GameLibraryScanTests: XCTestCase {
         XCTAssertFalse(library.needsLaunchScan)
     }
 
+    func testOnlyGamesSeenForTheFirstTimeAreReportedAsNew() {
+        let provider = FakeProvider(id: "a", games: [game("old", emulator: "a"), game("new", emulator: "a")])
+        let library = makeLibrary(providers: [provider], cached: [game("old", emulator: "a")])
+        var reported: [[String]] = []
+        library.onNewGames = { reported.append($0.map(\.shortName)) }
+        library.scan()
+        library.scan()
+        XCTAssertEqual(reported, [["new"]])
+    }
+
+    func testASlowEmulatorDoesNotHoldBackTheOnesAfterIt() async throws {
+        let library = makeLibrary(
+            providers: [FakeProvider(id: "slow", hangs: true), FakeProvider(id: "b", games: [game("new", emulator: "b")])],
+            cached: [game("kept", emulator: "slow")],
+            timeout: 0.05
+        )
+        library.scan()
+        XCTAssertTrue(library.isScanning)
+        for _ in 0 ..< 200 where library.isScanning { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(Set(library.entries.map(\.shortName)), ["kept", "new"])
+    }
+
+    func testAGameThatChangedEmulatorsIsNotNew() {
+        let old = GameDefinition.fixture(shortName: "Tekken 3", emulatorID: BackendID.duckStation, consoleKey: "psx")
+        let moved = GameDefinition.fixture(shortName: "psx/Tekken 3", emulatorID: BackendID.libretro, consoleKey: "psx")
+        let library = makeLibrary(providers: [FakeProvider(id: BackendID.libretro, games: [moved])], cached: [old])
+        library.onNewGames = { _ in XCTFail("not new") }
+        library.scan()
+        XCTAssertEqual(library.entries.map(\.id), [moved.id])
+    }
+
+    func testPickingAnotherEmulatorMovesTheGamesAtOnce() {
+        let emulators = [BackendID.duckStation, BackendID.libretro].map {
+            EmulatorConfig(id: $0, displayName: $0, executable: "/x")
+        }
+        func crow(_ id: String) -> GameDefinition {
+            .fixture(shortName: "crow", emulatorID: id, mediaPath: "/roms/crow.cue", consoleKey: "psx")
+        }
+        let duckStation = FakeProvider(id: BackendID.duckStation, games: [crow(BackendID.duckStation)])
+        let stuck = FakeProvider(id: "stuck", hangs: true)
+        let library = makeLibrary(providers: [duckStation, stuck], cached: [crow(BackendID.duckStation)])
+        library.scan()
+        XCTAssertTrue(library.isScanning, "a scan with the old providers is under way")
+
+        let player = FakeProvider(id: BackendID.libretro, hangs: true)
+        let picks = ConsoleEmulatorSelection(picks: ["psx": BackendID.libretro], emulators: emulators)
+        library.replaceSources(LibrarySources(providers: [duckStation, player], consoleEmulators: picks))
+        XCTAssertEqual(library.entries, [], "nothing left that would start DuckStation")
+
+        player.hangs = false
+        player.games = [crow(BackendID.libretro)]
+        library.replaceSources(LibrarySources(providers: [duckStation, player], consoleEmulators: picks))
+        XCTAssertEqual(library.entries.map(\.emulatorID), [BackendID.libretro])
+        XCTAssertFalse(library.isScanning)
+        XCTAssertFalse(library.needsLaunchScan)
+    }
+
+    private final class RunningLauncher: GameLauncher {
+        var isRunning = true
+        var launchedPID: Int32?
+        var onTermination: (() -> Void)?
+        var terminations = 0
+        func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool { false }
+        func terminate() { terminations += 1 }
+    }
+
+    private final class RunningProvider: EmulatorProvider {
+        let id = "old"
+        let displayName = "old"
+        let running = RunningLauncher()
+        var launcher: GameLauncher { running }
+        func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) { completion([]) }
+    }
+
+    func testAGameRunningThroughAReplacedProviderCanStillBeQuit() {
+        let old = RunningProvider()
+        let library = makeLibrary(providers: [])
+        library.replaceSources(LibrarySources(providers: [old]))
+        library.replaceSources(LibrarySources())
+        GameLaunchService(library: library).terminateRunningGames()
+        XCTAssertEqual(old.running.terminations, 1)
+        var ranWhenIdle = false
+        GameLaunchService(library: library).whenIdle { ranWhenIdle = true }
+        XCTAssertFalse(ranWhenIdle, "a game is running")
+
+        old.running.isRunning = false
+        XCTAssertTrue(library.activeLaunchers.isEmpty)
+        GameLaunchService(library: library).whenIdle { ranWhenIdle = true }
+        XCTAssertTrue(ranWhenIdle)
+    }
+
+    func testOtherArgumentsSwapTheProvidersWithoutAScan() {
+        let library = makeLibrary(providers: [], cached: [game("a", emulator: "a")])
+        library.replaceSources(LibrarySources(providers: [FakeProvider(id: "a", hangs: true)]), rescan: false)
+        XCTAssertFalse(library.isScanning)
+        XCTAssertEqual(library.entries.map(\.shortName), ["a"])
+        XCTAssertNotNil(library.launcher(for: "a"))
+    }
+
+    func testScanningAConsoleRunsOnlyTheEmulatorsThatFindItsGames() {
+        let duckStation = FakeProvider(id: BackendID.duckStation)
+        let pcsx2 = FakeProvider(id: BackendID.pcsx2)
+        let library = makeLibrary(
+            providers: [duckStation, pcsx2],
+            consoleEmulators: ConsoleEmulatorSelection(picks: [:], emulators: [BackendID.duckStation, BackendID.pcsx2].map {
+                EmulatorConfig(id: $0, displayName: $0, executable: "/x")
+            })
+        )
+        duckStation.games = [.fixture(shortName: "tekken", emulatorID: BackendID.duckStation, consoleKey: "psx")]
+        pcsx2.games = [.fixture(shortName: "black", emulatorID: BackendID.pcsx2, consoleKey: "ps2")]
+
+        library.scan(consoleKey: "psx")
+        XCTAssertEqual(library.entries.map(\.shortName), ["tekken"])
+        library.scan(consoleKey: "ps2")
+        XCTAssertEqual(library.entries.map(\.shortName), ["black", "tekken"], "the other console's games stay")
+
+        XCTAssertFalse(library.canScan(consoleKey: "saturn"))
+        library.scan(consoleKey: "saturn")
+        XCTAssertFalse(library.isScanning)
+    }
+
+    func testAConsoleOnlyItsGamesNameScansTheEmulatorThatListsThem() {
+        let provider = FakeProvider(id: "a")
+        let stored = GameDefinition.fixture(shortName: "old", emulatorID: "a", mediaPath: "/roms/old.zip", consoleKey: "coco")
+        let library = makeLibrary(providers: [provider], cached: [stored])
+        library.scan(consoleKey: "coco")
+        XCTAssertEqual(library.entries, [], "scanned: the file is gone")
+    }
+
     func testStoredLibraryPaintsAtInitWithoutAScan() {
         let stored = game("stored", emulator: "a")
         let library = makeLibrary(providers: [FakeProvider(id: "a", hangs: true)], cached: [stored])
@@ -237,10 +366,12 @@ final class LibraryScanMergerTests: XCTestCase {
 
     func testScanStateTracksProgress() {
         var state = LibraryScanState(generation: 3)
-        XCTAssertFalse(state.isComplete(providerCount: 1))
+        XCTAssertFalse(state.isComplete(providerIDs: ["a", "b"]))
+        state.record(providerID: "b", games: [game("y", emulator: "b")])
+        XCTAssertFalse(state.isComplete(providerIDs: ["a", "b"]))
         state.record(providerID: "a", games: [game("x")])
-        XCTAssertTrue(state.isComplete(providerCount: 1))
-        XCTAssertEqual(state.finishedProviderIDs, ["a"])
-        XCTAssertEqual(state.accumulated.count, 1)
+        XCTAssertTrue(state.isComplete(providerIDs: ["a", "b"]))
+        XCTAssertEqual(state.finishedProviderIDs, ["a", "b"])
+        XCTAssertEqual(state.accumulated(providerIDs: ["a", "b"]).map(\.shortName), ["x", "y"], "not in finishing order")
     }
 }

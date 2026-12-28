@@ -11,7 +11,7 @@ protocol ZipExtracting: Sendable {
 struct UnzipExtractorImpl: ZipExtracting {
     private let runner: ProcessRunner
 
-    init(runner: ProcessRunner = ProcessRunnerImpl()) {
+    init(runner: ProcessRunner) {
         self.runner = runner
     }
 
@@ -42,13 +42,14 @@ struct UnzipExtractorImpl: ZipExtracting {
 struct ZippedDatabaseDownload: Sendable {
     let url: URL
     let member: String
+    let files: FileWriting
     let downloader: FileDownloading
     let extractor: ZipExtracting
     let scratchDirectory: URL
 
     func withExtractedFile<Value>(_ parse: (URL) throws -> Value) async throws -> Value {
         let folder = scratchDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        defer { try? files.removeItem(at: folder) }
         let archive = folder.appendingPathComponent("download.zip")
         switch await downloader.download(url, to: archive) {
         case .ok:

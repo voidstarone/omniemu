@@ -6,8 +6,9 @@ import XCTest
 /// retitled games.
 @MainActor
 final class GameTitleOverrideTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private func tempURL() -> URL {
-        FileManager.default.temporaryDirectory
+        fs.temporaryDirectory
             .appendingPathComponent("mamer-titles-\(UUID().uuidString)")
             .appendingPathComponent("game-info.json")
     }
@@ -29,19 +30,19 @@ final class GameTitleOverrideTests: XCTestCase {
 
     func testOldOverridesFileLoadsInStore() throws {
         let url = tempURL()
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(#"{"mame:outrun":{"genre":"Racing"}}"#.utf8).write(to: url)
-        let store = GameInfoOverridesStore(fileURL: url)
+        try fs.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fs.writeData(Data(#"{"mame:outrun":{"genre":"Racing"}}"#.utf8), to: url, options: [])
+        let store = GameInfoOverridesStore(paths: .fixture, fileURL: url, fs: fs)
         XCTAssertEqual(store.overrides(for: "mame:outrun"), GameInfoOverrides(genre: "Racing"))
     }
 
     func testTitlesPersistAndReload() {
         let url = tempURL()
-        let store = GameInfoOverridesStore(fileURL: url)
+        let store = GameInfoOverridesStore(paths: .fixture, fileURL: url, fs: fs)
         let titles = GameInfoOverrides(customTitle: "Zelda", sortTitle: "Legend of Zelda, The")
         store.set(titles, for: "mame:zelda")
 
-        XCTAssertEqual(GameInfoOverridesStore(fileURL: url).overrides(for: "mame:zelda"), titles)
+        XCTAssertEqual(GameInfoOverridesStore(paths: .fixture, fileURL: url, fs: fs).overrides(for: "mame:zelda"), titles)
     }
 
     // MARK: - Resolution

@@ -29,17 +29,20 @@ final class SQLiteLibraryRepository: LibraryRepository {
     nonisolated(unsafe) private let db: OpaquePointer
 
     /// Opens (creating if needed) the database at `fileURL`.
-    convenience init(fileURL: URL) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try self.init(path: fileURL.path)
+    private let now: () -> Date
+
+    convenience init(fileURL: URL, fs: FileWriting, now: @escaping () -> Date = Date.init) throws {
+        try fs.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try self.init(path: fileURL.path, now: now)
     }
 
     /// A private in-memory database; nothing outlives the instance.
-    convenience init() throws {
-        try self.init(path: ":memory:")
+    convenience init(now: @escaping () -> Date = Date.init) throws {
+        try self.init(path: ":memory:", now: now)
     }
 
-    private init(path: String) throws {
+    private init(path: String, now: @escaping () -> Date) throws {
+        self.now = now
         var handle: OpaquePointer?
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX
         guard sqlite3_open_v2(path, &handle, flags, nil) == SQLITE_OK, let handle else {
@@ -65,7 +68,7 @@ final class SQLiteLibraryRepository: LibraryRepository {
     /// from memory this session, so launch never fails on storage.
     static func openOrRecover(at fileURL: URL, fs: FileSystem) -> LibraryRepository {
         do {
-            return try SQLiteLibraryRepository(fileURL: fileURL)
+            return try SQLiteLibraryRepository(fileURL: fileURL, fs: fs)
         } catch {
             NSLog("GameLibrary: cannot open %@ (%@); starting a new library database", fileURL.path, String(describing: error))
         }
@@ -74,7 +77,7 @@ final class SQLiteLibraryRepository: LibraryRepository {
             try? fs.removeItem(at: URL(fileURLWithPath: fileURL.path + suffix))
         }
         do {
-            return try SQLiteLibraryRepository(fileURL: fileURL)
+            return try SQLiteLibraryRepository(fileURL: fileURL, fs: fs)
         } catch {
             NSLog("GameLibrary: library database unavailable (%@); keeping the library in memory", String(describing: error))
             // An in-memory database only fails to open when out of memory.
@@ -126,7 +129,7 @@ final class SQLiteLibraryRepository: LibraryRepository {
             do {
                 try execute("DELETE FROM games")
                 try insert(entries)
-                try setMetaValue(ISO8601DateFormatter().string(from: Date()), for: Self.savedAtKey)
+                try setMetaValue(ISO8601DateFormatter().string(from: now()), for: Self.savedAtKey)
                 try setMetaValue(String(scanRevision), for: Self.scanRevisionKey)
                 try execute("COMMIT")
             } catch {

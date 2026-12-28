@@ -12,7 +12,9 @@ import OnGunCalibrationLib
 /// Shooter pistol, MX24, RS3 Reaper); other gun families calibrate
 /// differently.
 @MainActor
-enum CalibratorCLI {
+struct CalibratorCLI {
+    let guns: RetroShooterConnections
+
     static let usage = """
     usage: gun-calibrator [command]
 
@@ -33,7 +35,7 @@ enum CalibratorCLI {
     Without --commit nothing that can change a gun is transmitted.
     """
 
-    static func run(_ arguments: [String]) throws {
+    func run(_ arguments: [String]) throws {
         let options = Options(arguments)
         switch (arguments.first, arguments.dropFirst().first) {
         case ("calibrate", _):
@@ -51,13 +53,13 @@ enum CalibratorCLI {
         case ("retroshooter", "clean"?):
             try retroShooterLink(productID: options.productID, commit: options.commit).clean()
         default:
-            print(usage)
+            print(Self.usage)
         }
     }
 
     // MARK: - calibrate
 
-    private static func calibrate(_ options: Options) {
+    private func calibrate(_ options: Options) {
         if !options.commit {
             print("dry run: shots are logged, nothing is sent to the gun (pass --commit to calibrate)")
         }
@@ -66,8 +68,8 @@ enum CalibratorCLI {
         }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
-        GunCalibratorMain.buildMenu()
-        let overlay = CalibrationOverlayController(registry: OnGunCalibrationRegistry(backends: [retroShooter]))
+        app.mainMenu = GunCalibratorMain.makeMenu()
+        let overlay = CalibrationOverlayController(registry: OnGunCalibrationRegistry(backends: [retroShooter]), app: app)
         overlay.onDismiss = {
             overlay.stop()
             exit(0)
@@ -78,12 +80,11 @@ enum CalibratorCLI {
 
     // MARK: - retroshooter
 
-    private static func retroShooterLink(productID: Int, commit: Bool) throws -> RetroShooterLink {
-        guard commit else { return RetroShooterDryRunLinkImpl() }
-        return try RetroShooterLinkImpl(productID: productID)
+    private func retroShooterLink(productID: Int, commit: Bool) throws -> RetroShooterLink {
+        commit ? try guns.makeLink(productID) : guns.makeDryRunLink()
     }
 
-    private static func retroShooterList() {
+    private func retroShooterList() {
         for productID in RetroShooterCalibrationBackend.productIDs.sorted() {
             guard let service = try? RetroShooterUSBLocator.service(productID: productID) else { continue }
             defer { IOObjectRelease(service) }
@@ -92,11 +93,8 @@ enum CalibratorCLI {
         }
     }
 
-    private static func retroShooterProbe(productID: Int) throws {
-        let service = try RetroShooterUSBLocator.service(productID: productID)
-        // The transport holds its own reference once it exists.
-        defer { IOObjectRelease(service) }
-        let transport = try RetroShooterUSBTransportImpl(service: service)
+    private func retroShooterProbe(productID: Int) throws {
+        let transport = try guns.makeTransport(productID)
         func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined(separator: " ") }
         print("device descriptor:", hex(try transport.getDescriptor(type: 1, index: 0, languageID: 0, length: 18)))
         print("LANGIDs:", hex(try transport.getDescriptor(type: 3, index: 0, languageID: 0, length: 255)))
@@ -104,7 +102,7 @@ enum CalibratorCLI {
         print("serial string \(transport.serialStringIndex):", hex(serial))
     }
 
-    private static func retroShooterEncode() {
+    private func retroShooterEncode() {
         print("S = read manufacturer string, 1 = read product string; 10 ms after each")
         print("clean -> \(RetroShooterSignalEncoder.text(RetroShooterSignalEncoder.clean))")
         for command in RetroShooterCommand.allCases {

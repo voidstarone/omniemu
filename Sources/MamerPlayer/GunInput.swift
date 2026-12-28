@@ -9,18 +9,26 @@ import LibretroPlayerLib
 final class GunInput {
     private final class Gun {
         let slot: Int
+        let layout: GunButtonLayout
         var state = GunState()
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: Gun.bufferSize)
         static let bufferSize = 64
 
-        init(slot: Int) { self.slot = slot }
+        init(slot: Int, layout: GunButtonLayout) {
+            self.slot = slot
+            self.layout = layout
+        }
         deinit { buffer.deallocate() }
     }
 
     private let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
     private var guns: [IOHIDDevice: Gun] = [:]
 
-    init() {
+    /// What the guns' buttons do, by slot.
+    private let layouts: [Int: GunButtonLayout]
+
+    init(layouts: [Int: GunButtonLayout]) {
+        self.layouts = layouts
         let sticks = VirtualGunIdentity.slots.compactMap(VirtualGunIdentity.stickProductID(slot:)).map {
             [kIOHIDVendorIDKey: VirtualGunIdentity.vendorID, kIOHIDProductIDKey: $0]
         }
@@ -50,12 +58,13 @@ final class GunInput {
         guard guns[device] == nil,
               let slot = VirtualGunIdentity.slots.first(where: { VirtualGunIdentity.stickProductID(slot: $0) == productID })
         else { return }
-        let gun = Gun(slot: slot)
+        let gun = Gun(slot: slot, layout: layouts[slot] ?? .standard)
         guns[device] = gun
         IOHIDDeviceRegisterInputReportCallback(device, gun.buffer, Gun.bufferSize, { context, _, _, _, _, report, length in
-            guard let context,
-                  let state = GunState(stickReport: UnsafeBufferPointer(start: report, count: length)) else { return }
-            Unmanaged<Gun>.fromOpaque(context).takeUnretainedValue().state = state
+            guard let context else { return }
+            let gun = Unmanaged<Gun>.fromOpaque(context).takeUnretainedValue()
+            let report = UnsafeBufferPointer(start: report, count: length)
+            if let state = GunState(stickReport: report, layout: gun.layout) { gun.state = state }
         }, Unmanaged.passUnretained(gun).toOpaque())
     }
 

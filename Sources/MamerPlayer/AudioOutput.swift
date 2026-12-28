@@ -11,7 +11,16 @@ final class AudioOutput {
     private let engine = AVAudioEngine()
     private var configurationObserver: NSObjectProtocol?
 
-    init() {
+    /// From 0 to 1.
+    var volume: Float {
+        get { engine.mainMixerNode.outputVolume }
+        set { engine.mainMixerNode.outputVolume = newValue }
+    }
+
+    private let notifications: NotificationCenter
+
+    init(notifications: NotificationCenter) {
+        self.notifications = notifications
         guard let format = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2) else { return }
         let source = Self.makeSource(pipeline, format: format)
         engine.attach(source)
@@ -21,7 +30,7 @@ final class AudioOutput {
 
     func start() {
         // The engine stops by itself when the output device changes.
-        configurationObserver = NotificationCenter.default.addObserver(
+        configurationObserver = notifications.addObserver(
             forName: .AVAudioEngineConfigurationChange,
             object: engine,
             queue: .main
@@ -32,7 +41,7 @@ final class AudioOutput {
     }
 
     func stop() {
-        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        if let configurationObserver { notifications.removeObserver(configurationObserver) }
         configurationObserver = nil
         engine.stop()
     }

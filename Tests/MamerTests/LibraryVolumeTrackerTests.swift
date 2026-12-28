@@ -243,7 +243,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
 
         // Media is disconnected now: no entries from it, but still referenced.
         let reloaded = makeTracker(fs)
-        reloaded.refresh(from: [], referencedRoots: ["/Volumes/media"])
+        reloaded.refresh(from: [], referencedRoots: ["/Volumes/media"], classifier: { _ in nil })
 
         let stored = try JSONDecoder().decode([LibraryVolume].self, from: fs.data["/tmp/support/volumes.json"]!)
         XCTAssertEqual(stored.map(\.rootPath), ["/Volumes/media"])
@@ -307,5 +307,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
         XCTAssertFalse(VolumeInspector.shouldTrack(isInternal: true, isLocal: true))
         XCTAssertTrue(VolumeInspector.shouldTrack(isInternal: false, isLocal: true))
         XCTAssertTrue(VolumeInspector.shouldTrack(isInternal: false, isLocal: false))
+        XCTAssertTrue(VolumeInspector.shouldTrack(isInternal: nil, isLocal: false), "SMB shares")
+        XCTAssertFalse(VolumeInspector.shouldTrack(isInternal: nil, isLocal: true))
     }
 }

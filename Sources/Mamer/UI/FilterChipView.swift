@@ -150,8 +150,11 @@ final class FilterChipStripView: NSView {
     /// already delivers one activation per press can inject `.none`.
     var pageScrollCoalescer: FilterPageScrollCoalescer = .mouseModeGunPress
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    private let uptime: () -> TimeInterval
+
+    init(uptime: @escaping () -> TimeInterval) {
+        self.uptime = uptime
+        super.init(frame: .zero)
         scrollView.hasHorizontalScroller = false
         scrollView.hasVerticalScroller = false
         scrollView.drawsBackground = false
@@ -226,7 +229,7 @@ final class FilterChipStripView: NSView {
     /// unless `pageScrollCoalescer` drops the activation as the duplicate of
     /// a press it already accepted.
     func pageScroll(direction: Int) {
-        guard pageScrollCoalescer.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+        guard pageScrollCoalescer.accept(at: uptime()) else { return }
         let clipWidth = scrollView.contentView.bounds.width
         let maxX = max(0, documentWidth - clipWidth)
         guard maxX > 0 else { return }

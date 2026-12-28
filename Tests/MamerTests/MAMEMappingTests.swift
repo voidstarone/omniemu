@@ -71,19 +71,20 @@ final class MAMEMappingTests: XCTestCase {
 
 @MainActor
 final class MAMEGameMappingStoreTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private func makeStore() throws -> (store: MAMEGameMappingStore, directory: URL) {
-        let directory = FileManager.default.temporaryDirectory
+        let directory = fs.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let store = MAMEGameMappingStore(paths: AppPaths(
             supportDirectory: directory,
             cacheDirectory: directory
-        ))
+        ), fs: fs)
         return (store, directory)
     }
 
     func testSetAndReloadRoundTrip() throws {
         let (store, directory) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { try? fs.removeItem(at: directory) }
 
         var hotd = MAMEGameMapping()
         hotd.lightGun = MAMEDeviceAssignment(player1Index: 5, player2Index: 6)
@@ -95,13 +96,13 @@ final class MAMEGameMappingStoreTests: XCTestCase {
         let reloaded = MAMEGameMappingStore(paths: AppPaths(
             supportDirectory: directory,
             cacheDirectory: directory
-        ))
+        ), fs: fs)
         XCTAssertEqual(reloaded.mapping(for: "hotd"), hotd)
     }
 
     func testClearingLastKindRemovesEntry() throws {
         let (store, directory) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { try? fs.removeItem(at: directory) }
 
         var hotd = MAMEGameMapping()
         hotd.lightGun = MAMEDeviceAssignment(player1Index: 5, player2Index: 6)
@@ -116,7 +117,7 @@ final class MAMEGameMappingStoreTests: XCTestCase {
 
     func testObserverFiresOnSet() throws {
         let (store, directory) = try makeStore()
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { try? fs.removeItem(at: directory) }
 
         var notified = 0
         _ = store.addObserver { notified += 1 }

@@ -232,7 +232,7 @@ final class MetadataSourcesTests: XCTestCase {
         XCTAssertTrue(configured.supports(ps2))
         XCTAssertFalse(IGDBAgent(client: NoIGDBClient()).supports(ps2))
         XCTAssertNil(configured.descriptor.account)
-        XCTAssertTrue(MetadataAgentCatalog.standard().accountAgents.isEmpty)
+        XCTAssertTrue(MetadataAgentCatalog.standard(http: OfflineNetwork(), sources: .fake()).accountAgents.isEmpty)
     }
 
     // MARK: - Accounts
@@ -381,22 +381,24 @@ final class MetadataSourcesTests: XCTestCase {
                 publisher: "Konami"
                 releaseDate: "1997-10-15"
                 genre: "Platformer / Action"
+                minPlayers: 1
+                maxPlayers: 2
             SLUS-90001:
               name: "Demo Disc"
               metadata:
                 genre: "** DEMO **"
             """
         let facts = DuckStationGameDB.parseFacts(from: yaml)
-        XCTAssertEqual(facts["SLUS-00067"], DuckStationDiscFacts(genre: "Platformer / Action", publisher: "Konami", year: "1997"))
+        XCTAssertEqual(facts["SLUS-00067"], DuckStationDiscFacts(genre: "Platformer / Action", publisher: "Konami", year: "1997", players: 2))
         XCTAssertNil(facts["SLUS-90001"])
         XCTAssertEqual(GameGenre.bucket(for: "Platformer / Action"), "Platform")
     }
 
     @MainActor
     func testDuckStationGenreComesFromTheYamlWhenThereIsNoGamesDB() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try RealDisk.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? RealDisk.files.removeItem(at: folder) }
         let yaml = folder.appendingPathComponent("gamedb.yaml")
         try """
             SLUS-00067:
@@ -404,7 +406,7 @@ final class MetadataSourcesTests: XCTestCase {
               metadata:
                 genre: "Platformer / Action"
             """.write(to: yaml, atomically: true, encoding: .utf8)
-        let db = DuckStationGameDB(candidates: [folder.appendingPathComponent("games.db"), yaml])
+        let db = DuckStationGameDB(candidates: [folder.appendingPathComponent("games.db"), yaml], files: RealDisk.files)
         XCTAssertEqual(db.genre(serial: "slus-00067", title: nil), "Platformer / Action")
         XCTAssertNil(db.genre(serial: "SLUS-99999", title: nil))
     }

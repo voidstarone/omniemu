@@ -29,6 +29,9 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
     /// Path of the disc or copy to boot when the library lists several
     /// files as this game; nil boots the default (the first disc).
     var mediaPath: String?
+    /// Whether the game is copied off its network drive to be played; nil
+    /// does as its platform.
+    var copiesToLocal: Bool?
 
     var isEmpty: Bool {
         self == GameInfoOverrides()
@@ -50,7 +53,7 @@ final class GameInfoOverridesStore {
     private var overrides: [String: GameInfoOverrides]
     private var observers = ObserverRegistry<Void>()
 
-    init(paths: AppPaths = .defaultPaths(), fileURL: URL? = nil, fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fileURL: URL? = nil, fs: FileSystem) {
         let file = JSONFileStore<[String: GameInfoOverrides]>(
             fileURL: fileURL ?? paths.supportDirectory.appendingPathComponent("game-info.json"),
             fs: fs,
@@ -104,5 +107,13 @@ final class GameInfoOverridesStore {
 
     private func persist() {
         file.save(overrides)
+    }
+}
+
+extension GameInfoOverridesStore: GameDataCarrying {
+    func carry(_ moves: [GameDataMove]) {
+        guard overrides.carry(moves) else { return }
+        persist()
+        notifyObservers()
     }
 }

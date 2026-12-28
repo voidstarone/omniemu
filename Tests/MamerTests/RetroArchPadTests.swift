@@ -227,7 +227,7 @@ final class RetroArchPadTests: XCTestCase {
             RetroArchPadConfig.appending("/m", to: ["-f", "--appendconfig", "/a|/b", "g"]), ["--appendconfig=/a|/b|/m", "-f", "g"]
         )
         XCTAssertEqual(RetroArchPadConfig.appending("/m", to: ["--appendconfig=/a", "g"]), ["--appendconfig=/a|/m", "g"])
-        XCTAssertEqual(RetroArchPadConfig.settingsFile(arguments: ["-c", "/x.cfg"]).path, "/x.cfg")
+        XCTAssertEqual(RetroArchPadConfig.settingsFile(arguments: ["-c", "/x.cfg"], home: FakeFS().homeDirectory).path, "/x.cfg")
     }
 
     // MARK: - Pads
@@ -236,7 +236,10 @@ final class RetroArchPadTests: XCTestCase {
         struct Fake: PadFinder {
             func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] { [TestPads.dualSense] }
         }
-        let finder = PadFinderImpl(fs: FakeFS(), helper: URL(fileURLWithPath: "/helper"), systemPads: Fake())
+        let finder = PadFinderImpl(
+            runner: ScriptedProcessRunner.failingToLaunch(), fs: FakeFS(), helper: URL(fileURLWithPath: "/helper"), systemPads: Fake(),
+            environment: .empty
+        )
         XCTAssertEqual(finder.pads(seenBy: .retroArch, executable: "/R.app/Contents/MacOS/R"), [TestPads.dualSense])
         XCTAssertEqual(finder.pads(seenBy: .pcsx2, executable: "/P.app/Contents/MacOS/P"), [])
 

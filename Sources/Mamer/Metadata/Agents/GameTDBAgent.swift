@@ -11,8 +11,8 @@ struct GameTDBAgent: SerialArtworkAgent, InfoAgent {
     private let database: GameTDBLookup
 
     /// `database` answers the info lookups; uses that only want cover URLs
-    /// (Find Match) leave it out.
-    init(database: GameTDBLookup = NoGameTDBLookup()) {
+    /// (Find Match) pass `NoGameTDBLookup`.
+    init(database: GameTDBLookup) {
         self.database = database
     }
 

@@ -1,12 +1,14 @@
 import AppKit
 
 /// The window controller's concerns the Platforms tab delegates upward:
-/// open panels and dirty-marking stay with the coordinator.
+/// open panels and applying the edits stay with the coordinator.
 @MainActor
 protocol PlatformsTabViewDelegate: AnyObject {
-    func platformsTabMarkDirty()
+    func platformsTabChanged()
     func platformsTabChooseExecutable(initialPath: String) -> String?
     func platformsTabChooseDirectories(message: String, startingAt path: String?) -> [URL]
+    /// Files, or folders with files.
+    func platformsTabChooseBIOS(message: String) -> [URL]
 }
 
 /// Platforms tab: the platforms on the left; for the selected one, a Games
@@ -16,18 +18,40 @@ protocol PlatformsTabViewDelegate: AnyObject {
 final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate {
     weak var delegate: PlatformsTabViewDelegate?
 
-    let draft = PlatformsDraft()
+    let draft: PlatformsDraft
     let table = NSTableView()
     private(set) lazy var gamesView = PlatformGamesView(draft: draft) { [weak self] in self?.edited() }
     private(set) lazy var emulatorView = PlatformEmulatorView(draft: draft) { [weak self] in self?.edited() }
     let detailTabs = NSTabView()
 
+    /// Runs the Scan Games button; nil (first setup) hides it.
+    var scanner: PlatformScanning? {
+        didSet {
+            scanner?.observeScans { [weak self] in self?.scanChanged() }
+            reloadScan()
+        }
+    }
+
+    /// Downloads cores for the built-in player; nil (first setup) hides that.
+    var cores: PlatformCoreInstalling? {
+        didSet { emulatorView.cores = cores }
+    }
+
+    /// Takes in the BIOS files those cores need.
+    var bios: PlatformBIOSInstalling? {
+        didSet { emulatorView.bios = bios }
+    }
+
     private let platformTitle = NSTextField(labelWithString: "")
+    let scanButton = NSButton()
+    let scanStatus = NSTextField(labelWithString: "")
     private let addButton = NSButton()
     private let removeButton = NSButton()
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
+    /// `application` is the running Mamer.app.
+    init(application: URL) {
+        draft = PlatformsDraft(application: application)
+        super.init(frame: .zero)
         autoresizingMask = [.width, .height]
         wire()
         layOut()
@@ -38,11 +62,18 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         fatalError("init(coder:) not supported")
     }
 
-    /// Shows a config's platforms (window show, revert, save), keeping the
+    /// Shows a config's platforms (window show), keeping the
     /// selected one when it is still there.
     func load(config: AppConfig) {
         draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators)
         reloadAll()
+    }
+
+    /// Takes over the edits as they were stored (paths expanded) without
+    /// disturbing what is on screen.
+    func stored(config: AppConfig) {
+        draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators)
+        reloadScan()
     }
 
     // MARK: - Layout
@@ -64,11 +95,21 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         PrefsLayout.configureButton(addButton, title: "Add…", target: self, action: #selector(addPlatform(_:)))
         PrefsLayout.configureButton(removeButton, title: "Remove", target: self, action: #selector(removePlatform(_:)))
 
+        PrefsLayout.configureButton(scanButton, title: "Scan Games", target: self, action: #selector(scanGames(_:)))
+        scanStatus.font = .systemFont(ofSize: 11)
+        scanStatus.textColor = .secondaryLabelColor
+        scanStatus.alignment = .right
+        scanStatus.lineBreakMode = .byTruncatingTail
+        scanStatus.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
         let chooseDirectories: (String, String?) -> [URL] = { [weak self] message, path in
             self?.delegate?.platformsTabChooseDirectories(message: message, startingAt: path) ?? []
         }
         for section in [gamesView.games, gamesView.artwork, emulatorView.ownFolders, emulatorView.ownArtwork] {
             section.chooseDirectories = chooseDirectories
+        }
+        emulatorView.chooseBIOS = { [weak self] message in
+            self?.delegate?.platformsTabChooseBIOS(message: message) ?? []
         }
         emulatorView.chooseExecutable = { [weak self] path in
             self?.delegate?.platformsTabChooseExecutable(initialPath: path)
@@ -82,7 +123,6 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
         PrefsLayout.addFullWidth(scroll, to: left)
         left.addArrangedSubview(PrefsLayout.buttonRow([addButton, removeButton]))
-        PrefsLayout.addFullWidth(PrefsLayout.hintLabel("Changes apply after restarting Mamer."), to: left)
 
         platformTitle.font = .systemFont(ofSize: 15, weight: .semibold)
         platformTitle.translatesAutoresizingMaskIntoConstraints = false
@@ -98,6 +138,10 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
         addSubview(left)
         addSubview(platformTitle)
+        for view in [scanButton, scanStatus] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
         addSubview(detailTabs)
         NSLayoutConstraint.activate([
             left.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
@@ -107,7 +151,12 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
             platformTitle.topAnchor.constraint(equalTo: topAnchor, constant: 16),
             platformTitle.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 18),
-            platformTitle.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
+
+            scanButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            scanButton.centerYAnchor.constraint(equalTo: platformTitle.centerYAnchor),
+            scanStatus.trailingAnchor.constraint(equalTo: scanButton.leadingAnchor, constant: -8),
+            scanStatus.centerYAnchor.constraint(equalTo: platformTitle.centerYAnchor),
+            scanStatus.leadingAnchor.constraint(greaterThanOrEqualTo: platformTitle.trailingAnchor, constant: 12),
 
             detailTabs.topAnchor.constraint(equalTo: platformTitle.bottomAnchor, constant: 8),
             detailTabs.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 16),
@@ -132,6 +181,22 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         removeButton.isEnabled = draft.selectedPlatform != nil
         gamesView.reload(enabled: draft.selectedPlatform != nil)
         emulatorView.reload()
+        reloadScan()
+    }
+
+    /// A scan may have found the BIOS a core lacked.
+    private func scanChanged() {
+        reloadScan()
+        emulatorView.reloadGuide()
+    }
+
+    private func reloadScan() {
+        let state = draft.selectedPlatform.flatMap { scanner?.state(of: $0.key) }
+        scanButton.isHidden = state == nil
+        scanStatus.isHidden = state == nil
+        scanButton.isEnabled = state?.canScan == true
+        scanStatus.stringValue = state?.text ?? ""
+        scanStatus.toolTip = state?.text
     }
 
     /// An emulator's name or a pick can show in any row.
@@ -140,10 +205,19 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
             forRowIndexes: IndexSet(integersIn: 0..<table.numberOfRows),
             columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns)
         )
-        delegate?.platformsTabMarkDirty()
+        reloadScan()
+        delegate?.platformsTabChanged()
     }
 
     // MARK: - Actions
+
+    /// Edits still in a text field are applied before scanning.
+    @objc private func scanGames(_ sender: NSButton) {
+        commitDetailEdits()
+        guard let key = draft.selectedPlatform?.key,
+              scanner?.state(of: key).canScan == true else { return }
+        scanner?.scan(consoleKey: key)
+    }
 
     /// Stores an edit in progress in the detail pane while the platform it
     /// belongs to is still selected.
@@ -155,17 +229,19 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     @objc private func addPlatform(_ sender: NSButton) {
         commitDetailEdits()
-        guard let name = AddPlatformSheet().runModal(consoles: draft.addableConsoles),
+        // The pop-up holds its target weakly: the sheet must outlive the dialog.
+        let sheet = AddPlatformSheet()
+        guard let name = withExtendedLifetime(sheet, { sheet.runModal(consoles: draft.addableConsoles) }),
               draft.addPlatform(name) else { return }
         reloadAll()
-        delegate?.platformsTabMarkDirty()
+        delegate?.platformsTabChanged()
     }
 
     @objc private func removePlatform(_ sender: NSButton) {
         commitDetailEdits()
         guard draft.removeSelectedPlatform() else { return }
         reloadAll()
-        delegate?.platformsTabMarkDirty()
+        delegate?.platformsTabChanged()
     }
 
     // MARK: - NSTableViewDataSource / NSTableViewDelegate

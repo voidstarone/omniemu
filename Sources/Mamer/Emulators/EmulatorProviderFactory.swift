@@ -9,13 +9,14 @@ enum EmulatorProviderFactory {
     /// calibration) and are grouped so factories never take seven positional
     /// parameters with six of them discarded.
     struct Dependencies {
+        /// The Mac's services, for the factory to pick from.
+        let host: HostServices
         var recoilOutput: Bool
         var paths: AppPaths
         var allowCategoryDownload: Bool
         var mameMappings: MAMEMappingConfig?
         var gunCalibration: [Int: GunCalibrationConfig]?
         var gameMappings: MAMEGameMappingStore
-        var reaperBindings: ReaperBindingConfig?
         /// Global MAME port overrides (the ctrlr file's default system).
         var mamePortOverrides: MAMEPortOverrides
         /// Media the user dragged into the library; each provider lists
@@ -28,24 +29,30 @@ enum EmulatorProviderFactory {
         var padLayouts: PadLaunchLayouts?
         /// Consoles the user picked this emulator for.
         var pickedConsoles: [PickedConsole]
+        /// Other emulators' game databases, by console key.
+        var gameFacts: [String: GameFactsSource]
+        /// The app's one store of cores; nil makes the provider its own.
+        var libretroCores: LibretroCoreStore?
 
-        /// Main-actor isolated because the defaults construct main-actor
-        /// types (`MAMEGameMappingStore`); every call site already runs on
-        /// the main actor.
         @MainActor
-        init(recoilOutput: Bool = false,
-             paths: AppPaths = .defaultPaths(),
+        init(host: HostServices,
+             recoilOutput: Bool = false,
+             paths: AppPaths,
              allowCategoryDownload: Bool = true,
              mameMappings: MAMEMappingConfig? = nil,
              gunCalibration: [Int: GunCalibrationConfig]? = nil,
-             gameMappings: MAMEGameMappingStore = MAMEGameMappingStore(),
-             reaperBindings: ReaperBindingConfig? = nil,
+             gameMappings: MAMEGameMappingStore,
              mamePortOverrides: MAMEPortOverrides = MAMEPortOverrides(),
              manualMedia: ManualMediaSource? = nil,
              resuming: GameResuming? = nil,
              mameSuspendScripting: MAMESuspendScripting? = nil,
              padLayouts: PadLaunchLayouts? = nil,
-             pickedConsoles: [PickedConsole] = []) {
+             pickedConsoles: [PickedConsole] = [],
+             gameFacts: [String: GameFactsSource] = [:],
+             libretroCores: LibretroCoreStore? = nil) {
+            self.host = host
+            self.libretroCores = libretroCores
+            self.gameFacts = gameFacts
             self.padLayouts = padLayouts
             self.recoilOutput = recoilOutput
             self.paths = paths
@@ -53,7 +60,6 @@ enum EmulatorProviderFactory {
             self.mameMappings = mameMappings
             self.gunCalibration = gunCalibration
             self.gameMappings = gameMappings
-            self.reaperBindings = reaperBindings
             self.mamePortOverrides = mamePortOverrides
             self.manualMedia = manualMedia
             self.resuming = resuming
@@ -62,14 +68,15 @@ enum EmulatorProviderFactory {
         }
 
         /// The scanner a provider lists with: the directory scan plus the
-        /// dragged-in media, or nil (the provider's default) without any.
-        func mediaScanner(for emulatorID: String) -> MediaScanning? {
-            guard let manualMedia else { return nil }
-            let fs = DefaultFileSystem()
+        /// dragged-in media, if any.
+        @MainActor
+        func mediaScanner(for emulatorID: String) -> MediaScanning {
+            guard let manualMedia else { return host.mediaScanner }
+            let fs = host.files
             // Media dragged in for an emulator the user has since picked
             // this one over comes along.
             let owners = [emulatorID] + pickedConsoles.flatMap(\.sourceEmulatorIDs)
-            return owners.reduce(MediaScannerImpl(fs: fs) as MediaScanning) {
+            return owners.reduce(host.mediaScanner) {
                 ManualMediaScanner(base: $0, emulatorID: $1, source: manualMedia, fs: fs)
             }
         }
@@ -84,7 +91,7 @@ enum EmulatorProviderFactory {
     }
 
     @MainActor
-    static func make(config: EmulatorConfig, dependencies: Dependencies = Dependencies()) -> EmulatorProvider? {
+    static func make(config: EmulatorConfig, dependencies: Dependencies) -> EmulatorProvider? {
         guard let backend = EmulatorBackend.backend(id: config.id) else {
             NSLog("Unknown emulator id %@ in config; skipping", config.id)
             return nil

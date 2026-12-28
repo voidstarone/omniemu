@@ -5,17 +5,17 @@ import GunWatchdogLib
 /// Everything the app builds once setup is complete. Exists only after
 /// launch, so nothing can reach a collaborator before it is built.
 struct LaunchServices {
-    /// The config these services were built from. Settings captured here
-    /// that a later Preferences save changes are reported as unapplied.
-    let launchConfig: AppConfig
+    /// The data folders every store here was opened from.
+    let paths: AppPaths
+    let host: HostServices
     let library: GameLibrary
+    /// Rebuilds the library's sources when their settings change.
+    let librarySources: LibrarySourcesFactory
     let metadata: MetadataServices
     let launchService: GameLaunchService
     let cursors: MultiCursorController
-    /// Retained so the system extension request keeps its delegate.
-    let gunDaemon: GunDaemonClient?
-    /// Nil when the virtual-HID pipeline is off (nothing was registered).
-    let gunWatchdogStatus: GunWatchdogStatus?
+    let gunPipeline: GunPipeline
+    let mameSuspension: MAMESuspendBackendImpl
     let gunSerial: GunSerialController
     let libraryController: LibraryViewController
     let mainWindowController: MainWindowController
@@ -24,9 +24,6 @@ struct LaunchServices {
     let gameOverlay: GameOverlayCoordinator
     let aimCalibration: AimCalibrationFlow
     let volumePrompt: LibraryVolumePrompt
-    /// Per-game MAME control overrides, shared with the MAME provider and
-    /// Get Info; Preferences lists them beside the global controls.
-    let gameMappings: MAMEGameMappingStore
     /// Opens the pad layout editor, for Preferences.
     let padLayouts: PadLayoutPresenter
 
@@ -50,12 +47,22 @@ struct LaunchServices {
         libraryController.tearDown()
         cabinetController.tearDown()
     }
+
+    /// Ends services that others replace while the app runs on.
+    @MainActor
+    func retire() {
+        library.cancelScan()
+        gameOverlay.shutdown()
+        cursors.stop()
+        gunSerial.shutdown()
+        tearDownControllers()
+        mainWindowController.window?.orderOut(nil)
+    }
 }
 
 /// Composition root: builds `LaunchServices` from the config in named
-/// steps, in the order their side effects must happen (recoil and the
-/// Sinden helper first, the gun pipeline before the cursors start, windows
-/// last). Showing the windows and the first scan are the caller's next
+/// steps, in the order their side effects must happen (the gun pipeline
+/// before the cursors start, windows last). Showing the windows and the first scan are the caller's next
 /// step.
 @MainActor
 struct LaunchServicesFactory {
@@ -70,33 +77,67 @@ struct LaunchServicesFactory {
         let aimCalibration: AimCalibrationFlow.Hooks
     }
 
+    let host: HostServices
     let config: AppConfig
-    let recoil: RecoilCoordinator
     let sinden: SindenModeCoordinator
     let watchdog: GunWatchdogService
     let aimCorrectionSync: GunAimCorrectionSyncing
     let controlChoices: ControlChoiceCatalog
     let cabinetMemory: CabinetModeMemory
+    /// Outlives these services: its copies are kept until Mamer quits.
+    let localGames: LocalGameStoring
     let hooks: Hooks
 
     func make() -> LaunchServices {
-        // Recoil feedback is live from app launch.
-        recoil.start(with: config)
-        // Sinden border: light gun games get the tracking border while the
-        // mode is on.
-        sinden.start(with: config)
-
         let stores = makeStores()
         let suspension = makeSuspension()
-        let library = makeLibrary(stores, suspension: suspension)
+        let folders = LibretroPlayerFolders(paths: config.paths)
+        let padFinder = MousePadFinderImpl(pads: PadFinderImpl(
+            runner: host.processes, fs: files, helper: padLister,
+            systemPads: host.devices.hidPads, environment: host.padListerEnvironment
+        ))
+        let librarySources = LibrarySourcesFactory(
+            host: host,
+            gameMappings: stores.gameMappings,
+            manualMedia: stores.manualMedia,
+            padLayouts: PadLaunchLayoutsImpl(store: stores.padLayouts, finder: padFinder),
+            resuming: suspension.games,
+            mameScripting: suspension.mame,
+            libretroCores: LibretroCoreStoreImpl(
+                folders: folders, files: files, downloader: host.network, extractor: host.zips
+            )
+        )
+        let library = makeLibrary(stores, sources: librarySources.make(for: config))
         let scanProgress = makeScanProgress(observing: library)
-        let metadata = MetadataServices(
-            config: config,
+        let http = LocalMediaHTTPClient(remote: host.network, fs: files, discFiles: host.gameFiles.discs)
+        let sources = host.metadataSources(cacheDirectory: config.paths.cacheDirectory)
+        let metadata = MetadataServicesFactory(
             infoOverrides: stores.infoOverrides,
             fetchedMetadata: stores.fetchedMetadata,
+            http: http,
+            sources: sources,
+            fs: files,
+            notifications: desktop.notifications,
+            makeMatchSearch: { [host, http] config in
+                MatchSearchCatalog.standard(
+                    config: config, http: http, downloader: host.network, extractor: host.zips, fs: host.files,
+                    dosEvidence: host.gameFiles.dosEvidence
+                )
+            },
             progress: scanProgress
+        ).make(config: config)
+        // Artwork first: the stores' changes make the screens look for it.
+        library.dataCarriers = [
+            metadata, stores.favorites, stores.infoOverrides, stores.fetchedMetadata, stores.padLayouts,
+        ]
+        let launchService = GameLaunchService(
+            library: library,
+            localGames: localGames,
+            copiesToLocal: { [currentConfig = hooks.currentConfig, infoOverrides = stores.infoOverrides] game in
+                infoOverrides.overrides(for: game.id).copiesToLocal
+                    ?? currentConfig()?.copiesRemoteGames(ofConsole: game.consoleKey) ?? false
+            }
         )
-        let launchService = GameLaunchService(library: library)
 
         let cursors = makeCursors()
         let gunPipeline = startGunPipeline()
@@ -105,7 +146,10 @@ struct LaunchServicesFactory {
 
         let padLayouts = PadLayoutPresenter(
             store: stores.padLayouts,
-            executables: emulatorExecutables().mapValues(\.path)
+            finder: padFinder,
+            watcher: JoystickWatcherImpl(fs: files, helper: padLister, environment: host.padListerEnvironment),
+            executables: config.availableExecutables(fs: files).mapValues(\.path),
+            paneServices: controlsPaneServices
         )
         let libraryController = makeLibraryController(
             library: library,
@@ -128,9 +172,24 @@ struct LaunchServicesFactory {
 
         let gameOverlay = GameOverlayCoordinator(
             display: GameOverlayPanelController(artworkLoader: metadata.loader),
-            menuShortcuts: EmulatorMenuShortcutReaderImpl(executables: emulatorExecutables()),
+            menuShortcuts: host.menuShortcuts(for: config),
             suspension: suspension.games,
-            controls: LibretroGameControlImpl(folders: LibretroPlayerFolders(paths: config.paths)),
+            controls: LibretroGameControlImpl(folders: folders, sender: PlayerCommandSenderImpl(center: host.desktop.helperSignals), fs: files),
+            hotKey: ShiftTabHotKeyImpl(),
+            homeButton: CombinedHomeButtonMonitorImpl(
+                monitors: [
+                    HIDHomeButtonMonitorImpl(),
+                    GameControllerHomeButtonMonitorImpl(notifications: desktop.notifications),
+                ],
+                uptime: desktop.uptime
+            ),
+            gamepad: PollingGameOverlayGamepadInputImpl(
+                source: MFiGamepadSource(notifications: desktop.notifications)
+            ),
+            frontmostApp: desktop.frontmostApp,
+            process: SignalGameProcessPausingImpl(),
+            keySender: CGEventKeySenderImpl(),
+            ownPID: host.processID,
             quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
         )
         let gameSession = GameSessionCoordinator(
@@ -140,30 +199,53 @@ struct LaunchServicesFactory {
             sinden: sinden,
             overlay: gameOverlay,
             mainWindowController: mainWindowController,
-            cabinetController: cabinetController
+            cabinetController: cabinetController,
+            app: desktop.app
         )
         gameSession.attach(to: launchService)
 
         return LaunchServices(
-            launchConfig: config,
+            paths: config.paths,
+            host: host,
             library: library,
+            librarySources: librarySources,
             metadata: metadata,
             launchService: launchService,
             cursors: cursors,
-            gunDaemon: gunPipeline.daemon,
-            gunWatchdogStatus: gunPipeline.watchdogStatus,
+            gunPipeline: gunPipeline,
+            mameSuspension: suspension.mame,
             gunSerial: gunSerial,
             libraryController: libraryController,
             mainWindowController: mainWindowController,
             cabinetController: cabinetController,
             gameSession: gameSession,
             gameOverlay: gameOverlay,
-            aimCalibration: AimCalibrationFlow(cursors: cursors, gunSerial: gunSerial, hooks: hooks.aimCalibration),
+            aimCalibration: AimCalibrationFlow(
+                cursors: cursors, gunSerial: gunSerial, hooks: hooks.aimCalibration, app: desktop.app,
+                makeCursorVisibility: { CursorVisibilityImpl() }, save: { [files] in try $0.save(fs: files) }
+            ),
             volumePrompt: makeVolumePrompt(library: library),
-            gameMappings: stores.gameMappings,
             padLayouts: padLayouts
         )
     }
+
+    private var files: HostFileSystem { host.files }
+    private var desktop: DesktopServices { host.desktop }
+    private var controlsPaneServices: ControlsPaneServices {
+        ControlsPaneServices(
+            makePadMonitor: { PadPressMonitorImpl() },
+            makeGunMonitor: { GunPressMonitorImpl() },
+            makeMouseCapture: { MouseCaptureImpl() },
+            makeJoystickObserver: { JoystickConnectionObserverImpl() },
+            accessibility: desktop.accessibility,
+            links: desktop.links,
+            notifications: desktop.notifications,
+            defaults: desktop.defaults,
+            resources: host.bundle
+        )
+    }
+
+    private var padLister: URL? { host.helpers?.appendingPathComponent("pad-lister") }
 
     // MARK: - Library
 
@@ -185,67 +267,70 @@ struct LaunchServicesFactory {
     }
 
     private func makeStores() -> Stores {
-        let favorites = FavoriteStore(paths: config.paths)
-        let infoOverrides = GameInfoOverridesStore(paths: config.paths)
-        let gameMappings = MAMEGameMappingStore(paths: config.paths)
+        let favorites = FavoriteStore(paths: config.paths, fs: files)
+        let infoOverrides = GameInfoOverridesStore(paths: config.paths, fs: files)
+        let gameMappings = MAMEGameMappingStore(paths: config.paths, fs: files)
         return Stores(
             favorites: favorites,
             infoOverrides: infoOverrides,
-            fetchedMetadata: FetchedMetadataStore(paths: config.paths),
+            fetchedMetadata: FetchedMetadataStore(paths: config.paths, fs: files),
             gameMappings: gameMappings,
-            manualMedia: ManualMediaStore(paths: config.paths),
-            padLayouts: PadLayoutStore(paths: config.paths)
+            manualMedia: ManualMediaStore(paths: config.paths, fs: files),
+            padLayouts: PadLayoutStore(paths: config.paths, fs: files)
         )
     }
 
     /// Saving a game's place on the way out, and continuing from it.
     private struct Suspension {
         let games: GameSuspensionImpl
-        let mameScripting: MAMESuspendScripting?
+        let mame: MAMESuspendBackendImpl
     }
 
     private func makeSuspension() -> Suspension {
-        let settings = TemporaryEmulatorSettings(paths: config.paths)
+        let settings = TemporaryEmulatorSettings(paths: config.paths, fs: files)
         // Left over when Mamer last quit before its game did.
         settings.restore()
-        var backends: [String: GameSuspendBackend] = ResumeStateFormat.all.mapValues {
-            SettingsSuspendBackendImpl(format: $0, temporarySettings: settings)
+        let finder = SavedStateFinderImpl(files: files)
+        var backends: [String: GameSuspendBackend] = [:]
+        for backend in EmulatorBackend.all {
+            guard let format = backend.resumeState else { continue }
+            backends[backend.id] = SettingsSuspendBackendImpl(
+                format: format, temporarySettings: settings, support: files.applicationSupportDirectory,
+                fs: files, finder: finder, quitter: EmulatorQuitterImpl()
+            )
         }
-        let mame = emulatorExecutables()[BackendID.mame].map { MAMESuspendBackendImpl(executable: $0) }
+        // Nothing uses the stand-in: without MAME there are no MAME games.
+        let mame = MAMESuspendBackendImpl(
+            executable: config.availableExecutables(fs: files)[BackendID.mame] ?? URL(fileURLWithPath: "/"),
+            fs: files,
+            finder: finder
+        )
         backends[BackendID.mame] = mame
-        backends[BackendID.libretro] = LibretroSuspendBackendImpl(folders: LibretroPlayerFolders(paths: config.paths))
+        backends[BackendID.libretro] = LibretroSuspendBackendImpl(
+            folders: LibretroPlayerFolders(paths: config.paths), sender: PlayerCommandSenderImpl(center: host.desktop.helperSignals), finder: finder
+        )
         return Suspension(
-            games: GameSuspensionImpl(backends: backends, store: SuspendedGameStore(paths: config.paths)),
-            mameScripting: mame
+            games: GameSuspensionImpl(backends: backends, store: SuspendedGameStore(paths: config.paths, fs: files)),
+            mame: mame
         )
     }
 
-    private func makeLibrary(_ stores: Stores, suspension: Suspension) -> GameLibrary {
-        let consoleEmulators = ConsoleEmulatorSelection(
-            picks: config.consoleEmulators,
-            emulators: config.availableEmulators(),
-            platforms: config.platforms
-        )
-        return GameLibrary(
-            providers: makeProviders(
-                gameMappings: stores.gameMappings,
-                manualMedia: stores.manualMedia,
-                padLayouts: PadLaunchLayoutsImpl(store: stores.padLayouts),
-                suspension: suspension,
-                consoleEmulators: consoleEmulators
-            ),
+    private func makeLibrary(_ stores: Stores, sources: LibrarySources) -> GameLibrary {
+        GameLibrary(
+            providers: sources.providers,
             favorites: stores.favorites,
             infoOverrides: stores.infoOverrides,
             fetchedMetadata: stores.fetchedMetadata,
             manualMedia: stores.manualMedia,
             repository: makeLibraryRepository(),
-            configuredConsoles: config.emulatorSelection.runnablePlatforms,
-            consoleEmulators: consoleEmulators
+            fs: files,
+            configuredConsoles: sources.configuredConsoles,
+            consoleEmulators: sources.consoleEmulators
         )
     }
 
     private func makeLibraryRepository() -> LibraryRepository {
-        let fs = DefaultFileSystem()
+        let fs = files
         let repository = SQLiteLibraryRepository.openOrRecover(at: config.paths.libraryDatabase, fs: fs)
         LibraryRepositoryMigration.importLegacy(
             from: JSONLibraryRepository(fileURL: config.paths.legacyLibraryCache, fs: fs),
@@ -253,38 +338,6 @@ struct LaunchServicesFactory {
             fs: fs
         )
         return repository
-    }
-
-    private func makeProviders(
-        gameMappings: MAMEGameMappingStore,
-        manualMedia: ManualMediaStore,
-        padLayouts: PadLaunchLayouts,
-        suspension: Suspension,
-        consoleEmulators: ConsoleEmulatorSelection
-    ) -> [EmulatorProvider] {
-        let recoilOutput = AppConfigChanges.recoil(config).enabled
-        return config.availableEmulators().compactMap {
-            EmulatorProviderFactory.make(
-                config: consoleEmulators.addingPlatformFolders(to: $0),
-                dependencies: EmulatorProviderFactory.Dependencies(
-                    recoilOutput: recoilOutput,
-                    paths: config.paths,
-                    // catver.ini is metadata (arcade genres), not artwork;
-                    // fetch it even when artwork downloads are off.
-                    allowCategoryDownload: true,
-                    mameMappings: config.mameMappings,
-                    gunCalibration: config.gunCalibration,
-                    gameMappings: gameMappings,
-                    reaperBindings: config.reaperBindings,
-                    mamePortOverrides: config.mamePortOverrides,
-                    manualMedia: manualMedia,
-                    resuming: suspension.games,
-                    mameSuspendScripting: suspension.mameScripting,
-                    padLayouts: padLayouts,
-                    pickedConsoles: consoleEmulators.pickedConsoles(for: $0.id)
-                )
-            )
-        }
     }
 
     /// The scan and metadata progress both library screens show. The
@@ -301,7 +354,10 @@ struct LaunchServicesFactory {
 
     private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
         let currentConfig = hooks.currentConfig
-        return LibraryVolumePrompt(library: library, paths: config.paths) {
+        return LibraryVolumePrompt(
+            library: library, disk: files, classifier: { VolumeInspector.classify($0) },
+            makeTracker: { [files, paths = config.paths] in LibraryVolumeTracker(paths: paths, fs: files) }
+        ) {
             currentConfig()?.emulatorsWithPlatformFolders ?? []
         }
     }
@@ -310,33 +366,27 @@ struct LaunchServicesFactory {
 
     private func makeCursors() -> MultiCursorController {
         MultiCursorController(
-            playerStore: GunPlayerStore(directory: config.paths.supportDirectory),
-            pinSystemCursor: config.pinSystemCursor,
-            ignoreRealGunPIDs: config.gunDaemonEnabled
+            deviceTracker: CursorDeviceTracker(
+                pinSystemCursor: config.pinSystemCursor,
+                ignoreRealGunPIDs: config.gunDaemonEnabled,
+                classifier: GunPlayerClassifier(
+                    store: GunPlayerStore(directory: config.paths.supportDirectory, fileSystem: files)
+                ),
+                uptime: desktop.uptime,
+                currentCursorLocation: { CGEvent(source: nil)?.location }
+            ),
+            systemTracker: SystemCursorTracker()
         )
-    }
-
-    private struct GunPipeline {
-        let daemon: GunDaemonClient?
-        let watchdogStatus: GunWatchdogStatus?
     }
 
     private func startGunPipeline() -> GunPipeline {
         // Mirror the explicit cursor-control opt-in into the flag file the
         // gun watchdog daemon watches. The daemon allows the gunwarp cursor
         // tool only while this is on AND a gun is plugged in.
-        GunCursorFlagStore.sync(enabled: config.gunDaemonEnabled && config.gunCursorEnabled)
-        guard config.gunDaemonEnabled else {
-            return GunPipeline(daemon: nil, watchdogStatus: nil)
-        }
-        // Virtual-HID pipeline: the MamerGunHID extension claims the real
-        // guns and publishes virtual devices in their place.
-        let daemon = GunDaemonClient()
-        daemon.start()
-        // The watchdog daemon kills the scratch gunwarp cursor tool the
-        // moment the opt-in is off or the last gun is unplugged.
-        let watchdogStatus = watchdog.registerIfNeeded()
-        return GunPipeline(daemon: daemon, watchdogStatus: watchdogStatus)
+        GunCursorFlagStore(files: files).sync(enabled: config.gunDaemonEnabled && config.gunCursorEnabled)
+        let pipeline = GunPipeline(watchdog: watchdog, makeDriver: { GunDaemonClient() })
+        pipeline.setEnabled(config.gunDaemonEnabled)
+        return pipeline
     }
 
     /// Idle gun LED display: the side LEDs show the gun's player number, and
@@ -346,7 +396,9 @@ struct LaunchServicesFactory {
     /// (0x5750 -> P1), the same rule as the dext slot map.
     private func makeGunSerial(feedingFrom cursors: MultiCursorController) -> GunSerialController {
         let gunSerial = GunSerialController(
-            playerForPID: { pid in GunModel.productPlayer(pid: pid) }
+            scanner: host.devices.serialPorts,
+            playerForPID: { pid in GunModel.productPlayer(pid: pid) },
+            makeSerial: host.devices.makeSerialPort
         )
         cursors.onGunAttached = { gunSerial.gunAttached($0) }
         cursors.onGunDetached = { gunSerial.gunDetached($0) }
@@ -373,9 +425,17 @@ struct LaunchServicesFactory {
             systemMappings: config.mameMappings ?? MAMEMappingConfig(),
             globalPorts: config.mamePortOverrides,
             padLayouts: padLayouts,
-            scanProgress: scanProgress
+            fileRevealer: desktop.fileRevealer(files),
+            isRemoteGame: { [files] in VolumeInspector.isNetwork(GameFileSet.file(opening: $0, on: files)) },
+            scanProgress: scanProgress,
+            accessibility: desktop.accessibility,
+            links: desktop.links,
+            notifications: desktop.notifications
         )
         libraryController.tileCaptions = config.gameTileCaptions
+        libraryController.copiesRemoteGames = { [currentConfig = hooks.currentConfig] in
+            currentConfig()?.copiesRemoteGames(ofConsole: $0) ?? false
+        }
         libraryController.onLaunch = { [weak launchService] game, lightGuns in
             _ = launchService?.launch(game, lightGuns: lightGuns, context: .desktop)
         }
@@ -408,45 +468,40 @@ struct LaunchServicesFactory {
             launchService: launchService,
             cursors: cursors,
             screenIndex: config.cabinetScreenIndex,
-            mameDirectory: mameDirectory(),
+            mameDirectory: config.availableExecutables(fs: files)[BackendID.mame]?.deletingLastPathComponent(),
             manualSindenBorderToggle: { toggleSindenMode() },
             gunDaemonEnabled: config.gunDaemonEnabled,
             gunCalibration: config.gunCalibration,
             controlChoices: controlChoices.visible(hiding: config.hiddenControlChoiceIDs),
             tileCaptions: config.gameTileCaptions,
-            scanProgress: scanProgress
+            scanProgress: scanProgress,
+            fs: files,
+            app: desktop.app,
+            accessibility: desktop.accessibility,
+            notifications: desktop.notifications,
+            uptime: desktop.uptime,
+            menuBarHeight: desktop.menuBarHeight,
+            propModels: SelectorPropModels(resources: host.bundle),
+            gamepad: GamepadController(
+                sources: [HIDGamepadSource(), MFiGamepadSource(notifications: desktop.notifications)]
+            ),
+            cursorVisibility: CursorVisibilityImpl()
         )
         // Cabinet mode is the only window on screen, and the memory is
         // left set when Mamer quits from it, so the next launch returns
         // straight to the cabinet.
-        let isolation = CabinetWindowIsolation()
+        let isolation = CabinetWindowIsolation(visibleWindows: desktop.visibleWindows)
         let memory = cabinetMemory
         cabinet.onEnter = { [weak cabinet] in
             memory.wasActive = true
             isolation.hideAll(except: cabinet?.window)
         }
-        cabinet.onExit = { [weak mainWindowController] in
+        cabinet.onExit = { [weak mainWindowController, weak launchService] in
+            launchService?.cancelPreparation()
             memory.wasActive = false
             isolation.restore()
             mainWindowController?.window?.makeKeyAndOrderFront(nil)
         }
         return cabinet
-    }
-
-    private func emulatorExecutables() -> [String: URL] {
-        Dictionary(
-            config.availableEmulators().map {
-                ($0.id, URL(fileURLWithPath: ($0.executable as NSString).expandingTildeInPath))
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
-    }
-
-    /// MAME executable directory, when a MAME provider is configured. Used
-    /// for MAME-side assets like the cabinet bezel image.
-    private func mameDirectory() -> URL? {
-        config.availableEmulators()
-            .first { $0.id == "mame" }
-            .map { URL(fileURLWithPath: $0.executable).deletingLastPathComponent() }
     }
 }

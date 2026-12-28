@@ -68,7 +68,7 @@ struct DiscCatalogMatchSource: MatchSearchSource {
     /// Shown when the database cannot be read.
     let missingHint: String
     /// The agent a chosen serial pins the game's artwork to.
-    var covers: any SerialArtworkAgent = SerialCoverAgent()
+    let covers: any SerialArtworkAgent
 
     func supports(_ game: GameDefinition) -> Bool {
         game.consoleKey == consoleKey

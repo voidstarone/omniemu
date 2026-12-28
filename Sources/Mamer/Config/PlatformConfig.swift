@@ -9,11 +9,15 @@ struct PlatformConfig: Codable, Hashable, Sendable {
     var key: String
     var gameDirectories: [String]
     var artworkDirectories: [String]
+    /// Games on network drives are copied to this Mac to be played.
+    /// Get Info can say otherwise for single games.
+    var copiesRemoteGames: Bool
 
-    init(key: String, gameDirectories: [String] = [], artworkDirectories: [String] = []) {
+    init(key: String, gameDirectories: [String] = [], artworkDirectories: [String] = [], copiesRemoteGames: Bool = false) {
         self.key = key
         self.gameDirectories = gameDirectories
         self.artworkDirectories = artworkDirectories
+        self.copiesRemoteGames = copiesRemoteGames
     }
 
     init(from decoder: Decoder) throws {
@@ -21,9 +25,17 @@ struct PlatformConfig: Codable, Hashable, Sendable {
         key = try container.decode(String.self, forKey: .key)
         gameDirectories = try container.decodeIfPresent([String].self, forKey: .gameDirectories) ?? []
         artworkDirectories = try container.decodeIfPresent([String].self, forKey: .artworkDirectories) ?? []
+        copiesRemoteGames = try container.decodeIfPresent(Bool.self, forKey: .copiesRemoteGames) ?? false
     }
 
     var console: ConsoleCatalog.Console { ConsoleCatalog.console(forKey: key) }
+}
+
+extension AppConfig {
+    /// Whether a platform's games are copied off network drives.
+    func copiesRemoteGames(ofConsole key: String) -> Bool {
+        platforms.first { $0.key == key }?.copiesRemoteGames ?? false
+    }
 }
 
 /// Moves the folders of emulators to the platforms they hold games for:
@@ -123,12 +135,6 @@ struct StoredEmulator: Codable {
         case ownArtworkDirectories
     }
 
-    /// An emulator that ships with Mamer is wherever the running Mamer is,
-    /// so its path is filled in on reading and left out on writing.
-    private static func bundledExecutable(of emulator: EmulatorConfig) -> String? {
-        EmulatorBackend.backend(id: emulator.id)?.bundledExecutable?()
-    }
-
     init(own: EmulatorConfig, complete: EmulatorConfig) {
         self.own = own
         self.complete = complete
@@ -136,7 +142,12 @@ struct StoredEmulator: Codable {
 
     init(from decoder: Decoder) throws {
         var complete = try EmulatorConfig(from: decoder)
-        if let bundled = Self.bundledExecutable(of: complete) { complete.executable = bundled }
+        // An emulator that ships with Mamer is wherever the running Mamer
+        // is, so its path is filled in on reading and left out on writing.
+        let application = try ConfigSurroundings.of(decoder).application
+        if let bundled = EmulatorBackend.backend(id: complete.id)?.executable(in: application) {
+            complete.executable = bundled
+        }
         self.complete = complete
         let container = try decoder.container(keyedBy: CodingKeys.self)
         var own = complete
@@ -147,7 +158,7 @@ struct StoredEmulator: Codable {
 
     func encode(to encoder: Encoder) throws {
         var complete = complete
-        if Self.bundledExecutable(of: complete) != nil { complete.executable = "" }
+        if EmulatorBackend.backend(id: complete.id)?.bundledExecutable != nil { complete.executable = "" }
         try complete.encode(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(own.mediaDirectories, forKey: .ownMediaDirectories)

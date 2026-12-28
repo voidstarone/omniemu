@@ -6,17 +6,28 @@ import AppKit
 @MainActor
 final class LibraryVolumePrompt {
     private let library: GameLibrary
-    private let paths: AppPaths
+    private let makeTracker: @MainActor () -> LibraryVolumeTracker
+    private let disk: FileSystem & VolumeListing
+    /// What the Mac says about the volume a file is on.
+    private let classifier: @Sendable (URL) -> VolumeInspector.Descriptor?
     /// Emulators of the current config (they can change in Preferences).
     private let currentEmulators: @MainActor () -> [EmulatorConfig]
     /// Created on the first refresh: the registry is read from disk then,
     /// not when the launch services are assembled.
-    private lazy var tracker = LibraryVolumeTracker(paths: paths)
+    private lazy var tracker = makeTracker()
     private var promptShown = false
 
-    init(library: GameLibrary, paths: AppPaths, currentEmulators: @escaping @MainActor () -> [EmulatorConfig]) {
+    init(
+        library: GameLibrary,
+        disk: FileSystem & VolumeListing,
+        classifier: @escaping @Sendable (URL) -> VolumeInspector.Descriptor?,
+        makeTracker: @escaping @MainActor () -> LibraryVolumeTracker,
+        currentEmulators: @escaping @MainActor () -> [EmulatorConfig]
+    ) {
+        self.disk = disk
+        self.classifier = classifier
         self.library = library
-        self.paths = paths
+        self.makeTracker = makeTracker
         self.currentEmulators = currentEmulators
     }
 
@@ -28,7 +39,7 @@ final class LibraryVolumePrompt {
             mediaDirectories: emulators.flatMap(\.mediaDirectories),
             artworkDirectories: emulators.flatMap(\.artworkDirectories)
         )
-        tracker.refresh(from: library.entries, referencedRoots: roots)
+        tracker.refresh(from: library.entries, referencedRoots: roots, classifier: classifier)
         guard !promptShown else { return }
         let missing = missingVolumes(referencedRoots: roots)
         guard !missing.isEmpty else { return }
@@ -37,7 +48,8 @@ final class LibraryVolumePrompt {
     }
 
     private func missingVolumes(referencedRoots roots: Set<String>) -> [LibraryVolume] {
-        let mounted = Self.mountedVolumes()
+        let volumes = disk.mountedVolumes()
+        let mounted = (roots: Set(volumes.map(\.rootPath)), uuids: Set(volumes.compactMap(\.uuid)))
         var missing = tracker.missingVolumes(mountedRootPaths: mounted.roots, mountedUUIDs: mounted.uuids)
         // A referenced volume the registry has never seen mounted (first run
         // with the drive unplugged) still gets a prompt entry, named from
@@ -61,8 +73,9 @@ final class LibraryVolumePrompt {
             .map { ($0.path as NSString).expandingTildeInPath }
         let stillMissing = LibraryVolumeTracker.stillMissing(
             volumes,
-            mountedRootPaths: Self.mountedVolumes().roots,
-            mediaDirectoryPaths: mediaPaths
+            mountedRootPaths: disk.mountedVolumeRoots(),
+            mediaDirectoryPaths: mediaPaths,
+            directoryExists: { [disk] in disk.fileExists(atPath: $0) }
         )
         guard !stillMissing.isEmpty else {
             NSLog("Mamer: volume prompt skipped; volume mounted during startup, rescanning")
@@ -79,23 +92,6 @@ final class LibraryVolumePrompt {
         if alert.runModal() == .alertFirstButtonReturn {
             library.scan()
         }
-    }
-
-    private static func mountedVolumes() -> (roots: Set<String>, uuids: Set<String>) {
-        let urls = FileManager.default.mountedVolumeURLs(
-            includingResourceValuesForKeys: [.volumeUUIDStringKey],
-            options: [.skipHiddenVolumes]
-        ) ?? []
-        var roots = Set<String>()
-        var uuids = Set<String>()
-        for url in urls {
-            roots.insert(url.path)
-            if let values = try? url.resourceValues(forKeys: [.volumeUUIDStringKey]),
-               let uuid = values.volumeUUIDString {
-                uuids.insert(uuid)
-            }
-        }
-        return (roots, uuids)
     }
 }
 

@@ -7,7 +7,7 @@ final class FavoriteStore {
     private(set) var names: Set<String>
     private var observers = ObserverRegistry<Void>()
 
-    init(paths: AppPaths = .defaultPaths(), fileURL: URL? = nil, fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fileURL: URL? = nil, fs: FileSystem) {
         let file = JSONFileStore<[String]>(
             fileURL: fileURL ?? paths.supportDirectory.appendingPathComponent("favorites.json"),
             fs: fs,
@@ -51,5 +51,18 @@ final class FavoriteStore {
 
     private func persist() {
         file.save(names.sorted())
+    }
+}
+
+extension FavoriteStore: GameDataCarrying {
+    func carry(_ moves: [GameDataMove]) {
+        var changed = names
+        for move in moves where changed.remove(move.from.id) != nil {
+            changed.insert(move.to.id)
+        }
+        guard changed != names else { return }
+        names = changed
+        persist()
+        notifyObservers()
     }
 }

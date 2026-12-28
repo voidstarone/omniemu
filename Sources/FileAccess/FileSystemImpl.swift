@@ -1,0 +1,139 @@
+import Foundation
+
+/// The real disk, and the only code that talks to `FileManager`.
+public struct FileSystemImpl: HostFileSystem {
+    private var manager: FileManager { .default }
+    private static let transferChunk = 4 << 20
+
+    public init() {}
+
+    // MARK: - FileSystem
+
+    public func fileExists(atPath path: String, isDirectory: UnsafeMutablePointer<ObjCBool>?) -> Bool {
+        manager.fileExists(atPath: path, isDirectory: isDirectory)
+    }
+
+    public func isExecutableFile(atPath path: String) -> Bool {
+        manager.isExecutableFile(atPath: path)
+    }
+
+    public func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options: FileManager.DirectoryEnumerationOptions) throws -> [URL] {
+        try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: options)
+    }
+
+    public func readData(from url: URL) throws -> Data {
+        try Data(contentsOf: url)
+    }
+
+    public func createDirectory(at url: URL, withIntermediateDirectories createIntermediates: Bool) throws {
+        try manager.createDirectory(at: url, withIntermediateDirectories: createIntermediates)
+    }
+
+    public func removeItem(at url: URL) throws {
+        try manager.removeItem(at: url)
+    }
+
+    public func writeData(_ data: Data, to url: URL, options: Data.WritingOptions) throws {
+        try data.write(to: url, options: options)
+    }
+
+    // MARK: - FileDescribing
+
+    /// From the path: a URL caches what it was once asked.
+    public func describe(_ url: URL) throws -> FileDescription {
+        let attributes = try manager.attributesOfItem(atPath: url.path)
+        let type = attributes[.type] as? FileAttributeType
+        return FileDescription(
+            url: url,
+            isDirectory: type == .typeDirectory,
+            isRegularFile: type == .typeRegular,
+            size: type == .typeDirectory ? 0 : (attributes[.size] as? NSNumber)?.int64Value ?? 0,
+            modified: attributes[.modificationDate] as? Date ?? .distantPast
+        )
+    }
+
+    public func describeContents(of directory: URL) throws -> [FileDescription] {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .fileSizeKey, .contentModificationDateKey]
+        return try manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys)).map { url in
+            let values = try url.resourceValues(forKeys: keys)
+            return FileDescription(
+                url: url,
+                isDirectory: values.isDirectory == true,
+                isRegularFile: values.isRegularFile == true,
+                size: Int64(values.fileSize ?? 0),
+                modified: values.contentModificationDate ?? .distantPast
+            )
+        }
+    }
+
+    // MARK: - FileRelocating
+
+    public func moveItem(at source: URL, to destination: URL) throws {
+        try manager.moveItem(at: source, to: destination)
+    }
+
+    public func copyItem(at source: URL, to destination: URL) throws {
+        try manager.copyItem(at: source, to: destination)
+    }
+
+    public func replaceItem(at url: URL, with replacement: URL) throws {
+        _ = try manager.replaceItemAt(url, withItemAt: replacement)
+    }
+
+    public func renameFile(at source: URL, over destination: URL) throws {
+        guard rename(source.path, destination.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    // MARK: - FileTransferring
+
+    public func copyContents(of source: URL, to destination: URL, advanced: (Int) -> Void) throws {
+        guard manager.createFile(atPath: destination.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
+        }
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        let output = try FileHandle(forWritingTo: destination)
+        defer { try? output.close() }
+        while try autoreleasepool(invoking: {
+            try Task.checkCancellation()
+            guard let data = try input.read(upToCount: Self.transferChunk), !data.isEmpty else { return false }
+            try output.write(contentsOf: data)
+            advanced(data.count)
+            return true
+        }) {}
+    }
+
+    public func setModificationDate(_ date: Date, of url: URL) throws {
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+    }
+
+    // MARK: - SymbolicLinking
+
+    public func createSymbolicLink(at url: URL, withDestinationURL destinationURL: URL) throws {
+        try manager.createSymbolicLink(at: url, withDestinationURL: destinationURL)
+    }
+
+    // MARK: - Places
+
+    public var temporaryDirectory: URL { manager.temporaryDirectory }
+    public var homeDirectory: URL { manager.homeDirectoryForCurrentUser }
+    public var applicationSupportDirectory: URL { manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0] }
+    public var cachesDirectory: URL { manager.urls(for: .cachesDirectory, in: .userDomainMask)[0] }
+
+    public func mountedVolumeRoots() -> Set<String> {
+        Set(volumeURLs(including: nil).map(\.path))
+    }
+
+    public func mountedVolumes() -> [MountedVolume] {
+        volumeURLs(including: [.volumeUUIDStringKey]).map { url in
+            let values = try? url.resourceValues(forKeys: [.volumeUUIDStringKey])
+            return MountedVolume(rootPath: url.path, uuid: values?.volumeUUIDString)
+        }
+    }
+
+    private func volumeURLs(including keys: [URLResourceKey]?) -> [URL] {
+        manager.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+    }
+}

@@ -55,12 +55,12 @@ final class ControlsListView: NSView {
         enclosingScrollView?.flashScrollers()
     }
 
-    func update(selected: ConsoleInput?, assignment: (ConsoleInput) -> Assignment) {
+    func update(selected: ConsoleInput?, scrollsToChoice: Bool, assignment: (ConsoleInput) -> Assignment) {
         for field in lines.compactMap(\.field) {
             field.assignment = assignment(field.input)
             let isNewlyChosen = field.input == selected && !field.isChosen
             field.isChosen = field.input == selected
-            if isNewlyChosen, !NSWorkspace.shared.isVoiceOverEnabled { scrollToCentre(field) }
+            if isNewlyChosen, scrollsToChoice { scrollToCentre(field) }
         }
     }
 

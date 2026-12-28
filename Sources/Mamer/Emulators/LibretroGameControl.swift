@@ -33,7 +33,9 @@ protocol PlayerCommandSending {
 }
 
 struct PlayerCommandSenderImpl: PlayerCommandSending {
-    func send(_ command: PlayerCommand, to pid: Int32) { command.send(to: pid) }
+    let center: DistributedNotificationCenter
+
+    func send(_ command: PlayerCommand, to pid: Int32) { command.send(to: pid, through: center) }
 }
 
 /// The overlay's direct actions, for games in the built-in player.
@@ -43,7 +45,7 @@ final class LibretroGameControlImpl: RunningGameControlling {
     private let sender: PlayerCommandSending
     private let fs: FileSystem
 
-    init(folders: LibretroPlayerFolders, sender: PlayerCommandSending = PlayerCommandSenderImpl(), fs: FileSystem = DefaultFileSystem()) {
+    init(folders: LibretroPlayerFolders, sender: PlayerCommandSending, fs: FileSystem) {
         self.folders = folders
         self.sender = sender
         self.fs = fs
@@ -74,8 +76,8 @@ final class LibretroSuspendBackendImpl: GameSuspendBackend {
 
     init(
         folders: LibretroPlayerFolders,
-        sender: PlayerCommandSending = PlayerCommandSenderImpl(),
-        finder: SavedStateFinding = SavedStateFinderImpl()
+        sender: PlayerCommandSending,
+        finder: SavedStateFinding
     ) {
         self.folders = folders
         self.sender = sender
@@ -88,7 +90,9 @@ final class LibretroSuspendBackendImpl: GameSuspendBackend {
 
     func launchEnded() {}
 
-    func canSuspend(_ game: GameDefinition) -> Bool { true }
+    func canSuspend(_ game: GameDefinition) -> Bool {
+        LibretroSystem.system(forConsoleKey: game.consoleKey)?.hasStates ?? true
+    }
 
     func requestSuspend(_ game: GameDefinition, pid: Int32) { sender.send(.suspend, to: pid) }
 

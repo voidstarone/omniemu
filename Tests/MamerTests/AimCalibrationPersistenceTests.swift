@@ -22,7 +22,8 @@ final class AimCalibrationPersistenceTests: XCTestCase {
             paths: AppPaths(
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
-            )
+            ),
+            configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
     }
 

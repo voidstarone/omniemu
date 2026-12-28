@@ -27,7 +27,7 @@ struct DOSGameDatabaseImpl: DOSGameDatabase {
     init(
         cacheDirectory: URL,
         http: HTTPClient,
-        fs: FileSystem = DefaultFileSystem(),
+        fs: FileSystem,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         downloaded = DownloadedIndex(

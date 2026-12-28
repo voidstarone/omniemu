@@ -31,7 +31,10 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
     private var view: GameOverlayView?
     private var clock: Timer?
 
-    init(artworkLoader: ArtworkImageLoader) {
+    private let now: () -> Date
+
+    init(artworkLoader: ArtworkImageLoader, now: @escaping () -> Date = Date.init) {
+        self.now = now
         self.artworkLoader = artworkLoader
     }
 
@@ -42,7 +45,7 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
         let view = GameOverlayView(session: session, items: menu.items)
         view.onChoose = { [weak self] in self?.onChoose?($0) }
         view.update(menu)
-        view.updateTimes(now: Date())
+        view.updateTimes(now: now())
         self.view = view
 
         let panel = GameOverlayPanel(
@@ -67,8 +70,11 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
         panel.makeKey()
         self.panel = panel
 
-        clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak view] _ in
-            MainActor.assumeIsolated { view?.updateTimes(now: Date()) }
+        clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak view] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                view?.updateTimes(now: self.now())
+            }
         }
         Task { [weak view, artworkLoader] in
             view?.artwork = await artworkLoader.image(for: session.game)

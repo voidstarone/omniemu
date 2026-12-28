@@ -57,3 +57,21 @@ enum ImageFormat {
         return nil
     }
 }
+
+extension ArtworkFileStore {
+    /// Gives a game's image to its new identity, unless that has one; true
+    /// when it did. The old file goes only once the new one is written.
+    func carry(_ move: GameDataMove) -> Bool {
+        let (from, to) = (move.from, move.to)
+        guard let file = existing(emulatorID: from.emulatorID, shortName: from.shortName).first,
+              existing(emulatorID: to.emulatorID, shortName: to.shortName).isEmpty else { return false }
+        do {
+            try write(fs.readData(from: file), emulatorID: to.emulatorID, shortName: to.shortName)
+            remove(emulatorID: from.emulatorID, shortName: from.shortName)
+            return true
+        } catch {
+            NSLog("Artwork: cannot move %@: %@", file.path, error.localizedDescription)
+            return false
+        }
+    }
+}

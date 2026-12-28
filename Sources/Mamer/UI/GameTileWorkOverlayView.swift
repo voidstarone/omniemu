@@ -74,13 +74,12 @@ final class GameTileWorkOverlayView: NSView {
 
     /// Shows `state`; nil hides the overlay. Fades unless `animated` is
     /// off or the user asked for reduced motion.
-    func setState(_ state: GameWorkState?, animated: Bool) {
+    func setState(_ state: GameWorkState?, animated: Bool, reducesMotion: Bool) {
         guard state != self.state else { return }
         let wasShown = self.state != nil
         self.state = state
-        if let state { show(state) }
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        guard animated, !reduceMotion, window != nil, wasShown != (state != nil) else {
+        if let state { show(state, reducesMotion: reducesMotion) }
+        guard animated, !reducesMotion, window != nil, wasShown != (state != nil) else {
             alphaValue = 1
             isHidden = state == nil
             if state == nil { spinner.stopAnimation(nil) }
@@ -100,10 +99,10 @@ final class GameTileWorkOverlayView: NSView {
         })
     }
 
-    private func show(_ state: GameWorkState) {
+    private func show(_ state: GameWorkState, reducesMotion: Bool) {
         label.stringValue = LibraryScanProgressText.overlay(for: state)
         // Under reduced motion the spinner gives way to a still symbol.
-        let spins = state == .processing && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let spins = state == .processing && !reducesMotion
         let symbolName = state == .queued ? "clock" : "arrow.down.circle"
         symbol.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)
         symbol.isHidden = spins

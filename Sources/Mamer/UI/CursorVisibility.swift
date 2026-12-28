@@ -56,9 +56,8 @@ enum CabinetCursorPolicy {
     /// Menu bar plus a standard title bar: the strip a full-screen window
     /// reveals when the pointer reaches the top edge.
     @MainActor
-    static var revealBand: CGFloat {
-        let menuBar = NSApp.mainMenu?.menuBarHeight ?? 0
+    static func revealBand(menuBarHeight: CGFloat) -> CGFloat {
         let titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height
-        return max(menuBar, 24) + titleBar
+        return max(menuBarHeight, 24) + titleBar
     }
 }

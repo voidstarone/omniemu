@@ -36,7 +36,15 @@ final class GunCalibrationHelperProcessImpl: GunCalibrationHelperProcess {
 /// executable.
 @MainActor
 final class GunCalibrationHelperLauncherImpl: GunCalibrationHelperLaunching {
-    nonisolated init() {}
+    private let files: FileReading
+
+    /// The folder with Mamer's helper tools.
+    private let helpers: URL?
+
+    nonisolated init(files: FileReading, helpers: URL?) {
+        self.files = files
+        self.helpers = helpers
+    }
 
     func launch(screenIndex: Int, onExit: @escaping @MainActor @Sendable () -> Void) -> GunCalibrationHelperProcess? {
         guard let url = helperURL() else {
@@ -61,8 +69,8 @@ final class GunCalibrationHelperLauncherImpl: GunCalibrationHelperLaunching {
     }
 
     private func helperURL() -> URL? {
-        guard let directory = Bundle.main.executableURL?.deletingLastPathComponent() else { return nil }
-        let url = directory.appendingPathComponent("gun-calibrator")
-        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+        guard let helpers else { return nil }
+        let url = helpers.appendingPathComponent("gun-calibrator")
+        return files.isExecutableFile(atPath: url.path) ? url : nil
     }
 }

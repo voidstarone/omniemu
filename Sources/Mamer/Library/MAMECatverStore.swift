@@ -12,6 +12,7 @@ final class MAMECatverStore {
     private let paths: AppPaths
     private let fs: FileSystem
     private let allowDownload: Bool
+    private let http: HTTPClient
     private let versionResolver: MAMEVersionResolver
     private var categoryCache: [String: String]?
 
@@ -20,15 +21,17 @@ final class MAMECatverStore {
 
     init(
         executable: String,
-        paths: AppPaths = .defaultPaths(),
-        fs: FileSystem = DefaultFileSystem(),
+        paths: AppPaths,
+        fs: FileSystem,
         allowDownload: Bool = true,
-        versionResolver: MAMEVersionResolver = MAMEVersionResolver()
+        http: HTTPClient,
+        versionResolver: MAMEVersionResolver
     ) {
         self.executable = executable
         self.paths = paths
         self.fs = fs
         self.allowDownload = allowDownload
+        self.http = http
         self.versionResolver = versionResolver
     }
 
@@ -42,6 +45,7 @@ final class MAMECatverStore {
         let fs = fs
         let cacheDir = paths.cacheDirectory
         let allow = allowDownload
+        let http = http
         let versionResolver = versionResolver
         Task.detached(priority: .userInitiated) {
             let result = await Self.loadCategories(
@@ -49,6 +53,7 @@ final class MAMECatverStore {
                 cacheDirectory: cacheDir,
                 fs: fs,
                 allowDownload: allow,
+                http: http,
                 versionResolver: versionResolver
             )
             await MainActor.run {
@@ -69,8 +74,8 @@ final class MAMECatverStore {
         cacheDirectory: URL,
         fs: FileSystem,
         allowDownload: Bool,
-        session: URLSession = .shared,
-        versionResolver: MAMEVersionResolver = MAMEVersionResolver()
+        http: HTTPClient,
+        versionResolver: MAMEVersionResolver
     ) async -> [String: String]? {
         let cacheURL = versionResolver.version(executable: executable).map {
             cacheDirectory.appendingPathComponent("catver-\($0).json")
@@ -92,7 +97,7 @@ final class MAMECatverStore {
             text = String(data: data, encoding: .utf8)
         }
         if text == nil, allowDownload, let sourceURL,
-           let data = await download(sourceURL, session: session) {
+           let data = await download(sourceURL, http: http) {
             text = String(data: data, encoding: .utf8)
         }
         guard let text else {
@@ -135,18 +140,15 @@ final class MAMECatverStore {
         return categories
     }
 
-    private nonisolated static func download(_ url: URL, session: URLSession) async -> Data? {
-        do {
-            let (data, response) = try await session.data(from: url)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                NSLog("MAMECatverStore: download failed for %@: HTTP %@", url.absoluteString,
-                      (response as? HTTPURLResponse).map { String($0.statusCode) } ?? "non-HTTP response")
-                return nil
-            }
+    private nonisolated static func download(_ url: URL, http: HTTPClient) async -> Data? {
+        switch await http.get(url) {
+        case .ok(let data):
             return data
-        } catch {
-            NSLog("MAMECatverStore: download failed for %@: %@", url.absoluteString, error.localizedDescription)
-            return nil
+        case .status(let code):
+            NSLog("MAMECatverStore: download failed for %@: HTTP %d", url.absoluteString, code)
+        case .failed(let message):
+            NSLog("MAMECatverStore: download failed for %@: %@", url.absoluteString, message)
         }
+        return nil
     }
 }

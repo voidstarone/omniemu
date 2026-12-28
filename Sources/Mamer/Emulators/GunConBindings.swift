@@ -6,7 +6,7 @@ import Foundation
 /// dpleft:b11). Emulators that bind raw joystick buttons (DuckStation)
 /// use `rawButton`; ones that bind the SDL gamepad layout (PCSX2) use
 /// `sdlGamepadName`.
-enum GunPadButton: Sendable {
+enum GunPadButton: CaseIterable, Sendable {
     case faceSouth
     case faceEast
     case faceWest
@@ -18,6 +18,46 @@ enum GunPadButton: Sendable {
     case dpadDown
     case dpadLeft
     case dpadRight
+
+    /// The same button in a gamepad's terms, as layouts save it.
+    var control: PadControl {
+        switch self {
+        case .faceSouth: return .south
+        case .faceEast: return .east
+        case .faceWest: return .west
+        case .faceNorth: return .north
+        case .back: return .select
+        case .start: return .start
+        case .leftShoulder: return .leftShoulder
+        case .dpadUp: return .dpadUp
+        case .dpadDown: return .dpadDown
+        case .dpadLeft: return .dpadLeft
+        case .dpadRight: return .dpadRight
+        }
+    }
+
+    /// Nil for controls the guns do not have.
+    init?(_ control: PadControl) {
+        guard let button = Self.allCases.first(where: { $0.control == control }) else { return nil }
+        self = button
+    }
+
+    /// What the button is on an RS3 Reaper.
+    var label: String {
+        switch self {
+        case .faceSouth: return "Trigger"
+        case .faceEast: return "Side Button"
+        case .faceWest: return "Magazine"
+        case .faceNorth: return "Front Barrel"
+        case .back: return "Rear Barrel"
+        case .start: return "Aux Key"
+        case .leftShoulder: return "D-pad Press"
+        case .dpadUp: return "D-pad Up"
+        case .dpadDown: return "D-pad Down"
+        case .dpadLeft: return "D-pad Left"
+        case .dpadRight: return "D-pad Right"
+        }
+    }
 
     /// Raw HID button index on the device.
     var rawButton: Int {

@@ -14,6 +14,19 @@ struct SelectorPropNodes {
     let fixtures: [SCNNode]
 }
 
+/// The models Mamer ships for props, each loaded once and re-parented on
+/// every selector mount. Loading parses a file, so the first mount pays a
+/// short one-time hitch.
+@MainActor
+final class SelectorPropModels {
+    private let resources: Bundle
+    private(set) lazy var gun: SCNNode? = LightGunProp.loadGunNode(from: resources)
+
+    init(resources: Bundle) {
+        self.resources = resources
+    }
+}
+
 /// The 3D prop standing for one `ControlChoice` on the control-selector
 /// deck, and the volume it answers gun shots and clicks over. All values
 /// are deck-local reference units (see `PanelGeometry`). The scene places
@@ -29,7 +42,7 @@ protocol SelectorProp: Sendable {
     func hitCorners(centerX: CGFloat, scale: CGFloat) -> [SIMD3<Float>]
     /// Builds detached nodes for one mount, or nil when the prop's assets
     /// are unavailable (the slot then stays empty but keeps its label).
-    @MainActor func makeNodes() -> SelectorPropNodes?
+    @MainActor func makeNodes(from models: SelectorPropModels) -> SelectorPropNodes?
 }
 
 extension SelectorProp {
@@ -120,10 +133,6 @@ struct LightGunProp: SelectorProp {
     static let slotWidth: CGFloat = 18
     static let slotHeight: CGFloat = 56
 
-    /// Loaded once and re-parented on every selector mount. Loading parses
-    /// the shipped OBJ, so the first mount pays a short one-time hitch.
-    @MainActor private static let sharedNode: SCNNode? = loadGunNode()
-
     func pose(selected: Bool) -> (y: CGFloat, z: CGFloat) {
         selected ? (Self.centerY + 1, Self.centerZ + 4) : (Self.centerY, Self.centerZ)
     }
@@ -155,8 +164,8 @@ struct LightGunProp: SelectorProp {
         return corners
     }
 
-    @MainActor func makeNodes() -> SelectorPropNodes? {
-        guard let gun = Self.sharedNode else { return nil }
+    @MainActor func makeNodes(from models: SelectorPropModels) -> SelectorPropNodes? {
+        guard let gun = models.gun else { return nil }
         // Every material in the model glows, however deep its mesh sits.
         let glow = gun.childNodes { node, _ in node.geometry != nil }
             .flatMap { $0.geometry?.materials ?? [] }
@@ -171,8 +180,8 @@ struct LightGunProp: SelectorProp {
     /// node turns the model (which ships lying in the XY plane, muzzle at
     /// +X) muzzle-down, so the grip end points out of the deck toward the
     /// viewer; the lean node tips the grip up-screen against the panel.
-    @MainActor private static func loadGunNode() -> SCNNode? {
-        guard let url = Bundle.main.url(forResource: "gun", withExtension: "obj"),
+    @MainActor fileprivate static func loadGunNode(from resources: Bundle) -> SCNNode? {
+        guard let url = resources.url(forResource: "gun", withExtension: "obj"),
               let scene = try? SCNScene(url: url, options: nil),
               let mesh = scene.rootNode.childNodes.first(where: { $0.geometry != nil }) else {
             return nil
@@ -199,7 +208,7 @@ struct FightStickProp: DeckStandingProp {
     let hitHalfWidth: CGFloat = 24
     let hitHalfHeight: CGFloat = 46
 
-    @MainActor func makeNodes() -> SelectorPropNodes? {
+    @MainActor func makeNodes(from models: SelectorPropModels) -> SelectorPropNodes? {
         let container = SCNNode()
         let (base, baseMaterial) = PropMaterial.basePlate(width: 40, height: 40, length: 6)
         container.addChildNode(base)
@@ -227,7 +236,7 @@ struct GamepadProp: DeckStandingProp {
     let hitHalfWidth: CGFloat = 32
     let hitHalfHeight: CGFloat = 24
 
-    @MainActor func makeNodes() -> SelectorPropNodes? {
+    @MainActor func makeNodes(from models: SelectorPropModels) -> SelectorPropNodes? {
         let container = SCNNode()
 
         let bodyMaterial = PropMaterial.glowing(NSColor(calibratedWhite: 0.22, alpha: 1), specular: 0.4)
@@ -266,7 +275,7 @@ struct DrivingWheelProp: DeckStandingProp {
     /// How far the wheel face leans back from the deck plane.
     static let leanRadians: CGFloat = 20 * .pi / 180
 
-    @MainActor func makeNodes() -> SelectorPropNodes? {
+    @MainActor func makeNodes(from models: SelectorPropModels) -> SelectorPropNodes? {
         let container = SCNNode()
         let (base, baseMaterial) = PropMaterial.basePlate(width: 22, height: 22, length: 4)
         container.addChildNode(base)
@@ -323,7 +332,7 @@ struct FlightStickProp: DeckStandingProp {
     static let gripLeanRadians: CGFloat = 12 * .pi / 180
     static let gripHeight: CGFloat = 26
 
-    @MainActor func makeNodes() -> SelectorPropNodes? {
+    @MainActor func makeNodes(from models: SelectorPropModels) -> SelectorPropNodes? {
         let container = SCNNode()
         let (base, baseMaterial) = PropMaterial.basePlate(width: 36, height: 36, length: 6)
         container.addChildNode(base)

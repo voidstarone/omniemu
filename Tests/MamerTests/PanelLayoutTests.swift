@@ -64,7 +64,7 @@ final class PanelLayoutTests: XCTestCase {
     /// each node's scene position through the same camera and it has to
     /// land inside that control's hit rect.
     func testSceneNodesProjectInsideTheirHitRects() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         view.layoutSubtreeIfNeeded()
         view.updateProjection()
         let projection = PanelProjection(rect: view.bounds)
@@ -82,7 +82,7 @@ final class PanelLayoutTests: XCTestCase {
     }
 
     func testSelectorPropsProjectInsideTheirHitRects() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         let choices = ControlChoiceCatalog.standard.choices
         view.setChoices(choices)
         view.setKind(.controlSelector)
@@ -100,7 +100,7 @@ final class PanelLayoutTests: XCTestCase {
     }
 
     func testHitRectsDoNotDependOnTheViewFrame() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 300, height: 50))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 300, height: 50), propModels: SelectorPropModels(resources: .mamer))
         XCTAssertEqual(view.projectedRects(in: rect), PanelLayout.projectedRects(for: .controls, in: rect))
     }
 }

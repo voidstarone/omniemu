@@ -11,13 +11,13 @@ struct MetadataSourceServices: Sendable {
 
     static func standard(
         cacheDirectory: URL,
-        service: MamerService? = MamerService.fromBundle(),
-        credentials: CredentialStore = KeychainCredentialStoreImpl(),
-        fs: FileSystem = DefaultFileSystem()
+        service: MamerService?,
+        credentials: CredentialStore,
+        network: HTTPRequestSending & FileDownloading,
+        extractor: ZipExtracting,
+        fs: FileSystem
     ) -> MetadataSourceServices {
-        let network = URLSessionHTTPClientImpl()
-        let extractor = UnzipExtractorImpl()
-        return MetadataSourceServices(
+        MetadataSourceServices(
             gameTDB: GameTDBDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs),
             launchBox: LaunchBoxDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs),
             igdb: service.map { IGDBProxyClient(service: $0, http: network) } ?? NoIGDBClient(),

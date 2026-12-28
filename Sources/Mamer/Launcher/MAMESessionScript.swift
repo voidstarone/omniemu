@@ -10,7 +10,7 @@ enum MAMESessionScript {
 
     /// Returns the script's URL, or nil when there is nothing to run or the
     /// write fails (the game then launches without the script).
-    static func write(parts: [String?], fileSystem: FileSystem = DefaultFileSystem()) -> URL? {
+    static func write(parts: [String?], fileSystem: FileSystem & TemporaryDirectoryProviding) -> URL? {
         let contents = parts.compactMap { $0 }.joined(separator: "\n")
         guard !contents.isEmpty else { return nil }
         let directory = fileSystem.temporaryDirectory.appendingPathComponent(directoryName, isDirectory: true)

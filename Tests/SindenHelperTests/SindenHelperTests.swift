@@ -47,6 +47,10 @@ final class SindenCommandTests: XCTestCase {
     }
 }
 
+private struct SilentPoster: SindenCommandPosting {
+    func post(_ command: SindenCommand) {}
+}
+
 final class SindenHelperServiceTests: XCTestCase {
     private final class CapturingDisplay: SindenOverlayDisplaying {
         var shown: [Double] = []
@@ -83,10 +87,12 @@ final class SindenHelperServiceTests: XCTestCase {
         let service = SindenHelperService(
             display: display,
             observer: observer,
+            poster: SilentPoster(),
             currentParentPID: parentPID,
             exitProcess: { code in
                 exitRecorder.codes.append(code)
-            }
+            },
+            makeWindowFitter: { _, _ in nil }
         )
         return (service, exitRecorder)
     }
@@ -166,6 +172,7 @@ final class SindenHelperServiceTests: XCTestCase {
         let service = SindenHelperService(
             display: display,
             observer: observer,
+            poster: SilentPoster(),
             currentParentPID: { 42 },
             exitProcess: { _ in },
             makeWindowFitter: { _, _ in fitter }
@@ -189,6 +196,7 @@ final class SindenHelperServiceTests: XCTestCase {
         let service = SindenHelperService(
             display: display,
             observer: observer,
+            poster: SilentPoster(),
             currentParentPID: { 42 },
             exitProcess: { _ in },
             makeWindowFitter: { _, _ in fitter }
@@ -209,6 +217,7 @@ final class SindenHelperServiceTests: XCTestCase {
         let service = SindenHelperService(
             display: display,
             observer: observer,
+            poster: SilentPoster(),
             currentParentPID: { 42 },
             exitProcess: { _ in },
             makeWindowFitter: { _, _ in fitter }

@@ -63,9 +63,9 @@ final class EmulatorSupportTests: XCTestCase {
         fs.addFile("/games/NPEB01378/EBOOT.BIN")
         fs.addDir("/games/NotAGame")
 
-        XCTAssertTrue(RPCS3Provider.isGameFolder(URL(fileURLWithPath: "/games/BCUS98128"), fs: fs))
-        XCTAssertTrue(RPCS3Provider.isGameFolder(URL(fileURLWithPath: "/games/NPEB01378"), fs: fs))
-        XCTAssertFalse(RPCS3Provider.isGameFolder(URL(fileURLWithPath: "/games/NotAGame"), fs: fs))
+        XCTAssertTrue(PS3GameScannerImpl.isGameFolder(URL(fileURLWithPath: "/games/BCUS98128"), fs: fs))
+        XCTAssertTrue(PS3GameScannerImpl.isGameFolder(URL(fileURLWithPath: "/games/NPEB01378"), fs: fs))
+        XCTAssertFalse(PS3GameScannerImpl.isGameFolder(URL(fileURLWithPath: "/games/NotAGame"), fs: fs))
     }
 
     // MARK: - Emulator config parsers
@@ -134,7 +134,9 @@ final class EmulatorSupportTests: XCTestCase {
         fs.addDir("/Applications/DuckStation.app/Contents/MacOS")
         fs.addFile("/Applications/DuckStation.app/Contents/MacOS/duckstation-qt")
 
-        let detected = EmulatorDetector.detect(fs: fs)
+        let detected = EmulatorDetector.detect(
+            fs: fs, home: fs.homeDirectory, application: ConfigSurroundings.fixture.application
+        )
 
         let duck = detected.first { $0.id == "duckstation" }
         XCTAssertNotNil(duck)

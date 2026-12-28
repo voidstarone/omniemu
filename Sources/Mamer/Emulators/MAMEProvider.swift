@@ -18,32 +18,32 @@ final class MAMEProvider: EmulatorProvider {
     init(
         config: EmulatorConfig,
         recoilOutput: Bool,
-        paths: AppPaths = .defaultPaths(),
-        fs: FileSystem = DefaultFileSystem(),
-        mediaScanner: MediaScanning? = nil,
-        catver: MAMECatverStore? = nil,
-        allowCategoryDownload: Bool = true,
+        fs: MAMELauncher.Disk,
+        mediaScanner: MediaScanning,
+        metadata: MAMEMetadataStore,
+        catver: MAMECatverStore,
         mameMappings: MAMEMappingConfig? = nil,
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
-        reaperBindings: ReaperBindingConfig? = nil,
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
-        gameMappings: MAMEGameMappingStore = MAMEGameMappingStore(),
+        gameMappings: MAMEGameMappingStore,
         resuming: GameResuming? = nil,
         suspendScripting: MAMESuspendScripting? = nil,
-        padLayouts: PadLaunchLayouts? = nil
+        padLayouts: PadLaunchLayouts? = nil,
+        wiiRemotes: WiiRemoteFinder,
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
         self.displayName = config.displayName
         self.executable = config.executable
         self.mediaDirectories = config.mediaDirectories
-        self.metadata = MAMEMetadataStore(executable: config.executable, paths: paths, fs: fs)
-        self.catver = catver ?? MAMECatverStore(executable: config.executable, paths: paths, fs: fs, allowDownload: allowCategoryDownload)
+        self.metadata = metadata
+        self.catver = catver
         let plan = MAMELaunchPlan.assemble(
             config: config,
             recoilOutput: recoilOutput,
             mameMappings: mameMappings,
             gameMappings: gameMappings,
             gunCalibration: gunCalibration,
-            reaperBindings: reaperBindings,
             globalPorts: globalPorts,
             padLayouts: padLayouts,
             fs: fs
@@ -59,9 +59,12 @@ final class MAMEProvider: EmulatorProvider {
             gunCalibration: plan.gunCalibration,
             resuming: resuming,
             suspendScripting: suspendScripting,
+            wiiRemotes: wiiRemotes,
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment,
             fileSystem: fs
         )
-        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+        self.mediaScanner = mediaScanner
     }
 
     @MainActor
@@ -90,7 +93,6 @@ final class MAMEProvider: EmulatorProvider {
             mameMappings: MAMEMappingConfig?,
             gameMappings: MAMEGameMappingStore,
             gunCalibration: [Int: GunCalibrationConfig]?,
-            reaperBindings: ReaperBindingConfig?,
             globalPorts: MAMEPortOverrides,
             padLayouts: PadLaunchLayouts?,
             fs: FileSystem
@@ -123,13 +125,13 @@ final class MAMEProvider: EmulatorProvider {
                 if needsFallbackArtwork {
                     FallbackBezelGenerator.ensure(mameDirectory: mameDirectory, fs: fs)
                 }
-                let pads = MAMEPadPorts(players: launchPads.players, gunSticks: mappingSystem.gunSticks)
+                let pads = MAMEPadPorts(players: launchPads.players)
                 launchPads.arguments = pads.launchArguments
                 MAMECtrlrConfig.ensure(
                     in: mameDirectory,
                     system: mappingSystem,
                     games: gameMappings.snapshot(),
-                    reaperBindings: reaperBindings ?? ReaperBindingConfig(),
+                    guns: padLayouts?.gunLayouts(of: ConsoleGunCatalog.arcadeKey, for: game) ?? [:],
                     globalPorts: globalPorts,
                     pads: pads,
                     fileSystem: fs
@@ -260,7 +262,8 @@ final class MAMEProvider: EmulatorProvider {
             cloneOfTitle: meta.cloneOf.flatMap { machines[$0]?.description },
             genre: categories[meta.name] ?? meta.category,
             controls: meta.controls,
-            buttons: meta.buttons
+            buttons: meta.buttons,
+            players: meta.players
         )
     }
 
@@ -283,20 +286,30 @@ extension EmulatorBackend {
         id: BackendID.mame,
         displayName: "MAME",
         makeProvider: { config, deps in
-            MAMEProvider(
+            let versionResolver = MAMEVersionResolver(runner: deps.host.processes)
+            return MAMEProvider(
                 config: config,
                 recoilOutput: deps.recoilOutput,
-                paths: deps.paths,
+                fs: deps.host.files,
                 mediaScanner: deps.mediaScanner(for: BackendID.mame),
-                allowCategoryDownload: deps.allowCategoryDownload,
+                metadata: MAMEMetadataStore(
+                    executable: config.executable, paths: deps.paths, fs: deps.host.files,
+                    runner: deps.host.processes, versionResolver: versionResolver
+                ),
+                catver: MAMECatverStore(
+                    executable: config.executable, paths: deps.paths, fs: deps.host.files,
+                    allowDownload: deps.allowCategoryDownload, http: deps.host.network, versionResolver: versionResolver
+                ),
                 mameMappings: deps.mameMappings,
                 gunCalibration: deps.gunCalibration,
-                reaperBindings: deps.reaperBindings,
                 globalPorts: deps.mamePortOverrides,
                 gameMappings: deps.gameMappings,
                 resuming: deps.resuming,
                 suspendScripting: deps.mameSuspendScripting,
-                padLayouts: deps.padLayouts
+                padLayouts: deps.padLayouts,
+                wiiRemotes: deps.host.devices.wiiRemotes,
+                processLauncher: deps.host.makeProcessLauncher(),
+                inheritedEnvironment: deps.host.environment
             )
         }, consoles: [arcade],
         imports: MediaImportRule(extensions: ["zip"]),
@@ -309,6 +322,68 @@ extension EmulatorBackend {
         folderGroups: FolderGroups(
             group: { $0 == arcade.key ? nil : ConsoleCatalog.mameSoftwareList(forConsoleKey: $0) ?? $0 },
             consoleKey: { ConsoleCatalog.console(forMAMESoftwareList: $0)?.key ?? $0 }
-        )
+        ),
+        detection: EmulatorDetection(
+            find: { place in
+                mameCandidates(in: place).first { place.isExecutable($0.path) }.map { mameInstallation(executable: $0.path) }
+            },
+            installation: { mameInstallation(executable: $0) },
+            missingStatus: "Not installed"
+        ),
+        migrate: { migrateMAME(&$0) },
+        listsSets: true,
+        menuShortcut: .mame
     )
+
+    /// Any "mame*.app" in the Applications folders, then a Homebrew
+    /// install: no version or install layout is hard-coded.
+    private static func mameCandidates(in place: EmulatorDetection.Place) -> [URL] {
+        let bundled = place.applicationRoots.flatMap { root -> [URL] in
+            guard let contents = try? place.fs.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            ) else { return [] }
+            return contents
+                .filter {
+                    $0.pathExtension.lowercased() == "app"
+                        && $0.deletingPathExtension().lastPathComponent.lowercased().hasPrefix("mame")
+                }
+                .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+                .map { $0.appendingPathComponent("Contents/MacOS/mame") }
+        }
+        return bundled + ["/opt/homebrew/bin/mame", "/usr/local/bin/mame"].map { URL(fileURLWithPath: $0) }
+    }
+
+    /// The roms folder beside the binary is the default media source.
+    private static func mameInstallation(executable: String) -> EmulatorDetection.Installation {
+        let folder = URL(fileURLWithPath: executable).deletingLastPathComponent()
+        return EmulatorDetection.Installation(
+            executable: executable,
+            gameFolders: [folder.appendingPathComponent("roms").path],
+            extraArgs: ["-artwork_crop", "-fallback_artwork", "mamer-fallback"],
+            lightgunExtraArgs: ["-lightgun"]
+        )
+    }
+
+    /// MAME 0.289 removed the -fullscreen option (fullscreen is the
+    /// default; -window opts out). Strip it from stale configs. Also fill
+    /// fullscreen edges with cabinet artwork: crop the letterbox and fall
+    /// back to Mamer's generic cabinet bezel when a game ships no artwork
+    /// of its own.
+    private static func migrateMAME(_ emulator: inout EmulatorConfig) -> Bool {
+        let before = emulator.extraArgs.count + emulator.lightgunExtraArgs.count
+        emulator.extraArgs.removeAll { $0 == "-fullscreen" }
+        emulator.lightgunExtraArgs.removeAll { $0 == "-fullscreen" }
+        var changed = before != emulator.extraArgs.count + emulator.lightgunExtraArgs.count
+        if !emulator.extraArgs.contains("-artwork_crop") {
+            emulator.extraArgs.append("-artwork_crop")
+            changed = true
+        }
+        if !emulator.extraArgs.contains("-fallback_artwork") {
+            emulator.extraArgs += ["-fallback_artwork", "mamer-fallback"]
+            changed = true
+        }
+        return changed
+    }
 }

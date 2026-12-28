@@ -14,15 +14,15 @@ protocol MAMESuspendScripting: AnyObject {
 final class MAMESuspendBackendImpl: GameSuspendBackend, MAMESuspendScripting {
     static let directoryName = "MamerSuspend"
 
-    private let executable: URL
-    private let fs: FileSystem
+    var executable: URL
+    private let fs: FileSystem & TemporaryDirectoryProviding
     private let finder: SavedStateFinding
     private(set) var script: String?
 
     init(
         executable: URL,
-        fs: FileSystem = DefaultFileSystem(),
-        finder: SavedStateFinding = SavedStateFinderImpl()
+        fs: FileSystem & TemporaryDirectoryProviding,
+        finder: SavedStateFinding
     ) {
         self.executable = executable
         self.fs = fs

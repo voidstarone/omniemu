@@ -101,10 +101,14 @@ final class WiiRemoteTests: XCTestCase {
         store.setPad(pad, forPlayer: 1, playing: "wii")
         let provider = DolphinProvider(
             config: EmulatorConfig(id: BackendID.dolphin, displayName: "Dolphin", executable: "/D", extraArgs: ["-u", "/d"]),
-            fs: fs, discReader: StubDisc(),
+            padConfig: DolphinPadConfigWriter(
+                root: URL(fileURLWithPath: "/d"), fileSystem: fs, discReader: StubDisc()
+            ),
+            mediaScanner: MediaScannerImpl(fs: fs), discReader: StubDisc(),
             padLayouts: PadLaunchLayoutsImpl(store: store, finder: StubFinder(pads: [TestPads.dualSense])),
             wiiRemotes: StubRemotes(remotes: Array(repeating: .init(isBluetooth: true), count: remotes)),
-            processLauncher: process
+            processLauncher: process,
+            inheritedEnvironment: [:]
         )
         let game = TestPads.game(emulator: BackendID.dolphin, console: "wii", isLightGun: isGunGame)
         provider.launcher.launch(game, lightGuns: true)
@@ -149,7 +153,7 @@ final class WiiRemoteTests: XCTestCase {
                 scope: .console(key: "wii"), title: "Wii", playerCount: 4, listPads: { [] },
                 realControllers: PadEmulator.dolphin.realControllers, pairingHelp: PadEmulator.dolphin.pairingHelp
             )],
-            store: store, monitor: SilentMonitor(), defaults: defaults
+            store: store, services: .fake(monitor: SilentMonitor(), defaults: defaults)
         )
         _ = pane.view
         return pane

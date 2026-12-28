@@ -16,7 +16,7 @@ struct RPCS3WheelConfigWriter {
     private let fileSystem: FileSystem
     private let reader: EmulatorConfigFileReader
 
-    init(dataDirectory: RPCS3DataDirectory, fileSystem: FileSystem = DefaultFileSystem()) {
+    init(dataDirectory: RPCS3DataDirectory, fileSystem: FileSystem) {
         fileURL = dataDirectory.root.appendingPathComponent("LogitechG27.yml")
         self.fileSystem = fileSystem
         reader = EmulatorConfigFileReader(fileSystem: fileSystem)

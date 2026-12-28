@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import FileAccess
 import IOKit
 import GunWatchdogLib
 
@@ -169,7 +170,7 @@ private func killGunwarps(gunsPresent: Bool) {
 /// Re-reads the flag file and re-applies the policy.
 private func refreshFlag() {
     let next = GunWatchdogCore.cursorControlEnabled(
-        flagContents: GunCursorFlagStore.readContents()
+        flagContents: GunCursorFlagStore(files: FileSystemImpl()).readContents()
     )
     if next != cursorControlEnabled {
         NSLog("MamerGunWatchdog: cursor control %@", next ? "enabled" : "disabled")

@@ -8,12 +8,24 @@ import GunCalibrationLib
 @MainActor
 final class RecoilCoordinator {
     private let status: RecoilStatusDisplay
+    /// Builds a service for one config; `playerForPID` gives the player who
+    /// holds a gun.
+    private let makeRecoilService: MakeService
     /// Told when a game session arms (true) or disarms (false) its guns.
     private let onSessionChanged: @MainActor (Bool) -> Void
     private var service: RecoilService?
 
-    init(status: RecoilStatusDisplay, onSessionChanged: @escaping @MainActor (Bool) -> Void) {
+    typealias MakeService = @MainActor (
+        _ config: RecoilConfig, _ paths: AppPaths, _ playerForPID: @escaping (Int32) -> Int?
+    ) -> RecoilService
+
+    init(
+        status: RecoilStatusDisplay,
+        makeService: @escaping MakeService,
+        onSessionChanged: @escaping @MainActor (Bool) -> Void
+    ) {
         self.status = status
+        makeRecoilService = makeService
         self.onSessionChanged = onSessionChanged
     }
 
@@ -48,8 +60,7 @@ final class RecoilCoordinator {
         // fix slots. The DIP-derived key-set store must not move the
         // slot — it only picks which keyboard keys the gun types — or a
         // stale entry cross-wires the guns' recoil and LEDs.
-        let service = RecoilService(config: recoilConfig, paths: paths,
-                                    playerForPID: { pid in GunModel.productPlayer(pid: pid) })
+        let service = makeRecoilService(recoilConfig, paths, { pid in GunModel.productPlayer(pid: pid) })
         RecoilServiceWiring.attach(
             to: service,
             onStatus: { [weak self] text in

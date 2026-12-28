@@ -6,7 +6,7 @@ final class CabinetPanelSceneViewTests: XCTestCase {
     /// Renders the scene off-screen and verifies the buttons actually draw:
     /// a transparent result means the geometry never reached the camera.
     func testSnapshotContainsOpaquePixels() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         view.layoutSubtreeIfNeeded()
         let snapshot = view.snapshot()
 
@@ -34,7 +34,7 @@ final class CabinetPanelSceneViewTests: XCTestCase {
     /// Each hit rect must overlap the rendered buttons: scan the rect for
     /// any opaque pixel.
     func testProjectedRectsCoverRenderedButtons() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         view.layoutSubtreeIfNeeded()
         let snapshot = view.snapshot()
 
@@ -72,7 +72,7 @@ final class CabinetPanelSceneViewTests: XCTestCase {
     /// Padded rects overlap between d-pad arms; the nearest center must win
     /// so a click near a button resolves to that button.
     func testNearestCenterWinsOnOverlap() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         view.layoutSubtreeIfNeeded()
         let rects = view.projectedRects(in: view.bounds)
 
@@ -87,7 +87,7 @@ final class CabinetPanelSceneViewTests: XCTestCase {
     /// The control-selector panel exposes one non-empty hit rect per
     /// docked controller, ordered left to right without overlap.
     func testControlSelectorExposesEveryMountedChoice() throws {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         let choices = ControlChoiceCatalog.standard.choices
         view.setChoices(choices)
         view.setKind(.controlSelector)
@@ -114,7 +114,7 @@ final class CabinetPanelSceneViewTests: XCTestCase {
     /// Hiding choices drops their slots and hit rects, re-spreads the
     /// rest, and clears a selection whose choice went away.
     func testRemovingChoicesDropsTheirSlotsAndSelection() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         let all = ControlChoiceCatalog.standard.choices
         view.setChoices(all)
         view.setKind(.controlSelector)
@@ -137,14 +137,14 @@ final class CabinetPanelSceneViewTests: XCTestCase {
 
     func testCoinSlotSitsAtTheMiddleOfTheControlsDeck() {
         let bounds = NSRect(x: 0, y: 0, width: 1200, height: 120)
-        let view = CabinetPanelSceneView(frame: bounds)
+        let view = CabinetPanelSceneView(frame: bounds, propModels: SelectorPropModels(resources: .mamer))
         XCTAssertEqual(view.control(at: NSPoint(x: bounds.midX, y: bounds.midY), in: bounds), .insertCoin)
         view.setKind(.controlSelector)
         XCTAssertNotEqual(view.control(at: NSPoint(x: bounds.midX, y: bounds.midY), in: bounds), .insertCoin)
     }
 
     func testSetCreditsShowsOnTheCounterImmediately() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         XCTAssertEqual(view.displayedCredits, 0)
         view.setCredits(4)
         XCTAssertEqual(view.displayedCredits, 4)
@@ -153,13 +153,13 @@ final class CabinetPanelSceneViewTests: XCTestCase {
     /// The counter must not tick the moment the coin is inserted: it waits
     /// for the token to drop through the slot.
     func testInsertedCoinDoesNotTickTheCounterStraightAway() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         view.insertCoin(showingCredits: 1)
         XCTAssertEqual(view.displayedCredits, 0)
     }
 
     func testCreditsSurviveAPanelSwap() {
-        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120))
+        let view = CabinetPanelSceneView(frame: NSRect(x: 0, y: 0, width: 1200, height: 120), propModels: SelectorPropModels(resources: .mamer))
         view.setCredits(2)
         view.setKind(.controlSelector)
         XCTAssertNil(view.displayedCredits)

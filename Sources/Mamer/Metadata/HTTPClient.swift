@@ -31,10 +31,12 @@ protocol FileDownloading: Sendable {
 }
 
 struct URLSessionHTTPClientImpl: HTTPClient, HTTPRequestSending, FileDownloading {
+    private let files: FileSystem & FileRelocating
     private let session: URLSession
     private let downloadSession: URLSession
 
-    init() {
+    init(files: FileSystem & FileRelocating) {
+        self.files = files
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
         config.timeoutIntervalForResource = 60
@@ -70,15 +72,14 @@ struct URLSessionHTTPClientImpl: HTTPClient, HTTPRequestSending, FileDownloading
         do {
             let (temporary, response) = try await downloadSession.download(from: url)
             if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                try? FileManager.default.removeItem(at: temporary)
+                try? files.removeItem(at: temporary)
                 return .status(http.statusCode)
             }
-            let manager = FileManager.default
-            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if manager.fileExists(atPath: destination.path) {
-                try manager.removeItem(at: destination)
+            try files.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if files.fileExists(atPath: destination.path) {
+                try files.removeItem(at: destination)
             }
-            try manager.moveItem(at: temporary, to: destination)
+            try files.moveItem(at: temporary, to: destination)
             return .ok(Data())
         } catch {
             return .failed(error.localizedDescription)

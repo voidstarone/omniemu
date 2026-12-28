@@ -34,7 +34,7 @@ final class ArtworkResolver: @unchecked Sendable {
         "snap", "titles", "marquees", "flyers", "cabinets", "artwork_preview",
     ]
 
-    init(artworkDirectories: [String: [String]], paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem()) {
+    init(artworkDirectories: [String: [String]], paths: AppPaths, fs: FileSystem) {
         self.directoriesByEmulator = artworkDirectories
         self.paths = paths
         self.fs = fs

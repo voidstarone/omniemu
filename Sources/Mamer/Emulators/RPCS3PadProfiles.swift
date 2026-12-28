@@ -11,7 +11,7 @@ struct RPCS3PadProfiles {
     private let fileSystem: FileSystem
     private let reader: EmulatorConfigFileReader
 
-    init(dataDirectory: RPCS3DataDirectory, fileSystem: FileSystem = DefaultFileSystem()) {
+    init(dataDirectory: RPCS3DataDirectory, fileSystem: FileSystem) {
         self.dataDirectory = dataDirectory
         self.fileSystem = fileSystem
         self.reader = EmulatorConfigFileReader(fileSystem: fileSystem)

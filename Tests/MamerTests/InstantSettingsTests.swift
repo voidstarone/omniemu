@@ -1,0 +1,119 @@
+import AppKit
+import XCTest
+@testable import mamer
+
+/// Edits in the real Preferences window reach the app as they are made.
+@MainActor
+final class InstantSettingsTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
+    private var directory: URL!
+    private var applied: [AppConfig] = []
+    private var controller: PreferencesWindowController!
+
+    override func setUp() async throws {
+        directory = fs.temporaryDirectory.appendingPathComponent("mamer-\(UUID().uuidString)", isDirectory: true)
+        try fs.createDirectory(at: directory, withIntermediateDirectories: true)
+        var config = AppConfig(
+            emulators: [], disabledEmulatorIDs: [], cabinetScreenIndex: 0, downloadArtwork: false,
+            thumbnailSystems: [:], recoil: RecoilConfig(enabled: true), sindenBorder: nil,
+            paths: AppPaths(supportDirectory: directory, cacheDirectory: directory),
+            configDirectory: directory
+        )
+        controller = PreferencesWindowController(
+            config: config, controlChoices: .standard,
+            metadataSources: MetadataAgentCatalog.standard(http: OfflineNetwork(), sources: .fake()).descriptors,
+            metadataAccounts: MetadataAccountsImpl(agents: [], store: MemoryCredentialStore()),
+            gunCalibration: GunCalibrationClient(
+                poster: SilentCalibration(), launcher: NoCalibrationHelper(), closings: SilentCalibration(), app: FakeApp()
+            ),
+            application: ConfigSurroundings.fixture.application, fs: fs, links: RecordingLinks(), app: FakeApp(),
+            onApply: { [unowned self] in applied.append($0) }, onSyncMedia: {}
+        )
+    }
+
+    override func tearDown() async throws {
+        controller.window?.close()
+        controller = nil
+        try fs.removeItem(at: directory)
+    }
+
+    private func views<View: NSView>(_ type: View.Type, in view: NSView) -> [View] {
+        (view as? View).map { [$0] } ?? view.subviews.flatMap { views(type, in: $0) }
+    }
+
+    /// Everything in one tab, on screen or not.
+    private func tab(_ label: String) throws -> NSView {
+        let content = try XCTUnwrap(controller.window?.contentView)
+        let tabs = try XCTUnwrap(views(NSTabView.self, in: content).first)
+        let item = try XCTUnwrap(tabs.tabViewItems.first { $0.label == label })
+        tabs.selectTabViewItem(item)
+        return try XCTUnwrap(item.view)
+    }
+
+    private func checkbox(_ title: String) throws -> NSButton {
+        try XCTUnwrap(views(NSButton.self, in: tab("Features")).first { $0.title == title })
+    }
+
+    private func field(placeholder: String) throws -> NSTextField {
+        try XCTUnwrap(views(NSTextField.self, in: tab("Features")).first { $0.placeholderString == placeholder })
+    }
+
+    private func type(_ text: String, into field: NSTextField) throws {
+        XCTAssertTrue(controller.window?.makeFirstResponder(field) ?? false)
+        let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        editor.selectAll(nil)
+        editor.insertText(text, replacementRange: editor.selectedRange())
+    }
+
+    func testACheckboxAppliesAndIsSavedAtOnce() throws {
+        try checkbox("Show year under game titles").performClick(nil)
+
+        XCTAssertEqual(applied.count, 1)
+        let saved = try PropertyListDecoder.forConfig().decode(
+            AppConfig.self, from: fs.readData(from: directory.appendingPathComponent("config.plist"))
+        )
+        XCTAssertEqual(saved.gameTileCaptions, applied[0].gameTileCaptions)
+    }
+
+    func testTextAppliesOnceItsFieldIsLeft() throws {
+        try type("9000", into: field(placeholder: "8000"))
+        XCTAssertEqual(applied.count, 0, "not for every key")
+
+        controller.window?.makeFirstResponder(nil)
+        XCTAssertEqual(applied.map { $0.recoil?.port }, [9000])
+
+        try type("9000", into: field(placeholder: "8000"))
+        controller.window?.makeFirstResponder(nil)
+        XCTAssertEqual(applied.count, 1, "nothing changed")
+    }
+
+    func testClosingTheWindowAppliesTextStillBeingEdited() throws {
+        try type("9001", into: field(placeholder: "8000"))
+        let window = try XCTUnwrap(controller.window)
+        XCTAssertTrue(controller.windowShouldClose(window))
+        XCTAssertEqual(applied.last?.recoil?.port, 9001)
+    }
+
+    func testAnUnusableValueHoldsBackOnlyItself() throws {
+        // The first edit also writes out defaults (metadata sources).
+        try checkbox("Show console under game titles").performClick(nil)
+        applied = []
+
+        try type("port", into: field(placeholder: "8000"))
+        controller.window?.makeFirstResponder(nil)
+        XCTAssertEqual(applied.count, 0)
+
+        try checkbox("Pin system cursor when guns move").performClick(nil)
+        XCTAssertEqual(applied.count, 1)
+        XCTAssertEqual(applied[0].recoil?.port, RecoilConfig().port)
+    }
+
+    func testAChangeMadeElsewhereIsNotUndone() throws {
+        var outside = controller.currentConfig
+        outside.sindenBorder = SindenBorderConfig(enabled: true)
+        controller.configChangedElsewhere(outside)
+
+        try checkbox("Show year under game titles").performClick(nil)
+        XCTAssertEqual(applied.last?.sindenBorder?.enabled, true)
+    }
+}

@@ -1,0 +1,48 @@
+import AppKit
+
+/// Shows a game being copied to this Mac, with a way out.
+@MainActor
+final class LocalCopySheet: NSObject {
+    private let panel = NSPanel(
+        contentRect: NSRect(x: 0, y: 0, width: 380, height: 120), styleMask: [.titled], backing: .buffered, defer: true
+    )
+    private let bar = NSProgressIndicator()
+    private let status = PrefsLayout.hintLabel("")
+    private weak var parent: NSWindow?
+    private let onCancel: () -> Void
+
+    init(title: String, on parent: NSWindow?, onCancel: @escaping () -> Void) {
+        self.parent = parent
+        self.onCancel = onCancel
+        super.init()
+        let heading = NSTextField(labelWithString: "Copying \(title) to this Mac…")
+        heading.lineBreakMode = .byTruncatingTail
+        heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        bar.isIndeterminate = false
+        bar.maxValue = 1
+        bar.setAccessibilityLabel("Copy progress")
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(cancelled))
+        cancel.keyEquivalent = "\u{1b}"
+
+        let stack = PrefsLayout.column(spacing: 10)
+        PrefsLayout.addFullWidth(heading, to: stack)
+        PrefsLayout.addFullWidth(bar, to: stack)
+        PrefsLayout.addFullWidth(status, to: stack)
+        stack.addArrangedSubview(cancel)
+        let content = NSView()
+        content.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        PrefsLayout.pin(stack, to: content, inset: 20)
+        panel.contentView = content
+        parent?.beginSheet(panel)
+    }
+
+    func show(_ progress: LocalCopyProgress) {
+        bar.doubleValue = progress.fraction
+        func text(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
+        status.stringValue = "\(text(progress.copied)) of \(text(progress.total))"
+    }
+
+    func close() { parent?.endSheet(panel) }
+
+    @objc private func cancelled() { onCancel() }
+}

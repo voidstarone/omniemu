@@ -6,8 +6,8 @@ import Foundation
 enum CorruptFileQuarantine {
     /// `data` is the already-read contents when the caller has them;
     /// nil re-reads the file at `url`.
-    static func quarantine(fileAt url: URL, data: Data?, fs: FileSystem) {
-        let stamp = ISO8601DateFormatter().string(from: Date())
+    static func quarantine(fileAt url: URL, data: Data?, fs: FileSystem, now: Date = Date()) {
+        let stamp = ISO8601DateFormatter().string(from: now)
             .replacingOccurrences(of: ":", with: "-")
         let quarantineURL = url.appendingPathExtension("corrupt-\(stamp)")
         do {

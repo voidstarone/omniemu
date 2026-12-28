@@ -1,4 +1,4 @@
-import Foundation
+import XCTest
 @testable import mamer
 
 /// ProcessRunner fake: records every request and answers from a closure, so
@@ -13,17 +13,16 @@ final class ScriptedProcessRunner: ProcessRunner, @unchecked Sendable {
     }
 
     /// A child that prints `text` and exits with `status`. For a `.file`
-    /// destination the text is written to that file, as the real runner
-    /// would stream it.
-    static func printing(_ text: String, status: Int32 = 0) -> ScriptedProcessRunner {
+    /// destination the text is written to that file on `disk`, as the real
+    /// runner would stream it.
+    static func printing(_ text: String, status: Int32 = 0, onto disk: FileWriting? = nil) -> ScriptedProcessRunner {
         ScriptedProcessRunner { request in
             let data = Data(text.utf8)
             switch request.output {
             case .capture:
                 return ProcessResult(terminationStatus: status, output: data)
             case .file(let url):
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try data.write(to: url)
+                try XCTUnwrap(disk, "a file destination needs a disk").put(data, at: url)
                 return ProcessResult(terminationStatus: status, outputByteCount: data.count)
             }
         }

@@ -109,7 +109,7 @@ final class DriverTranslationTests: XCTestCase {
 
     func testGenericDriverWithoutOptionalCommandsHasFewerCapabilities() {
         let spec = GenericDriverSpec(typeID: "plain", displayName: "Plain", commands: .init(recoil: "S"))
-        let device = GenericSerialDevice(descriptor: makeDescriptor(typeID: "plain", path: "/dev/cu.plain"), baudRate: spec.baudRate, spec: spec)
+        let device = GenericSerialDevice(descriptor: makeDescriptor(typeID: "plain", path: "/dev/cu.plain"), baudRate: spec.baudRate, spec: spec, serial: FakeSerialPort())
         XCTAssertEqual(device.capabilities, [.recoil])
     }
 
@@ -122,7 +122,7 @@ final class DriverTranslationTests: XCTestCase {
             SerialPortInfo(path: "/dev/cu.rs3", vendorID: 0x0483, productID: 0x5740, locationID: 2),
             SerialPortInfo(path: "/dev/cu.rs3-hub", vendorID: 0x0483, productID: 0x1234, locationID: 3),
         ]
-        let driver = RS3ReaperDriver(scanner: scanner)
+        let driver = RS3ReaperDriver(scanner: scanner, makeSerial: { FakeSerialPort() })
         let paths = driver.detect(claimedPaths: []).map(\.serialPath)
         XCTAssertEqual(paths, ["/dev/cu.rs3"], "only RS3 product ids may be claimed")
     }
@@ -134,7 +134,7 @@ final class DriverTranslationTests: XCTestCase {
             SerialPortInfo(path: "/dev/cu.leonardo", vendorID: 0x2341, productID: 0x8036, locationID: 2),
             SerialPortInfo(path: "/dev/cu.openfire", vendorID: 0xF143, productID: 0x0001, locationID: 3),
         ]
-        let driver = OpenFIREProtocolDriver(scanner: scanner)
+        let driver = OpenFIREProtocolDriver(scanner: scanner, makeSerial: { FakeSerialPort() })
         let paths = driver.detect(claimedPaths: []).map(\.serialPath)
         XCTAssertEqual(paths, ["/dev/cu.openfire", "/dev/cu.leonardo"], "a generic Arduino must not be claimed as a gun")
     }
@@ -143,8 +143,10 @@ final class DriverTranslationTests: XCTestCase {
 
     func testRegistryLetsFirstDriverClaimOverlappingPorts() {
         let registry = LightGunDriverRegistry()
-        registry.register(RS3ReaperDriver())
-        registry.register(OpenFIREProtocolDriver())
+        let ports = FakePortScanner()
+        ports.ports = [SerialPortInfo(path: "/dev/cu.rs3", vendorID: 0x0483, productID: 0x5740, locationID: 2)]
+        registry.register(RS3ReaperDriver(scanner: ports, makeSerial: { FakeSerialPort() }))
+        registry.register(OpenFIREProtocolDriver(scanner: ports, makeSerial: { FakeSerialPort() }))
 
         // Both drivers see the same fake port if VIDs overlapped; claim order
         // prevents double claims. With distinct VIDs, detection is disjoint.
@@ -155,7 +157,8 @@ final class DriverTranslationTests: XCTestCase {
 
     func testRegistryResolvesDriversByTypeID() {
         let registry = LightGunDriverRegistry()
-        registry.register(RS3ReaperDriver())
+        let ports = NoSerialPorts()
+        registry.register(RS3ReaperDriver(scanner: ports, makeSerial: { FakeSerialPort() }))
         XCTAssertNotNil(registry.driver(typeID: "rs3-reaper"))
         XCTAssertNotNil(registry.descriptor(typeID: "rs3-reaper", serialPath: "/dev/cu.x"))
         XCTAssertNil(registry.descriptor(typeID: "unknown-brand", serialPath: "/dev/cu.x"))

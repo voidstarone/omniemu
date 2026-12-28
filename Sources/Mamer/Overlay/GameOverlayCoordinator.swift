@@ -42,7 +42,7 @@ final class GameOverlayCoordinator {
     }
 
     private let display: GameOverlayDisplaying
-    private let menuShortcuts: EmulatorMenuShortcutReading
+    var menuShortcuts: EmulatorMenuShortcutReading
     private let hotKey: GlobalHotKey
     private let homeButton: HomeButtonMonitor
     private let gamepad: GameOverlayGamepadInput
@@ -62,6 +62,7 @@ final class GameOverlayCoordinator {
     /// timeout: it may still do so late. Also why saving is offered once
     /// only: a second quit signal makes emulators exit without saving.
     private var saveRequestedAt: Date?
+    private let now: () -> Date
     private var state = State.playing {
         didSet { transition += 1 }
     }
@@ -78,19 +79,20 @@ final class GameOverlayCoordinator {
         menuShortcuts: EmulatorMenuShortcutReading,
         suspension: GameSuspending,
         controls: RunningGameControlling? = nil,
-        hotKey: GlobalHotKey = ShiftTabHotKeyImpl(),
-        homeButton: HomeButtonMonitor = CombinedHomeButtonMonitorImpl(),
-        gamepad: GameOverlayGamepadInput = PollingGameOverlayGamepadInputImpl(),
-        frontmostApp: FrontmostAppObserver = WorkspaceFrontmostAppObserverImpl(),
-        process: GameProcessPausing = SignalGameProcessPausingImpl(),
-        keySender: EmulatorKeySending = CGEventKeySenderImpl(),
-        ownPID: Int32 = ProcessInfo.processInfo.processIdentifier,
+        hotKey: GlobalHotKey,
+        homeButton: HomeButtonMonitor,
+        gamepad: GameOverlayGamepadInput,
+        frontmostApp: FrontmostAppObserver,
+        process: GameProcessPausing,
+        keySender: EmulatorKeySending,
+        ownPID: Int32,
         schedule: @escaping Scheduler = { delay, work in
             Task {
                 try? await Task.sleep(for: .seconds(delay))
                 work()
             }
         },
+        now: @escaping () -> Date = Date.init,
         quitGame: @escaping @MainActor () -> Void
     ) {
         self.display = display
@@ -105,6 +107,7 @@ final class GameOverlayCoordinator {
         self.keySender = keySender
         self.ownPID = ownPID
         self.schedule = schedule
+        self.now = now
         self.quitGame = quitGame
 
         hotKey.onPressed = { [weak self] in self?.toggle() }
@@ -124,7 +127,7 @@ final class GameOverlayCoordinator {
             game: game,
             emulatorName: emulator ?? game.emulatorID,
             pid: pid,
-            startedAt: Date()
+            startedAt: now()
         )
         frontmostApp.start()
         homeButton.start()
@@ -203,7 +206,7 @@ final class GameOverlayCoordinator {
 
     private func saveAndLeave() {
         guard let session else { return }
-        saveRequestedAt = Date()
+        saveRequestedAt = now()
         state = .saving
         gamepad.stop()
         display.showNotice(GameOverlayText.saving)

@@ -39,7 +39,7 @@ enum FallbackBezelGenerator {
     /// counts as missing, so the pack is regenerated on the next call.
     static func ensure(
         mameDirectory: URL,
-        fs: FileSystem = DefaultFileSystem(),
+        fs: FileSystem,
         renderBezel: () -> Data? = FallbackBezelGenerator.renderBezelPNG
     ) {
         ensureLock.lock()
@@ -76,9 +76,9 @@ enum FallbackBezelGenerator {
 
     /// Ensures the pack exists and loads its image. Safe to call off the main
     /// thread (cabinet entry renders the 2560x1440 PNG in the background).
-    static func loadBezelImage(mameDirectory: URL, fs: FileSystem = DefaultFileSystem()) -> NSImage? {
+    static func loadBezelImage(mameDirectory: URL, fs: FileSystem) -> NSImage? {
         ensure(mameDirectory: mameDirectory, fs: fs)
-        return NSImage(contentsOf: bezelImageURL(mameDirectory: mameDirectory))
+        return (try? fs.readData(from: bezelImageURL(mameDirectory: mameDirectory))).flatMap(NSImage.init(data:))
     }
 
     // MARK: - Layout

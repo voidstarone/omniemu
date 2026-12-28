@@ -7,6 +7,8 @@ struct DuckStationDiscFacts: Equatable, Sendable {
     var publisher: String?
     /// Release year, from the database's release date.
     var year: String?
+    /// Most players, which may count people taking turns.
+    var players: Int?
 }
 
 /// Serial/title to genre lookups from DuckStation's GameDB (games.db), which
@@ -18,6 +20,7 @@ struct DuckStationDiscFacts: Equatable, Sendable {
 @MainActor
 final class DuckStationGameDB {
     private let candidates: [URL]
+    private let files: FileReading
     private var yamlSerialBySaveName: [String: String]?
     private var yamlFactsBySerial: [String: DuckStationDiscFacts] = [:]
     private var yamlControllersBySerial: [String: Set<String>] = [:]
@@ -29,15 +32,21 @@ final class DuckStationGameDB {
     /// the last reference to it, goes away.
     private var cachedConnection: GenreConnection??
 
-    init(candidates: [URL]) {
+    init(candidates: [URL], files: FileReading) {
         self.candidates = candidates
+        self.files = files
+    }
+
+    /// The database of the DuckStation at `executable`.
+    static func standard(executable: String, files: FileReading & UserFolderLocating) -> DuckStationGameDB {
+        DuckStationGameDB(candidates: standardCandidates(executable: executable, home: files.homeDirectory), files: files)
     }
 
     /// Candidates derived from a configured emulator executable, covering
     /// both app-bundle and directory installs.
     nonisolated static func standardCandidates(
         executable: String,
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL
     ) -> [URL] {
         let binary = URL(fileURLWithPath: executable)
         let dir = binary.deletingLastPathComponent()
@@ -101,7 +110,7 @@ final class DuckStationGameDB {
         }
         var index: [String: String] = [:]
         for candidate in candidates where candidate.pathExtension.lowercased() == "yaml" {
-            if let text = try? String(contentsOf: candidate, encoding: .utf8) {
+            if let data = try? files.readData(from: candidate), let text = String(data: data, encoding: .utf8) {
                 Self.parseSerialIndex(from: text, into: &index)
                 yamlFactsBySerial = Self.parseFacts(from: text)
                 yamlControllersBySerial = Self.parseControllers(from: text)
@@ -135,8 +144,8 @@ final class DuckStationGameDB {
         }
     }
 
-    /// Each disc's genre, publisher and release year from gamedb.yaml
-    /// text, keyed by serial. The fields sit in the entry's nested
+    /// Each disc's genre, publisher, release year and player count from
+    /// gamedb.yaml text, keyed by serial. The fields sit in the entry's nested
     /// `metadata:` block (`    genre: "Platformer / Action"`); entries
     /// with none of them are left out.
     nonisolated static func parseFacts(from text: String) -> [String: DuckStationDiscFacts] {
@@ -162,6 +171,8 @@ final class DuckStationGameDB {
                 current?.facts.publisher = publisher.isEmpty ? nil : publisher
             } else if let date = Self.quotedValue(in: line, afterField: "releaseDate"), date.count >= 4 {
                 current?.facts.year = String(date.prefix(4))
+            } else if let players = Self.number(in: line, afterField: "maxPlayers"), players > 0 {
+                current?.facts.players = players
             }
         }
         finish()
@@ -281,6 +292,13 @@ final class DuckStationGameDB {
         let rest = trimmed.dropFirst(field.count + 1).trimmingCharacters(in: .whitespaces)
         guard rest.count >= 2, rest.hasPrefix("\""), rest.hasSuffix("\"") else { return nil }
         return String(rest.dropFirst().dropLast())
+    }
+
+    /// `maxPlayers: 2` -> 2, or nil when the line does not carry that field.
+    nonisolated private static func number(in line: String, afterField field: String) -> Int? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.hasPrefix(field + ":") else { return nil }
+        return Int(trimmed.dropFirst(field.count + 1).trimmingCharacters(in: .whitespaces))
     }
 
     /// Genre for a disc serial ("SLUS-01234") or display title. Serial match

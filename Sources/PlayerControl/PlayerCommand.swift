@@ -15,8 +15,8 @@ public enum PlayerCommand: String, CaseIterable, Sendable {
     fileprivate static let notification = Notification.Name("com.tlee.Mamer.Player.command")
     fileprivate static let key = "command"
 
-    public func send(to pid: Int32) {
-        DistributedNotificationCenter.default().postNotificationName(
+    public func send(to pid: Int32, through center: DistributedNotificationCenter) {
+        center.postNotificationName(
             Self.notification,
             object: String(pid),
             userInfo: [Self.key: rawValue],
@@ -29,12 +29,16 @@ public enum PlayerCommand: String, CaseIterable, Sendable {
 @MainActor
 public final class PlayerCommandReceiver: NSObject {
     private let onCommand: (PlayerCommand) -> Void
+    private let center: DistributedNotificationCenter
 
-    public init(pid: Int32 = ProcessInfo.processInfo.processIdentifier, onCommand: @escaping (PlayerCommand) -> Void) {
+    public init(
+        pid: Int32, center: DistributedNotificationCenter, onCommand: @escaping (PlayerCommand) -> Void
+    ) {
+        self.center = center
         self.onCommand = onCommand
         super.init()
         // Immediately: the overlay is frontmost when it sends.
-        DistributedNotificationCenter.default().addObserver(
+        center.addObserver(
             self,
             selector: #selector(received(_:)),
             name: PlayerCommand.notification,
@@ -43,7 +47,7 @@ public final class PlayerCommandReceiver: NSObject {
         )
     }
 
-    deinit { DistributedNotificationCenter.default().removeObserver(self) }
+    deinit { center.removeObserver(self) }
 
     @objc private func received(_ notification: Notification) {
         guard let name = notification.userInfo?[PlayerCommand.key] as? String,

@@ -48,11 +48,15 @@ final class GunCalibrationClientTests: XCTestCase {
         }
     }
 
+    private struct NoClosings: GunCalibrationClosedObserving {
+        func start(handler: @escaping @Sendable (Bool) -> Void) {}
+    }
+
     /// Without a helper nothing ever reports "closed", so an Esc monitor
     /// installed anyway would swallow the key for the rest of the session.
     func testEscapeIsNotCapturedWhenTheHelperFailsToStart() {
         let launcher = FakeLauncher()
-        let client = GunCalibrationClient(poster: RecordingPoster(), launcher: launcher)
+        let client = GunCalibrationClient(poster: RecordingPoster(), launcher: launcher, closings: NoClosings(), app: FakeApp())
 
         client.start(screenIndex: 1)
 
@@ -63,7 +67,7 @@ final class GunCalibrationClientTests: XCTestCase {
     func testEscapeIsForwardedWhileTheHelperRuns() {
         let launcher = FakeLauncher()
         launcher.process = FakeHelperProcess()
-        let client = GunCalibrationClient(poster: RecordingPoster(), launcher: launcher)
+        let client = GunCalibrationClient(poster: RecordingPoster(), launcher: launcher, closings: NoClosings(), app: FakeApp())
 
         client.start(screenIndex: 0)
 
@@ -74,7 +78,7 @@ final class GunCalibrationClientTests: XCTestCase {
     func testHelperExitStopsForwardingEscape() {
         let launcher = FakeLauncher()
         launcher.process = FakeHelperProcess()
-        let client = GunCalibrationClient(poster: RecordingPoster(), launcher: launcher)
+        let client = GunCalibrationClient(poster: RecordingPoster(), launcher: launcher, closings: NoClosings(), app: FakeApp())
         client.start(screenIndex: 0)
 
         launcher.simulateExit()
@@ -86,7 +90,7 @@ final class GunCalibrationClientTests: XCTestCase {
         let launcher = FakeLauncher()
         launcher.process = FakeHelperProcess()
         let poster = RecordingPoster()
-        let client = GunCalibrationClient(poster: poster, launcher: launcher)
+        let client = GunCalibrationClient(poster: poster, launcher: launcher, closings: NoClosings(), app: FakeApp())
         client.start(screenIndex: 0)
 
         client.shutdown()
@@ -99,7 +103,7 @@ final class GunCalibrationClientTests: XCTestCase {
         let launcher = FakeLauncher()
         launcher.process = FakeHelperProcess()
         let poster = RecordingPoster()
-        let client = GunCalibrationClient(poster: poster, launcher: launcher)
+        let client = GunCalibrationClient(poster: poster, launcher: launcher, closings: NoClosings(), app: FakeApp())
 
         client.start(screenIndex: 0)
         client.start(screenIndex: 2)

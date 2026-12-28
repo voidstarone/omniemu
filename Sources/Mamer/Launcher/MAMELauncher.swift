@@ -7,6 +7,9 @@ final class MAMELaunchShimState: @unchecked Sendable {
     /// Symlink created for the running game's media file, removed when the
     /// process exits. Only set when the file name does not match the set name.
     var activeShim: URL?
+    /// Links to the folders with the game's hard disk images, which MAME
+    /// looks for beside the set.
+    var diskShims: [URL] = []
     /// Directory holding the active shim; prepended to the rompath of the
     /// running game's launch.
     var activeShimDir: String?
@@ -19,6 +22,7 @@ final class MAMELaunchShimState: @unchecked Sendable {
 
     func clear() {
         activeShim = nil
+        diskShims = []
         activeShimDir = nil
         sessionScript = nil
         credits = 0
@@ -32,6 +36,9 @@ final class MAMELaunchShimState: @unchecked Sendable {
 /// environment and cleanup of the launch-scoped files.
 @MainActor
 final class MAMELauncher: CoinAcceptingLauncher {
+    /// The shims and the session script live in the temporary directory.
+    typealias Disk = FileSystem & SymbolicLinking & TemporaryDirectoryProviding
+
     private let launcher: ProcessGameLauncher
     private let extraArgs: [String]
     private let lightgunExtraArgs: [String]
@@ -46,7 +53,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
     private let gunCalibration: [Int: GunCalibrationConfig]?
     private let shimState = MAMELaunchShimState()
     private let suspendScripting: MAMESuspendScripting?
-    private let fileSystem: FileSystem
+    private let fileSystem: Disk
 
     var onTermination: (() -> Void)? {
         get { launcher.onTermination }
@@ -67,8 +74,10 @@ final class MAMELauncher: CoinAcceptingLauncher {
         gunCalibration: [Int: GunCalibrationConfig]? = nil,
         resuming: GameResuming? = nil,
         suspendScripting: MAMESuspendScripting? = nil,
-        processLauncher: ProcessLaunching = ProcessLauncherImpl(),
-        fileSystem: FileSystem = DefaultFileSystem()
+        wiiRemotes: WiiRemoteFinder,
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String],
+        fileSystem: Disk
     ) {
         self.extraArgs = extraArgs
         self.lightgunExtraArgs = lightgunExtraArgs
@@ -115,7 +124,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
                 )
             },
             buildEnvironment: { _, _ in
-                MAMELauncher.environment(gunCalibration: calibration)
+                MAMELauncher.environment(base: inheritedEnvironment, gunCalibration: calibration)
             },
             prepareForLaunch: { game, _ in prepareForLaunch?(game) },
             cleanup: {
@@ -123,7 +132,10 @@ final class MAMELauncher: CoinAcceptingLauncher {
             },
             resuming: resuming,
             processLauncher: processLauncher,
-            environmentDecorators: [ProcessGameLauncher.gunControllerDecorator, { SDLWiiRemote.environment(base: $0) }]
+            inheritedEnvironment: inheritedEnvironment,
+            environmentDecorators: [
+                ProcessGameLauncher.gunControllerDecorator, { SDLWiiRemote.environment(base: $0, finder: wiiRemotes) },
+            ]
         )
     }
 
@@ -227,22 +239,46 @@ final class MAMELauncher: CoinAcceptingLauncher {
             return nil
         }
         shimState.activeShim = link
+        shimState.diskShims = linkDisks(of: game, fileBase: fileBase, in: dir)
         shimState.activeShimDir = dir.path
         return dir.path
     }
 
+    /// A copy of the game brings its hard disk images along; without the
+    /// links MAME would read them from the rom folder.
+    private func linkDisks(of game: GameDefinition, fileBase: String, in dir: URL) -> [URL] {
+        let names = [(fileBase, game.launchName)] + (game.cloneOf.map { [($0, $0)] } ?? [])
+        return names.compactMap { name, linkName in
+            let folder = game.mediaURL.deletingLastPathComponent().appendingPathComponent(name, isDirectory: true)
+            var isDirectory: ObjCBool = false
+            guard fileSystem.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else { return nil }
+            let link = dir.appendingPathComponent(linkName)
+            do {
+                // Left over from a run that crashed.
+                try? fileSystem.removeItem(at: link)
+                try fileSystem.createSymbolicLink(at: link, withDestinationURL: folder)
+                return link
+            } catch {
+                NSLog("MAMELauncher: cannot link the disks in %@: %@", folder.path, error.localizedDescription)
+                return nil
+            }
+        }
+    }
+
     private static func cleanupLaunchFiles(_ state: MAMELaunchShimState, fileSystem: FileSystem) {
-        for file in [state.activeShim, state.sessionScript].compactMap({ $0 }) {
+        for file in [state.activeShim, state.sessionScript].compactMap({ $0 }) + state.diskShims {
             try? fileSystem.removeItem(at: file)
         }
         state.clear()
     }
 
-    static func environment(gunCalibration: [Int: GunCalibrationConfig]?) -> [String: String] {
+    static func environment(
+        base: [String: String], gunCalibration: [Int: GunCalibrationConfig]?
+    ) -> [String: String] {
         // SDL3 on macOS keeps the title bar in native Space fullscreen;
         // this hint makes fullscreen a borderless window on the current
         // desktop instead, which MAME renders chrome-free.
-        var env = ProcessInfo.processInfo.environment
+        var env = base
         env["SDL_VIDEO_MAC_FULLSCREEN_SPACES"] = "0"
         // On-screen gun bounds for the IOHID lightgun provider: the gun
         // camera's FOV is taller than the screen, so the raw Y range only

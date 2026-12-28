@@ -99,21 +99,25 @@ enum LibraryScanMerger {
 /// accumulator.
 struct LibraryScanState {
     let generation: Int
-    private(set) var nextProviderIndex = 0
-    private(set) var accumulated: [GameDefinition] = []
-    private(set) var finishedProviderIDs: Set<String> = []
+    private var games: [String: [GameDefinition]] = [:]
 
     init(generation: Int) {
         self.generation = generation
     }
 
+    var finishedProviderIDs: Set<String> { Set(games.keys) }
+
     mutating func record(providerID: String, games: [GameDefinition]) {
-        accumulated += games
-        finishedProviderIDs.insert(providerID)
-        nextProviderIndex += 1
+        self.games[providerID] = games
     }
 
-    func isComplete(providerCount: Int) -> Bool {
-        nextProviderIndex >= providerCount
+    func isComplete(providerIDs: [String]) -> Bool {
+        providerIDs.allSatisfy { games[$0] != nil }
+    }
+
+    /// The finished providers' games in the order of `providerIDs`,
+    /// whichever finished first.
+    func accumulated(providerIDs: [String]) -> [GameDefinition] {
+        providerIDs.flatMap { games[$0] ?? [] }
     }
 }

@@ -72,8 +72,8 @@ struct PCSX2PadConfigWriter {
     private let reader: EmulatorConfigFileReader
 
     init(
-        root: URL = PCSX2GunConfigWriter.defaultIniURL().deletingLastPathComponent().deletingLastPathComponent(),
-        fileSystem: FileSystem = DefaultFileSystem()
+        root: URL,
+        fileSystem: FileSystem
     ) {
         self.root = root
         self.fileSystem = fileSystem

@@ -41,11 +41,37 @@ public enum GunCalibrationNotificationNames {
 }
 
 /// Helper side: tells Mamer the calibration screen closed.
-public enum GunCalibrationClosedNotifier {
-    public static func post(saved: Bool) {
-        DistributedNotificationCenter.default().postNotificationName(
+public struct GunCalibrationClosedNotifier {
+    private let center: DistributedNotificationCenter
+
+    public init(center: DistributedNotificationCenter) {
+        self.center = center
+    }
+
+    public func post(saved: Bool) {
+        center.postNotificationName(
             NSNotification.Name(GunCalibrationNotificationNames.closed), object: nil,
             userInfo: ["saved": saved ? "1" : "0"], deliverImmediately: true)
+    }
+}
+
+/// Told when the helper's calibration screen closes, and whether a gun
+/// stored a new calibration.
+public protocol GunCalibrationClosedObserving {
+    func start(handler: @escaping @Sendable (_ saved: Bool) -> Void)
+}
+
+public final class GunCalibrationClosedObserverImpl: GunCalibrationClosedObserving {
+    private let center: DistributedNotificationCenter
+
+    public init(center: DistributedNotificationCenter) {
+        self.center = center
+    }
+
+    public func start(handler: @escaping @Sendable (_ saved: Bool) -> Void) {
+        center.addObserver(
+            forName: NSNotification.Name(GunCalibrationNotificationNames.closed), object: nil, queue: .main
+        ) { note in handler(note.userInfo?["saved"] as? String == "1") }
     }
 }
 
@@ -54,11 +80,15 @@ public protocol GunCalibrationCommandPosting: Sendable {
     func post(_ command: GunCalibrationCommand)
 }
 
-public final class GunCalibrationNotificationPoster: GunCalibrationCommandPosting {
-    public init() {}
+public final class GunCalibrationNotificationPoster: GunCalibrationCommandPosting, @unchecked Sendable {
+    private let center: DistributedNotificationCenter
+
+    public init(center: DistributedNotificationCenter) {
+        self.center = center
+    }
 
     public func post(_ command: GunCalibrationCommand) {
-        DistributedNotificationCenter.default().postNotificationName(
+        center.postNotificationName(
             NSNotification.Name(command.notificationName),
             object: nil,
             userInfo: command.userInfo,
@@ -73,10 +103,13 @@ public protocol GunCalibrationCommandObserving {
 }
 
 public final class GunCalibrationNotificationObserver: GunCalibrationCommandObserving {
-    public init() {}
+    private let center: DistributedNotificationCenter
+
+    public init(center: DistributedNotificationCenter) {
+        self.center = center
+    }
 
     public func start(handler: @escaping @Sendable (GunCalibrationCommand) -> Void) {
-        let center = DistributedNotificationCenter.default()
         center.addObserver(
             forName: NSNotification.Name(GunCalibrationNotificationNames.start),
             object: nil,

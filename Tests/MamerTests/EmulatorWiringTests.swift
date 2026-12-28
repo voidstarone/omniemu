@@ -69,6 +69,8 @@ private final class StubDiscReader: DiscMetadataReading {
 
 @MainActor
 final class ProcessGameLauncherEnvironmentTests: XCTestCase {
+    private static let inherited = ["PATH": "/usr/bin:/bin"]
+
     private func launchEnvironment(
         buildEnvironment: ((GameDefinition, Bool) -> [String: String])? = nil,
         decorators: [ProcessGameLauncher.EnvironmentDecorator]? = nil
@@ -82,6 +84,7 @@ final class ProcessGameLauncherEnvironmentTests: XCTestCase {
                 buildArguments: { _, _ in [] },
                 buildEnvironment: buildEnvironment,
                 processLauncher: process,
+                inheritedEnvironment: Self.inherited,
                 environmentDecorators: decorators
             )
         } else {
@@ -90,7 +93,8 @@ final class ProcessGameLauncherEnvironmentTests: XCTestCase {
                 label: "Fake",
                 buildArguments: { _, _ in [] },
                 buildEnvironment: buildEnvironment,
-                processLauncher: process
+                processLauncher: process,
+                inheritedEnvironment: Self.inherited
             )
         }
         launcher.launch(.fixture(shortName: "g"), lightGuns: false)
@@ -106,7 +110,7 @@ final class ProcessGameLauncherEnvironmentTests: XCTestCase {
 
     func testDefaultInheritsProcessEnvironmentWhenBackendSuppliesNone() {
         let environment = launchEnvironment()
-        XCTAssertEqual(environment?["PATH"], ProcessInfo.processInfo.environment["PATH"])
+        XCTAssertEqual(environment?["PATH"], "/usr/bin:/bin")
         XCTAssertNotNil(environment?["SDL_GAMECONTROLLERCONFIG"])
     }
 
@@ -149,8 +153,12 @@ final class ProviderWiringTests: XCTestCase {
         let provider = DuckStationProvider(
             config: EmulatorConfig(id: BackendID.duckStation, displayName: "DuckStation", executable: "/nonexistent/duckstation-qt"),
             fs: FakeFS(),
-            gameDB: DuckStationGameDB(candidates: []),
-            gunConfigurator: recorder
+            mediaScanner: StubScanner(paths: []),
+            metadataReader: StubDiscReader(),
+            gameDB: DuckStationGameDB(candidates: [], files: FakeFS()),
+            gunConfigurator: recorder,
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
 
         // The executable does not exist, so the spawn fails; the
@@ -169,8 +177,10 @@ final class ProviderWiringTests: XCTestCase {
             fs: fs,
             mediaScanner: StubScanner(paths: ["/roms/Point Blank (USA).iso"]),
             metadataReader: StubDiscReader(),
-            gameDB: DuckStationGameDB(candidates: []),
-            gunConfigurator: RecordingConfigurator()
+            gameDB: DuckStationGameDB(candidates: [], files: FakeFS()),
+            gunConfigurator: RecordingConfigurator(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
         let pcsx2 = PCSX2Provider(
             config: EmulatorConfig(id: BackendID.pcsx2, displayName: "PCSX2", executable: "/fake/PCSX2.app/Contents/MacOS/PCSX2"),
@@ -183,12 +193,25 @@ final class ProviderWiringTests: XCTestCase {
                 databaseURL: URL(fileURLWithPath: "/fake/db.txt"),
                 bundledDatabaseURL: URL(fileURLWithPath: "/fake/bundled.txt"),
                 fileSystem: fs
-            )
+            ),
+            padConfigWriter: PCSX2PadConfigWriter(root: URL(fileURLWithPath: "/fake"), fileSystem: fs),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
         let rpcs3 = RPCS3Provider(
             config: EmulatorConfig(id: BackendID.rpcs3, displayName: "RPCS3", executable: "/fake/rpcs3"),
-            fs: fs,
-            mediaScanner: StubScanner(paths: ["/roms/Some Game.iso"])
+            scanner: PS3GameScannerImpl(
+                label: "RPCS3", mediaScanner: StubScanner(paths: ["/roms/Some Game.iso"]),
+                discFiles: UnreadableGameFiles(), fs: fs
+            ),
+            dataDirectory: nil,
+            gunConfigWriter: nil,
+            padProfiles: nil,
+            wheelWriter: nil,
+            packageInstaller: NoPackageInstaller(),
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
 
         let cases: [(provider: EmulatorProvider, console: ConsoleCatalog.Console, key: String, title: String)] = [
@@ -213,17 +236,28 @@ final class ProviderWiringTests: XCTestCase {
             supportDirectory: URL(fileURLWithPath: "/fake/support", isDirectory: true),
             cacheDirectory: URL(fileURLWithPath: "/fake/cache", isDirectory: true)
         )
+        let runner = ScriptedProcessRunner.failingToLaunch()
+        let versionResolver = MAMEVersionResolver(runner: runner)
         let provider = MAMEProvider(
             config: EmulatorConfig(id: BackendID.mame, displayName: "MAME", executable: "/fake/mame/mame"),
             recoilOutput: false,
-            paths: paths,
             fs: fs,
-            allowCategoryDownload: false,
+            mediaScanner: StubScanner(paths: []),
+            metadata: MAMEMetadataStore(
+                executable: "/fake/mame/mame", paths: paths, fs: fs, runner: runner, versionResolver: versionResolver
+            ),
+            catver: MAMECatverStore(
+                executable: "/fake/mame/mame", paths: paths, fs: fs, allowDownload: false, http: OfflineNetwork(),
+                versionResolver: versionResolver
+            ),
             gameMappings: MAMEGameMappingStore(
                 paths: paths,
                 fileURL: URL(fileURLWithPath: "/fake/support/mappings.json"),
                 fs: fs
-            )
+            ),
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
 
         // The MAME binary does not exist, so the spawn fails; the assets
@@ -260,10 +294,8 @@ final class BackendIDTests: XCTestCase {
     func testFactoryBuildsEachBackendUnderItsOwnID() {
         for backend in EmulatorProviderFactory.knownBackends {
             let config = EmulatorConfig(id: backend.id, displayName: backend.displayName, executable: "/nonexistent/emu")
-            // PCSX2 installs into the real home at init; build only the
-            // backends that do not.
-            guard backend.id != BackendID.pcsx2 else { continue }
             let deps = EmulatorProviderFactory.Dependencies(
+                host: .fake(),
                 paths: AppPaths(
                     supportDirectory: URL(fileURLWithPath: "/nonexistent/support", isDirectory: true),
                     cacheDirectory: URL(fileURLWithPath: "/nonexistent/cache", isDirectory: true)
@@ -280,16 +312,6 @@ final class BackendIDTests: XCTestCase {
             )
             XCTAssertEqual(EmulatorProviderFactory.make(config: config, dependencies: deps)?.id, backend.id)
         }
-    }
-
-    func testGunTargetCatalogIsATablePerBackend() {
-        XCTAssertEqual(GunTargetCatalog.options(forBackend: BackendID.mame), GunTargetCatalog.mame)
-        for id in [BackendID.pcsx2, BackendID.duckStation, BackendID.rpcs3] {
-            XCTAssertEqual(GunTargetCatalog.options(forBackend: id), GunTargetCatalog.playstationPad, id)
-        }
-        XCTAssertEqual(GunTargetCatalog.options(forBackend: BackendID.retroArch), GunTargetCatalog.retroarchGun)
-        XCTAssertEqual(GunTargetCatalog.options(forBackend: "unknown"), [])
-        XCTAssertEqual(GunTargetCatalog.options(forBackend: ""), [])
     }
 }
 
@@ -322,7 +344,7 @@ final class EmulatorDetectorHomeTests: XCTestCase {
         // DOSBox Staging: system-wide bundle; no config lists game folders.
         addExecutable("/Applications/DOSBox Staging.app/Contents/MacOS/dosbox", to: fs)
 
-        let detected = EmulatorDetector.detect(fs: fs, home: home)
+        let detected = EmulatorDetector.detect(fs: fs, home: home, application: ConfigSurroundings.fixture.application)
 
         XCTAssertEqual(detected.map(\.id), [BackendID.pcsx2, BackendID.duckStation, BackendID.retroArch, BackendID.dosboxStaging])
         let byID = Dictionary(uniqueKeysWithValues: detected.map { ($0.id, $0) })
@@ -344,33 +366,35 @@ final class EmulatorDetectorHomeTests: XCTestCase {
         addExecutable("/Applications/PCSX2.app/Contents/MacOS/PCSX2", to: fs)
         addExecutable("/fake/home/Developer/pcsx2/pcsx2-qt", to: fs)
 
-        let detected = EmulatorDetector.detect(fs: fs, home: home)
+        let detected = EmulatorDetector.detect(fs: fs, home: home, application: ConfigSurroundings.fixture.application)
 
         XCTAssertEqual(detected.first?.executable, "/Applications/PCSX2.app/Contents/MacOS/PCSX2")
     }
 
     func testNothingInstalledUnderTheFakeHomeDetectsNothing() {
-        XCTAssertEqual(EmulatorDetector.detect(fs: FakeFS(), home: home).count, 0)
-        XCTAssertNil(EmulatorDetector.mameConfig(fs: FakeFS(), home: home))
+        XCTAssertEqual(EmulatorDetector.detect(fs: FakeFS(), home: home, application: ConfigSurroundings.fixture.application).count, 0)
+        XCTAssertNil(EmulatorDetector.config(for: .mame, fs: FakeFS(), home: home))
+    }
+
+    func testDetectorsFitTheConfigSeamsOnceTheHomeIsKnown() {
+        // AppConfig takes these as `(FileSystem) -> ...` values.
+        let detect: (FileSystem) -> [EmulatorConfig] = { [home] in
+            EmulatorDetector.detect(fs: $0, home: home, application: ConfigSurroundings.fixture.application)
+        }
+        let mame: (FileSystem) -> EmulatorConfig? = { [home] in EmulatorDetector.config(for: .mame, fs: $0, home: home) }
+        XCTAssertEqual(detect(FakeFS()).count, 0)
+        XCTAssertNil(mame(FakeFS()))
     }
 
     func testMAMEIsFoundInThePerUserApplicationsFolder() {
         let fs = FakeFS()
         addExecutable("/fake/home/Applications/mame0270.app/Contents/MacOS/mame", to: fs)
 
-        let mame = EmulatorDetector.mameConfig(fs: fs, home: home)
+        let mame = EmulatorDetector.config(for: .mame, fs: fs, home: home)
 
         XCTAssertEqual(mame?.id, BackendID.mame)
         XCTAssertEqual(mame?.executable, "/fake/home/Applications/mame0270.app/Contents/MacOS/mame")
         XCTAssertEqual(mame?.mediaDirectories.map(\.path), ["/fake/home/Applications/mame0270.app/Contents/MacOS/roms"])
-    }
-
-    func testDefaultHomeFunctionValuesStillMatchTheConfigSeams() {
-        // AppConfig takes these as `(FileSystem) -> ...` values.
-        let detect: (FileSystem) -> [EmulatorConfig] = EmulatorDetector.detect
-        let mame: (FileSystem) -> EmulatorConfig? = EmulatorDetector.mameConfig
-        XCTAssertEqual(detect(FakeFS()).count, 0)
-        XCTAssertNil(mame(FakeFS()))
     }
 
     func testDefaultLocationsFollowTheInjectedHome() {

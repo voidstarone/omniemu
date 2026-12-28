@@ -18,7 +18,8 @@ final class SetupWizardTests: XCTestCase {
             paths: AppPaths(
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
-            )
+            ),
+            configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
     }
 
@@ -109,6 +110,8 @@ final class SetupWizardTests: XCTestCase {
         let wizard = SetupWizardWindowController(
             config: baseConfig(),
             fs: WriteFailingFS(),
+            home: FakeFS().homeDirectory,
+            application: ConfigSurroundings.fixture.application,
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }
@@ -126,6 +129,8 @@ final class SetupWizardTests: XCTestCase {
         let wizard = SetupWizardWindowController(
             config: baseConfig(),
             fs: FakeFS(),
+            home: FakeFS().homeDirectory,
+            application: ConfigSurroundings.fixture.application,
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }
@@ -146,6 +151,8 @@ final class SetupWizardTests: XCTestCase {
         let wizard = SetupWizardWindowController(
             config: baseConfig(),
             fs: FakeFS(),
+            home: FakeFS().homeDirectory,
+            application: ConfigSurroundings.fixture.application,
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: harness.controller,
             onComplete: { outcome.completed = $0 }
@@ -168,6 +175,8 @@ final class SetupWizardTests: XCTestCase {
         let wizard = SetupWizardWindowController(
             config: baseConfig(),
             fs: FakeFS(),
+            home: FakeFS().homeDirectory,
+            application: ConfigSurroundings.fixture.application,
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }
@@ -198,7 +207,7 @@ final class SetupWizardTests: XCTestCase {
             "thumbnailSystems": {}
         }
         """
-        let decoded = try JSONDecoder().decode(AppConfig.self, from: Data(json.utf8))
+        let decoded = try JSONDecoder.forConfig().decode(AppConfig.self, from: Data(json.utf8))
         XCTAssertTrue(decoded.setupCompleted)
     }
 
@@ -208,7 +217,8 @@ final class SetupWizardTests: XCTestCase {
             paths: AppPaths(
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
-            )
+            ),
+            detectEmulators: { EmulatorDetector.detect(fs: $0, home: FakeFS().homeDirectory, application: ConfigSurroundings.fixture.application) }
         )
         XCTAssertFalse(config.setupCompleted)
     }

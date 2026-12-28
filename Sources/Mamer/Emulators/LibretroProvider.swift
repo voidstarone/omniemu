@@ -24,34 +24,50 @@ final class LibretroProvider: EmulatorProvider {
     private let cores: LibretroCoreStore
     private let firmware: LibretroFirmwareStore
     private let systems: [LibretroSystem]
+    /// By console key: consoles whose games the general scan misses.
+    private let scanners: [String: ConsoleGameScanning]
+    /// Game databases by console key.
+    private let gameFacts: [String: GameFactsSource]
 
     init(
         config: EmulatorConfig,
         folders: LibretroPlayerFolders,
         cores: LibretroCoreStore,
-        firmware: LibretroFirmwareStore? = nil,
-        fs: FileSystem = DefaultFileSystem(),
-        mediaScanner: MediaScanning? = nil,
+        firmware: LibretroFirmwareStore,
+        fs: FileSystem,
+        mediaScanner: MediaScanning,
         pickedConsoles: [PickedConsole] = [],
-        identifier: LibretroGameIdentifying = LibretroGameIdentifierImpl(),
+        identifier: LibretroGameIdentifying,
+        scanners: [String: ConsoleGameScanning],
+        gunLayouts: GunLaunchLayouts? = nil,
+        controllers: ControllerChoosing? = nil,
+        gameFacts: [String: GameFactsSource] = [:],
+        preparations: [String: LibretroLaunchPreparing] = [:],
         resuming: GameResuming? = nil,
-        processLauncher: ProcessLaunching = ProcessLauncherImpl()
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
+        self.gameFacts = gameFacts
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
         self.cores = cores
-        let firmware = firmware ?? LibretroFirmwareStoreImpl(directory: folders.system)
         self.firmware = firmware
         systems = LibretroSystem.enabled(optionalConsoles: pickedConsoles.map(\.key))
         self.identifier = identifier
-        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+        self.mediaScanner = mediaScanner
+        self.scanners = scanners
         self.launcher = LibretroLauncher(
             config: config,
             folders: folders,
             cores: cores,
             firmware: firmware,
+            fs: fs,
+            gunLayouts: gunLayouts,
+            controllers: controllers,
+            preparations: preparations,
             resuming: resuming,
-            processLauncher: processLauncher
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment
         )
     }
 
@@ -63,24 +79,37 @@ final class LibretroProvider: EmulatorProvider {
         let cores = cores
         let firmware = firmware
         let systems = systems
+        let scanners = scanners
         // Walking the directories and reading zip listings costs disk
         // (often network) I/O: run it off the main actor.
         BackgroundDiskWork.run({
             var seen = Set<String>()
-            return scanner.scan(
+            let general = systems.filter { scanners[$0.console.key] == nil }
+            let files = scanner.scan(
                 directories: directories,
-                extensions: Self.extensions(of: systems),
+                extensions: Self.extensions(of: general),
                 label: Self.builtInName,
                 directoryKind: "media",
                 subfolders: SubfolderScan(depth: 1) { $0.lastPathComponent.lowercased() == "bios" }
             )
-            .compactMap { media in
-                identifier.system(of: media.url, group: media.directory.group, among: systems)
-                    .map { Self.game(id: id, media: media, system: $0) }
+            .compactMap { media -> FoundGame? in
+                // Among all of them, so that a type two consoles share
+                // does not pass for the general scan's.
+                guard let system = identifier.system(of: media.url, group: media.directory.group, among: systems),
+                      scanners[system.console.key] == nil else { return nil }
+                return FoundGame(console: system.console, media: media)
+            }
+            let own = systems.flatMap { system in
+                (scanners[system.console.key]?.games(in: directories) { media in
+                    identifier.system(of: media.url, group: media.directory.group, among: systems) == system
+                } ?? []).map { FoundGame(console: system.console, media: $0.media, title: $0.title, serial: $0.serial) }
             }
             // A game kept both zipped and plain lists once.
-            .filter { seen.insert($0.shortName).inserted }
-        }, then: { games in
+            return (files + own).filter { seen.insert(Self.shortName(of: $0.media, console: $0.console)).inserted }
+        }, then: { [gameFacts] found in
+            let games = found.map {
+                Self.game(id: id, found: $0, facts: gameFacts[$0.console.key]?.facts(fileName: $0.media.name))
+            }
             // Fetched now so the first launch does not have to wait.
             for core in Set(games.compactMap { LibretroSystem.system(forConsoleKey: $0.consoleKey)?.core }) {
                 cores.install(core)
@@ -98,23 +127,40 @@ final class LibretroProvider: EmulatorProvider {
         })
     }
 
-    private nonisolated static func game(id: String, media: ScannedMedia, system: LibretroSystem) -> GameDefinition {
-        let console = system.console
+    private struct FoundGame: Sendable {
+        let console: ConsoleCatalog.Console
+        let media: ScannedMedia
+        /// As the game itself tells them; nil when it does not.
+        var title: String?
+        var serial: String?
+    }
+
+    /// The console keeps the NES and Game Boy "Tetris" apart.
+    private nonisolated static func shortName(of media: ScannedMedia, console: ConsoleCatalog.Console) -> String {
+        "\(console.key)/\(media.name)"
+    }
+
+    private static func game(id: String, found: FoundGame, facts: GameFacts?) -> GameDefinition {
+        let media = found.media
+        let console = found.console
         let bare = FileNameTags.removing(from: media.name)
-        let title = bare.isEmpty ? media.name : bare
+        let title = facts?.title ?? found.title ?? (bare.isEmpty ? media.name : bare)
         return GameDefinition(
-            // The console keeps the NES and Game Boy "Tetris" apart.
-            shortName: "\(console.key)/\(media.name)",
+            shortName: shortName(of: media, console: console),
             title: title,
-            year: nil,
-            publisher: nil,
+            year: facts?.year,
+            publisher: facts?.publisher,
             systemKey: "\(id):\(console.key)",
             systemTitle: console.title,
             emulatorID: id,
             mediaURL: media.url,
+            serial: facts?.serial ?? found.serial,
             consoleKey: console.key,
             consoleTitle: console.title,
-            isLightGun: LightGunCatalog.isLightGun(consoleKey: console.key, title: title)
+            isLightGun: LightGunCatalog.isLightGun(consoleKey: console.key, title: title),
+            genre: facts?.genre,
+            players: facts?.players,
+            playerLimit: facts?.playerLimit
         )
     }
 }
@@ -125,6 +171,8 @@ final class LibretroLauncher: LaunchReadinessChecking {
     private let launcher: ProcessGameLauncher
     private let cores: LibretroCoreStore
     private let firmware: LibretroFirmwareStore
+    /// By console key: consoles whose cores want more than options.
+    private let preparations: [String: LibretroLaunchPreparing]
 
     var isRunning: Bool { launcher.isRunning }
     var launchedPID: Int32? { launcher.launchedPID }
@@ -138,37 +186,70 @@ final class LibretroLauncher: LaunchReadinessChecking {
         folders: LibretroPlayerFolders,
         cores: LibretroCoreStore,
         firmware: LibretroFirmwareStore,
+        fs: FileSystem,
+        gunLayouts: GunLaunchLayouts?,
+        controllers: ControllerChoosing?,
+        preparations: [String: LibretroLaunchPreparing],
         resuming: GameResuming?,
-        processLauncher: ProcessLaunching
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
         self.cores = cores
         self.firmware = firmware
+        self.preparations = preparations
         launcher = ProcessGameLauncher(
             executable: config.executable,
             label: LibretroProvider.builtInName,
             buildArguments: { game, lightGuns in
                 guard let system = LibretroSystem.system(forConsoleKey: game.consoleKey),
                       let core = cores.installedCore(system.core) else { return [] }
-                // Cabinet mode asks for guns in every game; only a gun game
-                // may lose its second pad to one.
-                let gun = lightGuns && game.isLightGun
-                    ? LibretroLightGun.gun(consoleKey: game.consoleKey, title: game.title)
-                    : nil
+                let gun = Self.gun(for: game, lightGuns: lightGuns)
+                let entry = Self.entryFile(of: game, system: system, fs: fs)
+                let devices = system.devices.merging(Self.devices(system: system, game: game, controllers: controllers)) { _, own in own }
                 return config.extraArgs
                     + (lightGuns ? config.lightgunExtraArgs : [])
-                    + ["--core", core.path, "--game", game.mediaURL.path]
+                    + ["--core", core.path, "--game", entry.path]
                     + ["--saves", folders.saves(for: game).path, "--states", folders.states(for: game).path]
-                    + ["--system", folders.system.path]
+                    + ["--system", folders.system.path, "--console", game.consoleKey]
+                    // The file a folder is opened by does not name the game.
+                    + (entry == game.mediaURL ? [] : ["--title", game.title])
                     + (system.hasShortSaves ? ["--short-saves"] : [])
                     + (gun?.arguments ?? [])
                     + LibretroLightGun.portArguments(
-                        devices: system.devices.merging(gun?.devices ?? [:]) { _, gun in gun },
+                        devices: devices.merging(gun?.devices ?? [:]) { _, gun in gun },
                         options: system.options.merging(gun?.options ?? [:]) { _, gun in gun }
                     )
+                    + (gun.map {
+                        $0.buttonArguments(gunLayouts?.gunLayouts(of: $0.key, for: game) ?? GunLayout.standards($0.key))
+                    } ?? [])
             },
             resuming: resuming,
-            processLauncher: processLauncher
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment
         )
+    }
+
+    /// Cabinet mode asks for guns in every game; only a gun game may lose
+    /// its second pad to one.
+    private static func gun(for game: GameDefinition, lightGuns: Bool) -> LibretroLightGun? {
+        guard lightGuns, game.isLightGun else { return nil }
+        return LibretroLightGun.gun(consoleKey: game.consoleKey, title: game.title)
+    }
+
+    /// The player opens files, but some games are folders.
+    private static func entryFile(of game: GameDefinition, system: LibretroSystem, fs: FileSystem) -> URL {
+        system.entryFiles.lazy.map(game.mediaURL.appendingPathComponent).first { fs.fileExists(atPath: $0.path) } ?? game.mediaURL
+    }
+
+    /// What each player chose to hold, by port.
+    private static func devices(
+        system: LibretroSystem, game: GameDefinition, controllers: ControllerChoosing?
+    ) -> [Int: Int] {
+        guard !system.controllers.isEmpty else { return [:] }
+        return (1...LibretroSystem.choosingPlayers).reduce(into: [:]) { devices, player in
+            let key = controllers?.controllerKey(of: player, in: game) ?? game.consoleKey
+            devices[player - 1] = system.controllers[key]
+        }
     }
 
     /// Asking also starts (or restarts) the download of a missing core.
@@ -178,7 +259,7 @@ final class LibretroLauncher: LaunchReadinessChecking {
         }
         guard firmware.isReady(system) else {
             return "\(system.console.title) games need the console's BIOS file. "
-                + "Put yours in a folder named \"bios\" beside the games, then rescan the library."
+                + "To add yours, open Preferences > Platforms, select \(system.console.title) and follow the steps in its Emulator tab."
         }
         guard cores.installedCore(system.core) == nil else { return nil }
         let failure = cores.failure(of: system.core)
@@ -192,6 +273,11 @@ final class LibretroLauncher: LaunchReadinessChecking {
     @discardableResult
     func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
         guard launchProblem(for: game) == nil else { return false }
+        do {
+            try preparations[game.consoleKey]?.prepare(gun: Self.gun(for: game, lightGuns: lightGuns))
+        } catch {
+            NSLog("Mamer player: cannot write the core's settings: %@", error.localizedDescription)
+        }
         return launcher.launch(game, lightGuns: lightGuns)
     }
 
@@ -203,19 +289,42 @@ extension EmulatorBackend {
         id: BackendID.libretro,
         displayName: LibretroProvider.builtInName,
         makeProvider: { config, deps in
-            LibretroProvider(
+            let folders = LibretroPlayerFolders(paths: deps.paths)
+            let host = deps.host
+            let mediaScanner = deps.mediaScanner(for: BackendID.libretro)
+            return LibretroProvider(
                 config: config,
-                folders: LibretroPlayerFolders(paths: deps.paths),
-                cores: LibretroCoreStoreImpl(
-                    directory: LibretroPlayerFolders(paths: deps.paths).cores,
-                    systemDirectory: LibretroPlayerFolders(paths: deps.paths).system
+                folders: folders,
+                cores: deps.libretroCores ?? LibretroCoreStoreImpl(
+                    folders: folders, files: host.files, downloader: host.network, extractor: host.zips
                 ),
-                mediaScanner: deps.mediaScanner(for: BackendID.libretro),
+                firmware: LibretroFirmwareStoreImpl(directory: folders.system, files: host.files),
+                fs: host.files,
+                mediaScanner: mediaScanner,
                 pickedConsoles: deps.pickedConsoles,
-                resuming: deps.resuming
+                identifier: LibretroGameIdentifierImpl(
+                    zipReader: host.gameFiles.zips, discReader: host.gameFiles.nintendoDiscs, files: host.files
+                ),
+                scanners: [
+                    RPCS3Provider.console.key: PS3GameScannerImpl(
+                        label: LibretroProvider.builtInName, mediaScanner: mediaScanner,
+                        discFiles: host.gameFiles.discs, fs: host.files
+                    ),
+                ],
+                gunLayouts: deps.padLayouts,
+                controllers: deps.padLayouts,
+                gameFacts: deps.gameFacts,
+                preparations: [
+                    RPCS3Provider.console.key: PS3MoveSettingsImpl(
+                        directory: folders.system.appendingPathComponent("rpcs3"), fileSystem: host.files
+                    ),
+                ],
+                resuming: deps.resuming,
+                processLauncher: deps.host.makeProcessLauncher(),
+                inheritedEnvironment: deps.host.environment
             )
         }, consoles: LibretroSystem.standard.map(\.console),
-        bundledExecutable: { EmulatorDetector.builtInPlayer.path },
+        bundledExecutable: "Contents/Helpers/MamerPlayer.app/Contents/MacOS/MamerPlayer",
         imports: MediaImportRule(extensions: LibretroProvider.gameExtensions),
         optionalConsoles: LibretroSystem.optional.map {
             EmulatorBackend.OptionalConsole(console: $0.console, importExtensions: $0.extensions)
@@ -225,6 +334,11 @@ extension EmulatorBackend {
             hint: "The player tells the platform from the file type, and for disc images from the name of the folder they are in."
         ),
         // Disc images look alike; the platform's folder settles it.
-        folderGroups: FolderGroups(group: { $0 }, consoleKey: { ConsoleCatalog.isKnown($0) ? $0 : nil })
+        folderGroups: FolderGroups(group: { $0 }, consoleKey: { ConsoleCatalog.isKnown($0) ? $0 : nil }),
+        gameFacts: { _, host in
+            ["neogeo": NeoGeoGameFactsImpl(
+                table: host.bundle.url(forResource: "neogeo-sets", withExtension: "tsv"), files: host.files
+            )]
+        }
     )
 }

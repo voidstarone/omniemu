@@ -9,13 +9,13 @@ final class RPCS3ScanTests: XCTestCase {
     private var root: URL!
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory
+        root = RealDisk.files.temporaryDirectory
             .appendingPathComponent("RPCS3ScanTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try RealDisk.files.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)
+        try? RealDisk.files.removeItem(at: root)
     }
 
     private var media: URL { root.appendingPathComponent("ps3", isDirectory: true) }
@@ -24,8 +24,8 @@ final class RPCS3ScanTests: XCTestCase {
     @discardableResult
     private func write(_ relative: String, in base: URL? = nil, _ data: Data = Data()) throws -> URL {
         let url = (base ?? media).appendingPathComponent(relative)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url)
+        try RealDisk.files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try RealDisk.files.writeData(data, to: url, options: [])
         return url
     }
 
@@ -36,6 +36,7 @@ final class RPCS3ScanTests: XCTestCase {
     }
 
     private func loadGames() async -> [GameDefinition] {
+        let dataDirectory = RPCS3DataDirectory(root: rpcs3, logFile: root.appendingPathComponent("RPCS3.log"))
         let provider = RPCS3Provider(
             config: EmulatorConfig(
                 id: BackendID.rpcs3,
@@ -43,7 +44,18 @@ final class RPCS3ScanTests: XCTestCase {
                 executable: "/nonexistent/rpcs3",
                 mediaDirectories: [MediaDirectoryConfig(path: media.path)]
             ),
-            dataDirectory: RPCS3DataDirectory(root: rpcs3, logFile: root.appendingPathComponent("RPCS3.log"))
+            scanner: PS3GameScannerImpl(
+                label: "RPCS3", mediaScanner: MediaScannerImpl(fs: RealDisk.files),
+                discFiles: ISO9660FileReaderImpl(), fs: RealDisk.files
+            ),
+            dataDirectory: dataDirectory,
+            gunConfigWriter: RPCS3GunConfigWriter(dataDirectory: dataDirectory, fileSystem: RealDisk.files),
+            padProfiles: RPCS3PadProfiles(dataDirectory: dataDirectory, fileSystem: RealDisk.files),
+            wheelWriter: RPCS3WheelConfigWriter(dataDirectory: dataDirectory, fileSystem: RealDisk.files),
+            packageInstaller: NoPackageInstaller(),
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
         return await withCheckedContinuation { continuation in
             provider.loadGames { continuation.resume(returning: $0) }
@@ -85,7 +97,7 @@ final class RPCS3ScanTests: XCTestCase {
         try gameFolder("BCUS98132", in: installed, sfo: ParamSFOBuilder.game(title: "Heavenly Sword", titleID: "BCUS98132", category: "GD"), disc: false)
         try write("BCES00001/PARAM.SFO", in: installed, ParamSFOBuilder.game(title: "Resistance DLC", titleID: "BCES00001", category: "GD"))
         try write("BCES00001/USRDIR/download1.edat", in: installed)
-        try FileManager.default.createDirectory(at: installed.appendingPathComponent("＄locks/BCUS98132_v"), withIntermediateDirectories: true)
+        try RealDisk.files.createDirectory(at: installed.appendingPathComponent("＄locks/BCUS98132_v"), withIntermediateDirectories: true)
 
         let games = await loadGames()
         let byFile = Dictionary(games.map { ($0.mediaURL.lastPathComponent, $0) }, uniquingKeysWith: { first, _ in first })
@@ -127,10 +139,10 @@ final class RPCS3ScanTests: XCTestCase {
     }
 
     func testInstalledGameFilterKeepsOnlyHardDiskGames() {
-        XCTAssertTrue(RPCS3Provider.isInstalledGame(ParamSFOData(category: "HG")))
-        XCTAssertFalse(RPCS3Provider.isInstalledGame(ParamSFOData(category: "GD")))
-        XCTAssertFalse(RPCS3Provider.isInstalledGame(ParamSFOData(category: "DG")))
-        XCTAssertFalse(RPCS3Provider.isInstalledGame(ParamSFOData()))
+        XCTAssertTrue(PS3GameScannerImpl.isInstalledGame(ParamSFOData(category: "HG")))
+        XCTAssertFalse(PS3GameScannerImpl.isInstalledGame(ParamSFOData(category: "GD")))
+        XCTAssertFalse(PS3GameScannerImpl.isInstalledGame(ParamSFOData(category: "DG")))
+        XCTAssertFalse(PS3GameScannerImpl.isInstalledGame(ParamSFOData()))
     }
 
     func testScannerDepthIsBoundedAndSkipsHiddenEntries() throws {
@@ -138,7 +150,7 @@ final class RPCS3ScanTests: XCTestCase {
         try write("one/two/B.iso")
         try write("one/._C.iso")
         try write(".hidden/D.iso")
-        let scanner = MediaScannerImpl(fs: DefaultFileSystem())
+        let scanner = MediaScannerImpl(fs: RealDisk.files)
         let directories = [MediaDirectoryConfig(path: media.path)]
 
         func names(_ depth: Int) -> [String] {

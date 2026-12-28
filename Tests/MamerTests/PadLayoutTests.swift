@@ -262,7 +262,9 @@ final class PadLayoutTests: XCTestCase {
         fs.addFile("/helper")
         fs.addFile("/P.app/Contents/Frameworks/libSDL3.0.dylib")
         let runner = Runner()
-        let finder = PadFinderImpl(runner: runner, fs: fs, helper: URL(fileURLWithPath: "/helper"))
+        let finder = PadFinderImpl(
+            runner: runner, fs: fs, helper: URL(fileURLWithPath: "/helper"), systemPads: NoPads(), environment: .empty
+        )
         XCTAssertEqual(finder.pads(seenBy: .pcsx2, executable: "/P.app/Contents/MacOS/P"), [TestPads.dualSense])
         XCTAssertEqual(runner.requests.count, 2)
         // The guns' mappings must be there, or gun numbers would differ.
@@ -447,22 +449,18 @@ final class PadConfigWriterTests: XCTestCase {
             TestPads.player(1, TestPads.dualSense, console: "arcade", changes: ["button_1": [.rightTrigger]]),
             TestPads.player(2, TestPads.dualShock4, console: "arcade"),
         ]
-        // The guns' sticks hold 2 and 3, so player 2's pad moves on.
-        let sticks = MAMEDeviceAssignment(player1Index: 2, player2Index: 3)
-        var system = MAMEMappingConfig()
-        system.gunSticks = sticks
-        let text = MAMECtrlrConfig.contents(system: system, games: [:], pads: MAMEPadPorts(players: players, gunSticks: sticks))
+        let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: [:], pads: MAMEPadPorts(players: players))
         XCTAssertTrue(text.contains("<mapdevice device=\"\(TestPads.dualSense.guid)\" controller=\"JOYCODE_1\" />"))
-        XCTAssertTrue(text.contains("<mapdevice device=\"\(TestPads.dualShock4.guid)\" controller=\"JOYCODE_4\" />"))
-        XCTAssertTrue(text.contains("<mapdevice device=\"\(GunSDLIdentity.stickGuid(slot: 1))\" controller=\"JOYCODE_2\" />"))
+        XCTAssertTrue(text.contains("<mapdevice device=\"\(TestPads.dualShock4.guid)\" controller=\"JOYCODE_2\" />"))
+        XCTAssertTrue(text.contains("<mapdevice device=\"\(GunSDLIdentity.stickGuid(slot: 1))\" controller=\"JOYCODE_13\" />"))
         XCTAssertEqual(rows("P1_BUTTON1", in: text), ["JOYCODE_1_SLIDER2_NEG_SWITCH OR GUNCODE_1_BUTTON1 OR KEYCODE_LCONTROL"])
-        XCTAssertEqual(rows("P2_JOYSTICK_UP", in: text), ["JOYCODE_4_YAXIS_UP_SWITCH OR JOYCODE_4_HAT1UP OR KEYCODE_I"])
-        XCTAssertEqual(rows("COIN2", in: text), ["JOYCODE_4_SELECT OR KEYCODE_6"])
+        XCTAssertEqual(rows("P2_JOYSTICK_UP", in: text), ["JOYCODE_2_YAXIS_UP_SWITCH OR JOYCODE_2_HAT1UP OR KEYCODE_I"])
+        XCTAssertEqual(rows("COIN2", in: text), ["JOYCODE_2_SELECT OR KEYCODE_6 OR JOYCODE_14_SELECT"])
         XCTAssertNotNil(try? XMLDocument(xmlString: text))
     }
 
     func testMAMEPortOverridesBeatPadLayouts() {
-        let pads = MAMEPadPorts(players: [TestPads.player(1, TestPads.dualSense, console: "arcade")], gunSticks: nil)
+        let pads = MAMEPadPorts(players: [TestPads.player(1, TestPads.dualSense, console: "arcade")])
         let text = MAMECtrlrConfig.contents(
             system: MAMEMappingConfig(), games: [:], globalPorts: MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_Z"]), pads: pads
         )
@@ -475,6 +473,14 @@ final class PadConfigWriterTests: XCTestCase {
 final class PadLayoutSheetTests: XCTestCase {
     private final class FakePadMonitor: PadPressMonitor {
         var onChange: ((PadState) -> Void)?
+        func start() {}
+        func stop() {}
+    }
+
+    private final class FakeGunMonitor: GunPressMonitor {
+        var connectedSlots: Set<Int> = [1]
+        var onConnectionChange: (() -> Void)?
+        var onChange: (([Int: Set<PadControl>]) -> Void)?
         func start() {}
         func stop() {}
     }
@@ -493,7 +499,7 @@ final class PadLayoutSheetTests: XCTestCase {
         defaults.removePersistentDomain(forName: name)
         let pane = ControlsPaneController(
             subjects: scopes.map { .init(scope: $0, title: "T", playerCount: 2, listPads: { [] }) },
-            store: store, monitor: monitor ?? FakePadMonitor(), defaults: defaults
+            store: store, services: .fake(monitor: monitor ?? FakePadMonitor(), defaults: defaults)
         )
         _ = pane.view
         return pane
@@ -524,6 +530,69 @@ final class PadLayoutSheetTests: XCTestCase {
 
         pane.toggle(try XCTUnwrap(pane.selectedInput))
         XCTAssertNil(pane.selectedInput, "choosing it again lets go")
+    }
+
+    /// A gun is set by its own buttons, whatever pads are around, and each
+    /// gun is always the same player's.
+    func testGunsAreSetByTheirOwnButtons() throws {
+        let store = makeStore(), monitor = FakePadMonitor(), guns = FakeGunMonitor()
+        let name = "PadLayoutTests.guns"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        let game = PadLayoutScope.game(id: "duckstation:tc", consoleKey: "psx")
+        let gunCon = ConsoleGunCatalog.gunConKey, justifier = ConsoleGunCatalog.playStationJustifierKey
+        let pane = ControlsPaneController(
+            subjects: [.init(scope: game, title: "T", playerCount: 2, listPads: { [] }, guns: [gunCon, justifier])],
+            store: store, services: .fake(monitor: monitor, guns: guns, defaults: defaults)
+        )
+        _ = pane.view
+        func shoot(_ slot: Int, _ control: PadControl) {
+            guns.onChange?([slot: [control]])
+            guns.onChange?([:])
+        }
+        XCTAssertEqual(pane.editor?.controls(for: try input("button_b", of: XCTUnwrap(pane.editor))), [.control(.north)])
+
+        pane.toggle(try input("button_a", of: XCTUnwrap(pane.editor)))
+        monitor.onChange?(PadState(pressed: [.dualSense: [.south]]))
+        monitor.onChange?(PadState())
+        XCTAssertEqual(pane.selectedInput?.id, "button_a", "a pad cannot work the gun")
+        shoot(2, .leftShoulder)
+        XCTAssertEqual(pane.player, 2)
+        XCTAssertEqual(store.gunLayouts(of: gunCon, for: nil)[2]?.buttons(for: "button_a"), [.faceEast], "only this game")
+        let changed = store.bindings(for: game.playedWith(gunCon), player: 2, kind: .gun(slot: 2))["button_a"]
+        XCTAssertEqual(changed, [.control(.leftShoulder)])
+        XCTAssertTrue(store.hasChanges(for: game))
+
+        pane.chooseController(justifier)
+        XCTAssertNoThrow(try input("button_back", of: XCTUnwrap(pane.editor)))
+        XCTAssertEqual(store.controllerKey(for: game, player: 2), "psx", "the pad controller is as it was")
+        pane.chooseController(gunCon)
+        pane.restore()
+        XCTAssertFalse(store.hasChanges(for: game))
+    }
+
+    func testGunCatalogHoldsTogether() {
+        let guns = ConsoleGunCatalog.guns
+        XCTAssertEqual(Set(guns.map(\.key)).count, guns.count)
+        for emulator in GunEmulator.all {
+            for key in emulator.consoleKeys { XCTAssertFalse(ConsoleGunCatalog.keys(forConsoleKey: key).isEmpty, key) }
+        }
+        for gun in guns {
+            // Every button a gun starts with is one the players' guns have.
+            for control in gun.defaults.values.joined() {
+                XCTAssertNotNil(control.padControl.flatMap(GunPadButton.init), gun.key)
+            }
+            XCTAssertNil(ConsoleCatalog.all.first { $0.key == gun.key })
+        }
+        XCTAssertEqual(
+            GunEmulator.gunKeys(for: .fixture(title: "Die Hard Trilogy", emulatorID: "duckstation", consoleKey: "psx", isLightGun: true)),
+            [ConsoleGunCatalog.playStationJustifierKey, ConsoleGunCatalog.gunConKey]
+        )
+        XCTAssertEqual(
+            GunEmulator.gunKeys(for: .fixture(title: "Duck Hunt", emulatorID: "libretro", consoleKey: "nes", isLightGun: true)),
+            [ConsoleGunCatalog.zapperKey]
+        )
+        XCTAssertEqual(GunEmulator.gunKeys(for: .fixture(title: "Tetris", emulatorID: "libretro", consoleKey: "nes")), [])
     }
 
     func testPressingAnotherPlayersPadSwitchesToThem() throws {
@@ -563,7 +632,7 @@ final class PadLayoutSheetTests: XCTestCase {
 
     func testStageFindsInputsWhereTheyAreDrawn() throws {
         let descriptor = try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: "ps2"))
-        let model = ControllerModelView(descriptor: descriptor)
+        let model = ControllerModelView(descriptor: descriptor, bundle: .mamer)
         model.translatesAutoresizingMaskIntoConstraints = true
         model.frame = NSRect(x: 0, y: 0, width: 500, height: 450)
         let ids = ConsoleInputCatalog.inputs(forConsoleKey: "ps2").map(\.id)
@@ -586,7 +655,9 @@ final class PadLayoutSheetTests: XCTestCase {
             let ids = ConsoleInputCatalog.inputs(forConsoleKey: key).map(\.id)
             XCTAssertEqual(pane.editor?.inputs.map(\.id), ids)
 
-            let model = ControllerModelView(descriptor: try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: key)))
+            let model = ControllerModelView(
+                descriptor: try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: key)), bundle: .mamer
+            )
             model.translatesAutoresizingMaskIntoConstraints = true
             model.frame = NSRect(x: 0, y: 0, width: 600, height: 450)
             for id in ["dpad_up", "dpad_left", "button_a", "button_1", "button_home", "button_plus"] where ids.contains(id) {

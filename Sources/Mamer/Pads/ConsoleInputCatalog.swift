@@ -32,6 +32,7 @@ enum ConsoleInputCatalog {
         case .gamepad: return gamepad
         case .joystick(let model): return JoystickProfile.profile(for: model).bindings(translating: gamepad)
         case .mouse: return MouseInput.bindings(for: gamepad.keys)
+        case .gun: return ConsoleGunCatalog.gun(forKey: key)?.defaults ?? [:]
         }
     }
 
@@ -153,6 +154,7 @@ enum ConsoleInputCatalog {
             "button_a": [.east], "button_b": [.south], "button_option1": [.leftShoulder],
             "button_option2": [.rightShoulder], "button_pause": [.start],
         ],
+        "neogeo": arcadeButtons.merging(joystick) { $1 },
         "ngp": neoGeoPocket, "ngpc": neoGeoPocket,
     ]
 

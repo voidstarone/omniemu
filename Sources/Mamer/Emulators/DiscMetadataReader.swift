@@ -86,7 +86,7 @@ struct DiscMetadataReader: DiscMetadataReading {
 
     private let files: DiscFileReading
 
-    init(files: DiscFileReading = ISO9660FileReaderImpl()) {
+    init(files: DiscFileReading) {
         self.files = files
     }
 

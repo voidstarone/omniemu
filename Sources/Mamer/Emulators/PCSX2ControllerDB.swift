@@ -24,9 +24,9 @@ final class PCSX2ControllerDBWriter: EmulatorGunConfigurator {
     private let reader: EmulatorConfigFileReader
 
     init(
-        databaseURL: URL = PCSX2ControllerDBWriter.defaultDatabaseURL(),
+        databaseURL: URL,
         bundledDatabaseURL: URL,
-        fileSystem: FileSystem = DefaultFileSystem()
+        fileSystem: FileSystem
     ) {
         self.databaseURL = databaseURL
         self.bundledDatabaseURL = bundledDatabaseURL
@@ -37,7 +37,7 @@ final class PCSX2ControllerDBWriter: EmulatorGunConfigurator {
     /// `~/Library/Application Support/PCSX2/game_controller_db.txt`, the
     /// user-folder DB PCSX2 prefers over its bundled one.
     nonisolated static func defaultDatabaseURL(
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL
     ) -> URL {
         home
             .appendingPathComponent("Library/Application Support/PCSX2/game_controller_db.txt")

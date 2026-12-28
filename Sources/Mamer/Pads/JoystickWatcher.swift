@@ -15,20 +15,23 @@ protocol JoystickWatcher: Sendable {
 struct JoystickWatcherImpl: JoystickWatcher {
     private let fs: FileSystem
     private let helper: URL?
+    private let environment: PadListerEnvironment
 
     init(
-        fs: FileSystem = DefaultFileSystem(),
-        helper: URL? = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("pad-lister")
+        fs: FileSystem,
+        helper: URL?,
+        environment: PadListerEnvironment
     ) {
         self.fs = fs
         self.helper = helper
+        self.environment = environment
     }
 
     func readings(seenBy emulator: PadEmulator, executable: String) -> AsyncStream<[JoystickReading]> {
         guard let helper, fs.isExecutableFile(atPath: helper.path),
               let library = PadFinderImpl.libraryCandidates(executable: executable).first(where: { fs.fileExists(atPath: $0) })
         else { return AsyncStream { $0.finish() } }
-        let launches = PadFinderImpl.launches(of: helper, on: library, for: emulator, options: ["--watch"])
+        let launches = PadFinderImpl.launches(of: helper, on: library, for: emulator, in: environment, options: ["--watch"])
         return AsyncStream(bufferingPolicy: .bufferingNewest(64)) { continuation in
             let task = Task.detached {
                 for arguments in launches where !Task.isCancelled {

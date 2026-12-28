@@ -46,8 +46,18 @@ final class GunCalibrationWindowController: NSWindowController {
     private var escapeMonitor: Any?
     private var triggerToken: UUID?
     private var overlay: CalibrationOverlayView!
+    private let app: AppActivating
+    private let cursorVisibility: any CursorVisibility
 
-    init(cursors: MultiCursorController, screenIndex: Int, onFinish: @escaping ([Int: GunCalibrationConfig]) -> Void) {
+    init(
+        cursors: MultiCursorController,
+        screenIndex: Int,
+        app: AppActivating,
+        cursorVisibility: any CursorVisibility,
+        onFinish: @escaping ([Int: GunCalibrationConfig]) -> Void
+    ) {
+        self.app = app
+        self.cursorVisibility = cursorVisibility
         self.cursors = cursors
         self.screenIndex = screenIndex
         self.onFinish = onFinish
@@ -74,8 +84,8 @@ final class GunCalibrationWindowController: NSWindowController {
         overlay.autoresizingMask = [.width, .height]
         window.contentView = overlay
         window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        NSCursor.hide()
+        app.activate()
+        cursorVisibility.setHidden(true)
         // Presses from before the overlay opened (the click that launched
         // it) must not be consumed as calibration samples.
         cursors.clearArmedTriggers()
@@ -223,7 +233,7 @@ final class GunCalibrationWindowController: NSWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
             guard let self else { return }
             self.tearDown()
-            NSCursor.unhide()
+            self.cursorVisibility.setHidden(false)
             self.onFinish(result)
         }
     }
@@ -285,7 +295,7 @@ final class GunCalibrationWindowController: NSWindowController {
         // is about to be handed to onFinish.
         guard progress.canCancel else { return }
         tearDown()
-        NSCursor.unhide()
+        cursorVisibility.setHidden(false)
         onCancel?()
     }
 

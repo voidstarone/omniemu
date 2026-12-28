@@ -3,7 +3,7 @@ import AppKit
 /// The window controller's concern the Cabinet tab delegates upward.
 @MainActor
 protocol CabinetTabViewDelegate: AnyObject {
-    func cabinetTabMarkDirty()
+    func cabinetTabChanged()
 }
 
 /// Cabinet tab: which docked controllers the cabinet's control-selector
@@ -35,7 +35,7 @@ final class CabinetTabView: NSView {
             checkboxes.append((choice, button))
             PrefsLayout.addFullWidth(button, to: stack)
         }
-        let note = NSTextField(wrappingLabelWithString: "Docked controllers shown on the cabinet's Control Selector panel (P swaps panels). Shooting one filters the library to games for that controller. Changes apply to an open cabinet as soon as they are saved.")
+        let note = NSTextField(wrappingLabelWithString: "Docked controllers shown on the cabinet's Control Selector panel (P swaps panels). Shooting one filters the library to games for that controller. Changes apply to an open cabinet too.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
@@ -71,6 +71,6 @@ final class CabinetTabView: NSView {
     }
 
     @objc private func choiceToggled(_ sender: NSButton) {
-        delegate?.cabinetTabMarkDirty()
+        delegate?.cabinetTabChanged()
     }
 }

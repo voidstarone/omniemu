@@ -57,9 +57,9 @@ final class PS3PackageReaderTests: XCTestCase {
     }
 
     func testReadsTheHeaderFromAFile() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("pkg-\(UUID().uuidString).pkg")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try PS3PackageBytes.header(contentID: "EP9000-BCES00001_00-RFOMMAPPACK00002", contentType: 4).write(to: url)
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("pkg-\(UUID().uuidString).pkg")
+        defer { try? RealDisk.files.removeItem(at: url) }
+        try RealDisk.files.writeData(PS3PackageBytes.header(contentID: "EP9000-BCES00001_00-RFOMMAPPACK00002", contentType: 4), to: url, options: [])
 
         XCTAssertEqual(PS3PackageReader.read(contentsOf: url)?.contentID, "EP9000-BCES00001_00-RFOMMAPPACK00002")
         XCTAssertNil(PS3PackageReader.read(contentsOf: url.appendingPathExtension("missing")))
@@ -111,19 +111,19 @@ final class RPCS3PackageInstallerTests: XCTestCase {
     private let contentID = "EP9000-BCES00001_00-RFOMMAPPACK00001"
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory
+        root = RealDisk.files.temporaryDirectory
             .appendingPathComponent("RPCS3PackageInstallerTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try RealDisk.files.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)
+        try? RealDisk.files.removeItem(at: root)
     }
 
     private func write(_ relative: String, _ data: Data = Data([1, 2, 3])) throws -> URL {
         let url = root.appendingPathComponent(relative)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url)
+        try RealDisk.files.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try RealDisk.files.writeData(data, to: url, options: [])
         return url
     }
 
@@ -136,10 +136,12 @@ final class RPCS3PackageInstallerTests: XCTestCase {
         let installer = RPCS3PackageInstallerImpl(
             executable: "/Applications/rpcs3.app/Contents/MacOS/rpcs3",
             dataDirectory: dataDirectory,
+            fs: RealDisk.files,
             launcher: launcher,
             log: FakeLog(text: log),
             timeout: timeout,
-            pollInterval: 0.01
+            pollInterval: 0.01,
+            readPackage: { PS3PackageReader.read(contentsOf: $0) }
         )
         return (installer, launcher)
     }
@@ -160,7 +162,7 @@ final class RPCS3PackageInstallerTests: XCTestCase {
         _ = try write("DLC/exdata/EP9000-BCES00001_00-RFOMMAPPACK00002.rap")
         _ = try write("elsewhere/\(contentID).rap")
 
-        let found = RAPLicenceLocator.licences(for: contentID, besidePackage: package, fs: DefaultFileSystem())
+        let found = RAPLicenceLocator.licences(for: contentID, besidePackage: package, fs: RealDisk.files)
 
         XCTAssertEqual(Set(found.map(\.standardizedFileURL)), [inExdata.standardizedFileURL, beside.standardizedFileURL])
     }
@@ -180,7 +182,7 @@ final class RPCS3PackageInstallerTests: XCTestCase {
         XCTAssertEqual(outcome.package.kind, .additionalContent)
         XCTAssertEqual(outcome.copiedLicences, ["\(contentID).rap"])
         let copied = dataDirectory.licenceDirectory().appendingPathComponent("\(contentID).rap")
-        XCTAssertEqual(try Data(contentsOf: copied), rap)
+        XCTAssertEqual(try RealDisk.files.readData(from: copied), rap)
         XCTAssertEqual(
             PackageInstallSummary.text(for: outcome, gameTitle: "Resistance: Fall of Man"),
             "Add-on content (DLC) for Resistance: Fall of Man installed (\(contentID)). Its licence was copied too."

@@ -1,46 +1,45 @@
 import AppKit
 
 /// Programmatic AppKit preferences window. Coordinates the three tab views,
-/// owns the draft/apply/revert lifecycle, and stays out of per-tab UI: each
+/// applies every edit as it is made, and stays out of per-tab UI: each
 /// tab owns its controls and reports edits upward, so this controller only
 /// changes when window policy changes.
 @MainActor
-final class PreferencesWindowController: NSWindowController, PlatformsTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, ControllersTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate {
+final class PreferencesWindowController: NSWindowController, PlatformsTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate {
     private let onApply: @MainActor (AppConfig) -> Void
     private let onSyncMedia: @MainActor () -> Void
+    private let fs: FileSystem
 
-    private var savedConfig: AppConfig
-    private var isDirty = false
+    /// The config in force, which edits start from.
+    var currentConfig: AppConfig
 
-    private let platformsTab = PlatformsTabView()
+    private let platformsTab: PlatformsTabView
     private let directoriesTab = DirectoriesTabView()
-    private let controllersTab = ControllersTabView()
     private let featuresTab = FeaturesTabView()
     private let cabinetTab: CabinetTabView
     private let metadataSourcesTab: MetadataSourcesTabView
 
     /// Spawns the calibration helper on demand; the helper exits with
     /// Mamer via the notification on terminate.
-    private let gunCalibration = GunCalibrationClient()
+    private let gunCalibration: GunCalibrationClient
+    private let app: AppActivating
 
-    /// Runs the MAME input probe in the background and completes on the
-    /// main actor. Wired by the app delegate, which owns the MAME
-    /// executable and the library used to pick a probe game.
-    var onDetectDevices: ((@escaping @Sendable (Result<[MAMEInputListParser.Device], Error>) -> Void) -> Void)?
-    /// Scans the USB HID bus for gun identity. Wired by the app delegate,
-    /// which owns the persisted player classifications and the
-    /// virtual-HID mode flag.
-    var onScanGuns: ((@escaping ([DetectedGun]) -> Void) -> Void)?
-    /// The per-game MAME control overrides the Controllers tab lists
-    /// beside the global controls; wired by the app delegate once the
-    /// library services exist.
-    var perGameMAMEOverrides: (() -> [String: MAMEGameMapping])? {
-        didSet { controllersTab.perGameOverrides = perGameMAMEOverrides }
-    }
     /// Fills the Controls tab; wired by the app delegate once the library
     /// services exist.
     var padLayouts: PadLayoutPresenter? {
         didSet { showControlsPane() }
+    }
+    /// Scans one platform from the Platforms tab; wired like `padLayouts`.
+    var platformScanner: PlatformScanning? {
+        didSet { platformsTab.scanner = platformScanner }
+    }
+    /// Downloads the built-in player's cores; wired like `padLayouts`.
+    var platformCores: PlatformCoreInstalling? {
+        didSet { platformsTab.cores = platformCores }
+    }
+    /// Takes in the BIOS files they need; wired like `padLayouts`.
+    var platformBIOS: PlatformBIOSInstalling? {
+        didSet { platformsTab.bios = platformBIOS }
     }
     private var controlsPane: ControlsPaneController?
     private let controlsItem = NSTabViewItem(identifier: "controls")
@@ -56,21 +55,32 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         didSet { gunCalibration.onSaved = { [weak self] in self?.onGunsCalibrated?() } }
     }
 
-    private let saveStatusLabel = NSTextField(labelWithString: "")
+    private let statusLabel = NSTextField(labelWithString: "")
 
     init(
         config: AppConfig,
         controlChoices: ControlChoiceCatalog,
+        metadataSources: [AgentDescriptor],
         metadataAccounts: MetadataAccounts,
+        gunCalibration: GunCalibrationClient,
+        application: URL,
+        fs: FileSystem,
+        links: LinkOpening,
+        app: AppActivating,
         onApply: @escaping @MainActor (AppConfig) -> Void,
         onSyncMedia: @escaping @MainActor () -> Void
     ) {
-        self.savedConfig = config
+        self.currentConfig = config
+        self.platformsTab = PlatformsTabView(application: application)
         self.cabinetTab = CabinetTabView(catalog: controlChoices)
         self.metadataSourcesTab = MetadataSourcesTabView(
-            descriptors: MetadataAgentCatalog.standard().descriptors,
-            accounts: metadataAccounts
+            descriptors: metadataSources,
+            accounts: metadataAccounts,
+            links: links
         )
+        self.gunCalibration = gunCalibration
+        self.app = app
+        self.fs = fs
         self.onApply = onApply
         self.onSyncMedia = onSyncMedia
 
@@ -86,7 +96,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         super.init(window: window)
         window.delegate = self
         buildContent()
-        loadFromSavedConfig()
+        loadTabs()
         fitToScreen()
         window.center()
     }
@@ -95,18 +105,21 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         fatalError("init(coder:) not supported")
     }
 
-    /// Shows the singleton window. When it was closed, the draft is reloaded
-    /// from the current app config so discarded edits do not reappear.
-    /// Unsaved edits hidden by a calibration round trip are kept.
+    /// Shows the singleton window. A closed one starts from the settings in
+    /// force, so a rejected value does not reappear.
     func show(config: AppConfig) {
-        savedConfig = config
-        if PreferencesModel.shouldReloadDraft(windowVisible: window?.isVisible == true, isDirty: isDirty) {
-            loadFromSavedConfig()
-        }
+        currentConfig = config
+        if window?.isVisible != true { loadTabs() }
         fitToScreen()
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        app.activate()
+    }
+
+    /// A setting was changed outside this window, e.g. in the Game menu.
+    func configChangedElsewhere(_ config: AppConfig) {
+        currentConfig = config
+        featuresTab.load(config: config)
     }
 
     // MARK: - Layout
@@ -116,7 +129,6 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
         platformsTab.delegate = self
         directoriesTab.delegate = self
-        controllersTab.delegate = self
         featuresTab.delegate = self
         cabinetTab.delegate = self
         metadataSourcesTab.delegate = self
@@ -130,12 +142,6 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         featuresTab.onCalibrateMAMEAim = { [weak self] in
             self?.window?.orderOut(nil)
             self?.onCalibrateMAMEAim?()
-        }
-        controllersTab.onDetectDevices = { [weak self] completion in
-            self?.detectDevices(completion: completion)
-        }
-        controllersTab.onScanGuns = { [weak self] completion in
-            self?.scanGuns(completion: completion)
         }
         let tabView = NSTabView()
         tabView.translatesAutoresizingMaskIntoConstraints = false
@@ -157,11 +163,6 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         controlsItem.label = "Controls"
         showControlsPane()
         tabView.addTabViewItem(controlsItem)
-
-        let controllersItem = NSTabViewItem(identifier: "controllers")
-        controllersItem.label = "Light Guns & MAME"
-        controllersItem.view = controllersTab
-        tabView.addTabViewItem(controllersItem)
 
         let featuresItem = NSTabViewItem(identifier: "features")
         featuresItem.label = "Features"
@@ -192,19 +193,19 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             footer.leadingAnchor.constraint(equalTo: container.leadingAnchor),
             footer.trailingAnchor.constraint(equalTo: container.trailingAnchor),
             footer.bottomAnchor.constraint(equalTo: container.bottomAnchor),
-            footer.heightAnchor.constraint(equalToConstant: 52),
+            footer.heightAnchor.constraint(equalToConstant: 32),
         ])
         window.contentView = container
     }
 
-    /// The pane saves its edits itself, apart from this window's draft.
+    /// The pane saves its edits itself.
     private func showControlsPane() {
         controlsPane = padLayouts?.makeControlsPane()
         controlsItem.view = controlsPane?.view ?? Self.noControlsView()
     }
 
     private static func noControlsView() -> NSView {
-        let label = NSTextField(wrappingLabelWithString: "Set up MAME, RetroArch, DuckStation, PCSX2, RPCS3 or Dolphin in Platforms to choose what gamepad buttons do.")
+        let label = NSTextField(wrappingLabelWithString: "Set up MAME, RetroArch, DuckStation, PCSX2, RPCS3, Dolphin or the built-in player in Platforms to choose what the buttons of gamepads and light guns do.")
         label.alignment = .center
         label.textColor = .secondaryLabelColor
         label.translatesAutoresizingMaskIntoConstraints = false
@@ -237,21 +238,10 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         separator.translatesAutoresizingMaskIntoConstraints = false
         footer.addSubview(separator)
 
-        saveStatusLabel.font = .systemFont(ofSize: 11)
-        saveStatusLabel.textColor = .secondaryLabelColor
-        saveStatusLabel.translatesAutoresizingMaskIntoConstraints = false
-        footer.addSubview(saveStatusLabel)
-
-        let revertButton = NSButton(title: "Revert", target: self, action: #selector(revertClicked(_:)))
-        revertButton.bezelStyle = .rounded
-        revertButton.translatesAutoresizingMaskIntoConstraints = false
-        footer.addSubview(revertButton)
-
-        let saveButton = NSButton(title: "Apply & Save", target: self, action: #selector(saveClicked(_:)))
-        saveButton.bezelStyle = .rounded
-        saveButton.keyEquivalent = "\r"
-        saveButton.translatesAutoresizingMaskIntoConstraints = false
-        footer.addSubview(saveButton)
+        statusLabel.font = .systemFont(ofSize: 11)
+        statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.translatesAutoresizingMaskIntoConstraints = false
+        footer.addSubview(statusLabel)
 
         NSLayoutConstraint.activate([
             separator.topAnchor.constraint(equalTo: footer.topAnchor),
@@ -259,113 +249,77 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             separator.trailingAnchor.constraint(equalTo: footer.trailingAnchor),
             separator.heightAnchor.constraint(equalToConstant: 1),
 
-            saveStatusLabel.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 16),
-            saveStatusLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            saveStatusLabel.trailingAnchor.constraint(lessThanOrEqualTo: saveButton.leadingAnchor, constant: -12),
-
-            saveButton.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -16),
-            saveButton.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-
-            revertButton.trailingAnchor.constraint(equalTo: saveButton.leadingAnchor, constant: -8),
-            revertButton.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            statusLabel.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 16),
+            statusLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
+            statusLabel.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -16),
         ])
         return footer
     }
 
     // MARK: - Loading
 
-    private func loadFromSavedConfig() {
-        platformsTab.load(config: savedConfig)
-        directoriesTab.load(paths: savedConfig.paths)
-        controllersTab.load(config: savedConfig)
-        featuresTab.load(config: savedConfig)
-        cabinetTab.load(config: savedConfig)
-        metadataSourcesTab.load(config: savedConfig)
-        setDirty(false)
+    private func loadTabs() {
+        platformsTab.load(config: currentConfig)
+        directoriesTab.load(paths: currentConfig.paths)
+        featuresTab.load(config: currentConfig)
+        cabinetTab.load(config: currentConfig)
+        metadataSourcesTab.load(config: currentConfig)
+        showStatus(problems: [])
     }
 
-    private func markDirty() {
-        setDirty(true)
-    }
+    // MARK: - Applying
 
-    private func setDirty(_ dirty: Bool) {
-        isDirty = dirty
-        window?.isDocumentEdited = dirty
-        saveStatusLabel.stringValue = dirty ? "Unsaved changes" : "No unsaved changes"
-    }
-
-    // MARK: - Saving
-
-    @objc private func saveClicked(_ sender: Any?) {
-        if saveDraft() {
-            saveStatusLabel.stringValue = "Saved"
+    /// Saves the edits and hands them to the running app. A value that is
+    /// not usable is reported and keeps its old setting.
+    private func applyEdits() {
+        let result = PreferencesConfigBuilder.build(
+            saved: currentConfig, draft: draft, directoryExists: fs.isDirectory(atPath:)
+        )
+        var problems = result.problems
+        if !AppConfigChanges.matches(result.config, currentConfig) {
+            do {
+                try result.config.save(fs: fs)
+            } catch {
+                problems.insert("Settings could not be saved: \(error.localizedDescription)", at: 0)
+            }
+            currentConfig = result.config
+            platformsTab.stored(config: result.config)
+            onApply(result.config)
         }
+        showStatus(problems: problems + executableIssues())
     }
 
-    @discardableResult
-    private func saveDraft() -> Bool {
-        _ = window?.makeFirstResponder(nil)
-
-        let issues = executableIssues()
-        if !issues.isEmpty && !confirmSavingIssues(issues) {
-            return false
-        }
-
-        do {
-            let config = try buildConfig()
-            try config.save()
-            savedConfig = config
-            platformsTab.load(config: config)
-            setDirty(false)
-            saveStatusLabel.stringValue = "Saved"
-            onApply(config)
-            return true
-        } catch {
-            presentAlert(
-                title: "Could not save preferences",
-                message: error.localizedDescription,
-                style: .critical
-            )
-            return false
-        }
-    }
-
-    private func buildConfig() throws -> AppConfig {
-        try PreferencesConfigBuilder.build(
-            saved: savedConfig,
-            draft: PreferencesConfigBuilder.Draft(
-                platforms: platformsTab.draft.platforms,
-                emulators: platformsTab.draft.emulators,
-                directories: directoriesTab.draft,
-                features: featuresTab.draft,
-                controllers: controllersTab.draft,
-                cabinet: cabinetTab.draft,
-                metadataSources: metadataSourcesTab.draft,
-                consoleEmulators: platformsTab.draft.picks
-            )
+    private var draft: PreferencesConfigBuilder.Draft {
+        PreferencesConfigBuilder.Draft(
+            platforms: platformsTab.draft.platforms,
+            emulators: platformsTab.draft.emulators,
+            directories: directoriesTab.draft,
+            features: featuresTab.draft,
+            cabinet: cabinetTab.draft,
+            metadataSources: metadataSourcesTab.draft,
+            consoleEmulators: platformsTab.draft.picks
         )
     }
 
     private func executableIssues() -> [String] {
         PreferencesModel.executableIssues(
             emulators: platformsTab.draft.emulators,
-            isExecutable: { FileManager.default.isExecutableFile(atPath: $0) }
+            isExecutable: fs.isExecutableFile(atPath:)
         )
     }
 
-    private func confirmSavingIssues(_ issues: [String]) -> Bool {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Some emulators have no usable executable"
-        alert.informativeText = issues.joined(separator: "\n") + "\n\nSave anyway? You can fix these paths later."
-        alert.addButton(withTitle: "Save Anyway")
-        alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+    private func showStatus(problems: [String]) {
+        statusLabel.stringValue = problems.first ?? "Changes apply right away."
+        statusLabel.textColor = problems.isEmpty ? .secondaryLabelColor : .systemRed
+        statusLabel.toolTip = problems.isEmpty ? nil : problems.joined(separator: "\n")
     }
 
-    @objc private func revertClicked(_ sender: Any?) {
-        loadFromSavedConfig()
-        saveStatusLabel.stringValue = "Reverted to saved settings"
+    /// Text counts once its field is left; closing the window or leaving it
+    /// for another one leaves the field too.
+    private func finishTextEditing() {
+        guard let window, let editor = window.firstResponder as? NSText, editor.isFieldEditor else { return }
+        (editor.delegate as? NSTableView)?.commitCellEdit()
+        window.makeFirstResponder(nil)
     }
 
     private func presentAlert(title: String, message: String, style: NSAlert.Style = .warning) {
@@ -379,40 +333,15 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
     // MARK: - Tab delegates
 
-    func platformsTabMarkDirty() { markDirty() }
-    func directoriesTabMarkDirty() { markDirty() }
-    func controllersTabMarkDirty() { markDirty() }
-    func featuresTabMarkDirty() { markDirty() }
-    func cabinetTabMarkDirty() { markDirty() }
-    func metadataSourcesTabMarkDirty() { markDirty() }
+    func platformsTabChanged() { applyEdits() }
+    func directoriesTabChanged() { applyEdits() }
+    func featuresTabChanged() { applyEdits() }
+    func cabinetTabChanged() { applyEdits() }
+    func metadataSourcesTabChanged() { applyEdits() }
     func directoriesTabSyncMedia() { onSyncMedia() }
 
     func featuresTabRejectedCalibration(message: String) {
         presentAlert(title: "Cannot start calibration", message: message, style: .warning)
-    }
-
-    /// Forwards the probe request and delivers the result on the main actor,
-    /// whatever queue the app delegate's closure completes on.
-    private func detectDevices(completion: @escaping @MainActor (Result<[MAMEInputListParser.Device], Error>) -> Void) {
-        guard let onDetectDevices else {
-            completion(.failure(NSError(domain: "Mamer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Device detection is not available."])))
-            return
-        }
-        onDetectDevices { result in
-            Task { @MainActor in completion(result) }
-        }
-    }
-
-    /// Forwards the gun scan and delivers the result on the main actor,
-    /// whatever queue the app delegate's closure completes on.
-    private func scanGuns(completion: @escaping ([DetectedGun]) -> Void) {
-        guard let onScanGuns else {
-            completion([])
-            return
-        }
-        onScanGuns { guns in
-            Task { @MainActor in completion(guns) }
-        }
     }
 
     func platformsTabChooseExecutable(initialPath: String) -> String? {
@@ -429,6 +358,16 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         }
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         return url.path
+    }
+
+    func platformsTabChooseBIOS(message: String) -> [URL] {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Choose"
+        panel.message = message
+        return panel.runModal() == .OK ? panel.urls : []
     }
 
     func platformsTabChooseDirectories(message: String, startingAt path: String?) -> [URL] {
@@ -453,25 +392,12 @@ extension PreferencesWindowController: NSWindowDelegate {
         onClose?()
     }
 
+    func windowDidResignKey(_ notification: Notification) {
+        finishTextEditing()
+    }
+
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // A table cell marks the window dirty only once its edit is stored.
-        ((sender.firstResponder as? NSText)?.delegate as? NSTableView)?.commitCellEdit()
-        guard isDirty else { return true }
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Save changes before closing?"
-        alert.informativeText = "Your preference changes have not been saved."
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Discard")
-        alert.addButton(withTitle: "Cancel")
-        switch alert.runModal() {
-        case .alertFirstButtonReturn:
-            return saveDraft()
-        case .alertSecondButtonReturn:
-            setDirty(false)
-            return true
-        default:
-            return false
-        }
+        finishTextEditing()
+        return true
     }
 }

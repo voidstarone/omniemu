@@ -3,16 +3,16 @@ import XCTest
 
 final class ProcessRunnerTests: XCTestCase {
     private var root: URL!
-    private let runner = ProcessRunnerImpl(drainGracePeriod: 2, killGracePeriod: 1)
+    private let runner = ProcessRunnerImpl(fs: RealDisk.files, drainGracePeriod: 2, killGracePeriod: 1)
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory
+        root = RealDisk.files.temporaryDirectory
             .appendingPathComponent("MamerProcessRunnerTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try RealDisk.files.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
     override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
+        try? RealDisk.files.removeItem(at: root)
         root = nil
     }
 
@@ -49,7 +49,7 @@ final class ProcessRunnerTests: XCTestCase {
         XCTAssertTrue(result.succeeded)
         XCTAssertTrue(result.output.isEmpty)
         XCTAssertEqual(result.outputByteCount, 3)
-        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "abc")
+        XCTAssertEqual(try RealDisk.files.text(of: url), "abc")
     }
 
     func testLargeOutputDoesNotDeadlockOnFullPipe() throws {
@@ -75,7 +75,7 @@ final class ProcessRunnerTests: XCTestCase {
     func testUnopenableOutputFileThrowsBeforeLaunch() throws {
         // A regular file where the output's parent directory should be.
         let blocker = root.appendingPathComponent("blocker")
-        try Data().write(to: blocker)
+        try RealDisk.files.writeData(Data(), to: blocker, options: [])
         let url = blocker.appendingPathComponent("out.txt")
         XCTAssertThrowsError(try runner.run(sh("printf x", output: .file(url)))) { error in
             guard case ProcessRunnerError.cannotOpenOutput = error else {

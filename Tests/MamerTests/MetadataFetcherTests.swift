@@ -226,6 +226,8 @@ final class MetadataFetcherTests: XCTestCase {
         XCTAssertEqual(store.metadata(for: "mame:pacman"), GameMetadata(year: "1980", genre: "Maze"))
         XCTAssertEqual(store.answeredAgentIDs(for: "mame:pacman"), ["high", "low"])
         XCTAssertEqual(notifications, 2)
+        store.record([FetchedMetadataRecord(gameID: "mame:pacman", agentID: "unknown", metadata: GameMetadata())])
+        XCTAssertEqual(store.foundAgentIDs(for: "mame:pacman"), ["high", "low"], "an agent that did not know the game is left out")
 
         let reloaded = FetchedMetadataStore(paths: paths, fs: fs)
         reloaded.setAgentPriority(["low"])

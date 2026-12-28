@@ -23,20 +23,16 @@ final class DolphinProvider: EmulatorProvider {
 
     init(
         config: EmulatorConfig,
-        fs: FileSystem = DefaultFileSystem(),
-        mediaScanner: MediaScanning? = nil,
-        discReader: NintendoDiscReading = NintendoDiscReaderImpl(),
+        padConfig: DolphinPadConfigWriter,
+        mediaScanner: MediaScanning,
+        discReader: NintendoDiscReading,
         padLayouts: PadLaunchLayouts? = nil,
-        wiiRemotes: WiiRemoteFinder = WiiRemoteFinderImpl(),
-        processLauncher: ProcessLaunching = ProcessLauncherImpl()
+        wiiRemotes: WiiRemoteFinder,
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
-        let padConfig = DolphinPadConfigWriter(
-            root: DolphinPadConfigWriter.userDirectory(arguments: config.extraArgs),
-            fileSystem: fs,
-            discReader: discReader
-        )
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "Dolphin",
@@ -57,9 +53,10 @@ final class DolphinProvider: EmulatorProvider {
                 padConfig.installForLaunch(of: game, players: players, realRemotes: realRemotes)
             },
             cleanup: { padConfig.removeInstalled() },
-            processLauncher: processLauncher
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment
         )
-        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+        self.mediaScanner = mediaScanner
         self.discReader = discReader
     }
 
@@ -124,10 +121,34 @@ extension EmulatorBackend {
         makeProvider: { config, deps in
             DolphinProvider(
                 config: config,
+                padConfig: DolphinPadConfigWriter(
+                    root: DolphinPadConfigWriter.userDirectory(
+                        arguments: config.extraArgs, home: deps.host.files.homeDirectory
+                    ),
+                    fileSystem: deps.host.files,
+                    discReader: deps.host.gameFiles.nintendoDiscs
+                ),
                 mediaScanner: deps.mediaScanner(for: BackendID.dolphin),
-                padLayouts: deps.padLayouts
+                discReader: deps.host.gameFiles.nintendoDiscs,
+                padLayouts: deps.padLayouts,
+                wiiRemotes: deps.host.devices.wiiRemotes,
+                processLauncher: deps.host.makeProcessLauncher(),
+                inheritedEnvironment: deps.host.environment
             )
         }, consoles: [DolphinProvider.gameCube, DolphinProvider.wii],
-        imports: MediaImportRule(extensions: DolphinProvider.discExtensions)
+        imports: MediaImportRule(extensions: DolphinProvider.discExtensions),
+        detection: .app(
+            "Dolphin.app", binaries: ["Dolphin", "dolphin-emu"], developerDirectory: "dolphin",
+            // Batch mode shows the game only and quits with it; asking
+            // before stopping would hold that up.
+            extraArgs: [
+                "--batch",
+                "--config", "Dolphin.Display.Fullscreen=True",
+                "--config", "Dolphin.Interface.ConfirmStop=False",
+            ],
+            gameFolders: EmulatorDetection.folders(in: "Dolphin/Config/Dolphin.ini") {
+                DolphinConfigParser.directoryPaths($0)
+            }
+        )
     )
 }

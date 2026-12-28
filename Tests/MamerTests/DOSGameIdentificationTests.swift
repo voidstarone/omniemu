@@ -173,11 +173,11 @@ final class ZipCentralDirectoryTests: XCTestCase {
     }
 
     func testReaderReadsAnArchiveOnDisk() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try RealDisk.files.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? RealDisk.files.removeItem(at: directory) }
         let url = directory.appendingPathComponent("abuse.zip")
-        try ZipFixture.make([.init(name: "ABUSE.EXE", data: Data("abus".utf8))]).write(to: url)
+        try RealDisk.files.writeData(ZipFixture.make([.init(name: "ABUSE.EXE", data: Data("abus".utf8))]), to: url, options: [])
 
         XCTAssertEqual(ZipDirectoryReaderImpl().members(ofArchive: url)?.map(\.size), [4])
         XCTAssertNil(ZipDirectoryReaderImpl().members(ofArchive: directory.appendingPathComponent("missing.zip")))

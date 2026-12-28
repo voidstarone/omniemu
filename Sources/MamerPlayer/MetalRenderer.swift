@@ -3,9 +3,8 @@ import LibretroPlayerLib
 import Metal
 import QuartzCore
 
-/// Draws frames into a Metal layer, scaled to fit with black bars. Pixels
-/// keep hard edges, blended only where one straddles two screen pixels, so
-/// they look even at scales that are not whole numbers.
+/// Draws frames into a Metal layer through the chosen filter, scaled to fit
+/// with black bars.
 @MainActor
 final class MetalRenderer {
     enum SetupError: LocalizedError {
@@ -14,35 +13,23 @@ final class MetalRenderer {
         var errorDescription: String? { "this Mac has no usable Metal device" }
     }
 
-    /// Compiled at launch, which spares the build the Metal toolchain.
-    private static let shaders = """
-        #include <metal_stdlib>
-        using namespace metal;
+    private struct Uniforms {
+        /// The part of the screen the picture covers.
+        var extent: SIMD2<Float>
+        /// Its size on the screen, in pixels.
+        var outputSize: SIMD2<Float>
+        /// The lines a television would have shown.
+        var lines: Float
+        /// Screen pixels per stripe of a tube's colour mask.
+        var stripe: Float
+    }
 
-        struct Vertex { float4 position [[position]]; float2 uv; };
-
-        vertex Vertex quad_vertex(uint id [[vertex_id]], constant float2 &extent [[buffer(0)]]) {
-            float2 corner = float2(id & 1, id >> 1);
-            Vertex out;
-            out.position = float4((corner * 2 - 1) * extent * float2(1, -1), 0, 1);
-            out.uv = corner;
-            return out;
-        }
-
-        fragment float4 quad_fragment(Vertex in [[stage_in]], texture2d<float> image [[texture(0)]]) {
-            constexpr sampler linear(filter::linear, address::clamp_to_edge);
-            float2 size = float2(image.get_width(), image.get_height());
-            float2 pixel = in.uv * size;
-            float2 seam = floor(pixel + 0.5);
-            float2 texel = seam + clamp((pixel - seam) / max(fwidth(pixel), 1e-5), -0.5, 0.5);
-            return image.sample(linear, texel / size);
-        }
-        """
+    var filter = PictureFilter.pixels
 
     let layer = CAMetalLayer()
     private let device: MTLDevice
     private let queue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
+    private let pipelines: [PictureFilter: MTLRenderPipelineState]
     /// One texture per frame in flight: writing one the GPU still reads
     /// would tear.
     private var textures: [MTLTexture?]
@@ -63,12 +50,14 @@ final class MetalRenderer {
         layer.maximumDrawableCount = 3
         textures = Array(repeating: nil, count: layer.maximumDrawableCount + 1)
 
-        let library = try device.makeLibrary(source: Self.shaders, options: nil)
+        let library = try device.makeLibrary(source: PictureShaders.source, options: nil)
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "quad_vertex")
-        descriptor.fragmentFunction = library.makeFunction(name: "quad_fragment")
         descriptor.colorAttachments[0].pixelFormat = layer.pixelFormat
-        pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        pipelines = try Dictionary(uniqueKeysWithValues: PictureFilter.allCases.map { filter in
+            descriptor.fragmentFunction = library.makeFunction(name: PictureShaders.function(for: filter))
+            return try (filter, device.makeRenderPipelineState(descriptor: descriptor))
+        })
     }
 
     func resize(to size: CGSize, scale: CGFloat) {
@@ -98,7 +87,8 @@ final class MetalRenderer {
     /// The texture is asked for once a drawable is free, so that no more
     /// frames than there are textures are in flight.
     private func draw(aspectRatio: Double, texture makeTexture: () -> MTLTexture?) {
-        guard let drawable = layer.nextDrawable(),
+        guard let pipeline = pipelines[filter],
+              let drawable = layer.nextDrawable(),
               let texture = makeTexture(),
               let commands = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
@@ -109,9 +99,15 @@ final class MetalRenderer {
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         let size = layer.drawableSize
         let covered = PictureFit.extent(aspectRatio: aspectRatio, width: size.width, height: size.height)
-        var extent = SIMD2<Float>(covered)
+        var uniforms = Uniforms(
+            extent: SIMD2(covered),
+            outputSize: SIMD2(Float(covered.x * size.width), Float(covered.y * size.height)),
+            lines: Float(PictureFilter.televisionLines(height: texture.height)),
+            stripe: Float(max(1, (size.height / 1440).rounded()))
+        )
         encoder.setRenderPipelineState(pipeline)
-        encoder.setVertexBytes(&extent, length: MemoryLayout.size(ofValue: extent), index: 0)
+        encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentTexture(texture, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.endEncoding()

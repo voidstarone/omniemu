@@ -16,7 +16,7 @@ struct RPCS3DataDirectory: Sendable, Equatable {
     }
 
     /// The standard macOS locations under `home`.
-    static func macOSDefault(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> RPCS3DataDirectory {
+    static func macOSDefault(home: URL) -> RPCS3DataDirectory {
         let library = home.appendingPathComponent("Library", isDirectory: true)
         return RPCS3DataDirectory(
             root: library.appendingPathComponent("Application Support/rpcs3", isDirectory: true),

@@ -21,6 +21,7 @@ targets:
         excludes:
           - Info.plist
     dependencies:
+      - target: FileAccess
       - target: SindenHelperLib
       - target: GunIdentity
       - target: GunCalibrationLib
@@ -57,6 +58,18 @@ targets:
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_HARDENED_RUNTIME: YES
+
+  # The disk behind protocols, and the one implementation that reaches the
+  # real one. Dependency-free, for every other target.
+  FileAccess:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/FileAccess
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: FileAccess
+        SWIFT_INSTALL_OBJC_HEADER: NO
 
   # Gun hardware identity (vendor/product ids, virtual-device contract).
   # Dependency-free; every binary that links a library importing it must
@@ -112,6 +125,7 @@ targets:
     sources:
       - Sources/GunWatchdogLib
     dependencies:
+      - target: FileAccess
       - target: GunIdentity
     settings:
       base:
@@ -126,6 +140,7 @@ targets:
         excludes:
           - com.tlee.Mamer.gunwatchdog.plist
     dependencies:
+      - target: FileAccess
       - target: GunIdentity
       - target: GunWatchdogLib
     settings:
@@ -231,8 +246,10 @@ targets:
     platform: macOS
     sources:
       - Tests/MamerTests
+      - Tests/SharedSupport
     dependencies:
       - target: Mamer
+      - target: FileAccess
       - target: SindenHelperLib
       - target: GunIdentity
       - target: GunCalibrationLib
@@ -282,6 +299,7 @@ targets:
       - Sources/LibretroPlayerLib
       - Sources/CLibretro
     dependencies:
+      - target: FileAccess
       - target: GunIdentity
       - target: PlayerControl
     settings:
@@ -290,6 +308,44 @@ targets:
         SWIFT_INSTALL_OBJC_HEADER: NO
         SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/CLibretro"
 
+  # Vulkan for the RPCS3 core; see Vendor/MoltenVK/README.md.
+  MoltenVKFramework:
+    type: framework
+    platform: macOS
+    sources:
+      - Sources/MoltenVKShim
+    settings:
+      base:
+        PRODUCT_NAME: MoltenVK
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer.MoltenVK
+        DEFINES_MODULE: NO
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        # Like the cores, which come for Apple silicon only.
+        ARCHS: arm64
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: KRJ5CMXKT5
+        SKIP_INSTALL: YES
+        OTHER_LDFLAGS: "-Wl,-reexport_library,$(SRCROOT)/Vendor/MoltenVK/libMoltenVKDriver.dylib"
+
+  MoltenVKLibrary:
+    type: library.dynamic
+    platform: macOS
+    sources:
+      - Sources/MoltenVKShim
+    settings:
+      base:
+        PRODUCT_NAME: MoltenVK
+        EXECUTABLE_PREFIX: lib
+        LD_DYLIB_INSTALL_NAME: "@rpath/libMoltenVK.dylib"
+        # Like the cores, which come for Apple silicon only.
+        ARCHS: arm64
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: KRJ5CMXKT5
+        SKIP_INSTALL: YES
+        OTHER_LDFLAGS: "-Wl,-reexport_library,$(SRCROOT)/Vendor/MoltenVK/libMoltenVKDriver.dylib"
+
   # Plays one game per process. An app of its own, so the Dock, keyboard
   # focus and gamepads treat it as separate from Mamer.
   MamerPlayer:
@@ -297,10 +353,26 @@ targets:
     platform: macOS
     sources:
       - Sources/MamerPlayer
+      - path: Vendor/MoltenVK/MoltenVK-LICENSE.txt
+        buildPhase: resources
     dependencies:
       - target: LibretroPlayerLib
+      - target: FileAccess
       - target: GunIdentity
       - target: PlayerControl
+      # For the RPCS3 core, which finds it in the app that opens it. Its
+      # nightly builds have looked for it under both names.
+      - target: MoltenVKFramework
+        link: false
+        embed: true
+      - target: MoltenVKLibrary
+        link: false
+        embed: true
+        copy:
+          destination: frameworks
+      - framework: Vendor/MoltenVK/libMoltenVKDriver.dylib
+        link: false
+        embed: true
     settings:
       base:
         PRODUCT_NAME: MamerPlayer
@@ -337,8 +409,11 @@ targets:
     platform: macOS
     sources:
       - Tests/LibretroPlayerTests
+      - Tests/SharedSupport
+      - Tests/MamerTests/TestSupport/FakeFS.swift
     dependencies:
       - target: LibretroPlayerLib
+      - target: FileAccess
       - target: GunIdentity
       - target: PlayerControl
       # Opened at run time, as real cores are.
@@ -360,6 +435,7 @@ schemes:
         MamerGunHID: all
         MamerGunWatchdog: all
         GunWatchdogLib: all
+        FileAccess: all
         sinden-helper: all
         gun-calibrator: all
         gun-buttons: all

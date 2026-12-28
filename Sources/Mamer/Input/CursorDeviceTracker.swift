@@ -126,13 +126,14 @@ final class CursorDeviceTracker {
     }
     /// Warp the system cursor to a safe spot whenever a gun reports
     /// movement, so gun aim never drags the macOS pointer.
-    private let pinSystemCursor: Bool
+    var pinSystemCursor: Bool
     private let cursorPinner: SystemCursorPinner
     /// True in virtual-HID daemon mode: the daemon seizes the real guns,
     /// so they must not be opened here; the virtual devices (PIDs
     /// 0x6001/0x6002) provide the crosshairs instead.
-    private let ignoreRealGunPIDs: Bool
+    private var ignoreRealGunPIDs: Bool
     private let classifier: GunPlayerClassifier?
+    private let uptime: () -> TimeInterval
 
     /// 125 Hz device rate: 8 ms reads a fresh value most ticks without
     /// burning the runloop.
@@ -142,10 +143,12 @@ final class CursorDeviceTracker {
     ///   now, in Quartz global coordinates; nil when it cannot be read.
     ///   Injected so the pin decision never depends on remembered state.
     init(pinSystemCursor: Bool, ignoreRealGunPIDs: Bool, classifier: GunPlayerClassifier?,
-         currentCursorLocation: @escaping () -> CGPoint? = { CGEvent(source: nil)?.location }) {
+         uptime: @escaping () -> TimeInterval,
+         currentCursorLocation: @escaping () -> CGPoint?) {
         self.pinSystemCursor = pinSystemCursor
         self.ignoreRealGunPIDs = ignoreRealGunPIDs
         self.classifier = classifier
+        self.uptime = uptime
         self.cursorPinner = SystemCursorPinner(currentCursorLocation: currentCursorLocation)
     }
 
@@ -181,6 +184,25 @@ final class CursorDeviceTracker {
             closeDevice(record)
         }
         devices.removeAll()
+    }
+
+    /// Switches between the real guns and the driver's virtual ones,
+    /// looking at every connected device again.
+    func setIgnoresRealGuns(_ ignores: Bool) {
+        guard ignores != ignoreRealGunPIDs else { return }
+        ignoreRealGunPIDs = ignores
+        guard monitor.isRunning else { return }
+        let removed = Array(devices.values)
+        stop()
+        removed.forEach(reportDetached)
+        onCursorsChanged?()
+        start()
+    }
+
+    private func reportDetached(_ record: DeviceRecord) {
+        guard PointerAttachPolicy.isGun(pid: record.pid) else { return }
+        onGunDetached?(GunDetachEvent(id: record.id, pid: record.pid,
+                                      locationID: IOHIDDeviceInfo.locationID(of: record.device)))
     }
 
     // MARK: - Trigger arming
@@ -324,10 +346,7 @@ final class CursorDeviceTracker {
         // GetValue cannot race the close.
         axisPoller.unregister(id: record.id)
         closeDevice(record)
-        if PointerAttachPolicy.isGun(pid: record.pid) {
-            onGunDetached?(GunDetachEvent(id: record.id, pid: record.pid,
-                                          locationID: IOHIDDeviceInfo.locationID(of: device)))
-        }
+        reportDetached(record)
         onCursorsChanged?()
         NSLog("Cursor device removed: %@", record.name)
     }
@@ -348,7 +367,7 @@ final class CursorDeviceTracker {
     /// here.
     private func applyPolledSamples(_ samples: [UInt64: (x: Int?, y: Int?)]) {
         guard !samples.isEmpty else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = uptime()
         var changed = false
         for (id, sample) in samples {
             guard let record = devices[id] else { continue }
@@ -426,7 +445,7 @@ final class CursorDeviceTracker {
             record.axesDeliveredByCallback = true
             axisPoller.unregister(id: record.id)
         }
-        record[axis: axis]?.apply(raw, time: ProcessInfo.processInfo.systemUptime)
+        record[axis: axis]?.apply(raw, time: uptime())
         pinCursorIfNeeded()
         logFirstInput(record)
     }

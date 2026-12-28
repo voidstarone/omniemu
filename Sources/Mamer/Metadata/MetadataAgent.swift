@@ -83,9 +83,9 @@ enum ArtworkKind: String, Sendable {
         }
     }
 
-    /// Which image wins once the user has matched a game to an entry:
-    /// the packaging identifies the release best, the screens least.
-    static let matchedPriority: [ArtworkKind] = [.boxart, .poster, .flyer, .title, .snap, .icon, .background]
+    /// Which image becomes a game's artwork when it is downloaded: the
+    /// packaging identifies the release best, the screens least.
+    static let downloadPriority: [ArtworkKind] = [.boxart, .poster, .flyer, .title, .snap, .icon, .background]
 
     /// `items` reordered by their kind's place in `priority`; items of
     /// one kind keep their order (and so their agents' priority). Kinds

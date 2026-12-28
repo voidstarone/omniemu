@@ -39,9 +39,9 @@ struct LocalMediaHTTPClient: HTTPClient {
     private let discFiles: DiscFileReading
 
     init(
-        remote: HTTPClient = URLSessionHTTPClientImpl(),
-        fs: FileSystem = DefaultFileSystem(),
-        discFiles: DiscFileReading = ISO9660FileReaderImpl()
+        remote: HTTPClient,
+        fs: FileSystem,
+        discFiles: DiscFileReading
     ) {
         self.remote = remote
         self.fs = fs

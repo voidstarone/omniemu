@@ -2,6 +2,7 @@ import XCTest
 @testable import mamer
 
 final class MatchSearchTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     // MARK: - TitleSearch
 
     func testRankPutsExactThenPrefixThenContaining() {
@@ -102,7 +103,8 @@ final class MatchSearchTests: XCTestCase {
             displayName: "PCSX2 game index",
             consoleKey: "ps2",
             catalog: DiscCatalog(load: { [DiscCatalogEntry(serial: "SLES-51474", title: "BloodRayne", region: "PAL-M4")] }),
-            missingHint: "missing"
+            missingHint: "missing",
+            covers: SerialCoverAgent()
         )
         let game = MetadataFixtures.game(emulatorID: "pcsx2", title: "Bloodrayne", consoleKey: "ps2")
         XCTAssertTrue(source.supports(game))
@@ -120,7 +122,7 @@ final class MatchSearchTests: XCTestCase {
     }
 
     func testDiscCatalogSourceWithoutDatabaseFails() async {
-        let source = DiscCatalogMatchSource(displayName: "X", consoleKey: "ps2", catalog: DiscCatalog(load: { [] }), missingHint: "missing")
+        let source = DiscCatalogMatchSource(displayName: "X", consoleKey: "ps2", catalog: DiscCatalog(load: { [] }), missingHint: "missing", covers: SerialCoverAgent())
         let outcome = await source.search("x", for: MetadataFixtures.game(consoleKey: "ps2"))
         XCTAssertEqual(outcome, .failed("missing"))
     }
@@ -145,15 +147,15 @@ final class MatchSearchTests: XCTestCase {
     }
 
     private func temporaryDirectory() -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-libretro-\(UUID().uuidString)")
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let url = fs.temporaryDirectory.appendingPathComponent("mamer-libretro-\(UUID().uuidString)")
+        addTeardownBlock { [fs] in try? fs.removeItem(at: url) }
         return url
     }
 
     func testLibretroIndexListsImageFoldersAndCachesToDisk() async {
         let directory = temporaryDirectory()
         let http = stubbedGitHub()
-        let index = LibretroThumbnailIndex(http: http, cacheDirectory: directory, fs: DefaultFileSystem())
+        let index = LibretroThumbnailIndex(http: http, cacheDirectory: directory, fs: fs)
 
         let names = try? await index.names(system: "Sony - PlayStation 2").get()
         XCTAssertEqual(names, [
@@ -163,7 +165,7 @@ final class MatchSearchTests: XCTestCase {
 
         // A new index (next launch) reads the fresh disk cache, not GitHub.
         let offline = StubHTTPClient()
-        let reread = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: DefaultFileSystem())
+        let reread = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: fs)
         let cached = try? await reread.names(system: "Sony - PlayStation 2").get()
         XCTAssertEqual(cached, names)
         XCTAssertEqual(offline.requestedURLs, [])
@@ -171,12 +173,12 @@ final class MatchSearchTests: XCTestCase {
 
     func testStaleLibretroCacheStillAnswersWhenGitHubFails() async {
         let directory = temporaryDirectory()
-        let first = LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: directory, fs: DefaultFileSystem())
+        let first = LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: directory, fs: fs)
         _ = await first.names(system: "Sony - PlayStation 2")
 
         let later = Date().addingTimeInterval(30 * 24 * 3600)
         let offline = StubHTTPClient([rootURL: .status(403)])
-        let stale = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: DefaultFileSystem(), now: { later })
+        let stale = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: fs, now: { later })
         let names = try? await stale.names(system: "Sony - PlayStation 2").get()
         XCTAssertEqual(names?.count, 2)
         XCTAssertEqual(offline.requestedURLs, [rootURL])
@@ -186,7 +188,7 @@ final class MatchSearchTests: XCTestCase {
         let agent = LibretroThumbnailsAgent(thumbnailSystems: [:])
         let source = LibretroIndexMatchSource(
             thumbnails: agent,
-            index: LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: temporaryDirectory(), fs: DefaultFileSystem())
+            index: LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: temporaryDirectory(), fs: fs)
         )
         let game = MetadataFixtures.game(emulatorID: "pcsx2", title: "Time Crisis 2", consoleKey: "ps2")
         let outcome = await source.search("time crisis", for: game)
@@ -201,7 +203,7 @@ final class MatchSearchTests: XCTestCase {
     }
 
     func testLibretroRateLimitIsReported() async {
-        let index = LibretroThumbnailIndex(http: StubHTTPClient([rootURL: .status(403)]), cacheDirectory: temporaryDirectory(), fs: DefaultFileSystem())
+        let index = LibretroThumbnailIndex(http: StubHTTPClient([rootURL: .status(403)]), cacheDirectory: temporaryDirectory(), fs: fs)
         let result = await index.names(system: "Sony - PlayStation 2")
         guard case .failure(.unreachable(let message)) = result else { return XCTFail("expected failure") }
         XCTAssertTrue(message.contains("limit"))
@@ -227,16 +229,16 @@ final class MatchSearchTests: XCTestCase {
     func testGameTDBListCachesToDiskAndServesStaleWhenOffline() async {
         let cacheFile = temporaryDirectory().appendingPathComponent("gametdb-ps3.json")
         let online = StubHTTPClient([GameTDBTitleList.url.absoluteString: .ok(Data(gameTDBList.utf8))])
-        let first = await GameTDBTitleList(http: online, cacheFile: cacheFile, fs: DefaultFileSystem()).entries()
+        let first = await GameTDBTitleList(http: online, cacheFile: cacheFile, fs: fs).entries()
         XCTAssertEqual(first.count, 3)
 
         let offline = StubHTTPClient()
-        let fresh = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: DefaultFileSystem()).entries()
+        let fresh = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: fs).entries()
         XCTAssertEqual(fresh, first)
         XCTAssertEqual(offline.requestedURLs, [])
 
         let later = Date().addingTimeInterval(30 * 24 * 3600)
-        let stale = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: DefaultFileSystem(), now: { later }).entries()
+        let stale = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: fs, now: { later }).entries()
         XCTAssertEqual(stale, first)
         XCTAssertEqual(offline.requestedURLs, [GameTDBTitleList.url.absoluteString])
     }
@@ -248,13 +250,13 @@ final class MatchSearchTests: XCTestCase {
             consoleKey: "ps3",
             catalog: DiscCatalog(load: { entries }),
             missingHint: "",
-            covers: GameTDBAgent()
+            covers: GameTDBAgent(database: NoGameTDBLookup())
         )
         let game = MetadataFixtures.game(emulatorID: "rpcs3", title: "Beyond Good & Evil HD", consoleKey: "ps3")
         let outcome = await source.search("Beyond Good & Evil HD", for: game)
         guard case .found(let candidates) = outcome else { return XCTFail("expected matches") }
         XCTAssertEqual(candidates.map(\.matchName), ["NPUB-30394", "NPEB-00435"])
-        XCTAssertEqual(candidates.first?.agentID, GameTDBAgent().id)
+        XCTAssertEqual(candidates.first?.agentID, GameTDBAgent(database: NoGameTDBLookup()).id)
         XCTAssertEqual(candidates.first?.link, URL(string: "https://www.gametdb.com/PS3/NPUB30394"))
     }
 
@@ -280,9 +282,10 @@ final class MatchSearchTests: XCTestCase {
     func testCatalogSearchesOnlySupportingSources() async {
         let ps2 = DiscCatalogMatchSource(
             displayName: "PS2", consoleKey: "ps2",
-            catalog: DiscCatalog(load: { [DiscCatalogEntry(serial: "SLUS-21503", title: "God Hand")] }), missingHint: ""
+            catalog: DiscCatalog(load: { [DiscCatalogEntry(serial: "SLUS-21503", title: "God Hand")] }), missingHint: "",
+            covers: SerialCoverAgent()
         )
-        let psx = DiscCatalogMatchSource(displayName: "PSX", consoleKey: "psx", catalog: DiscCatalog(load: { [] }), missingHint: "")
+        let psx = DiscCatalogMatchSource(displayName: "PSX", consoleKey: "psx", catalog: DiscCatalog(load: { [] }), missingHint: "", covers: SerialCoverAgent())
         let catalog = MatchSearchCatalog(sources: [ps2, psx])
         var sources: [String] = []
         for await batch in catalog.search("god", for: MetadataFixtures.game(consoleKey: "ps2")) {
@@ -334,11 +337,11 @@ final class MatchSearchTests: XCTestCase {
         XCTAssertEqual(order, ["b:boxart", "b:poster", "a:flyer", "a:title", "a:snap", "b:snap"])
     }
 
-    func testUnmatchedGameKeepsAgentOrder() {
+    func testUnmatchedGamePrefersBoxartToo() {
         let agents: [ArtworkAgent] = [KindsAgent(id: "a", kinds: [.snap, .boxart])]
         let game = MetadataFixtures.game()
         let order = ArtworkFetcher.attempts(for: ArtworkRequest(game: game), agents: agents, query: AgentQuery(game: game))
             .map(\.candidate.kind)
-        XCTAssertEqual(order, [.snap, .boxart])
+        XCTAssertEqual(order, [.boxart, .snap])
     }
 }

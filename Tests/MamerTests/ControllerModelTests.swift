@@ -6,6 +6,7 @@ import XCTest
 final class ControllerModelTests: XCTestCase {
     private static let allDescriptors =
         PadFamily.allCases.map(\.model) + [.rs3Reaper] + ConsoleControllerCatalog.entries.map(\.model)
+        + ConsoleGunCatalog.guns.map(\.model)
 
     /// A console added to the catalog needs a controller too.
     func testEveryConsoleHasAController() {
@@ -20,7 +21,7 @@ final class ControllerModelTests: XCTestCase {
     /// which also proves nothing covers it.
     func testSelectingAControlBringsItWithinReach() {
         for descriptor in Self.allDescriptors {
-            let view = ControllerModelView(descriptor: descriptor)
+            let view = ControllerModelView(descriptor: descriptor, bundle: .mamer)
             view.animatesTurns = false
             view.translatesAutoresizingMaskIntoConstraints = true
             view.frame = NSRect(x: 0, y: 0, width: 540, height: 360)
@@ -55,7 +56,7 @@ final class ControllerModelTests: XCTestCase {
     /// Node names are the contract between the Blender scripts and the app.
     func testEveryDescribedControlExistsInItsModel() {
         for descriptor in Self.allDescriptors {
-            let view = ControllerModelView(descriptor: descriptor)
+            let view = ControllerModelView(descriptor: descriptor, bundle: .mamer)
             XCTAssertTrue(view.hasModel, descriptor.resourceName)
             XCTAssertEqual(view.resolvedControlIDs, Set(descriptor.controls.map(\.id)), descriptor.resourceName)
         }
@@ -77,7 +78,7 @@ final class ControllerModelTests: XCTestCase {
 
     /// Clicking what is drawn must find controls: scan the front view.
     func testFrontViewClicksReachTheFaceButtons() {
-        let view = ControllerModelView(descriptor: .xboxPad)
+        let view = ControllerModelView(descriptor: .xboxPad, bundle: .mamer)
         view.translatesAutoresizingMaskIntoConstraints = true
         view.frame = NSRect(x: 0, y: 0, width: 540, height: 360)
         let found = controlsWithinReach(in: view)

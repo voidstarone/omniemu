@@ -34,6 +34,13 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let fileLabel = NSTextField(labelWithString: "")
     private let showInFinderButton = NSButton(title: "Show in Finder", target: nil, action: nil)
     private var mediaRow: NSGridRow?
+    /// Shown for games on network drives only.
+    let copyCheckbox = NSButton(checkboxWithTitle: "Copy to this Mac to play", target: nil, action: nil)
+    private(set) var copyRow: NSGridRow?
+    /// What the game's platform does unless the box says otherwise.
+    private let copiesRemoteGames: (_ consoleKey: String) -> Bool
+    private let isRemote: (URL) -> Bool
+    private let links: LinkOpening
     /// The custom title; its placeholder is the game's own title.
     private let customTitleField = NSTextField()
     /// The sort title; its placeholder is what the game sorts as without one.
@@ -88,8 +95,14 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         fileRevealer: FileRevealing,
         systemMappingsProvider: @escaping () -> MAMEMappingConfig,
         globalPortsProvider: @escaping () -> MAMEPortOverrides = { MAMEPortOverrides() },
-        padLayouts: PadLayoutPresenter? = nil
+        padLayouts: PadLayoutPresenter? = nil,
+        copiesRemoteGames: @escaping (_ consoleKey: String) -> Bool = { _ in false },
+        isRemote: @escaping (URL) -> Bool,
+        links: LinkOpening
     ) {
+        self.links = links
+        self.copiesRemoteGames = copiesRemoteGames
+        self.isRemote = isRemote
         self.padLayouts = padLayouts
         self.fileRevealer = fileRevealer
         self.overrides = overrides
@@ -176,6 +189,14 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         fileLabel.stringValue = url?.lastPathComponent ?? ""
         fileLabel.toolTip = url?.path
         showInFinderButton.isEnabled = url.map(fileRevealer.canReveal) ?? false
+        populateCopying(url)
+    }
+
+    private func populateCopying(_ url: URL?) {
+        guard let game else { return }
+        let own = overrides.overrides(for: game.id).copiesToLocal
+        copyCheckbox.state = own ?? copiesRemoteGames(game.consoleKey) ? .on : .off
+        copyRow?.isHidden = !(url.map(isRemote) ?? false)
     }
 
     private func populateYearGenre(_ game: GameDefinition, override: GameInfoOverrides) {
@@ -209,7 +230,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         matchField.placeholderString = game.serial ?? game.title
         showMatchedEntry(override.matchName == nil ? nil : override.matchedEntry)
         removeImageButton.isEnabled = metadataEditor.hasCustomArtwork(for: game)
-        descriptionLabel.stringValue = GameInfoText.description(metadataEditor.fetchedInfo(for: game))
+        descriptionLabel.stringValue = GameInfoText.description(metadataEditor.fetchedInfo(for: game), players: game.players)
         descriptionLabel.isHidden = descriptionLabel.stringValue.isEmpty
     }
 
@@ -403,6 +424,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         let fileRow = NSStackView(views: [fileLabel, showInFinderButton])
         fileRow.spacing = 8
 
+        copyCheckbox.target = self
+        copyCheckbox.action = #selector(copyToggled)
+        copyCheckbox.toolTip = "The copy is deleted when Mamer quits."
+
         mediaPopup.target = self
         mediaPopup.action = #selector(mediaChanged)
         mediaPopup.translatesAutoresizingMaskIntoConstraints = false
@@ -487,6 +512,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [separator()],
             [fieldLabel("Load"), mediaPopup],
             [fieldLabel("File"), fileRow],
+            [NSGridCell.emptyContentView, copyCheckbox],
             [fieldLabel("Year"), yearField],
             [fieldLabel("Genre"), genrePopup],
             [genreHint],
@@ -523,6 +549,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         grid.columnSpacing = 12
         grid.translatesAutoresizingMaskIntoConstraints = false
         mediaRow = grid.cell(for: mediaPopup)?.row
+        copyRow = grid.cell(for: copyCheckbox)?.row
         contentView.addSubview(grid)
 
         NSLayoutConstraint.activate([
@@ -679,6 +706,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             gameTitle: game.displayTitle,
             initialQuery: GameInfoText.matchSearchQuery(for: game, matchName: overrides.overrides(for: game.id).matchName),
             search: { [metadataEditor] text in metadataEditor.searchMatches(text, for: game) },
+            links: links,
             onChoose: { [weak self] candidate in self?.use(candidate, for: game) }
         )
         window?.beginSheet(NSWindow(contentViewController: chooser))
@@ -711,7 +739,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
     @objc private func openMatchedEntry() {
         guard let game, let link = overrides.overrides(for: game.id).matchedEntry?.link else { return }
-        NSWorkspace.shared.open(link)
+        links.open(link)
     }
 
     @objc private func refreshMetadata() {
@@ -774,6 +802,13 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         let path = mediaPopup.selectedItem?.representedObject as? String
         save { $0.mediaPath = path }
         populateFile()
+    }
+
+    /// Back at what the platform does, the game follows it again.
+    @objc private func copyToggled() {
+        guard let game else { return }
+        let copies = copyCheckbox.state == .on
+        save { $0.copiesToLocal = copies == copiesRemoteGames(game.consoleKey) ? nil : copies }
     }
 
     @objc private func showInFinder() {

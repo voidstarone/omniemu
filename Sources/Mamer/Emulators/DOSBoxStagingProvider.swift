@@ -37,10 +37,12 @@ final class DOSBoxStagingProvider: EmulatorProvider {
         workspace: DOSGameWorkspace,
         catalogs: DOSGameCatalogProviding,
         identificationCache: DOSIdentificationCaching,
-        fs: FileSystem = DefaultFileSystem(),
-        mediaScanner: MediaScanning? = nil,
-        attributes: DOSFileAttributesReading = DOSFileAttributesReaderImpl(),
-        evidenceReader: DOSGameEvidenceReading? = nil
+        fs: FileSystem,
+        mediaScanner: MediaScanning,
+        attributes: DOSFileAttributesReading,
+        evidenceReader: DOSGameEvidenceReading,
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
@@ -48,7 +50,7 @@ final class DOSBoxStagingProvider: EmulatorProvider {
         self.catalogs = catalogs
         self.identificationCache = identificationCache
         self.attributes = attributes
-        self.evidenceReader = evidenceReader ?? DOSGameEvidenceReaderImpl(attributes: attributes, fs: fs)
+        self.evidenceReader = evidenceReader
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "DOSBox Staging",
@@ -66,9 +68,11 @@ final class DOSBoxStagingProvider: EmulatorProvider {
                 // The program is chosen from the unpacked files, so the
                 // drive must exist before the arguments are built.
                 workspace.prepare(game.mediaURL)
-            }
+            },
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment
         )
-        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
+        self.mediaScanner = mediaScanner
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -183,14 +187,63 @@ extension EmulatorBackend {
         id: BackendID.dosboxStaging,
         displayName: "DOSBox Staging",
         makeProvider: { config, deps in
-            DOSBoxStagingProvider(
+            let host = deps.host
+            return DOSBoxStagingProvider(
                 config: config,
-                workspace: DOSGameWorkspaceImpl(directory: DOSGameWorkspaceImpl.defaultDirectory(paths: deps.paths)),
-                catalogs: DOSGameCatalogStore.standard(cacheDirectory: deps.paths.cacheDirectory),
-                identificationCache: DOSIdentificationCacheImpl(cacheDirectory: deps.paths.cacheDirectory),
-                mediaScanner: deps.mediaScanner(for: BackendID.dosboxStaging)
+                workspace: DOSGameWorkspaceImpl(
+                    directory: DOSGameWorkspaceImpl.defaultDirectory(paths: deps.paths),
+                    fs: host.files,
+                    extractor: DittoArchiveExtractor(files: host.files)
+                ),
+                catalogs: DOSGameCatalogStore.standard(
+                    cacheDirectory: deps.paths.cacheDirectory, http: host.network,
+                    downloader: host.network, extractor: host.zips, fs: host.files
+                ),
+                identificationCache: DOSIdentificationCacheImpl(cacheDirectory: deps.paths.cacheDirectory, fs: host.files),
+                fs: host.files,
+                mediaScanner: deps.mediaScanner(for: BackendID.dosboxStaging),
+                attributes: host.gameFiles.dosAttributes,
+                evidenceReader: host.gameFiles.dosEvidence,
+                processLauncher: deps.host.makeProcessLauncher(),
+                inheritedEnvironment: deps.host.environment
             )
         }, consoles: [DOSBoxStagingProvider.console],
-        imports: MediaImportRule(extensions: DOSBoxStagingProvider.archiveExtensions, folders: true)
+        imports: MediaImportRule(extensions: DOSBoxStagingProvider.archiveExtensions, folders: true),
+        matchSource: { _, means in
+            DOSDatMatchSource(
+                catalogs: DOSGameCatalogStore.standard(
+                    cacheDirectory: means.cacheDirectory, http: means.http,
+                    downloader: means.downloader, extractor: means.extractor, fs: means.fs
+                ),
+                evidenceReader: means.dosEvidence,
+                artworkAgentID: means.thumbnailsAgentID
+            )
+        },
+        // No settings file lists game folders; the user adds them.
+        detection: .app(
+            "DOSBox Staging.app", binaries: ["dosbox"], developerDirectory: "dosbox-staging",
+            extraArgs: ["--fullscreen"]
+        )
     )
+}
+
+private extension DOSGameCatalogStore {
+    /// The store over the standard downloads in `cacheDirectory`.
+    static func standard(
+        cacheDirectory: URL,
+        http: HTTPClient,
+        downloader: FileDownloading,
+        extractor: ZipExtracting,
+        fs: FileSystem
+    ) -> DOSGameCatalogStore {
+        DOSGameCatalogStore(
+            libretro: DOSGameDatabaseImpl(cacheDirectory: cacheDirectory, http: http, fs: fs),
+            fingerprints: DOSFingerprintDatabaseImpl(
+                cacheDirectory: cacheDirectory,
+                downloader: downloader,
+                extractor: extractor,
+                fs: fs
+            )
+        )
+    }
 }

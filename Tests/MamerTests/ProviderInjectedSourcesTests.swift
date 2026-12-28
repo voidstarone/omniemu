@@ -65,7 +65,10 @@ final class ProviderInjectedSourcesTests: XCTestCase {
                 databaseURL: URL(fileURLWithPath: "/fake/game_controller_db.txt"),
                 bundledDatabaseURL: URL(fileURLWithPath: "/fake/bundled_controller_db.txt"),
                 fileSystem: fs
-            )
+            ),
+            padConfigWriter: PCSX2PadConfigWriter(root: URL(fileURLWithPath: "/fake"), fileSystem: fs),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
     }
 
@@ -116,7 +119,12 @@ final class ProviderInjectedSourcesTests: XCTestCase {
             fs: fs,
             mediaScanner: StubScanner(paths: ["/roms/SLUS-00481.pbp"]),
             metadataReader: StubDiscReader(pbpTitle: "Point Blank"),
-            gameDB: DuckStationGameDB(candidates: [])
+            gameDB: DuckStationGameDB(candidates: [], files: fs),
+            gunConfigurator: DuckStationGunConfigWriter(
+                settingsDirectory: URL(fileURLWithPath: "/fake/duckstation"), fileSystem: fs
+            ),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
 
         let games = await loadGames(from: provider)
@@ -166,7 +174,11 @@ final class ProviderInjectedSourcesTests: XCTestCase {
         let provider = RetroArchProvider(
             config: EmulatorConfig(id: "retroarch", displayName: "RetroArch", executable: "/fake/RetroArch.app/Contents/MacOS/RetroArch"),
             fs: fs,
-            mediaScanner: StubScanner(paths: [playlistPath])
+            padConfig: .fixture(fs: fs),
+            mediaScanner: StubScanner(paths: [playlistPath]),
+            databaseStore: RetroArchDatabaseStore(executable: "/fake/RetroArch.app/Contents/MacOS/RetroArch", fs: fs, home: URL(fileURLWithPath: "/fake/home")),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
 
         let games = await loadGames(from: provider)

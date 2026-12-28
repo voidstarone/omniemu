@@ -72,7 +72,7 @@ final class GunWatchdogServiceImpl: GunWatchdogService {
     private let log: (OSLogType, String) -> Void
 
     init(
-        daemon: LaunchDaemonRegistration = LaunchDaemonRegistrationImpl(plistName: GunWatchdogServiceImpl.plistName),
+        daemon: LaunchDaemonRegistration,
         log: @escaping (OSLogType, String) -> Void = { type, message in os_log(type, "%{public}@", message) }
     ) {
         self.daemon = daemon

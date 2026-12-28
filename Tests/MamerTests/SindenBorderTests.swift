@@ -9,7 +9,11 @@ final class MAMELauncherArgumentsTests: XCTestCase {
             extraArgs: ["-artwork_crop"],
             lightgunExtraArgs: ["-lightgun"],
             romPath: ["/tmp/roms"],
-            ctrlrApplicable: { _ in true }
+            ctrlrApplicable: { _ in true },
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:],
+            fileSystem: FakeFS()
         )
         let game = GameDefinition.orphan(emulatorID: "mame", mediaURL: URL(fileURLWithPath: "/tmp/roms/opwolf.zip"))
 
@@ -34,7 +38,11 @@ final class MAMELauncherArgumentsTests: XCTestCase {
             executable: "/tmp/mame",
             extraArgs: [],
             lightgunExtraArgs: ["-lightgun"],
-            romPath: []
+            romPath: [],
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:],
+            fileSystem: FakeFS()
         )
         XCTAssertFalse(unmapped.buildArguments(game: game, lightGuns: true).contains("-ctrlr"))
     }
@@ -46,7 +54,11 @@ final class MAMELauncherArgumentsTests: XCTestCase {
             extraArgs: [],
             lightgunExtraArgs: ["-lightgun", "-ctrlr", "my-custom"],
             romPath: [],
-            ctrlrApplicable: { _ in true }
+            ctrlrApplicable: { _ in true },
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:],
+            fileSystem: FakeFS()
         )
         let game = GameDefinition.orphan(emulatorID: "mame", mediaURL: URL(fileURLWithPath: "/tmp/opwolf.zip"))
 

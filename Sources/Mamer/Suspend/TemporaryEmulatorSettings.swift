@@ -68,7 +68,7 @@ final class TemporaryEmulatorSettings {
     private let journal: JSONFileStore<[Change]>
     private let fs: FileSystem
 
-    init(paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fs: FileSystem) {
         journal = JSONFileStore(
             fileURL: paths.supportDirectory.appendingPathComponent("emulator-settings-to-restore.json"),
             fs: fs,

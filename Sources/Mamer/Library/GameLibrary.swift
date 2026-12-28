@@ -11,7 +11,9 @@ import Foundation
 final class GameLibrary {
     typealias Counts = LibraryCounts
 
-    private let providers: [EmulatorProvider]
+    private var providers: [EmulatorProvider]
+    /// Launchers of replaced providers whose game was still running.
+    private var retiredLaunchers: [GameLauncher] = []
     private let favorites: FavoriteStore
     /// Get Info overrides; applied in memory only, over the scanned metadata.
     let infoOverrides: GameInfoOverridesStore
@@ -21,14 +23,14 @@ final class GameLibrary {
     /// marks them so they stay out of the duplicate grouping.
     private let manualMedia: ManualMediaStore?
     private let repository: LibraryRepository
-    private let fs: FileSystem
+    private let fs: FileSystem & VolumeListing & FileDescribing
     /// Consoles the configured emulators can produce, independent of scan
     /// results; listed in the sidebar even with zero scanned games.
-    private let configuredConsoles: [ConsoleCatalog.Console]
+    private var configuredConsoles: [ConsoleCatalog.Console]
     /// A provider that never calls its completion must not keep a scan
     /// open forever; after this long the scan finishes with what it has.
     private let scanTimeout: TimeInterval
-    private let consoleEmulators: ConsoleEmulatorSelection
+    private var consoleEmulators: ConsoleEmulatorSelection
 
     nonisolated static let defaultScanTimeout: TimeInterval = 30
 
@@ -45,6 +47,11 @@ final class GameLibrary {
     /// as it ends. Nil when no rescan is waiting; empty set means all.
     private var pendingRescan: Set<String>?
     private var observers = ObserverRegistry<Void>()
+    /// Told after a scan which games came from another emulator.
+    var dataCarriers: [GameDataCarrying] = []
+    /// Called after a scan with the games it found for the first time; one
+    /// that only changed emulators is not new.
+    var onNewGames: (([GameDefinition]) -> Void)?
     private var scanGeneration = 0
     private var timeoutTask: Task<Void, Never>?
 
@@ -54,8 +61,11 @@ final class GameLibrary {
     /// or what an entry holds (2: MAME device and BIOS roms no longer
     /// list; 3: more PS3 light-gun games are marked;
     /// 4: so are NES, SNES and Genesis ones; 5: and Saturn and Dreamcast
-    /// ones; 6: and Master System and Sega CD ones), so a library stored under the old rules rescans at launch.
-    nonisolated static let scanRevision = 6
+    /// ones; 6: and Master System and Sega CD ones;
+    /// 7: arcade and PlayStation games carry a player count;
+    /// 8: and PlayStation ones a limit on it; 9: also in the built-in
+    /// player, and saved data follows games to it), so a library stored under the old rules rescans at launch.
+    nonisolated static let scanRevision = 9
     /// Scan revision for entries whose rules are not known.
     nonisolated static let unknownScanRevision = 0
 
@@ -79,7 +89,7 @@ final class GameLibrary {
         fetchedMetadata: FetchedMetadataStore? = nil,
         manualMedia: ManualMediaStore? = nil,
         repository: LibraryRepository,
-        fs: FileSystem = DefaultFileSystem(),
+        fs: FileSystem & VolumeListing & FileDescribing,
         configuredConsoles: [ConsoleCatalog.Console] = [],
         consoleEmulators: ConsoleEmulatorSelection = .automatic,
         scanTimeout: TimeInterval = GameLibrary.defaultScanTimeout
@@ -156,6 +166,33 @@ final class GameLibrary {
         observers.notify(())
     }
 
+    // MARK: - Sources
+
+    /// Swaps in other providers and picks. Games whose console moved to
+    /// another emulator leave at once: launching one would still start the
+    /// old emulator. `rescan` when the new sources may find other games; a
+    /// scan the swap interrupts always starts over.
+    func replaceSources(_ sources: LibrarySources, rescan: Bool = true) {
+        let interrupted = isScanning
+        cancelScan()
+        retiredLaunchers = activeLaunchers
+        providers = sources.providers
+        configuredConsoles = sources.configuredConsoles
+        consoleEmulators = sources.consoleEmulators
+        guard rescan || interrupted else { return }
+        baseEntries = baseEntries.filter(isListed)
+        refreshEntries()
+        scan()
+    }
+
+    /// Forgets the running scan; what its providers still report is ignored.
+    func cancelScan() {
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        scanState = nil
+        pendingRescan = nil
+    }
+
     // MARK: - Scanning
 
     /// Rescans every provider.
@@ -177,7 +214,27 @@ final class GameLibrary {
         scanState = LibraryScanState(generation: generation)
         notifyObservers()
         scheduleTimeout(generation: generation)
-        loadNextProvider()
+        loadProviders(generation: generation)
+    }
+
+    /// Rescans the emulators that find games for one console. What else
+    /// those emulators run is refreshed along with it.
+    func scan(consoleKey: String) {
+        let ids = emulatorIDs(scanning: consoleKey)
+        guard !ids.isEmpty else { return }
+        scan(emulatorIDs: ids)
+    }
+
+    func canScan(consoleKey: String) -> Bool {
+        !emulatorIDs(scanning: consoleKey).isEmpty
+    }
+
+    /// The set-up emulators for the console, and any that already list
+    /// games for it (consoles only a playlist or software list names).
+    private func emulatorIDs(scanning consoleKey: String) -> Set<String> {
+        consoleEmulators.emulatorIDs(findingGamesFor: consoleKey)
+            .union(baseEntries.filter { $0.consoleKey == consoleKey }.map(\.emulatorID))
+            .intersection(providers.map(\.id))
     }
 
     /// Guards against a provider that never calls its completion: without a
@@ -188,24 +245,35 @@ final class GameLibrary {
         timeoutTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(timeout))
             guard !Task.isCancelled, let self, self.scanState?.generation == generation else { return }
-            NSLog("GameLibrary scan timed out after \(Int(timeout)) seconds; keeping results of finished providers")
+            NSLog("GameLibrary scan timed out: nothing finished for \(Int(timeout)) seconds; keeping results of finished providers")
             self.finishScan()
         }
     }
 
-    private func loadNextProvider() {
-        guard let state = scanState else { return }
-        guard !state.isComplete(providerCount: scanProviders.count) else {
+    /// Loads every provider at the same time: they mostly wait for the
+    /// disks and shares the games are on.
+    private func loadProviders(generation: Int) {
+        guard !scanProviders.isEmpty else {
             finishScan()
             return
         }
-        let provider = scanProviders[state.nextProviderIndex]
-        let providerID = provider.id
-        let generation = state.generation
-        provider.loadGames { [weak self] games in
-            guard let self, self.scanState?.generation == generation else { return }
-            self.scanState?.record(providerID: providerID, games: self.markingManual(games.filter(self.isListed)))
-            self.loadNextProvider()
+        for provider in scanProviders {
+            let providerID = provider.id
+            provider.loadGames { [weak self] games in
+                self?.record(games, from: providerID, generation: generation)
+            }
+        }
+    }
+
+    private func record(_ games: [GameDefinition], from providerID: String, generation: Int) {
+        guard scanState?.generation == generation else { return }
+        scanState?.record(providerID: providerID, games: markingManual(games.filter(isListed)))
+        if scanState?.isComplete(providerIDs: scanProviders.map(\.id)) == true {
+            finishScan()
+        } else {
+            // Time runs from the last sign of progress, so a big library
+            // is not cut short.
+            scheduleTimeout(generation: generation)
         }
     }
 
@@ -222,7 +290,7 @@ final class GameLibrary {
 
         let unfinished = Set(providers.map(\.id)).subtracting(state.finishedProviderIDs)
         let merged = LibraryScanMerger.merge(
-            fresh: state.accumulated,
+            fresh: state.accumulated(providerIDs: scanProviders.map(\.id)),
             previous: baseEntries.filter(isListed),
             unfinishedEmulatorIDs: unfinished,
             mountedRoots: fs.mountedVolumeRoots(),
@@ -231,6 +299,7 @@ final class GameLibrary {
         if merged.droppedDuplicates > 0 {
             NSLog("GameLibrary dropped %d duplicate entries", merged.droppedDuplicates)
         }
+        let knownIDs = Set(baseEntries.map(\.id))
         baseEntries = merged.entries
         // Persist base entries only; info overrides are re-applied on
         // load, so editing them never mutates the repository.
@@ -242,8 +311,13 @@ final class GameLibrary {
         }
         repository.replaceAll(with: baseEntries, scanRevision: storedScanRevision)
         hasStoredLibrary = true
+        let moves = GameDataMoves.into(baseEntries)
+        dataCarriers.forEach { $0.carry(moves) }
         refreshEntries()
         notifyObservers()
+        let movedIDs = Set(moves.filter { knownIDs.contains($0.from.id) }.map(\.to.id))
+        let newGames = entries.filter { !knownIDs.contains($0.id) && !movedIDs.contains($0.id) }
+        if !newGames.isEmpty { onNewGames?(newGames) }
         if let pending = pendingRescan {
             pendingRescan = nil
             scan(emulatorIDs: pending.isEmpty ? nil : pending)
@@ -277,7 +351,7 @@ final class GameLibrary {
     /// to pick from.
     func emulators(accepting url: URL) -> [ManualImportPlan.Emulator] {
         guard manualMedia != nil else { return [] }
-        let isDirectory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+        let isDirectory = (try? fs.describe(url))?.isDirectory ?? false
         return providers.compactMap { provider in
             guard let action = consoleEmulators.importAction(for: url, isDirectory: isDirectory, emulatorID: provider.id) else {
                 return nil
@@ -360,7 +434,7 @@ final class GameLibrary {
     /// and launch path (library window or cabinet mode). Used at quit to stop
     /// emulators this app started.
     var activeLaunchers: [GameLauncher] {
-        providers.map(\.launcher).filter(\.isRunning)
+        (providers.map(\.launcher) + retiredLaunchers).filter(\.isRunning)
     }
 
     // MARK: - Filtering
@@ -375,8 +449,8 @@ final class GameLibrary {
         LibraryFilter.counts(for: entries)
     }
 
-    /// The four filter facet stacks (console, genre, controller, decade),
-    /// with per-option counts over the playable entries.
+    /// The filter facet stacks (console, genre, controller, players,
+    /// decade), with per-option counts over the playable entries.
     var filterFacets: [FilterFacet] {
         LibraryFilter.facets(for: entries, configuredConsoles: configuredConsoles)
     }

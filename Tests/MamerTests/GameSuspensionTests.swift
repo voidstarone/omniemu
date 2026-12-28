@@ -3,6 +3,7 @@ import XCTest
 
 @MainActor
 final class GameSuspensionTests: XCTestCase {
+    private let fs = FakeFS()
     private static let support = "/home/Library/Application Support"
     private static let duckSettings = support + "/DuckStation/settings.ini"
 
@@ -50,7 +51,6 @@ final class GameSuspensionTests: XCTestCase {
         }
     }
 
-    private let fs = FakeFS()
     private let finder = FakeFinder()
     private let quitter = FakeQuitter()
     private let paths = AppPaths(
@@ -63,7 +63,9 @@ final class GameSuspensionTests: XCTestCase {
     )
 
     private func suspension() -> GameSuspensionImpl {
-        var backends: [String: GameSuspendBackend] = ResumeStateFormat.all.mapValues {
+        var backends: [String: GameSuspendBackend] = Dictionary(
+            uniqueKeysWithValues: EmulatorBackend.all.compactMap { backend in backend.resumeState.map { (backend.id, $0) } }
+        ).mapValues {
             SettingsSuspendBackendImpl(
                 format: $0,
                 temporarySettings: settings,
@@ -181,7 +183,7 @@ final class GameSuspensionTests: XCTestCase {
         let games = suspension()
         let process = FakeProcessLauncher()
         let launcher = MAMELauncher(
-            executable: "/emu/mame", resuming: games, suspendScripting: mame, processLauncher: process, fileSystem: fs
+            executable: "/emu/mame", resuming: games, suspendScripting: mame, wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:], fileSystem: fs
         )
         let game = GameDefinition.fixture(shortName: "galaga", consoleKey: MAMELauncher.arcadeConsoleKey)
         XCTAssertTrue(launcher.launch(game, lightGuns: false, credits: 2))
@@ -211,14 +213,15 @@ final class GameSuspensionTests: XCTestCase {
     // MARK: - Finding states
 
     func testFinderTakesOnlyFilesWrittenSinceTheRequest() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fs.removeItem(at: folder) }
+        fs.now = Date()
         let nested = folder.appendingPathComponent("game", isDirectory: true)
-        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try fs.createDirectory(at: nested, withIntermediateDirectories: true)
         let state = nested.appendingPathComponent("a.sta")
-        try Data("x".utf8).write(to: state)
-        try Data().write(to: nested.appendingPathComponent("empty.sta"))
-        let finder = SavedStateFinderImpl()
+        try fs.writeData(Data("x".utf8), to: state, options: [])
+        try fs.writeData(Data(), to: nested.appendingPathComponent("empty.sta"), options: [])
+        let finder = SavedStateFinderImpl(files: fs)
         let matches: (String) -> Bool = { $0.hasSuffix(".sta") }
         XCTAssertEqual(
             finder.newestFile(in: folder, since: Date().addingTimeInterval(-5), where: matches)?.lastPathComponent, "a.sta"

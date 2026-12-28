@@ -13,6 +13,9 @@ enum PadKind: Hashable, Sendable {
     case gamepad(PadFamily)
     case joystick(JoystickModel)
     case mouse
+    /// The light gun in one slot. Guns are all alike, and slot N is always
+    /// player N's, so layouts need not tell them apart.
+    case gun(slot: Int)
 
     /// What layouts are saved under: do not change.
     var layoutKey: String {
@@ -20,6 +23,7 @@ enum PadKind: Hashable, Sendable {
         case .gamepad(let family): return family.rawValue
         case .joystick(let model): return String(format: "joystick:%04x:%04x", model.vendorID, model.productID)
         case .mouse: return "mouse"
+        case .gun: return "gun"
         }
     }
 
@@ -29,6 +33,8 @@ enum PadKind: Hashable, Sendable {
             return family.label(for: control)
         case (.joystick(let model), .joystick(let joystick)):
             return JoystickProfile.profile(for: model).names[joystick] ?? joystick.label
+        case (.gun, .control(let control)):
+            return GunPadButton(control)?.label ?? control.rawValue
         case (_, .control(let control)):
             return control.rawValue
         case (_, .joystick(let joystick)):

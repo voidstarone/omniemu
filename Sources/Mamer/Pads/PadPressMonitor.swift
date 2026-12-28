@@ -9,18 +9,23 @@ struct PadState: Equatable, Sendable {
     /// Held inputs of wheels and joysticks, by model.
     var joysticks: [JoystickModel: Set<JoystickInput>] = [:]
 
+    /// Held buttons of the light guns, by slot.
+    var guns: [Int: Set<PadControl>] = [:]
+
     func pressed(on kind: PadKind) -> Set<PadInput> {
         switch kind {
         case .gamepad(let family): return Set((pressed[family] ?? []).map(PadInput.control))
         case .joystick(let model): return Set((joysticks[model] ?? []).map(PadInput.joystick))
         // It moves all the time, so it is read on request (`MouseCapture`).
         case .mouse: return []
+        case .gun(let slot): return Set((guns[slot] ?? []).map(PadInput.control))
         }
     }
 
     /// Everything held.
     var presses: Set<PadPress> {
         let kinds = pressed.keys.map(PadKind.gamepad) + joysticks.keys.map(PadKind.joystick)
+            + guns.keys.map(PadKind.gun)
         return Set(kinds.flatMap { kind in pressed(on: kind).map { PadPress(kind: kind, input: $0) } })
     }
 }

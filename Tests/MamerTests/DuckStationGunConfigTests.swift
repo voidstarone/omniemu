@@ -53,6 +53,17 @@ final class DuckStationGunConfigTests: XCTestCase {
         XCTAssertFalse(text.contains("\nA = "))
     }
 
+    func testReboundButtonsReachTheirGunOnly() {
+        var bindings = GunLayout.standard(ConsoleGunCatalog.gunConKey).bindings
+        bindings["button_a"] = [.control(.select), .control(.dpadUp)]
+        bindings["button_b"] = []
+        let text = DuckStationGunConfigWriter.iniText(gun: .gunCon, layouts: [1: GunLayout(bindings: bindings)])
+        let gun1 = "SDL-0300c535830400001160000000020000", gun2 = "SDL-0300f635830400001260000000020000"
+        XCTAssertTrue(text.contains("\nA = \(gun1)/Button4\nA = \(gun1)/Button8\n"))
+        XCTAssertFalse(text.contains("\nB = \(gun1)"))
+        XCTAssertTrue(text.contains("\nB = \(gun2)/Button3"))
+    }
+
     func testGunTypeFollowsWhatTheGameSupports() {
         XCTAssertEqual(DuckStationGunType(supportedControllers: ["DigitalController", "GunCon"]), .gunCon)
         XCTAssertEqual(DuckStationGunType(supportedControllers: ["GunCon", "Justifier"]), .gunCon)

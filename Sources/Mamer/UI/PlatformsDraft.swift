@@ -52,12 +52,18 @@ struct EmulatorOption: Equatable {
 /// tested without a window.
 @MainActor
 final class PlatformsDraft {
+    /// The running Mamer.app, which some emulators ship inside.
+    private let application: URL
     private(set) var platforms: [PlatformConfig] = []
     private(set) var emulators: [EmulatorConfig] = []
     /// The user's picks, emulator id by console key. Picks that do not hold
     /// now are kept: their emulator may come back.
     private(set) var picks: [String: String] = [:]
     private(set) var selectedKey: String?
+
+    init(application: URL) {
+        self.application = application
+    }
 
     /// Platform table column identifiers.
     enum Column: String {
@@ -144,6 +150,11 @@ final class PlatformsDraft {
         set { selectedIndex.map { platforms[$0].artworkDirectories = newValue } }
     }
 
+    var copiesRemoteGames: Bool {
+        get { selectedPlatform?.copiesRemoteGames ?? false }
+        set { selectedIndex.map { platforms[$0].copiesRemoteGames = newValue } }
+    }
+
     // MARK: - Emulator of the selected platform
 
     private func emulator(running key: String) -> EmulatorConfig? {
@@ -191,7 +202,7 @@ final class PlatformsDraft {
         emulators.append(EmulatorConfig(
             id: id,
             displayName: PreferencesModel.backendDisplayName(id),
-            executable: EmulatorBackend.backend(id: id)?.bundledExecutable?() ?? ""
+            executable: EmulatorBackend.backend(id: id)?.executable(in: application) ?? ""
         ))
     }
 

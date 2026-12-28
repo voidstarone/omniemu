@@ -5,7 +5,8 @@ import AppKit
 /// art varies in shape across eras and platforms, so the artwork is fitted
 /// into the box at its own aspect ratio rather than cropped to one shape.
 struct GameTileStyle: Equatable {
-    /// Tile and artwork box width.
+    /// Tile and artwork box width; the grid flexes it a little to fill its
+    /// rows (`GridTileFit`).
     var width: CGFloat
     /// Artwork box height; art sits on the box's bottom edge so titles
     /// line up across a row whatever the art's shape. Square boxes give
@@ -50,6 +51,15 @@ struct GameTileStyle: Equatable {
             height += lineGap + Self.lineHeight(subtitleFont)
         }
         return CGSize(width: width, height: ceil(height))
+    }
+
+    /// This style with the artwork box scaled to `width`, keeping its
+    /// shape; text and gaps stay as they are.
+    func resized(toWidth width: CGFloat) -> GameTileStyle {
+        var style = self
+        style.artHeight = (artHeight * width / self.width).rounded()
+        style.width = width
+        return style
     }
 
     static func lineHeight(_ font: NSFont) -> CGFloat {

@@ -11,12 +11,13 @@ struct FilterState: Equatable, Sendable {
     var search: String
 
     /// Facet selections: console = platform keys ("ps2", "arcade"), genre =
-    /// genre bucket names, controller = `ControllerKind` raw values, decade
-    /// = "1980s" style. Empty set means the facet does not constrain.
+    /// genre bucket names, controller = `ControllerKind` raw values, players
+    /// = `PlayerCount` choices, decade = "1980s" style. Empty set means the facet does not constrain.
     /// Options within a facet OR together; facets AND together.
     var consoles: Set<String>
     var genres: Set<String>
     var controllers: Set<ControllerKind>
+    var playerCounts: Set<PlayerCount>
     var decades: Set<String>
 
     static let all = FilterState()
@@ -30,6 +31,7 @@ struct FilterState: Equatable, Sendable {
         consoles: Set<String> = [],
         genres: Set<String> = [],
         controllers: Set<ControllerKind> = [],
+        playerCounts: Set<PlayerCount> = [],
         decades: Set<String> = []
     ) {
         self.emulatorID = emulatorID
@@ -40,6 +42,7 @@ struct FilterState: Equatable, Sendable {
         self.consoles = consoles
         self.genres = genres
         self.controllers = controllers
+        self.playerCounts = playerCounts
         self.decades = decades
     }
 }

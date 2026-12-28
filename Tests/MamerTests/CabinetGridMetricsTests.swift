@@ -5,16 +5,11 @@ final class CabinetGridMetricsTests: XCTestCase {
     private let metrics = CabinetGridMetrics.cabinet
 
     func testColumnCountHonoursSectionInsets() {
-        // Three 280-wide items with two 20 gaps need 880; add the 40 of
-        // insets and the row first fits at 920.
+        // Three 280-wide items with two 20 gaps and the 40 of insets need
+        // 920; half a column less is where two becomes the closer fit.
         XCTAssertEqual(metrics.columnCount(forWidth: 920), 3)
-        XCTAssertEqual(metrics.columnCount(forWidth: 919), 2, "insets eat into the row")
-    }
-
-    func testTrailingSpacingIsNotCounted() {
-        // Two items need 580 inside the insets: 620 wide.
-        XCTAssertEqual(metrics.columnCount(forWidth: 620), 2)
-        XCTAssertEqual(metrics.columnCount(forWidth: 619), 1)
+        XCTAssertEqual(metrics.columnCount(forWidth: 770), 3)
+        XCTAssertEqual(metrics.columnCount(forWidth: 769), 2, "insets eat into the row")
     }
 
     func testNarrowOrDegenerateWidthsYieldOneColumn() {

@@ -80,7 +80,9 @@ final class MAMECatverStoreTests: XCTestCase {
             executable: executable,
             cacheDirectory: cacheDir,
             fs: fs,
-            allowDownload: false
+            allowDownload: false,
+            http: OfflineNetwork(),
+            versionResolver: MAMEVersionResolver(runner: ScriptedProcessRunner.failingToLaunch())
         )
 
         XCTAssertEqual(categories?["sf2"], "Fighter / Versus")
@@ -102,6 +104,7 @@ final class MAMECatverStoreTests: XCTestCase {
             cacheDirectory: cacheDir,
             fs: fs,
             allowDownload: false,
+            http: OfflineNetwork(),
             versionResolver: resolver
         )
         XCTAssertEqual(first?["1942"], "Shooter / Flying Vertical")
@@ -114,6 +117,7 @@ final class MAMECatverStoreTests: XCTestCase {
             cacheDirectory: cacheDir,
             fs: fs,
             allowDownload: false,
+            http: OfflineNetwork(),
             versionResolver: resolver
         )
         XCTAssertEqual(second, first)
@@ -137,6 +141,7 @@ final class MAMECatverStoreTests: XCTestCase {
             cacheDirectory: cacheDir,
             fs: fs,
             allowDownload: false,
+            http: OfflineNetwork(),
             versionResolver: resolver
         )
 
@@ -150,7 +155,9 @@ final class MAMECatverStoreTests: XCTestCase {
             executable: makeExecutable(),
             cacheDirectory: cacheDir,
             fs: fs,
-            allowDownload: false
+            allowDownload: false,
+            http: OfflineNetwork(),
+            versionResolver: MAMEVersionResolver(runner: ScriptedProcessRunner.failingToLaunch())
         )
         XCTAssertNil(categories)
     }

@@ -1,6 +1,22 @@
 import AppKit
 import GameController
 
+/// What the controls pane reads devices with, and what it uses of the app.
+@MainActor
+struct ControlsPaneServices {
+    let makePadMonitor: () -> PadPressMonitor
+    let makeGunMonitor: () -> GunPressMonitor
+    let makeMouseCapture: () -> MouseCapture
+    let makeJoystickObserver: () -> JoystickConnectionObserver
+    let accessibility: AccessibilityReading
+    let links: LinkOpening
+    let notifications: NotificationCenter
+    /// Where the pane remembers what was shown last.
+    let defaults: UserDefaults
+    /// Holds the 3D models of the controllers.
+    let resources: Bundle
+}
+
 /// Sets which pad each player uses and what its buttons do, laid out and
 /// working like OpenEmu's controls preferences (see OpenEmu-LICENSE.txt):
 /// the console's controller on the left; system, player, inputs and pad on
@@ -28,6 +44,16 @@ final class ControlsPaneController: NSViewController {
         var pairingHelp: PairingHelp?
         /// Nil when more than two players need no multitap.
         var multitap: MultitapPolicy?
+        /// Light guns (`ConsoleGunCatalog` keys) it can be played with.
+        var guns: [String] = []
+        /// Whether pads can be set too.
+        var takesPads = true
+
+        /// The gun to begin with: a light gun game is played with one.
+        var firstGun: String? {
+            if case .console = scope, takesPads { return nil }
+            return guns.first
+        }
     }
 
     private enum DefaultsKey {
@@ -38,12 +64,16 @@ final class ControlsPaneController: NSViewController {
     private let subjects: [Subject]
     private let store: PadLayoutStore
     private let monitor: PadPressMonitor
+    private let gunMonitor: GunPressMonitor
     private let mouse: MouseCapture
     private let defaults: UserDefaults
 
     private var subject: Subject
     private var connected: [PadReference] = []
     private(set) var player = 1
+    /// The gun whose buttons are being set. Only a choice of what to look at:
+    /// light gun games always launch with the guns on.
+    private var chosenGun: String?
     private(set) var selectedInput: ConsoleInput?
     /// Whether the next press joins what works the input already.
     private var isAdding = false
@@ -53,11 +83,14 @@ final class ControlsPaneController: NSViewController {
     private var state = PadState()
     private var tracker = JoystickPressTracker()
     private var joystickTask: Task<Void, Never>?
-    private let connections = JoystickConnectionObserver()
+    private let connections: JoystickConnectionObserver
+    private let accessibility: AccessibilityReading
+    private let links: LinkOpening
+    private let notifications: NotificationCenter
     private var refreshTask: Task<Void, Never>?
     private var isListening = false
 
-    private let stage = ControllerStageView()
+    private let stage: ControllerStageView
     private let subjectPopup = NSPopUpButton()
     private let playerPopup = NSPopUpButton()
     /// Shown for consoles that came with more than one controller.
@@ -76,20 +109,25 @@ final class ControlsPaneController: NSViewController {
     init(
         subjects: [Subject],
         store: PadLayoutStore,
-        monitor: PadPressMonitor = PadPressMonitorImpl(),
-        mouse: MouseCapture? = nil,
-        defaults: UserDefaults = .standard
+        services: ControlsPaneServices
     ) {
         precondition(!subjects.isEmpty)
         self.subjects = subjects
         self.store = store
-        self.monitor = monitor
-        self.mouse = mouse ?? MouseCaptureImpl()
-        self.defaults = defaults
+        monitor = services.makePadMonitor()
+        gunMonitor = services.makeGunMonitor()
+        mouse = services.makeMouseCapture()
+        connections = services.makeJoystickObserver()
+        accessibility = services.accessibility
+        links = services.links
+        notifications = services.notifications
+        defaults = services.defaults
+        stage = ControllerStageView(accessibility: services.accessibility, resources: services.resources)
         let last = defaults.string(forKey: DefaultsKey.console)
         subject = subjects.first { $0.scope.consoleKey == last } ?? subjects[0]
         super.init(nibName: nil, bundle: nil)
         player = Self.clamp(defaults.integer(forKey: DefaultsKey.player), to: subject)
+        chosenGun = subject.firstGun
     }
 
     required init?(coder: NSCoder) {
@@ -102,7 +140,8 @@ final class ControlsPaneController: NSViewController {
 
     // MARK: - What is being edited
 
-    private var pad: PadReference? { pad(of: player) }
+    /// Nil while a gun is shown.
+    private var pad: PadReference? { gunKey == nil ? pad(of: player) : nil }
 
     private func pad(of player: Int) -> PadReference? {
         store.pad(forPlayer: player, playing: store.controllerKey(for: subject.scope, player: player))
@@ -113,10 +152,21 @@ final class ControlsPaneController: NSViewController {
         subject.realControllers[controllerKey].flatMap { $0.reference == pad ? $0 : nil }
     }
 
-    private var controllerKey: String { store.controllerKey(for: subject.scope, player: player) }
-    private var controllerChoices: [String] {
-        ConsoleControllerCatalog.controllerKeys(forConsoleKey: subject.scope.consoleKey)
+    /// What works the shown controller.
+    private var kind: PadKind? { gunKey == nil ? pad?.kind : .gun(slot: player) }
+
+    /// Guns the shown player can have.
+    private var gunChoices: [String] { GunSDLIdentity.slots.contains(player) ? subject.guns : [] }
+    /// The gun shown in place of a console controller.
+    private var gunKey: String? { chosenGun.flatMap { gunChoices.contains($0) ? $0 : nil } }
+
+    private var controllerKey: String { gunKey ?? padControllerKey }
+    /// The console controller the player's pad works.
+    private var padControllerKey: String { store.controllerKey(for: subject.scope, player: player) }
+    private var padControllerChoices: [String] {
+        subject.takesPads ? ConsoleControllerCatalog.controllerKeys(forConsoleKey: subject.scope.consoleKey) : []
     }
+    private var controllerChoices: [String] { padControllerChoices + gunChoices }
 
     /// The scope whose layout belongs to the player's console controller.
     private var layoutScope: PadLayoutScope { subject.scope.playedWith(controllerKey) }
@@ -127,20 +177,20 @@ final class ControlsPaneController: NSViewController {
 
     /// Nil while the player has no pad, or none that can be rebound.
     var editor: PadLayoutEditor? {
-        guard let pad, realController == nil else { return nil }
+        guard let kind, realController == nil else { return nil }
         return PadLayoutEditor(
             inputs: ConsoleInputCatalog.inputs(forConsoleKey: controllerKey),
-            inherited: store.inherited(by: layoutScope, player: player, kind: pad.kind),
-            bindings: store.bindings(for: layoutScope, player: player, kind: pad.kind)
+            inherited: store.inherited(by: layoutScope, player: player, kind: kind),
+            bindings: store.bindings(for: layoutScope, player: player, kind: kind)
         )
     }
 
-    private var takesLayout: Bool { pad.map(subject.takesLayouts) ?? false }
+    private var takesLayout: Bool { gunKey != nil || pad.map(subject.takesLayouts) ?? false }
 
     private func edit(_ change: (inout PadLayoutEditor) -> Void) {
-        guard let pad, takesLayout, var editor else { return }
+        guard let kind, takesLayout, var editor else { return }
         change(&editor)
-        store.setBindings(editor.bindings, for: layoutScope, player: player, kind: pad.kind)
+        store.setBindings(editor.bindings, for: layoutScope, player: player, kind: kind)
     }
 
     // MARK: - View
@@ -162,6 +212,8 @@ final class ControlsPaneController: NSViewController {
         list.onClick = { [weak self] in self?.toggle($0) }
         list.makeMenu = { [weak self] in self?.menu(for: $0) }
         monitor.onChange = { [weak self] in self?.gamepadsChanged($0) }
+        gunMonitor.onChange = { [weak self] in self?.gunsChanged($0) }
+        gunMonitor.onConnectionChange = { [weak self] in self?.reloadPadPopup() }
         connections.onChange = { [weak self] in self?.refreshPads() }
         mouse.onEnd = { [weak self] in self?.mouseEnded($0) }
         mouseButton.target = self
@@ -301,7 +353,7 @@ final class ControlsPaneController: NSViewController {
         super.viewDidAppear()
         guard let window = view.window, !isWatchingWindow else { return }
         isWatchingWindow = true
-        let center = NotificationCenter.default
+        let center = notifications
         center.addObserver(self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: window)
         center.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
         center.addObserver(self, selector: #selector(padsChanged), name: .GCControllerDidConnect, object: nil)
@@ -313,7 +365,7 @@ final class ControlsPaneController: NSViewController {
 
     override func viewWillDisappear() {
         super.viewWillDisappear()
-        NotificationCenter.default.removeObserver(self)
+        notifications.removeObserver(self)
         isWatchingWindow = false
         connections.stop()
         stopListening()
@@ -327,6 +379,23 @@ final class ControlsPaneController: NSViewController {
         isListening = true
         monitor.start()
         watchJoysticks()
+        watchGuns()
+    }
+
+    /// Reads the guns only while one is shown: their triggers cannot click
+    /// anything meanwhile.
+    private func watchGuns() {
+        guard isListening, gunKey != nil else {
+            gunMonitor.stop()
+            return gunsChanged([:])
+        }
+        gunMonitor.start()
+    }
+
+    private func gunsChanged(_ held: [Int: Set<PadControl>]) {
+        guard held != state.guns else { return }
+        state.guns = held
+        padChanged(state)
     }
 
     /// Follows wheels and joysticks while there are any.
@@ -360,6 +429,7 @@ final class ControlsPaneController: NSViewController {
         isListening = false
         mouse.stop()
         monitor.stop()
+        gunMonitor.stop()
         joystickTask?.cancel()
         joystickTask = nil
         state = PadState()
@@ -408,6 +478,7 @@ final class ControlsPaneController: NSViewController {
         updateControllerPopupState()
         reloadMultitapPopup()
         reloadPadPopup()
+        watchGuns()
 
         let controls = controlList
         list.show(controls)
@@ -421,7 +492,7 @@ final class ControlsPaneController: NSViewController {
     }
 
     private func reloadMultitapPopup() {
-        multitapPopup.isHidden = subject.multitap == nil || player < 3
+        multitapPopup.isHidden = subject.multitap == nil || player < 3 || gunKey != nil
         guard let policy = subject.multitap else { return }
         let titles: [MultitapChoice: String] = [.automatic: "Automatic", .on: "On", .off: "Off"]
         Self.fill(multitapPopup, with: policy.choices.map { "Multitap: \(titles[$0] ?? "")" })
@@ -438,8 +509,13 @@ final class ControlsPaneController: NSViewController {
     /// A wheel may be taken for some controllers only, so it opens the menu
     /// before it is chosen.
     private func updateControllerPopupState() {
-        controllerPopup.isEnabled = pad != nil || connected.contains { pad in
-            !pad.isGamepad && controllerChoices.contains { subject.takes(pad, $0) }
+        let isPadControllerOpen = pad(of: player) != nil || connected.contains { pad in
+            !pad.isGamepad && padControllerChoices.contains { subject.takes(pad, $0) }
+        }
+        controllerPopup.isEnabled = isPadControllerOpen || !gunChoices.isEmpty
+        controllerPopup.autoenablesItems = false
+        for (item, key) in zip(controllerPopup.itemArray, controllerChoices) {
+            item.isEnabled = isPadControllerOpen || gunChoices.contains(key) || key == padControllerKey
         }
     }
 
@@ -455,6 +531,11 @@ final class ControlsPaneController: NSViewController {
     private static let pairingTag = -1
 
     private func reloadPadPopup() {
+        padPopup.isEnabled = gunKey == nil
+        guard gunKey == nil else {
+            let isConnected = gunMonitor.connectedSlots.contains(player)
+            return Self.fill(padPopup, with: ["Gun \(player)\(isConnected ? "" : " (not found)")"])
+        }
         let choices = padChoices
         Self.fill(padPopup, with: ["Emulator's own settings"] + choices.map { choice in
             connected.contains { $0.isSamePad(as: choice) } || choice == subject.realControllers[controllerKey]?.reference ? choice.name : "\(choice.name) (not connected)"
@@ -515,8 +596,8 @@ final class ControlsPaneController: NSViewController {
 
     private func refreshList() {
         let editor = editor
-        let kind = pad?.kind
-        list.update(selected: selectedInput) { input in
+        let kind = kind
+        list.update(selected: selectedInput, scrollsToChoice: !accessibility.isVoiceOverRunning) { input in
             guard let editor, let kind else { return .init() }
             return .init(
                 text: editor.controls(for: input).map(kind.label).joined(separator: ", "),
@@ -545,14 +626,17 @@ final class ControlsPaneController: NSViewController {
         var assigned: [ConsoleInput] = []
         edit { assigned = $0.assign(press.input, to: input) }
         // Moving on by itself would confuse VoiceOver.
-        select(NSWorkspace.shared.isVoiceOverEnabled ? input : controlList.input(after: assigned))
+        select(accessibility.isVoiceOverRunning ? input : controlList.input(after: assigned))
     }
 
     /// The player whose pad was pressed. A pad nobody uses goes to the
     /// shown player if they have none, else to the first without one.
     /// Presses only tell kinds of pads apart, so the shown player comes
     /// first when several have the same kind.
+    /// A gun is always the same player's, and only guns work a gun.
     private func claimPlayer(for kind: PadKind) -> Int? {
+        if case .gun(let slot) = kind { return gunKey == nil ? nil : slot }
+        guard gunKey == nil else { return nil }
         let players = [player] + (1...subject.playerCount).filter { $0 != player }
         if let owner = players.first(where: { pad(of: $0)?.kind == kind }) { return owner }
         guard let free = players.first(where: { pad(of: $0) == nil }),
@@ -565,7 +649,7 @@ final class ControlsPaneController: NSViewController {
     }
 
     private func showPressed(_ state: PadState) {
-        let pressed = pad.map { state.pressed(on: $0.kind) } ?? []
+        let pressed = kind.map(state.pressed) ?? []
         let editor = editor
         stage.pressedControlIDs = Set(pressed.flatMap { editor?.inputs(workedBy: $0) ?? [] }.map(\.controlID))
     }
@@ -582,7 +666,7 @@ final class ControlsPaneController: NSViewController {
     /// and controller.
     func restore() {
         edit { $0.restore() }
-        if case .game = subject.scope {
+        if gunKey == nil, case .game = subject.scope {
             store.setControllerKey(
                 store.inheritedControllerKey(by: subject.scope, player: player), for: subject.scope, player: player
             )
@@ -599,8 +683,10 @@ final class ControlsPaneController: NSViewController {
         reloadPlayer()
     }
 
+    /// - Parameter key: a console controller or a light gun.
     func chooseController(_ key: String) {
-        store.setControllerKey(key, for: subject.scope, player: player)
+        chosenGun = subject.guns.contains(key) ? key : nil
+        if chosenGun == nil { store.setControllerKey(key, for: subject.scope, player: player) }
         reloadPlayer()
     }
 
@@ -616,6 +702,7 @@ final class ControlsPaneController: NSViewController {
         subject = subjects[sender.indexOfSelectedItem]
         defaults.set(subject.scope.consoleKey, forKey: DefaultsKey.console)
         player = Self.clamp(player, to: subject)
+        chosenGun = subject.firstGun
         selectedInput = nil
         reloadSubject()
         refreshPads()
@@ -647,8 +734,8 @@ final class ControlsPaneController: NSViewController {
         alert.informativeText = help.steps
         alert.addButton(withTitle: "OK")
         alert.addButton(withTitle: help.linkTitle)
-        alert.beginSheetModal(for: window) { response in
-            if response == .alertSecondButtonReturn { NSWorkspace.shared.open(help.link) }
+        alert.beginSheetModal(for: window) { [links] response in
+            if response == .alertSecondButtonReturn { links.open(help.link) }
         }
     }
 

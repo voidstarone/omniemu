@@ -88,7 +88,6 @@ final class RecoilServiceIntegrationTests: XCTestCase {
             config: config,
             client: output,
             registry: registry,
-            loadPluginSpecs: { [] },
             loadINI: { _ in nil }
         )
         return (service, driver, output)

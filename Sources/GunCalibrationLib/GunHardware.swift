@@ -3,17 +3,15 @@ import GunIdentity
 
 /// Light gun hardware models Mamer can identify by USB product id. The
 /// classification derives from one descriptor table (`descriptors`), built
-/// on the `GunIdentity` module's product ids, so the input pipeline, the
-/// device scanner and the Preferences Controllers tab never disagree
-/// about which gun a device is.
+/// on the `GunIdentity` module's product ids, so no two parts of the app
+/// disagree about which gun a device is.
 public enum GunModel: String, Equatable, Sendable {
     /// Older "3A-3H Retro Shooter" guns: composite absolute mouse +
     /// keyboard + silent joystick. UNREACHABLE today: no product id is
     /// known for this hardware, so the descriptor table has no entry for
     /// it, `retroShooterPIDs` is empty and `classify` never returns it
     /// (0x5750/0x5751, once attributed to it, are Reapers). The case
-    /// stays because the Controllers tab still switches over it; give it
-    /// a descriptor if a distinct product id is ever identified.
+    /// stays for its name and capabilities; give it a descriptor if a distinct product id is ever identified.
     case retroShooter
     /// Retro Shooter RS3 Reaper (VID 0x0483; PIDs 0x5750/0x5751 on the
     /// cabinet's guns, 0x5740/0x5741 in the manual):
@@ -342,8 +340,8 @@ public struct ReaperKeyMap: Equatable, Sendable {
     }
 }
 
-/// Static hardware facts for the RS3 Reaper, used by the Preferences
-/// Controllers tab to identify the gun and draw its control layout.
+/// Static hardware facts for the RS3 Reaper, to identify the gun and
+/// its controls.
 /// Data from the Retro Shooter 2025 user manual (§1, §3.4.3, §5.3).
 public enum RS3ReaperProfile {
     public static let vendorID = PhysicalGunIdentity.vendorID
@@ -353,8 +351,7 @@ public enum RS3ReaperProfile {
     /// default (manual §5.3.5).
     public static let interfaces: [String] = ["Mouse", "Keyboard", "Joystick"]
 
-    /// Controls in display order (the Controllers tab lists them top to
-    /// bottom in this order).
+    /// Controls in display order.
     public static let controls: [GunControl] = [
         GunControl(
             id: "slide",

@@ -135,7 +135,7 @@ extension ConnectedPad {
 /// Adds the mouse to the pads of emulators that can take one. It comes
 /// last, so that it moves none of the others.
 struct MousePadFinderImpl: PadFinder {
-    var pads: PadFinder = PadFinderImpl()
+    let pads: PadFinder
 
     func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] {
         pads.pads(seenBy: emulator, executable: executable) + (emulator.mouse == nil ? [] : [.mouse])

@@ -114,7 +114,7 @@ final class MetadataAgentTests: XCTestCase {
         XCTAssertEqual(GameTDBAgent.regions(forTitleID: "BCAS20001"), ["ZH", "US", "EN", "JA"])
         let game = MetadataFixtures.game(emulatorID: "rpcs3", consoleKey: "ps3", serial: "BCUS-98128")
         XCTAssertEqual(
-            GameTDBAgent().artworkCandidates(for: AgentQuery(game: game)).first?.url.absoluteString,
+            GameTDBAgent(database: NoGameTDBLookup()).artworkCandidates(for: AgentQuery(game: game)).first?.url.absoluteString,
             "https://art.gametdb.com/ps3/cover/US/BCUS98128.jpg"
         )
     }
@@ -210,7 +210,7 @@ final class MetadataAgentTests: XCTestCase {
     }
 
     func testCatalogAppliesOrderDisabledAndPlatformExclusions() {
-        let catalog = MetadataAgentCatalog.standard(thumbnailSystems: ["mame:": "MAME"], http: StubHTTPClient())
+        let catalog = MetadataAgentCatalog.standard(thumbnailSystems: ["mame:": "MAME"], http: StubHTTPClient(), sources: .fake())
         let settings = MetadataAgentSettings(
             order: ["libretro-thumbnails", "arcade-database"],
             disabled: ["gametdb"],
@@ -272,7 +272,7 @@ final class MetadataAgentTests: XCTestCase {
     // MARK: - Preferences list
 
     func testSourceListReordersTogglesAndRoundTripsItsSettings() {
-        let descriptors = MetadataAgentCatalog.standard(http: StubHTTPClient()).descriptors
+        let descriptors = MetadataAgentCatalog.standard(http: StubHTTPClient(), sources: .fake()).descriptors
         var list = MetadataSourceList(descriptors: descriptors, settings: MetadataAgentSettings())
         XCTAssertEqual(
             list.rows.map(\.descriptor.id),

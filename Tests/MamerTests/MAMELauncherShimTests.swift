@@ -56,7 +56,7 @@ final class MAMELauncherShimTests: XCTestCase {
     }
 
     func testBuildArgumentsPrependsShimBeforeConfiguredRomPaths() {
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", romPath: ["/roms", "/more/roms"], processLauncher: FakeProcessLauncher())
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", romPath: ["/roms", "/more/roms"], wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: FakeFS())
         let args = launcher.buildArguments(
             game: game("hotd", mediaPath: "/roms/hotd(1).zip"),
             lightGuns: false,
@@ -68,7 +68,7 @@ final class MAMELauncherShimTests: XCTestCase {
     }
 
     func testBuildArgumentsWithoutShimKeepsConfiguredRomPaths() {
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", romPath: ["/roms"], processLauncher: FakeProcessLauncher())
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", romPath: ["/roms"], wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: FakeFS())
         let args = launcher.buildArguments(game: game("hotd", mediaPath: "/roms/hotd.zip"), lightGuns: false)
 
         XCTAssertEqual(args.prefix(2), ["-rompath", "/roms"])
@@ -79,7 +79,7 @@ final class MAMELauncherShimTests: XCTestCase {
             executable: "/usr/bin/mame",
             lightgunExtraArgs: ["-lightgun"],
             ctrlrApplicable: { _ in true },
-            processLauncher: FakeProcessLauncher()
+            wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: FakeFS()
         )
         let args = launcher.buildArguments(game: game("area51", mediaPath: "/roms/area51.zip"), lightGuns: true)
 
@@ -94,7 +94,7 @@ final class MAMELauncherShimTests: XCTestCase {
             executable: "/usr/bin/mame",
             extraArgs: ["-lightgunprovider", "sdl"],
             ctrlrApplicable: { _ in true },
-            processLauncher: FakeProcessLauncher()
+            wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: FakeFS()
         )
         let customArgs = custom.buildArguments(game: game("area51", mediaPath: "/roms/area51.zip"), lightGuns: true)
         XCTAssertTrue(customArgs.contains("sdl"))
@@ -105,7 +105,7 @@ final class MAMELauncherShimTests: XCTestCase {
         let launcher = MAMELauncher(
             executable: "/usr/bin/mame",
             ctrlrApplicable: { _ in true },
-            processLauncher: FakeProcessLauncher()
+            wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: FakeFS()
         )
         let args = launcher.buildArguments(game: game("sf2", mediaPath: "/roms/sf2.zip"), lightGuns: false)
         XCTAssertFalse(args.contains("-lightgunprovider"))
@@ -116,7 +116,7 @@ final class MAMELauncherShimTests: XCTestCase {
         let fs = FakeFS()
         let media = addMedia("hotd(1).zip", to: fs)
 
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher(), fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: fs)
         let shimDir = try XCTUnwrap(launcher.makeRomShim(for: game("hotd", mediaPath: media.path)))
 
         let link = URL(fileURLWithPath: shimDir, isDirectory: true).appendingPathComponent("hotd.zip")
@@ -129,14 +129,14 @@ final class MAMELauncherShimTests: XCTestCase {
         let fs = FakeFS()
         let media = addMedia("hotd.zip", to: fs)
 
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher(), fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: fs)
         XCTAssertNil(launcher.makeRomShim(for: game("hotd", mediaPath: media.path)))
         XCTAssertFalse(fs.fileExists(atPath: shimLink("hotd", in: fs).path))
     }
 
     func testMakeRomShimSkippedWhenFileMissing() {
         let fs = FakeFS()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: FakeProcessLauncher(), fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: fs)
         XCTAssertNil(launcher.makeRomShim(for: game("hotd", mediaPath: "/nonexistent/hotd(1).zip")))
         XCTAssertFalse(fs.fileExists(atPath: shimLink("hotd", in: fs).path))
     }
@@ -146,7 +146,7 @@ final class MAMELauncherShimTests: XCTestCase {
         let media = addMedia("hotd(1).zip", to: fs)
 
         let processLauncher = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: processLauncher, fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: processLauncher, inheritedEnvironment: [:], fileSystem: fs)
         let game = game("hotd", mediaPath: media.path)
 
         XCTAssertTrue(launcher.launch(game, lightGuns: false))
@@ -166,10 +166,26 @@ final class MAMELauncherShimTests: XCTestCase {
         XCTAssertTrue(processLauncher.lastArguments.contains("hotd"))
     }
 
+    func testCopiedSetBringsItsDisksAlong() {
+        let fs = FakeFS()
+        fs.write("/local/roms/kinst.zip", "fake zip")
+        fs.addDir("/local/roms/kinst")
+        let process = FakeProcessLauncher()
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", romPath: ["/roms"], wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:], fileSystem: fs)
+        XCTAssertTrue(launcher.launch(game("kinst", mediaPath: "/local/roms/kinst.zip"), lightGuns: false))
+        let folder = shimLink("kinst", in: fs).deletingLastPathComponent()
+        let disks = folder.appendingPathComponent("kinst").path
+        XCTAssertEqual(fs.destinationOfSymbolicLink(atPath: disks)?.path, "/local/roms/kinst")
+        XCTAssertEqual(process.lastArguments.prefix(2), ["-rompath", "\(folder.path);/roms"])
+        process.terminate()
+        XCTAssertFalse(fs.fileExists(atPath: disks))
+        XCTAssertTrue(fs.fileExists(atPath: "/local/roms/kinst"))
+    }
+
     func testLaunchPassesGunCalibrationEnvToMAME() {
         let processLauncher = FakeProcessLauncher()
         let calibration = GunCalibrationConfig(xMin: 12, xMax: 4080, yMin: 568, yMax: 3070)
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", gunCalibration: [1: calibration], processLauncher: processLauncher)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", gunCalibration: [1: calibration], wiiRemotes: NoWiiRemotes(), processLauncher: processLauncher, inheritedEnvironment: [:], fileSystem: FakeFS())
         let game = game("area51", mediaPath: "/roms/area51.zip")
 
         XCTAssertTrue(launcher.launch(game, lightGuns: true))
@@ -182,7 +198,7 @@ final class MAMELauncherShimTests: XCTestCase {
 
     func testLaunchWithoutCalibrationLeavesGunEnvUnset() {
         let processLauncher = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: processLauncher)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: processLauncher, inheritedEnvironment: [:], fileSystem: FakeFS())
         let game = game("area51", mediaPath: "/roms/area51.zip")
 
         XCTAssertTrue(launcher.launch(game, lightGuns: true))
@@ -199,7 +215,7 @@ final class MAMELauncherShimTests: XCTestCase {
         let first = addMedia("hotd(1).zip", to: fs)
         let second = addMedia("sf2(1).zip", to: fs)
         let processLauncher = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: processLauncher, fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: processLauncher, inheritedEnvironment: [:], fileSystem: fs)
 
         XCTAssertTrue(launcher.launch(game("hotd", mediaPath: first.path), lightGuns: false))
         let firstLink = shimLink("hotd", in: fs)
@@ -229,7 +245,7 @@ final class MAMELauncherShimTests: XCTestCase {
     func testLaunchWithCreditsPassesTheCoinScript() {
         let fs = FakeFS()
         let process = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:], fileSystem: fs)
 
         XCTAssertTrue(launcher.launch(arcadeGame(), lightGuns: false, credits: 3))
 
@@ -242,7 +258,7 @@ final class MAMELauncherShimTests: XCTestCase {
     func testCoinScriptIsRemovedWhenTheGameExits() {
         let fs = FakeFS()
         let process = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:], fileSystem: fs)
         launcher.launch(arcadeGame(), lightGuns: false, credits: 2)
         XCTAssertTrue(fs.fileExists(atPath: coinScriptPath(in: fs)))
 
@@ -254,7 +270,7 @@ final class MAMELauncherShimTests: XCTestCase {
     func testLaunchWithoutCreditsPassesNoCoinScript() {
         let fs = FakeFS()
         let process = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:], fileSystem: fs)
 
         launcher.launch(arcadeGame(), lightGuns: false)
 
@@ -265,7 +281,7 @@ final class MAMELauncherShimTests: XCTestCase {
     func testCreditsFromAnEarlierLaunchDoNotCarryOver() {
         let fs = FakeFS()
         let process = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:], fileSystem: fs)
         launcher.launch(arcadeGame(), lightGuns: false, credits: 2)
         launcher.terminate()
 
@@ -277,7 +293,7 @@ final class MAMELauncherShimTests: XCTestCase {
     func testOnlyArcadeGamesAcceptCoins() {
         let fs = FakeFS()
         let process = FakeProcessLauncher()
-        let launcher = MAMELauncher(executable: "/usr/bin/mame", processLauncher: process, fileSystem: fs)
+        let launcher = MAMELauncher(executable: "/usr/bin/mame", wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:], fileSystem: fs)
         let console = GameDefinition.fixture(shortName: "sonic", consoleKey: "megadriv")
 
         XCTAssertTrue(launcher.acceptsCoins(for: arcadeGame()))
@@ -293,7 +309,7 @@ final class MAMELauncherShimTests: XCTestCase {
         let launcher = MAMELauncher(
             executable: "/usr/bin/mame",
             extraArgs: ["-autoboot_script", "/user/own.lua"],
-            processLauncher: process,
+            wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:],
             fileSystem: fs
         )
 

@@ -37,6 +37,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     private var timeout: Task<Void, Never>?
     /// True while the backend's "saving" screen is up; triggers are ignored.
     private var saving = false
+    private let app: NSApplication
     private var failure: String?
     /// Each gun's raw aim, drawn while no gun is calibrating so the result
     /// can be checked: after a good calibration the crosshair sits under
@@ -48,7 +49,8 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     /// gun whose save failed does not count.
     var savedAny: Bool { round.savedAny }
 
-    init(registry: OnGunCalibrationRegistry = .standard()) {
+    init(registry: OnGunCalibrationRegistry, app: NSApplication) {
+        self.app = app
         self.registry = registry
         let window = CalibrationWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         // A borderless window over the whole screen at screen-saver level,
@@ -107,14 +109,14 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         round = OnGunCalibrationRound()
         updateState()
         window.setFrame(screenFrame(), display: true)
-        NSApp.activate()
+        app.activate()
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
         // Mamer yields activation just after launching the helper; ask
         // again once that yield has landed so the window gets Esc.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
             guard let self, self.windowPresented else { return }
-            NSApp.activate()
+            self.app.activate()
             self.window?.makeKeyAndOrderFront(nil)
         }
         NSCursor.hide()

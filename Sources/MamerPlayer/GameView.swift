@@ -5,10 +5,11 @@ import QuartzCore
 
 /// Shows the game and reads the keyboard: arrows, X and Z for A and B, S
 /// and A for X and Y, Q and W for the shoulders, Return for Start, right
-/// Shift for Select, Escape to quit.
+/// Shift for Select, Tab for the control bar, Escape to quit.
 @MainActor
 final class GameView: NSView {
     private static let escapeKey: UInt16 = 53
+    private static let tabKey: UInt16 = 48
     private static let rightShiftKey: UInt16 = 60
     /// By key position, so the layout does not depend on the language.
     private static let buttons: [UInt16: JoypadButton] = [
@@ -17,6 +18,11 @@ final class GameView: NSView {
     ]
 
     var onQuit: (() -> Void)?
+    var onToggleControls: (() -> Void)?
+    var filter: PictureFilter {
+        get { renderer.filter }
+        set { renderer.filter = newValue }
+    }
     private(set) var keyboard = JoypadState()
     /// The mouse as a light gun: left button fires, right one reloads.
     private(set) var mouseGun = GunState()
@@ -25,12 +31,12 @@ final class GameView: NSView {
     private var message: CATextLayer?
     private let renderer: MetalRenderer
 
-    init(renderer: MetalRenderer) {
+    init(renderer: MetalRenderer, notifications: NotificationCenter) {
         self.renderer = renderer
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
-        NotificationCenter.default.addObserver(
+        notifications.addObserver(
             self,
             selector: #selector(releaseKeys),
             name: NSApplication.didResignActiveNotification,
@@ -82,7 +88,10 @@ final class GameView: NSView {
         note.frame = CGRect(x: bounds.midX - 260, y: 40, width: 520, height: 32)
         renderer.layer.addSublayer(note)
         message = note
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak note] in note?.removeFromSuperlayer() }
+        Task { [weak note] in
+            try? await Task.sleep(for: .seconds(2))
+            note?.removeFromSuperlayer()
+        }
     }
 
     override func updateTrackingAreas() {
@@ -114,6 +123,8 @@ final class GameView: NSView {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == Self.escapeKey {
             onQuit?()
+        } else if event.keyCode == Self.tabKey {
+            if !event.isARepeat { onToggleControls?() }
         } else if let button = Self.buttons[event.keyCode] {
             keyboard[button] = true
         }

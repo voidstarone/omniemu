@@ -122,7 +122,7 @@ final class GunIdentityTests: XCTestCase {
         XCTAssertEqual(RetroShooterCalibrationBackend.productIDs,
                        Set(0x5740...0x5743).union(0x5750...0x5753))
         XCTAssertEqual(RetroShooterUSBLocator.vendorID, 0x0483)
-        let backend = RetroShooterCalibrationBackend()
+        let backend = RetroShooterCalibrationBackend { _ in throw OnGunCalibrationError("unused") }
         XCTAssertTrue(backend.supports(vendorID: 0x0483, productID: 0x5753))
         XCTAssertFalse(backend.supports(vendorID: 0x0483, productID: 0x5754))
         XCTAssertFalse(backend.supports(vendorID: 0x045E, productID: 0x5750))
@@ -131,6 +131,6 @@ final class GunIdentityTests: XCTestCase {
     func testRecoilDriverScansTheReaperSet() {
         XCTAssertEqual(RS3ReaperDriver.vendorID, 0x0483)
         XCTAssertEqual(RS3ReaperDriver.productIDs, [0x5740, 0x5741, 0x5750, 0x5751])
-        XCTAssertEqual(RS3ReaperDriver().baudRate, 115200)
+        XCTAssertEqual(RS3ReaperDriver(scanner: NoSerialPorts(), makeSerial: { FakeSerialPort() }).baudRate, 115200)
     }
 }

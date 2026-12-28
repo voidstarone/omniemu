@@ -36,6 +36,7 @@ final class ProcessGameLauncher: GameLauncher {
     /// Continues suspended games; nil for backends that cannot.
     private let resuming: GameResuming?
     private let processLauncher: ProcessLaunching
+    private let inheritedEnvironment: [String: String]
     private let environmentDecorators: [EnvironmentDecorator]
 
     var onTermination: (() -> Void)?
@@ -51,7 +52,8 @@ final class ProcessGameLauncher: GameLauncher {
         prepareForLaunch: ((GameDefinition, Bool) -> Void)? = nil,
         cleanup: (() -> Void)? = nil,
         resuming: GameResuming? = nil,
-        processLauncher: ProcessLaunching = ProcessLauncherImpl(),
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String],
         environmentDecorators: [EnvironmentDecorator] = [ProcessGameLauncher.gunControllerDecorator]
     ) {
         self.executable = executable
@@ -62,6 +64,7 @@ final class ProcessGameLauncher: GameLauncher {
         self.cleanup = cleanup
         self.resuming = resuming
         self.processLauncher = processLauncher
+        self.inheritedEnvironment = inheritedEnvironment
         self.environmentDecorators = environmentDecorators
     }
 
@@ -90,23 +93,22 @@ final class ProcessGameLauncher: GameLauncher {
     /// The backend's environment (the inherited one when it supplies none)
     /// run through every decorator.
     private func launchEnvironment(for game: GameDefinition, lightGuns: Bool) -> [String: String] {
-        let base = buildEnvironment?(game, lightGuns) ?? ProcessInfo.processInfo.environment
+        let base = buildEnvironment?(game, lightGuns) ?? inheritedEnvironment
         return environmentDecorators.reduce(base) { environment, decorate in decorate(environment) }
     }
 
     /// Merges the SDL gamecontroller mappings for the virtual gun devices
     /// into a launch environment, so every SDL-based emulator sees the
     /// guns as ordinary gamepads. A caller-supplied
-    /// SDL_GAMECONTROLLERCONFIG is kept (ours appended); a nil base
-    /// inherits the process environment.
+    /// SDL_GAMECONTROLLERCONFIG is kept (ours appended).
     ///
     /// Also turns off SDL's HIDAPI Xbox 360 driver unless the caller set
     /// it: the gun pads carry the Xbox 360 VID/PID, and with an
     /// emulator's MFi option off that driver would claim them and parse
     /// gun reports as Xbox protocol. Real 360 pads still work through
     /// SDL's IOKit backend.
-    nonisolated static func gamepadEnvironment(base: [String: String]?) -> [String: String] {
-        var environment = base ?? ProcessInfo.processInfo.environment
+    nonisolated static func gamepadEnvironment(base: [String: String]) -> [String: String] {
+        var environment = base
         let mapping = GunGamepadMapping.controllerConfig
         if let existing = environment["SDL_GAMECONTROLLERCONFIG"], !existing.isEmpty {
             environment["SDL_GAMECONTROLLERCONFIG"] = existing + "\n" + mapping

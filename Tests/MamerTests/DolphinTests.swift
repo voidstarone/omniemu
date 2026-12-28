@@ -140,11 +140,15 @@ final class DolphinProviderTests: XCTestCase {
                 executable: "/fake/Dolphin",
                 mediaDirectories: [MediaDirectoryConfig(path: "/games")]
             ),
-            fs: fs,
+            padConfig: .fixture(fs: fs),
+            mediaScanner: MediaScannerImpl(fs: fs),
             discReader: StubDiscs(discs: [
                 "Kart (Europe) (En,Fr).rvz": NintendoDisc(platform: .gameCube, gameID: "GM4P01", title: nil),
                 "Ghost Squad (Europe).wbfs": NintendoDisc(platform: .wii, gameID: "RGSP8P", title: nil),
-            ])
+            ]),
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
 
         let games = await withCheckedContinuation { continuation in
@@ -178,8 +182,12 @@ final class DolphinProviderTests: XCTestCase {
         let process = RecordingProcess()
         let provider = DolphinProvider(
             config: EmulatorConfig(id: BackendID.dolphin, displayName: "Dolphin", executable: "/fake/Dolphin", extraArgs: ["--batch"]),
-            fs: FakeFS(),
-            processLauncher: process
+            padConfig: .fixture(fs: FakeFS()),
+            mediaScanner: MediaScannerImpl(fs: FakeFS()),
+            discReader: UnreadableGameFiles(),
+            wiiRemotes: NoWiiRemotes(),
+            processLauncher: process,
+            inheritedEnvironment: [:]
         )
 
         provider.launcher.launch(.fixture(mediaPath: "/games/Kart.rvz"), lightGuns: false)
@@ -229,7 +237,9 @@ final class DolphinDetectionTests: XCTestCase {
             "[General]\nISOPath1 = /games/wii\nISOPath0 = /games/gamecube\nISOPath2 = /removed\nISOPaths = 2\n[DSP]\nISOPath0 = /no\n"
         )
 
-        let detected = EmulatorDetector.detect(fs: fs, home: URL(fileURLWithPath: "/fake/home", isDirectory: true))
+        let detected = EmulatorDetector.detect(
+            fs: fs, home: URL(fileURLWithPath: "/fake/home", isDirectory: true), application: ConfigSurroundings.fixture.application
+        )
 
         XCTAssertEqual(detected.map(\.id), [BackendID.dolphin])
         XCTAssertEqual(detected.first?.mediaDirectories.map(\.path), ["/games/gamecube", "/games/wii"])

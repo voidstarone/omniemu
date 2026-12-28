@@ -4,6 +4,7 @@ import XCTest
 /// Moving emulators' folders to platforms, and keeping config.plist
 /// readable by versions of Mamer that do not know platforms.
 final class PlatformConfigTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     /// How config.plist looked before platforms.
     private let legacy: [String: Any] = [
         "emulators": [
@@ -22,7 +23,7 @@ final class PlatformConfigTests: XCTestCase {
     ]
 
     private func decode(_ object: [String: Any]) throws -> AppConfig {
-        try PropertyListDecoder().decode(
+        try PropertyListDecoder.forConfig().decode(
             AppConfig.self,
             from: PropertyListSerialization.data(fromPropertyList: object, format: .xml, options: 0)
         )
@@ -57,7 +58,7 @@ final class PlatformConfigTests: XCTestCase {
     func testTheBundledPlayersPathIsNeverKept() throws {
         let config = try decode(legacy)
         let player = try XCTUnwrap(config.emulators.first { $0.id == BackendID.libretro })
-        XCTAssertEqual(player.executable, EmulatorDetector.builtInPlayer.path, "wherever the running Mamer is")
+        XCTAssertEqual(player.executable, "/fake/Mamer.app/Contents/Helpers/MamerPlayer.app/Contents/MacOS/MamerPlayer", "wherever the running Mamer is")
 
         let stored = try XCTUnwrap(try plist(config)["emulators"] as? [[String: Any]])
         let paths = Dictionary(uniqueKeysWithValues: stored.map { ($0["id"] as? String ?? "", $0["executable"] as? String) })
@@ -111,17 +112,17 @@ final class PlatformConfigTests: XCTestCase {
     }
 
     func testOnlyNewlyFoundEmulatorsAddPlatforms() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("MamerPlatforms-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let root = fs.temporaryDirectory.appendingPathComponent("MamerPlatforms-\(UUID().uuidString)")
+        defer { try? fs.removeItem(at: root) }
         let paths = AppPaths(supportDirectory: root, cacheDirectory: root)
         var config = try decode(legacy)
         config.configDirectory = root
         config.paths = paths
         config.platforms.removeAll { $0.key == "psx" }
-        try config.save()
+        try config.save(fs: fs)
 
         let found = EmulatorConfig(id: "pcsx2", displayName: "PCSX2", executable: "/2", mediaDirectories: [MediaDirectoryConfig(path: "/ps2")])
-        let loaded = AppConfig.load(paths: paths, detectEmulators: { _ in [found] }, detectMAME: { _ in nil })
+        let loaded = AppConfig.load(fs: fs, paths: paths, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [found] })
         XCTAssertEqual(try platform("ps2", in: loaded).gameDirectories, ["/ps2"])
         XCTAssertNil(loaded.platforms.first { $0.key == "psx" })
         XCTAssertEqual(loaded.emulators.last?.mediaDirectories, [])

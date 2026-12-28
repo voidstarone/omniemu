@@ -6,7 +6,7 @@ final class DuckStationGameDBTests: XCTestCase {
     /// Builds a small games.db-shaped fixture through the same libsqlite3
     /// the reader uses, so no pre-made binary fixture is committed.
     private func makeDatabase(genreColumn: Bool = true) throws -> URL {
-        let url = FileManager.default.temporaryDirectory
+        let url = RealDisk.files.temporaryDirectory
             .appendingPathComponent("mamer-duck-\(UUID().uuidString).db")
         var db: OpaquePointer?
         XCTAssertEqual(sqlite3_open(url.path, &db), SQLITE_OK)
@@ -42,18 +42,18 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testGenreBySerial() throws {
         let url = try makeDatabase()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertEqual(db.genre(serial: "slus-01234", title: nil), "Shooter")
     }
 
     @MainActor
     func testGenreByTitleExactAndPrefix() throws {
         let url = try makeDatabase()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertEqual(db.genre(serial: nil, title: "tekken 3 (usa)"), "Fighting")
         XCTAssertEqual(db.genre(serial: nil, title: "Rayman"), "Action - Platform")
     }
@@ -63,7 +63,7 @@ final class DuckStationGameDBTests: XCTestCase {
     /// Builds a gamedb.yaml-shaped fixture. Real files hold two entries per
     /// line of interest: a serial key at column zero, then saveName.
     private func makeGameDBYaml() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
+        let url = RealDisk.files.temporaryDirectory
             .appendingPathComponent("mamer-duck-\(UUID().uuidString).yaml")
         let yaml = """
         SLUS-00481:
@@ -79,16 +79,16 @@ final class DuckStationGameDBTests: XCTestCase {
           name: "Tekken 3"
           saveName: "Tekken 3 (USA)"
         """
-        try yaml.write(to: url, atomically: true, encoding: .utf8)
+        try RealDisk.files.writeData(Data(yaml.utf8), to: url, options: [])
         return url
     }
 
     @MainActor
     func testControllersBySerial() throws {
         let url = try makeGameDBYaml()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertEqual(db.controllers(serial: "slus-00481"), ["DigitalController", "GunCon"])
         XCTAssertNil(db.controllers(serial: "SCUS-94163"))
     }
@@ -109,9 +109,9 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testSerialByTitleAndRegion() throws {
         let url = try makeGameDBYaml()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertEqual(db.serial(title: "Point Blank", region: "USA"), "SLUS-00481")
         XCTAssertEqual(db.serial(title: "Point Blank", region: "Europe"), "SLES-01137")
     }
@@ -119,9 +119,9 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testSerialByTitlePrefixWhenRegionUnknown() throws {
         let url = try makeGameDBYaml()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertNotNil(db.serial(title: "Tekken 3", region: nil))
         XCTAssertNil(db.serial(title: "Unknown Game", region: nil))
         XCTAssertNil(db.serial(title: nil, region: "USA"))
@@ -145,18 +145,18 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testSerialBeatsTitle() throws {
         let url = try makeDatabase()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertEqual(db.genre(serial: "SCUS-94163", title: "Time Crisis (USA)"), "Fighting")
     }
 
     @MainActor
     func testMissReturnsNil() throws {
         let url = try makeDatabase()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertNil(db.genre(serial: "SLUS-00000", title: "No Such Game"))
         XCTAssertNil(db.genre(serial: nil, title: nil))
     }
@@ -164,23 +164,24 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testMissingGenreColumnDegradesToNil() throws {
         let url = try makeDatabase(genreColumn: false)
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertNil(db.genre(serial: "SLUS-01234", title: nil))
     }
 
     @MainActor
     func testMissingDatabaseFileDegradesToNil() {
-        let url = FileManager.default.temporaryDirectory
+        let url = RealDisk.files.temporaryDirectory
             .appendingPathComponent("mamer-duck-missing-\(UUID().uuidString).db")
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertNil(db.genre(serial: "SLUS-01234", title: "Time Crisis"))
     }
 
     func testStandardCandidatesCoverBundleLayouts() {
         let candidates = DuckStationGameDB.standardCandidates(
-            executable: "/Applications/DuckStation.app/Contents/MacOS/duckstation-qt"
+            executable: "/Applications/DuckStation.app/Contents/MacOS/duckstation-qt",
+            home: FakeFS().homeDirectory
         )
         XCTAssertEqual(
             candidates[0].path,
@@ -200,9 +201,9 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testSerialByTitlePrefixIsNilWhenSeveralDiscsMatch() throws {
         let url = try makeGameDBYaml()
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: url) }
 
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertNil(db.serial(title: "Point Blank", region: nil), "US and Europe discs both match: ambiguous")
         XCTAssertEqual(db.serial(title: "Tekken 3", region: nil), "SCUS-94163", "a single match still resolves")
     }
@@ -235,8 +236,8 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testConnectionIsOpenedOnceAndReused() throws {
         let url = try makeDatabase()
-        let db = DuckStationGameDB(candidates: [url])
-        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
+        addTeardownBlock { try? RealDisk.files.removeItem(at: url) }
         XCTAssertEqual(db.genre(serial: "SLUS-01234", title: nil), "Shooter")
         XCTAssertEqual(db.genre(serial: "SCUS-94163", title: nil), "Fighting")
         XCTAssertEqual(db.genre(serial: nil, title: "Rayman"), "Action - Platform")
@@ -246,15 +247,15 @@ final class DuckStationGameDBTests: XCTestCase {
     /// is not picked up by the same instance.
     @MainActor
     func testMissingDatabaseIsNotReprobedPerGame() throws {
-        let url = FileManager.default.temporaryDirectory
+        let url = RealDisk.files.temporaryDirectory
             .appendingPathComponent("mamer-duck-late-\(UUID().uuidString).db")
-        let db = DuckStationGameDB(candidates: [url])
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         XCTAssertNil(db.genre(serial: "SLUS-01234", title: nil))
 
         let created = try makeDatabase()
-        defer { try? FileManager.default.removeItem(at: created) }
-        try FileManager.default.moveItem(at: created, to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
+        defer { try? RealDisk.files.removeItem(at: created) }
+        try RealDisk.files.moveItem(at: created, to: url)
+        defer { try? RealDisk.files.removeItem(at: url) }
 
         XCTAssertNil(db.genre(serial: "SLUS-01234", title: nil))
     }
@@ -262,8 +263,8 @@ final class DuckStationGameDBTests: XCTestCase {
     @MainActor
     func testRepeatedLookupsStayCorrectAcrossSerialAndTitle() throws {
         let url = try makeDatabase()
-        defer { try? FileManager.default.removeItem(at: url) }
-        let db = DuckStationGameDB(candidates: [url])
+        defer { try? RealDisk.files.removeItem(at: url) }
+        let db = DuckStationGameDB(candidates: [url], files: RealDisk.files)
         for _ in 0..<3 {
             XCTAssertEqual(db.genre(serial: "SLUS-01234", title: nil), "Shooter")
             XCTAssertEqual(db.genre(serial: nil, title: "tekken 3"), "Fighting")

@@ -18,18 +18,15 @@ final class RetroArchProvider: EmulatorProvider {
 
     init(
         config: EmulatorConfig,
-        fs: FileSystem = DefaultFileSystem(),
-        mediaScanner: MediaScanning? = nil,
-        databaseStore: RetroArchDatabaseStore? = nil,
+        fs: FileSystem,
+        padConfig: RetroArchPadConfig,
+        mediaScanner: MediaScanning,
+        databaseStore: RetroArchDatabaseStore,
         resuming: GameResuming? = nil,
-        paths: AppPaths = .defaultPaths(),
-        padLayouts: PadLaunchLayouts? = nil
+        padLayouts: PadLaunchLayouts? = nil,
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
-        let padConfig = RetroArchPadConfig(
-            settingsFile: RetroArchPadConfig.settingsFile(arguments: config.extraArgs),
-            launchDirectory: paths.supportDirectory.appendingPathComponent("retroarch-launch", isDirectory: true),
-            fileSystem: fs
-        )
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
         self.fs = fs
@@ -55,10 +52,12 @@ final class RetroArchProvider: EmulatorProvider {
                                                   multitap: padLayouts.multitap(for: game, emulator: emulator, players: players))
             },
             cleanup: { padConfig.restoreSettings() },
-            resuming: resuming
+            resuming: resuming,
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment
         )
-        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
-        self.databaseStore = databaseStore ?? RetroArchDatabaseStore(executable: config.executable, fs: fs)
+        self.mediaScanner = mediaScanner
+        self.databaseStore = databaseStore
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -142,7 +141,7 @@ final class RetroArchProvider: EmulatorProvider {
     /// Parses a RetroArch .lpl file. The format is JSON v1.4 with an items
     /// array; older field spellings and missing fields degrade to empty.
     /// Reads through `fs` so playlists follow the injected filesystem.
-    nonisolated static func parse(_ url: URL, fs: FileSystem = DefaultFileSystem()) -> [PlaylistItem] {
+    nonisolated static func parse(_ url: URL, fs: FileSystem) -> [PlaylistItem] {
         guard let data = try? fs.readData(from: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let items = json["items"] as? [[String: Any]] else { return [] }
@@ -165,7 +164,25 @@ extension EmulatorBackend {
         displayName: "RetroArch",
         makeProvider: { config, deps in
             RetroArchProvider(
-                config: config, resuming: deps.resuming, paths: deps.paths, padLayouts: deps.padLayouts
+                config: config,
+                fs: deps.host.files,
+                padConfig: RetroArchPadConfig(
+                    settingsFile: RetroArchPadConfig.settingsFile(
+                        arguments: config.extraArgs, home: deps.host.files.homeDirectory
+                    ),
+                    launchDirectory: deps.paths.supportDirectory
+                        .appendingPathComponent("retroarch-launch", isDirectory: true),
+                    fileSystem: deps.host.files,
+                    systemPads: deps.host.devices.systemPads
+                ),
+                mediaScanner: deps.host.mediaScanner,
+                databaseStore: RetroArchDatabaseStore(
+                    executable: config.executable, fs: deps.host.files, home: deps.host.files.homeDirectory
+                ),
+                resuming: deps.resuming,
+                padLayouts: deps.padLayouts,
+                processLauncher: deps.host.makeProcessLauncher(),
+                inheritedEnvironment: deps.host.environment
             )
         }, consoles: [],
         // Whatever its playlists hold.
@@ -174,6 +191,16 @@ extension EmulatorBackend {
         ownFolders: OwnFolders(
             title: "Playlist folders",
             hint: "RetroArch's games come from its playlists (.lpl files), which can cover several platforms. It does not scan a platform's own game folders."
-        )
+        ),
+        // Playlists live in the standard support folder; no settings file
+        // lists them. Named even before it exists, so playlists made later
+        // are picked up on the next scan.
+        detection: .app(
+            "RetroArch.app", binaries: ["RetroArch", "retroarch"], developerDirectory: "retroarch",
+            extraArgs: ["-f"],
+            gameFolders: { [$0.supportFolder("RetroArch/playlists").path] }
+        ),
+        menuShortcut: .retroArch,
+        resumeState: .retroArch
     )
 }

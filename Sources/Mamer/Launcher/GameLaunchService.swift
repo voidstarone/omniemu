@@ -25,8 +25,49 @@ final class GameLaunchService {
     /// Runs when the game exits, including when the process fails to spawn.
     var onGameEnded: ((GameDefinition, Context) -> Void)?
 
-    init(library: GameLibrary) {
+    /// Runs while a game is being copied to this Mac, and with nil once
+    /// that is over, however it went.
+    var onPreparing: ((GameDefinition, Context, LocalCopyProgress?) -> Void)?
+
+    /// A game being copied to this Mac before it starts.
+    private struct Preparation {
+        let id = UUID()
+        let game: GameDefinition
+        let task: Task<Void, Never>
+    }
+
+    private let localGames: LocalGameStoring?
+    /// Whether the user wants the game copied off a network drive.
+    private let copiesToLocal: (GameDefinition) -> Bool
+    private var preparation: Preparation?
+    private var idleWork: [() -> Void] = []
+
+    init(
+        library: GameLibrary,
+        localGames: LocalGameStoring? = nil,
+        copiesToLocal: @escaping (GameDefinition) -> Bool = { _ in false }
+    ) {
         self.library = library
+        self.localGames = localGames
+        self.copiesToLocal = copiesToLocal
+    }
+
+    /// A game runs, or is about to.
+    var isBusy: Bool { preparation != nil || !library.activeLaunchers.isEmpty }
+
+    /// Runs `work` now, or once the running game has ended.
+    func whenIdle(_ work: @escaping () -> Void) {
+        if isBusy {
+            idleWork.append(work)
+        } else {
+            work()
+        }
+    }
+
+    private func runIdleWork() {
+        let work = idleWork
+        idleWork = []
+        work.forEach { $0() }
     }
 
     /// Whether a launch of `game` can take the cabinet's inserted coins.
@@ -45,31 +86,109 @@ final class GameLaunchService {
     ///
     /// `credits` are coins inserted at the cabinet; they reach the game
     /// only when `acceptsCoins(for:)` is true for it.
+    ///
+    /// A game that is copied to this Mac first starts later; `onStart` runs
+    /// when a game really started. Launching another game meanwhile gives
+    /// the copy up.
     @discardableResult
-    func launch(_ game: GameDefinition, lightGuns: Bool, context: Context, credits: Int = 0) -> Bool {
+    func launch(
+        _ game: GameDefinition, lightGuns: Bool, context: Context, credits: Int = 0, onStart: (() -> Void)? = nil
+    ) -> Bool {
         guard game.available else {
             NSLog("Mamer launch blocked: %@ (%@) media volume not mounted", game.title, game.shortName)
             return false
         }
-        guard let launcher = library.launcher(for: game.emulatorID) else { return false }
+        guard let launcher = readyLauncher(for: game, context: context), preparation?.game.id != game.id else { return false }
+        dropPreparation()
+        guard let localGames, copiesToLocal(game) else {
+            return start(game, file: game, with: launcher, lightGuns: lightGuns, context: context, credits: credits, onStart: onStart)
+        }
+        prepare(game, in: localGames, context: context) { [weak self] local in
+            // The emulator may have changed while the game was copied.
+            guard let self, let launcher = self.readyLauncher(for: game, context: context) else { return false }
+            return self.start(
+                game, file: local, with: launcher, lightGuns: lightGuns, context: context, credits: credits, onStart: onStart
+            )
+        }
+        return true
+    }
+
+    /// Gives up the copy a game waits for.
+    func cancelPreparation() {
+        guard preparation != nil else { return }
+        dropPreparation()
+        runIdleWork()
+    }
+
+    private func dropPreparation() {
+        guard let preparation else { return }
+        preparation.task.cancel()
+        self.preparation = nil
+        onPreparing?(preparation.game, .desktop, nil)
+    }
+
+    private func prepare(
+        _ game: GameDefinition, in localGames: LocalGameStoring, context: Context, start: @escaping (GameDefinition) -> Bool
+    ) {
+        var isCurrent: () -> Bool = { false }
+        let task = Task { [weak self] in
+            var problem: String?
+            var local: GameDefinition?
+            do {
+                local = try await localGames.localGame(for: game) { progress in
+                    if isCurrent() { self?.onPreparing?(game, context, progress) }
+                }
+            } catch {
+                problem = error.localizedDescription
+            }
+            guard let self, isCurrent() else {
+                // Given up just as the copy was done.
+                if local != nil { localGames.gameEnded(game) }
+                return
+            }
+            self.preparation = nil
+            self.onPreparing?(game, context, nil)
+            if let local {
+                if !start(local) { localGames.gameEnded(game) }
+            } else if let problem {
+                self.onLaunchBlocked?(problem, context)
+            }
+            if !self.isBusy { self.runIdleWork() }
+        }
+        let preparation = Preparation(game: game, task: task)
+        self.preparation = preparation
+        isCurrent = { [weak self] in self?.preparation?.id == preparation.id }
+    }
+
+    private func readyLauncher(for game: GameDefinition, context: Context) -> GameLauncher? {
+        guard let launcher = library.launcher(for: game.emulatorID) else { return nil }
         // One game at a time across every backend. While a game runs, its
         // own trigger presses still land on the cabinet grid, and a press
         // over another backend's game must not stack a second emulator on
         // top of the running one.
         if library.activeLaunchers.contains(where: { $0.isRunning }) {
-            return false
+            return nil
         }
         if let problem = (launcher as? LaunchReadinessChecking)?.launchProblem(for: game) {
             onLaunchBlocked?(problem, context)
-            return false
+            return nil
         }
+        return launcher
+    }
 
+    /// - Parameter file: `game`, with the file the emulator is to open.
+    private func start(
+        _ game: GameDefinition, file: GameDefinition, with launcher: GameLauncher,
+        lightGuns: Bool, context: Context, credits: Int, onStart: (() -> Void)?
+    ) -> Bool {
         let lightGuns = lightGuns || game.isLightGun
 
         onWillLaunch?(game, context)
         launcher.onTermination = { [weak self, weak launcher] in
             launcher?.onTermination = nil
+            self?.localGames?.gameEnded(game)
             self?.onGameEnded?(game, context)
+            self?.runIdleWork()
         }
 
         if context == .desktop {
@@ -78,14 +197,16 @@ final class GameLaunchService {
 
         let started: Bool
         if credits > 0, let coinLauncher = coinLauncher(for: game) {
-            started = coinLauncher.launch(game, lightGuns: lightGuns, credits: credits)
+            started = coinLauncher.launch(file, lightGuns: lightGuns, credits: credits)
         } else {
-            started = launcher.launch(game, lightGuns: lightGuns)
+            started = launcher.launch(file, lightGuns: lightGuns)
         }
         if started, let pid = launcher.launchedPID {
             onDidLaunch?(game, context, pid)
         }
-        if !started {
+        if started {
+            onStart?()
+        } else {
             switch context {
             case .desktop:
                 NSLog("Mamer launch: %@ (%@) failed to start", game.title, game.shortName)
@@ -99,6 +220,7 @@ final class GameLaunchService {
     /// Asks every launcher's game to quit; `onGameEnded` follows when the
     /// process exits.
     func terminateRunningGames() {
+        cancelPreparation()
         for launcher in library.activeLaunchers {
             launcher.terminate()
         }

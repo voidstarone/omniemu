@@ -115,7 +115,8 @@ enum PreferencesModel {
         PlatformConfig(
             key: platform.key,
             gameDirectories: platform.gameDirectories.map(expandPath),
-            artworkDirectories: platform.artworkDirectories.map(expandPath)
+            artworkDirectories: platform.artworkDirectories.map(expandPath),
+            copiesRemoteGames: platform.copiesRemoteGames
         )
     }
 
@@ -174,13 +175,12 @@ enum PreferencesModel {
 
     /// Display label of a mapping row in validation messages.
     private static let gunMouseLabel = "Gun mouse"
-    private static let gunStickLabel = "Gun stick"
     private static let fightStickLabel = "Fight stick"
     private static let gamepadLabel = "Gamepad"
 
     /// nil means the user cleared every field: fall back to the built-in
-    /// defaults. A cleared pair keeps its current assignment (the gun
-    /// sticks instead become unassigned); one empty field of a pair is an
+    /// defaults. A cleared pair keeps its current assignment;
+    /// one empty field of a pair is an
     /// error. All device classes start at index 1 (GUNCODE_1 is the first
     /// lightgun device, JOYCODE_1 the first joystick).
     static func mameMappingsConfig(
@@ -193,9 +193,6 @@ enum PreferencesModel {
         if let guns = try deviceAssignment(draft.pair(for: .lightGun), kind: .lightGun, label: gunMouseLabel) {
             config.lightGun = guns
         }
-        // Both unassigned: clear the stick pinning so the ctrlr file
-        // skips stick sequences again.
-        config.gunSticks = try deviceAssignment(draft.gunSticks, kind: .lightGun, label: gunStickLabel)
         if let sticks = try deviceAssignment(draft.pair(for: .fightPad), kind: .fightPad, label: fightStickLabel) {
             config.fightPad = sticks
         }
@@ -250,15 +247,6 @@ enum PreferencesModel {
             throw ValidationError(message: "Cabinet screen index must be zero or a positive whole number.")
         }
         return index
-    }
-
-    /// Whether showing the Preferences window reloads the draft from the
-    /// saved config. A closed window normally reloads so discarded edits do
-    /// not reappear, but a dirty draft was only hidden (the calibration
-    /// screens order the window out without the save prompt) and must
-    /// survive the round trip.
-    static func shouldReloadDraft(windowVisible: Bool, isDirty: Bool) -> Bool {
-        !windowVisible && !isDirty
     }
 
     private static func normalizedGroup(_ group: String?) -> String? {

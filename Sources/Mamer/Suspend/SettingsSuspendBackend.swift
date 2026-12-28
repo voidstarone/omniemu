@@ -24,6 +24,7 @@ struct EmulatorQuitterImpl: EmulatorQuitting {
 
 /// An emulator that writes a separate "resume" state when it quits, if its
 /// settings say so. That file is not one of the user's numbered slots.
+/// `EmulatorBackend.resumeState` says which emulator does.
 struct ResumeStateFormat: Sendable {
     /// The settings file, below Application Support.
     let settingsFile: String
@@ -37,14 +38,8 @@ struct ResumeStateFormat: Sendable {
     /// no save states, with the line saying so.
     var coreInfo: @Sendable (GameDefinition) -> String? = { _ in nil }
 
-    static let all: [String: ResumeStateFormat] = [
-        BackendID.duckStation: duckStation,
-        BackendID.pcsx2: pcsx2,
-        BackendID.retroArch: retroArch,
-    ]
-
     /// Its confirmation dialog would wait behind the overlay.
-    private static let duckStation = ResumeStateFormat(
+    static let duckStation = ResumeStateFormat(
         settingsFile: "DuckStation/settings.ini",
         settings: { _ in [
             EmulatorSetting(section: "Main", key: "SaveStateOnExit", value: "true"),
@@ -57,7 +52,7 @@ struct ResumeStateFormat: Sendable {
     )
 
     /// PCSX2 skips its confirmation for a quit signal.
-    private static let pcsx2 = ResumeStateFormat(
+    static let pcsx2 = ResumeStateFormat(
         settingsFile: "PCSX2/inis/PCSX2.ini",
         settings: { _ in [EmulatorSetting(section: "EmuCore", key: "SaveStateOnShutdown", value: "true")] },
         quitMethod: .terminateSignal,
@@ -68,7 +63,7 @@ struct ResumeStateFormat: Sendable {
 
     /// RetroArch finds its automatic state by itself, so continuing is a
     /// setting instead of an argument.
-    private static let retroArch = ResumeStateFormat(
+    static let retroArch = ResumeStateFormat(
         settingsFile: "RetroArch/config/retroarch.cfg",
         settings: { isResuming in
             [EmulatorSetting(key: "savestate_auto_save", value: "\"true\"")]
@@ -112,11 +107,10 @@ final class SettingsSuspendBackendImpl: GameSuspendBackend {
     init(
         format: ResumeStateFormat,
         temporarySettings: TemporaryEmulatorSettings,
-        support: URL = URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-            .appendingPathComponent("Library/Application Support", isDirectory: true),
-        fs: FileSystem = DefaultFileSystem(),
-        finder: SavedStateFinding = SavedStateFinderImpl(),
-        quitter: EmulatorQuitting = EmulatorQuitterImpl()
+        support: URL,
+        fs: FileSystem,
+        finder: SavedStateFinding,
+        quitter: EmulatorQuitting
     ) {
         self.format = format
         self.temporarySettings = temporarySettings

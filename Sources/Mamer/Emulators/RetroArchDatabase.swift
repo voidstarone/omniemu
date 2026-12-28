@@ -167,11 +167,13 @@ struct RetroArchDatabase: Sendable {
 final class RetroArchDatabaseStore {
     private let executable: String
     private let fs: FileSystem
+    private let home: URL
     private var databases: [String: RetroArchDatabase] = [:]
 
-    init(executable: String, fs: FileSystem = DefaultFileSystem()) {
+    init(executable: String, fs: FileSystem, home: URL) {
         self.executable = executable
         self.fs = fs
+        self.home = home
     }
 
     /// Directory candidates the RDB files live under, most likely first.
@@ -179,7 +181,7 @@ final class RetroArchDatabaseStore {
     /// user-supplied databases land in Application Support.
     nonisolated static func standardDirectories(
         executable: String,
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL
     ) -> [URL] {
         let binary = URL(fileURLWithPath: executable)
         let dir = binary.deletingLastPathComponent()
@@ -199,7 +201,7 @@ final class RetroArchDatabaseStore {
         if let cached = databases[base] {
             return cached
         }
-        for directory in Self.standardDirectories(executable: executable) {
+        for directory in Self.standardDirectories(executable: executable, home: home) {
             let url = directory.appendingPathComponent("database/rdb/\(base).rdb")
             guard let data = try? fs.readData(from: url),
                   let text = String(data: data, encoding: .utf8) else { continue }

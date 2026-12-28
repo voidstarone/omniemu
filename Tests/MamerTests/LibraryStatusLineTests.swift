@@ -5,20 +5,19 @@ final class LibraryStatusLineTests: XCTestCase {
     func testSelectedGameShowsTitleYearAndPublisher() {
         let game = GameDefinition.fixture(title: "Time Crisis", year: "1995", publisher: "Namco")
 
-        XCTAssertEqual(LibraryStatusLine.text(selected: game, isScanning: false), "Time Crisis  (1995)  Namco")
+        XCTAssertEqual(LibraryStatusLine.text(selected: game), "Time Crisis  (1995)  Namco")
     }
 
     func testSelectedGameOmitsMissingOrEmptyParts() {
         let bare = GameDefinition.fixture(title: "Pong")
         let emptyStrings = GameDefinition.fixture(title: "Pong", year: "", publisher: "")
 
-        XCTAssertEqual(LibraryStatusLine.text(selected: bare, isScanning: true), "Pong")
-        XCTAssertEqual(LibraryStatusLine.text(selected: emptyStrings, isScanning: false), "Pong")
+        XCTAssertEqual(LibraryStatusLine.text(selected: bare), "Pong")
+        XCTAssertEqual(LibraryStatusLine.text(selected: emptyStrings), "Pong")
     }
 
     func testNoSelectionPromptsOrReportsScanning() {
-        XCTAssertEqual(LibraryStatusLine.text(selected: nil, isScanning: false), "Select a game")
-        XCTAssertEqual(LibraryStatusLine.text(selected: nil, isScanning: true), "Scanning…")
+        XCTAssertEqual(LibraryStatusLine.text(selected: nil), "Select a game")
     }
 
     func testCountText() {

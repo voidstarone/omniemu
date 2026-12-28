@@ -10,7 +10,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     private let statusLabel = NSTextField(labelWithString: "")
     private let countLabel = NSTextField(labelWithString: "")
     private let overlayLabel = NSTextField(labelWithString: "")
-    private let scanBar = LibraryScanProgressBar()
+    private let scanBar: LibraryScanProgressBar
+    private let links: LinkOpening
 
     /// Called when the cabinet toggle button is pressed.
     var onCabinetToggle: (() -> Void)?
@@ -24,13 +25,17 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     var systemMappingsProvider: () -> MAMEMappingConfig
     /// The global MAME port overrides Get Info shows as what a game's
     /// unlisted ports fall back to.
-    private let globalPorts: MAMEPortOverrides
+    var globalPorts: MAMEPortOverrides
+    /// What a platform does with games on network drives, for Get Info.
+    var copiesRemoteGames: (_ consoleKey: String) -> Bool = { _ in false }
     /// Opens the pad layout editor from Get Info.
     private let padLayouts: PadLayoutPresenter?
     /// Artwork and metadata actions behind the Get Info panel.
     private let metadataEditor: GameMetadataEditing
     /// Shows game files in the Finder (context menu, Library menu, Get Info).
     private let fileRevealer: FileRevealing
+    /// Whether a game's file is on a network share.
+    private let isRemoteGame: (URL) -> Bool
     /// Token for the artwork notification this class registers; removed in
     /// `tearDown()`.
     private var artworkObserver: (any NSObjectProtocol)?
@@ -50,7 +55,10 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
                 globalPortsProvider: { [weak self] in
                     self?.globalPorts ?? MAMEPortOverrides()
                 },
-                padLayouts: padLayouts
+                padLayouts: padLayouts,
+                copiesRemoteGames: { [weak self] in self?.copiesRemoteGames($0) ?? false },
+                isRemote: isRemoteGame,
+                links: links
             )
         }
         infoPanel?.present(game: game)
@@ -66,11 +74,18 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         systemMappingsProvider: (() -> MAMEMappingConfig)? = nil,
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
         padLayouts: PadLayoutPresenter? = nil,
-        fileRevealer: FileRevealing = WorkspaceFileRevealerImpl(),
-        scanProgress: LibraryScanProgress? = nil
+        fileRevealer: FileRevealing,
+        isRemoteGame: @escaping (URL) -> Bool,
+        scanProgress: LibraryScanProgress? = nil,
+        accessibility: AccessibilityReading,
+        links: LinkOpening,
+        notifications: NotificationCenter
     ) {
+        scanBar = LibraryScanProgressBar(accessibility: accessibility)
+        self.links = links
         self.metadataEditor = metadataEditor
         self.fileRevealer = fileRevealer
+        self.isRemoteGame = isRemoteGame
         self.gameMappings = gameMappings
         self.globalPorts = globalPorts
         self.padLayouts = padLayouts
@@ -79,8 +94,11 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         } else {
             self.systemMappingsProvider = { systemMappings }
         }
-        super.init(library: library, favorites: favorites, artworkLoader: artworkLoader, scanProgress: scanProgress)
-        artworkObserver = NotificationCenter.default.addObserver(
+        super.init(
+            library: library, favorites: favorites, artworkLoader: artworkLoader, scanProgress: scanProgress,
+            accessibility: accessibility, notifications: notifications
+        )
+        artworkObserver = notifications.addObserver(
             forName: .artworkDownloaded,
             object: nil,
             queue: .main
@@ -98,7 +116,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// class's own observers.
     override func tearDown() {
         if let artworkObserver {
-            NotificationCenter.default.removeObserver(artworkObserver)
+            notifications.removeObserver(artworkObserver)
             self.artworkObserver = nil
         }
         super.tearDown()
@@ -125,6 +143,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         // Sidebar.
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         sidebar.onFilterChange = { [weak self] in self?.applyFilter() }
+        sidebar.onScanConsole = { [weak self] key in self?.library.scan(consoleKey: key) }
         root.addSubview(sidebar)
 
         // Status bar.
@@ -137,18 +156,20 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         statusLabel.font = .systemFont(ofSize: 12, weight: .medium)
         statusLabel.textColor = .labelColor
         statusLabel.lineBreakMode = .byTruncatingTail
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusBar.addSubview(statusLabel)
+        // Fills the row, and is the first to give way in a narrow window.
+        statusLabel.setContentHuggingPriority(.defaultLow - 1, for: .horizontal)
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         countLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         countLabel.textColor = .secondaryLabelColor
         countLabel.alignment = .right
-        countLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusBar.addSubview(countLabel)
 
-        // Scan progress, above the status bar; zero height when idle.
-        scanBar.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(scanBar)
+        // The stack view closes the gap while the scan bar is hidden.
+        let statusRow = NSStackView(views: [statusLabel, scanBar, countLabel])
+        statusRow.spacing = 16
+        statusRow.distribution = .fill
+        statusRow.translatesAutoresizingMaskIntoConstraints = false
+        statusBar.addSubview(statusRow)
 
         // Grid.
         installCollectionView(
@@ -202,21 +223,14 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             statusBar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             statusBar.heightAnchor.constraint(equalToConstant: 30),
 
-            statusLabel.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 12),
-            statusLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
-            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: countLabel.leadingAnchor, constant: -12),
-
-            countLabel.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -12),
-            countLabel.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
+            statusRow.leadingAnchor.constraint(equalTo: statusBar.leadingAnchor, constant: 12),
+            statusRow.trailingAnchor.constraint(equalTo: statusBar.trailingAnchor, constant: -12),
+            statusRow.centerYAnchor.constraint(equalTo: statusBar.centerYAnchor),
 
             scrollView.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: root.topAnchor),
-            scrollView.bottomAnchor.constraint(equalTo: scanBar.topAnchor),
-
-            scanBar.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            scanBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            scanBar.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
+            scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
             overlayLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             overlayLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
@@ -283,7 +297,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
 
     /// Pure rendering of the status bar for the current selection.
     private func renderStatus() {
-        statusLabel.stringValue = LibraryStatusLine.text(selected: selectedGame, isScanning: library.isScanning)
+        statusLabel.stringValue = LibraryStatusLine.text(selected: selectedGame)
     }
 
     // MARK: - Actions
@@ -294,6 +308,20 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
 
     @objc func launchSelectedGame(_ sender: Any?) {
         launchSelected()
+    }
+
+    /// Escape drops the selection, so menu actions mean the whole library.
+    override func cancelOperation(_ sender: Any?) {
+        guard selectedGame != nil else {
+            nextResponder?.tryToPerform(#selector(cancelOperation(_:)), with: sender)
+            return
+        }
+        clearSelection()
+    }
+
+    func clearSelection() {
+        collectionView.selectionIndexPaths = []
+        selectionDidChange()
     }
 
     @objc func toggleFavorite(_ sender: Any?) {
@@ -331,7 +359,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// Library menu's game actions; empty space offers none.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        guard let event = NSApp.currentEvent,
+        guard let event = collectionView.window?.currentEvent,
               let indexPath = collectionView.indexPathForItem(at: collectionView.convert(event.locationInWindow, from: nil)),
               indexPath.item < visibleGames.count
         else { return }

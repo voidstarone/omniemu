@@ -37,15 +37,16 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
     /// Nonisolated so the app delegate can create it as a stored default.
     nonisolated init() {}
 
-    func install(actions: Actions) {
+    func install(actions: Actions, in app: NSApplication) {
         let mainMenu = NSMenu()
         mainMenu.addItem(submenuItem(makeAppMenu(actions)))
+        mainMenu.addItem(submenuItem(Self.makeEditMenu()))
         mainMenu.addItem(submenuItem(makeLibraryMenu(actions)))
         mainMenu.addItem(submenuItem(makeGameMenu(actions)))
         let windowMenu = makeWindowMenu()
         mainMenu.addItem(submenuItem(windowMenu))
-        NSApp.mainMenu = mainMenu
-        NSApp.windowsMenu = windowMenu
+        app.mainMenu = mainMenu
+        app.windowsMenu = windowMenu
     }
 
     func showRecoilStatus(_ text: String) {
@@ -81,6 +82,23 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         return appMenu
     }
 
+    /// Standard Edit menu, sent to the focused text field. Fields get
+    /// ⌘X, ⌘C, ⌘V, ⌘A and ⌘Z only through these items.
+    static func makeEditMenu() -> NSMenu {
+        let editMenu = NSMenu(title: "Edit")
+        // The field editor's undo manager answers these; AppKit declares
+        // no method to take a #selector of.
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        return editMenu
+    }
+
     /// Game items go up the responder chain to the focused
     /// `LibraryViewController`; Search to whichever library screen is in
     /// front (`LibrarySearchFocusing`); Rescan to the app target.
@@ -102,7 +120,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         // Holding Shift swaps in the alternate: an alternate item must
         // share the key equivalent and add a modifier, so the base item
         // cannot itself use Shift (and Command-M is Minimize).
-        let fetchItem = NSMenuItem(title: "Fetch Metadata", action: actions.fetchMetadata, keyEquivalent: "m")
+        let fetchItem = NSMenuItem(title: Self.fetchMetadataTitle(selected: nil), action: actions.fetchMetadata, keyEquivalent: "m")
         fetchItem.keyEquivalentModifierMask = [.command, .control]
         fetchItem.target = actions.target
         libraryMenu.addItem(fetchItem)
@@ -112,6 +130,13 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         fetchAllItem.target = actions.target
         libraryMenu.addItem(fetchAllItem)
         return libraryMenu
+    }
+
+    /// Says what the item will fetch: the selected game's metadata, or
+    /// what the library is missing.
+    static func fetchMetadataTitle(selected game: GameDefinition?) -> String {
+        guard let game else { return "Fetch Missing Metadata for All Games" }
+        return "Fetch Metadata for “\(game.displayTitle)”"
     }
 
     private func makeGameMenu(_ actions: Actions) -> NSMenu {

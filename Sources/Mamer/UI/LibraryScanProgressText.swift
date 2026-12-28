@@ -13,7 +13,7 @@ enum LibraryScanProgressText {
     static func bar(for summary: LibraryScanSummary) -> LibraryScanBarContent? {
         guard summary.isActive else { return nil }
         if summary.isScanningFiles {
-            return LibraryScanBarContent(text: "Scanning game folders…", fraction: nil)
+            return LibraryScanBarContent(text: "Scanning…", fraction: nil)
         }
         let total = max(summary.totalGames, 1)
         let counted = "\(summary.completedGames) of \(summary.totalGames) \(summary.totalGames == 1 ? "game" : "games")"

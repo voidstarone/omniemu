@@ -153,7 +153,7 @@ final class MouseDeviceTests: XCTestCase {
                 scope: .console(key: console), title: "T", playerCount: 2, listPads: { [] }, takes: { _, _ in true },
                 takesLayouts: { _ in takesLayouts }
             )],
-            store: store, monitor: FakeMonitor(), mouse: capture, defaults: defaults
+            store: store, services: .fake(monitor: FakeMonitor(), mouse: capture, defaults: defaults)
         )
         _ = pane.view
         return pane
@@ -200,7 +200,7 @@ final class MAMEKnobTests: XCTestCase {
     private func text(_ players: [PlayerPad]) -> String {
         MAMECtrlrConfig.contents(
             system: MAMEMappingConfig(), games: [:], globalPorts: MAMEPortOverrides(),
-            pads: MAMEPadPorts(players: players, gunSticks: nil)
+            pads: MAMEPadPorts(players: players)
         )
     }
 
@@ -226,7 +226,7 @@ final class MAMEKnobTests: XCTestCase {
         XCTAssertEqual(row("P2_TRACKBALL_X", of: ball), "JOYCODE_2_XAXIS OR MOUSECODE_2_XAXIS")
         XCTAssertEqual(row("P2_TRACKBALL_Y", "decrement", of: ball), "JOYCODE_2_HAT1UP OR KEYCODE_R")
         XCTAssertEqual(row("P2_MOUSE_Y", "increment", of: ball), "JOYCODE_2_HAT1DOWN OR KEYCODE_F")
-        XCTAssertEqual(MAMEPadPorts(players: [player(1, TestPads.dualSense, Knob.spinner)], gunSticks: nil).launchArguments, [])
+        XCTAssertEqual(MAMEPadPorts(players: [player(1, TestPads.dualSense, Knob.spinner)]).launchArguments, [])
     }
 
     func testTheMouseIsRelativeAndItsPlayersAlone() {
@@ -242,8 +242,8 @@ final class MAMEKnobTests: XCTestCase {
         XCTAssertEqual(row("P1_TRACKBALL_X", of: text), "JOYCODE_1_XAXIS", "the mouse is taken")
         XCTAssertTrue(row("P2_BUTTON2", of: text)?.hasPrefix("MOUSECODE_1_BUTTON2") == true)
         XCTAssertNotNil(try? XMLDocument(xmlString: text))
-        let ports = MAMEPadPorts(players: players, gunSticks: nil)
-        XCTAssertEqual(ports.pins.map(\.device), [TestPads.dualSense.guid], "nothing to pin")
+        let ports = MAMEPadPorts(players: players)
+        XCTAssertEqual(ports.pins.dropFirst(MAMEGunJoysticks.pins.count).map(\.device), [TestPads.dualSense.guid], "nothing to pin")
         XCTAssertEqual(ports.launchArguments, ["-mouse"])
         XCTAssertFalse(ports.portTypes.contains("P2_BUTTON6"), "stays MAME's own")
         XCTAssertTrue(ports.portTypes.contains("P1_BUTTON6"))
@@ -268,7 +268,8 @@ final class MAMEKnobTests: XCTestCase {
         for lightGuns in [false, true] {
             let process = RecordingProcess()
             let launcher = MAMELauncher(
-                executable: "/m", extraArgs: ["-window"], padArguments: { ["-mouse"] }, processLauncher: process, fileSystem: FakeFS()
+                executable: "/m", extraArgs: ["-window"], padArguments: { ["-mouse"] }, wiiRemotes: NoWiiRemotes(),
+                processLauncher: process, inheritedEnvironment: [:], fileSystem: FakeFS()
             )
             _ = launcher.launch(TestPads.game(emulator: BackendID.mame, console: "arcade"), lightGuns: lightGuns)
             XCTAssertTrue(process.arguments.contains("-window"))

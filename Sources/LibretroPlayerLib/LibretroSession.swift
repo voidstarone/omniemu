@@ -1,8 +1,10 @@
 import CLibretro
+import FileAccess
 import Foundation
 import IOSurface
 
-/// One game running in one core. Use it from a single thread.
+/// One game running in one core. Use it from a single thread; the core's own
+/// threads only reach `CoreExchange`.
 ///
 /// libretro callbacks carry no context pointer, so they find the session
 /// through a global: only one can be open at a time.
@@ -15,17 +17,29 @@ public final class LibretroSession {
     /// empty then.
     public private(set) var hardwareFrame: IOSurfaceRef?
     /// One pad per player, read by the core on the next frame.
-    public var joypads: [JoypadState] = []
+    public var joypads: [JoypadState] {
+        get { exchange.withControllers { $0.joypads } }
+        set { exchange.withControllers { $0.joypads = newValue } }
+    }
     /// Their sticks and triggers.
-    public var analogs: [AnalogState] = []
+    public var analogs: [AnalogState] {
+        get { exchange.withControllers { $0.analogs } }
+        set { exchange.withControllers { $0.analogs = newValue } }
+    }
     /// The core reads the sticks itself, so they need not act as the d-pad.
-    public private(set) var usesAnalog = false
+    public var usesAnalog: Bool { exchange.withControllers { $0.usesAnalog } }
     /// The light guns, aimed relative to the picture.
-    public var guns: [GunState] = []
+    public var guns: [GunState] {
+        get { exchange.withControllers { $0.guns } }
+        set { exchange.withControllers { $0.guns = newValue } }
+    }
 
     /// The port of the first gun; the second one's follows it.
     private let firstGunPort: Int
     private let allowsShortSaves: Bool
+    /// The guns also answer as pointers. Only on request: cores that know
+    /// light guns would take the pointer for a second device.
+    private let gunsArePointers: Bool
 
     private let core: LibretroCore
     private let environment: LibretroEnvironment
@@ -33,13 +47,18 @@ public final class LibretroSession {
     let gameFile: GameFile
     /// Passed to the core, which may read it until the game is unloaded.
     private let gameData: NSData?
-    private var audio: [Int16] = []
+    private let exchange = CoreExchange()
     private var isOpen = false
 
-    public init(options: PlayerOptions) throws {
+    public init(
+        options: PlayerOptions,
+        disk: FileSystem & FileDescribing & TemporaryDirectoryProviding,
+        unpacker: GameArchiveUnpacking
+    ) throws {
         guard Self.active == nil else { throw LibretroError.anotherSessionRunning }
         firstGunPort = Self.firstGunPort(among: options.devices)
         allowsShortSaves = options.allowsShortSaves
+        gunsArePointers = options.gunKind.readsPointer
         core = try LibretroCore(opening: options.core)
         let version = core.apiVersion()
         guard version == UInt32(RETRO_API_VERSION) else { throw LibretroError.unsupportedAPI(version) }
@@ -48,8 +67,8 @@ public final class LibretroSession {
         core.getSystemInfo(&info)
         coreName = info.library_name.map { String(cString: $0) } ?? options.core.lastPathComponent
         do {
-            gameFile = try GameFile(game: options.game, extensions: Self.extensions(of: info))
-            gameData = info.need_fullpath ? nil : try NSData(contentsOf: gameFile.url, options: [])
+            gameFile = try GameFile(game: options.game, extensions: Self.extensions(of: info), disk: disk, unpacker: unpacker)
+            gameData = info.need_fullpath ? nil : try disk.readData(from: gameFile.url) as NSData
         } catch let error as LibretroError {
             throw error
         } catch {
@@ -60,7 +79,7 @@ public final class LibretroSession {
             savesDirectory: options.savesDirectory,
             coreOptions: options.coreOptions
         )
-        saves = BatterySaveStore(directory: options.savesDirectory, game: options.game)
+        saves = BatterySaveStore(directory: options.savesDirectory, game: options.game, disk: disk)
         // Before the core starts, so an unreadable save stops the launch.
         let saved = try saves.load()
 
@@ -111,13 +130,13 @@ public final class LibretroSession {
     /// The core draws with the GPU.
     public var usesHardware: Bool { environment.hardware != nil }
 
-    /// Runs one frame and returns its sound as interleaved stereo.
+    /// Runs one frame and returns the sound since the last one as
+    /// interleaved stereo.
     public func runFrame() -> [Int16] {
         guard isOpen else { return [] }
-        audio.removeAll(keepingCapacity: true)
         environment.hardware?.makeCurrent()
         core.run()
-        return audio
+        return exchange.takeSound()
     }
 
     /// Writes the battery-backed memory out if the game changed it.
@@ -143,6 +162,12 @@ public final class LibretroSession {
         guard isOpen, state.withUnsafeBytes({ core.unserialize($0.baseAddress, $0.count) }) else {
             throw LibretroError.stateRejected
         }
+    }
+
+    /// The latest picture as a PNG, in its shape on the screen.
+    public func thumbnail(width: Int = 320) -> Data? {
+        if let hardwareFrame { return PictureSnapshot.png(of: hardwareFrame, aspectRatio: aspectRatio, width: width) }
+        return PictureSnapshot.png(of: frame, aspectRatio: aspectRatio, width: width)
     }
 
     /// Presses the console's reset button.
@@ -237,21 +262,27 @@ public final class LibretroSession {
     }
 
     fileprivate func receiveAudio(_ samples: UnsafeBufferPointer<Int16>) {
-        audio.append(contentsOf: samples)
+        exchange.append(samples)
     }
 
     fileprivate func inputState(port: UInt32, device: UInt32, index: UInt32, id: UInt32) -> Int16 {
-        switch Int32(bitPattern: device) {
-        case RETRO_DEVICE_JOYPAD:
-            return joypads.indices.contains(Int(port)) ? joypads[Int(port)].value(forID: id) : 0
-        case RETRO_DEVICE_ANALOG:
-            if index != UInt32(RETRO_DEVICE_INDEX_ANALOG_BUTTON) { usesAnalog = true }
-            return analogs.indices.contains(Int(port)) ? analogs[Int(port)].value(index: index, id: id) : 0
-        case RETRO_DEVICE_LIGHTGUN:
-            let gun = Int(port) - firstGunPort
-            return guns.indices.contains(gun) ? guns[gun].value(forID: id) : 0
-        default:
-            return 0
+        let port = Int(port)
+        let gun = port - firstGunPort
+        let gunsArePointers = gunsArePointers
+        return exchange.withControllers { controllers in
+            switch Int32(bitPattern: device) {
+            case RETRO_DEVICE_JOYPAD:
+                return controllers.joypads.indices.contains(port) ? controllers.joypads[port].value(forID: id) : 0
+            case RETRO_DEVICE_ANALOG:
+                if index != UInt32(RETRO_DEVICE_INDEX_ANALOG_BUTTON) { controllers.usesAnalog = true }
+                return controllers.analogs.indices.contains(port) ? controllers.analogs[port].value(index: index, id: id) : 0
+            case RETRO_DEVICE_LIGHTGUN:
+                return controllers.guns.indices.contains(gun) ? controllers.guns[gun].value(forID: id) : 0
+            case RETRO_DEVICE_POINTER where gunsArePointers && index == 0:
+                return controllers.guns.indices.contains(port) ? controllers.guns[port].pointerValue(forID: id) : 0
+            default:
+                return 0
+            }
         }
     }
 }

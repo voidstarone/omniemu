@@ -35,19 +35,18 @@ final class PCSX2Provider: EmulatorProvider {
 
     init(
         config: EmulatorConfig,
-        fs: FileSystem = DefaultFileSystem(),
-        mediaScanner: MediaScanning? = nil,
-        metadataReader: DiscMetadataReading? = nil,
-        gameIndex: GameIndexStore? = nil,
-        gunConfigWriter: PCSX2GunConfigWriter = PCSX2GunConfigWriter(),
-        controllerDBWriter: PCSX2ControllerDBWriter? = nil,
-        padConfigWriter: PCSX2PadConfigWriter = PCSX2PadConfigWriter(),
+        fs: FileSystem,
+        mediaScanner: MediaScanning,
+        metadataReader: DiscMetadataReading,
+        gameIndex: GameIndexStore,
+        gunConfigWriter: PCSX2GunConfigWriter,
+        controllerDBWriter: PCSX2ControllerDBWriter,
+        padConfigWriter: PCSX2PadConfigWriter,
         padLayouts: PadLaunchLayouts? = nil,
-        resuming: GameResuming? = nil
+        resuming: GameResuming? = nil,
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
-        let controllerDBWriter = controllerDBWriter ?? PCSX2ControllerDBWriter(
-            bundledDatabaseURL: PCSX2ControllerDBWriter.bundledDatabaseURL(executable: config.executable)
-        )
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
         self.fs = fs
@@ -66,7 +65,7 @@ final class PCSX2Provider: EmulatorProvider {
                     + [Self.launchImage(for: game.mediaURL, fs: fs).path]
             },
             buildEnvironment: { _, _ in
-                PCSX2GunConfigWriter.launchEnvironment(base: ProcessInfo.processInfo.environment)
+                PCSX2GunConfigWriter.launchEnvironment(base: inheritedEnvironment)
                     .merging(launchPads.order.hints) { _, hint in hint }
             },
             prepareForLaunch: { game, _ in
@@ -75,17 +74,19 @@ final class PCSX2Provider: EmulatorProvider {
                 launchPads.order = PCSX2PadOrder(players: PCSX2Wheel.players(players, for: game))
                 // PCSX2 reads its USB ports and controller DB at startup;
                 // both must be current before spawn.
-                gunConfigWriter.install()
+                gunConfigWriter.install(layouts: padLayouts?.gunLayouts(of: ConsoleGunCatalog.gunCon2Key, for: game) ?? [:])
                 controllerDBWriter.install()
             },
-            resuming: resuming
+            resuming: resuming,
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment
         )
         // Also at startup, so PCSX2 opened by hand finds the guns too.
-        gunConfigWriter.install()
+        gunConfigWriter.install(layouts: padLayouts?.gunLayouts(of: ConsoleGunCatalog.gunCon2Key, for: nil) ?? [:])
         controllerDBWriter.install()
-        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
-        self.metadataReader = metadataReader ?? DiscMetadataReader()
-        self.gameIndex = gameIndex ?? GameIndexStore(candidates: GameIndexStore.standardCandidates(executable: config.executable), fs: fs)
+        self.mediaScanner = mediaScanner
+        self.metadataReader = metadataReader
+        self.gameIndex = gameIndex
     }
 
     func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
@@ -190,13 +191,57 @@ extension EmulatorBackend {
         id: BackendID.pcsx2,
         displayName: "PCSX2",
         makeProvider: { config, deps in
-            PCSX2Provider(
+            let files = deps.host.files
+            let ini = PCSX2GunConfigWriter.defaultIniURL(home: files.homeDirectory)
+            return PCSX2Provider(
                 config: config,
+                fs: files,
                 mediaScanner: deps.mediaScanner(for: BackendID.pcsx2),
+                metadataReader: DiscMetadataReader(files: deps.host.gameFiles.discs),
+                gameIndex: GameIndexStore(
+                    candidates: GameIndexStore.standardCandidates(executable: config.executable), fs: files
+                ),
+                gunConfigWriter: PCSX2GunConfigWriter(iniURL: ini, fileSystem: files),
+                controllerDBWriter: PCSX2ControllerDBWriter(
+                    databaseURL: PCSX2ControllerDBWriter.defaultDatabaseURL(home: files.homeDirectory),
+                    bundledDatabaseURL: PCSX2ControllerDBWriter.bundledDatabaseURL(executable: config.executable),
+                    fileSystem: files
+                ),
+                padConfigWriter: PCSX2PadConfigWriter(
+                    root: ini.deletingLastPathComponent().deletingLastPathComponent(), fileSystem: files
+                ),
                 padLayouts: deps.padLayouts,
-                resuming: deps.resuming
+                resuming: deps.resuming,
+                processLauncher: deps.host.makeProcessLauncher(),
+                inheritedEnvironment: deps.host.environment
             )
         }, consoles: [PCSX2Provider.console],
-        imports: MediaImportRule(extensions: PCSX2Provider.discExtensions)
+        imports: MediaImportRule(extensions: PCSX2Provider.discExtensions),
+        gameFacts: { config, host in
+            let index = GameIndexStore(
+                candidates: GameIndexStore.standardCandidates(executable: config.executable), fs: host.files
+            )
+            return [PCSX2Provider.console.key: PCSX2GameFactsImpl(index: index)]
+        },
+        matchSource: { config, means in
+            DiscCatalogMatchSource(
+                displayName: "PCSX2 game index",
+                consoleKey: PCSX2Provider.console.key,
+                catalog: DiscCatalog(load: DiscCatalog.loader(
+                    candidates: GameIndexStore.standardCandidates(executable: config.executable),
+                    fs: means.fs,
+                    parse: GameIndexStore.catalogEntries
+                )),
+                missingHint: "GameIndex.yaml not found next to the PCSX2 set in Preferences.",
+                covers: SerialCoverAgent()
+            )
+        },
+        detection: .app(
+            "PCSX2.app", binaries: ["PCSX2", "pcsx2-qt", "pcsx2"], developerDirectory: "pcsx2",
+            extraArgs: ["-fullscreen"],
+            gameFolders: EmulatorDetection.folders(in: "PCSX2/inis/PCSX2.ini") { PCSX2RecentIsoParser.directoryPaths($0) }
+        ),
+        menuShortcut: .pcsx2,
+        resumeState: .pcsx2
     )
 }

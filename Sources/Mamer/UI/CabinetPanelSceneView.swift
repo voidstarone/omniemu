@@ -78,7 +78,10 @@ final class CabinetPanelSceneView: SCNView {
     private var restPositions: [CabinetBezelView.PanelControl: SCNVector3] = [:]
     private var pressTasks: [CabinetBezelView.PanelControl: Task<Void, Never>] = [:]
 
-    override init(frame frameRect: NSRect) {
+    private let propModels: SelectorPropModels
+
+    init(frame frameRect: NSRect, propModels: SelectorPropModels) {
+        self.propModels = propModels
         super.init(frame: frameRect, options: nil)
         buildScene()
     }
@@ -316,7 +319,7 @@ final class CabinetPanelSceneView: SCNView {
             deckNode.addChildNode(label)
             var fixtures = [label]
 
-            if let nodes = choice.prop.makeNodes() {
+            if let nodes = choice.prop.makeNodes(from: propModels) {
                 for fixture in nodes.fixtures {
                     deckNode.addChildNode(fixture)
                 }

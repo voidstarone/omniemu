@@ -18,6 +18,28 @@ final class CabinetLibraryViewController: GameGridViewController {
     // category's option chips.
     private let stripsStack = NSStackView()
     private var strips: [FilterChipStripView] = []
+    private let uptime: () -> TimeInterval
+
+    init(
+        library: GameLibrary,
+        favorites: FavoriteStore,
+        artworkLoader: ArtworkImageLoader,
+        scanProgress: LibraryScanProgress?,
+        accessibility: AccessibilityReading,
+        notifications: NotificationCenter,
+        uptime: @escaping () -> TimeInterval
+    ) {
+        self.uptime = uptime
+        super.init(
+            library: library, favorites: favorites, artworkLoader: artworkLoader, scanProgress: scanProgress,
+            accessibility: accessibility, notifications: notifications
+        )
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) not supported")
+    }
+
     private var filterModel = CabinetFilterViewModel(facets: [])
 
     // Filter focus (d-pad).
@@ -127,7 +149,7 @@ final class CabinetLibraryViewController: GameGridViewController {
             view.removeFromSuperview()
         }
         strips = filterModel.rows.map { chips in
-            let strip = FilterChipStripView()
+            let strip = FilterChipStripView(uptime: uptime)
             strip.translatesAutoresizingMaskIntoConstraints = false
             strip.configure(chips: chips, onActivate: onActivate)
             // Add to the stack first: constraints that reference the stack

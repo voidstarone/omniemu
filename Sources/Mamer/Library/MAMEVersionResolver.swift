@@ -9,7 +9,7 @@ final class MAMEVersionResolver: @unchecked Sendable {
     private let lock = NSLock()
     private var resolved: [String: String] = [:]
 
-    init(runner: ProcessRunner = ProcessRunnerImpl(), timeout: TimeInterval = 15) {
+    init(runner: ProcessRunner, timeout: TimeInterval = 15) {
         self.runner = runner
         self.timeout = timeout
     }

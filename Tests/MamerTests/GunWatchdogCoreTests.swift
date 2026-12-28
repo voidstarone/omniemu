@@ -2,6 +2,7 @@ import XCTest
 import GunWatchdogLib
 
 final class GunWatchdogCoreTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     func testCursorControlEnabledParsesFlagContents() {
         XCTAssertTrue(GunWatchdogCore.cursorControlEnabled(flagContents: "1"))
         XCTAssertTrue(GunWatchdogCore.cursorControlEnabled(flagContents: " 1\n"))
@@ -58,13 +59,12 @@ final class GunWatchdogCoreTests: XCTestCase {
     }
 
     func testFlagStoreRoundTripsEnabledStates() throws {
-        let path = NSTemporaryDirectory() + "mamer-gun-cursor-test-\(UUID().uuidString)"
-        defer { try? FileManager.default.removeItem(atPath: path) }
+        let store = GunCursorFlagStore(files: fs, path: "/fake-fs/tmp/mamer-gun-cursor")
 
-        XCTAssertNil(GunCursorFlagStore.readContents(path: path))
-        XCTAssertTrue(GunCursorFlagStore.sync(enabled: true, path: path))
-        XCTAssertEqual(GunCursorFlagStore.readContents(path: path), "1")
-        XCTAssertTrue(GunCursorFlagStore.sync(enabled: false, path: path))
-        XCTAssertEqual(GunCursorFlagStore.readContents(path: path), "0")
+        XCTAssertNil(store.readContents())
+        XCTAssertTrue(store.sync(enabled: true))
+        XCTAssertEqual(store.readContents(), "1")
+        XCTAssertTrue(store.sync(enabled: false))
+        XCTAssertEqual(store.readContents(), "0")
     }
 }

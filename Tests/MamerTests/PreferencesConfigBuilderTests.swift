@@ -1,8 +1,8 @@
 import XCTest
 @testable import mamer
 
-/// The mapping from the Preferences draft to the config that Apply & Save
-/// persists.
+/// The mapping from the Preferences draft to the config that is saved
+/// and applied.
 final class PreferencesConfigBuilderTests: XCTestCase {
     private func emulator(_ id: String) -> EmulatorConfig {
         EmulatorConfig(id: id, displayName: id.uppercased(), executable: "/usr/bin/false")
@@ -25,7 +25,8 @@ final class PreferencesConfigBuilderTests: XCTestCase {
             paths: AppPaths(
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
-            )
+            ),
+            configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
         config.setupCompleted = false
         config.gunCalibration = [
@@ -61,12 +62,6 @@ final class PreferencesConfigBuilderTests: XCTestCase {
                     .gamepad: .init(player1: "1", player2: "2"),
                 ])
             ),
-            controllers: ControllersDraft(
-                mameMappings: MAMEMappingDraft(
-                    pairs: [.lightGun: .init(player1: "1", player2: "2")]
-                ),
-                reaperBindings: config.reaperBindings
-            ),
             cabinet: CabinetDraft(hiddenControlChoiceIDs: config.hiddenControlChoiceIDs)
         )
     }
@@ -74,9 +69,9 @@ final class PreferencesConfigBuilderTests: XCTestCase {
     func testSavingKeepsTheAimCalibration() throws {
         let saved = savedConfig()
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: draft(for: saved))
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: draft(for: saved), directoryExists: { _ in true }).config
 
-        XCTAssertEqual(built.gunCalibration, saved.gunCalibration, "Apply & Save must not erase aim calibration")
+        XCTAssertEqual(built.gunCalibration, saved.gunCalibration, "must not erase aim calibration")
     }
 
     func testSavingStoresThePlatforms() throws {
@@ -85,16 +80,16 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         draft.platforms = [PlatformConfig(key: "psx", gameDirectories: ["~/ps1"])]
         draft.consoleEmulators = ["psx": "libretro"]
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: draft)
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: draft, directoryExists: { _ in true }).config
 
-        XCTAssertEqual(built.platforms, [PlatformConfig(key: "psx", gameDirectories: [NSHomeDirectory() + "/ps1"])])
+        XCTAssertEqual(built.platforms, [PlatformConfig(key: "psx", gameDirectories: [("~/ps1" as NSString).expandingTildeInPath])])
         XCTAssertEqual(built.consoleEmulators, ["psx": "libretro"])
     }
 
     func testSavingKeepsFieldsTheWindowDoesNotEdit() throws {
         let saved = savedConfig()
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: draft(for: saved))
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: draft(for: saved), directoryExists: { _ in true }).config
 
         XCTAssertFalse(built.setupCompleted, "setup state belongs to the wizard")
         XCTAssertEqual(built.thumbnailSystems, saved.thumbnailSystems)
@@ -113,10 +108,9 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         edited.features.gunCursorEnabled = true
         edited.features.recoilPort = "9000"
         edited.features.sindenThickness = "0.045"
-        edited.controllers.mameMappings.pairs[.lightGun] = MAMEMappingDraft.Pair(player1: "4", player2: "5")
         edited.cabinet.hiddenControlChoiceIDs = ["gamepad", "flightStick"]
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: edited)
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: edited, directoryExists: { _ in true }).config
 
         XCTAssertEqual(built.paths.supportDirectory.path, "/tmp/other-support")
         XCTAssertEqual(built.paths.cacheDirectory.path, "/tmp/other-cache")
@@ -127,30 +121,36 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         XCTAssertTrue(built.gunCursorEnabled)
         XCTAssertEqual(built.recoil?.port, 9000)
         XCTAssertEqual(built.sindenBorder?.borderThickness ?? 0, 0.045, accuracy: 0.000_001)
-        XCTAssertEqual(built.mameMappings?.lightGun, MAMEDeviceAssignment(player1Index: 4, player2Index: 5))
         XCTAssertNil(built.gunMAME, "the legacy mouse indices are dropped on save, as before")
         XCTAssertEqual(built.hiddenControlChoiceIDs, ["gamepad", "flightStick"])
     }
 
-    func testInvalidCabinetScreenIsRejected() {
+    func testAnInvalidValueKeepsItsOwnSettingAndLetsTheOthersApply() {
         let saved = savedConfig()
         var edited = draft(for: saved)
         edited.features.cabinetScreen = "two"
+        edited.features.recoilPort = "none"
+        edited.features.downloadArtwork = true
 
-        XCTAssertThrowsError(try PreferencesConfigBuilder.build(saved: saved, draft: edited))
+        let result = PreferencesConfigBuilder.build(saved: saved, draft: edited, directoryExists: { _ in true })
+
+        XCTAssertEqual(result.problems.count, 2)
+        XCTAssertEqual(result.config.cabinetScreenIndex, 0)
+        XCTAssertEqual(result.config.recoil?.port, 8000)
+        XCTAssertTrue(result.config.downloadArtwork)
     }
 
-    func testFeaturesAndControllersMappingsMerge() throws {
-        let saved = savedConfig()
+    func testSavingJoystickNumbersKeepsTheGunNumbers() throws {
+        var saved = savedConfig()
+        let guns = MAMEDeviceAssignment(player1Index: 4, player2Index: 5)
+        saved.mameMappings = MAMEMappingConfig(lightGun: guns)
         var edited = draft(for: saved)
         edited.features.mameMappings.pairs[.fightPad] = MAMEMappingDraft.Pair(player1: "3", player2: "4")
-        edited.controllers.mameMappings.gunSticks = MAMEMappingDraft.Pair(player1: "2", player2: "3")
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: edited)
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: edited, directoryExists: { _ in true }).config
 
         XCTAssertEqual(built.mameMappings?.fightPad, MAMEDeviceAssignment(player1Index: 3, player2Index: 4))
-        XCTAssertEqual(built.mameMappings?.gunSticks, MAMEDeviceAssignment(player1Index: 2, player2Index: 3))
-        XCTAssertEqual(built.mameMappings?.lightGun, MAMEDeviceAssignment(player1Index: 1, player2Index: 2))
+        XCTAssertEqual(built.mameMappings?.lightGun, guns)
     }
 
     func testRemovedEmulatorJoinsTheDisabledList() throws {
@@ -158,7 +158,7 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         var edited = draft(for: saved)
         edited.emulators = [emulator("mame")]
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: edited)
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: edited, directoryExists: { _ in true }).config
 
         XCTAssertEqual(built.emulators.map(\.id), ["mame"])
         XCTAssertEqual(built.disabledEmulatorIDs, ["duckstation", "pcsx2"])
@@ -170,7 +170,7 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         edited.features.recoilEnabled = false
         edited.features.sindenEnabled = false
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: edited)
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: edited, directoryExists: { _ in true }).config
 
         XCTAssertEqual(built.recoil?.enabled, false)
         XCTAssertEqual(built.recoil?.gunSlots, saved.recoil?.gunSlots)
@@ -178,24 +178,24 @@ final class PreferencesConfigBuilderTests: XCTestCase {
         XCTAssertEqual(built.sindenBorder?.borderThickness ?? 0, 0.03, accuracy: 0.000_001)
     }
 
-    func testEmptyDirectoriesAreRejected() {
+    func testEmptyAndMissingDirectoriesAreRejected() {
         let saved = savedConfig()
-        var noSupport = draft(for: saved)
-        noSupport.directories.supportPath = ""
-        var noCache = draft(for: saved)
-        noCache.directories.cachePath = ""
+        var edited = draft(for: saved)
+        edited.directories = DirectoriesDraft(supportPath: "", cachePath: "/tmp/typo")
 
-        XCTAssertThrowsError(try PreferencesConfigBuilder.build(saved: saved, draft: noSupport)) { error in
-            XCTAssertEqual(
-                (error as? PreferencesModel.ValidationError)?.message,
-                "Support directory cannot be empty."
-            )
-        }
-        XCTAssertThrowsError(try PreferencesConfigBuilder.build(saved: saved, draft: noCache)) { error in
-            XCTAssertEqual(
-                (error as? PreferencesModel.ValidationError)?.message,
-                "Cache directory cannot be empty."
-            )
-        }
+        let result = PreferencesConfigBuilder.build(saved: saved, draft: edited, directoryExists: { _ in false })
+
+        XCTAssertEqual(result.config.paths, saved.paths)
+        XCTAssertEqual(result.problems, [
+            "Support directory cannot be empty.",
+            "Cache directory /tmp/typo does not exist; still using /tmp/cache.",
+        ])
+    }
+
+    func testAnUntouchedDirectoryNeedNotExistYet() {
+        let saved = savedConfig()
+        let result = PreferencesConfigBuilder.build(saved: saved, draft: draft(for: saved), directoryExists: { _ in false })
+        XCTAssertEqual(result.problems, [])
+        XCTAssertEqual(result.config.paths, saved.paths)
     }
 }

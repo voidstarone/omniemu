@@ -6,16 +6,16 @@ struct DOSFileAttributes: Codable, Equatable, Sendable {
     let modified: Date
 }
 
-/// Reads file attributes; the `FileSystem` abstraction has none.
 protocol DOSFileAttributesReading: Sendable {
     func attributes(of url: URL) -> DOSFileAttributes?
 }
 
 struct DOSFileAttributesReaderImpl: DOSFileAttributesReading {
+    let files: FileDescribing
+
     func attributes(of url: URL) -> DOSFileAttributes? {
-        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-              let size = values.fileSize else { return nil }
-        return DOSFileAttributes(size: UInt64(size), modified: values.contentModificationDate ?? .distantPast)
+        guard let file = try? files.describe(url), !file.isDirectory else { return nil }
+        return DOSFileAttributes(size: UInt64(file.size), modified: file.modified)
     }
 }
 
@@ -48,9 +48,9 @@ struct DOSGameEvidenceReaderImpl: DOSGameEvidenceReading {
     let fs: FileSystem
 
     init(
-        zipReader: ZipDirectoryReading = ZipDirectoryReaderImpl(),
-        attributes: DOSFileAttributesReading = DOSFileAttributesReaderImpl(),
-        fs: FileSystem = DefaultFileSystem()
+        zipReader: ZipDirectoryReading,
+        attributes: DOSFileAttributesReading,
+        fs: FileSystem
     ) {
         self.zipReader = zipReader
         self.attributes = attributes

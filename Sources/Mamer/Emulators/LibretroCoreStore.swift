@@ -11,6 +11,9 @@ protocol LibretroCoreStore: AnyObject {
     /// Why the last download failed; nil when it did not, or while another
     /// one runs.
     func failure(of core: LibretroCoreID) -> String?
+    func isInstalling(_ core: LibretroCoreID) -> Bool
+    /// Runs `handler` whenever a download starts or ends.
+    func addObserver(_ handler: @escaping @MainActor () -> Void)
 }
 
 /// Downloads from libretro's build server, the source RetroArch's own core
@@ -26,19 +29,35 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
 
     private let directory: URL
     private let systemDirectory: URL
+    private let files: FileSystem & FileRelocating
     private let downloader: FileDownloading
     private let extractor: ZipExtracting
     private var downloads: Set<LibretroCoreID> = []
     private var failures: [LibretroCoreID: String] = [:]
+    private var observers: [@MainActor () -> Void] = []
+
+    convenience init(
+        folders: LibretroPlayerFolders,
+        files: FileSystem & FileRelocating,
+        downloader: FileDownloading,
+        extractor: ZipExtracting
+    ) {
+        self.init(
+            directory: folders.cores, systemDirectory: folders.system,
+            files: files, downloader: downloader, extractor: extractor
+        )
+    }
 
     init(
         directory: URL,
         systemDirectory: URL,
-        downloader: FileDownloading = URLSessionHTTPClientImpl(),
-        extractor: ZipExtracting = UnzipExtractorImpl()
+        files: FileSystem & FileRelocating,
+        downloader: FileDownloading,
+        extractor: ZipExtracting
     ) {
         self.directory = directory
         self.systemDirectory = systemDirectory
+        self.files = files
         self.downloader = downloader
         self.extractor = extractor
     }
@@ -47,42 +66,50 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
         URL(string: "https://buildbot.libretro.com/nightly/apple/osx/\(architecture)/latest/\(core.fileName).zip")
     }
 
-    nonisolated static func supportURL(folder: String) -> URL? {
-        URL(string: "https://buildbot.libretro.com/assets/system/\(folder).zip")
+    nonisolated static func supportURL(archive: String) -> URL? {
+        URL(string: "https://buildbot.libretro.com/assets/system/\(archive).zip")
     }
 
     func installedCore(_ core: LibretroCoreID) -> URL? {
         let file = file(for: core)
-        return FileManager.default.fileExists(atPath: file.path) ? file : nil
+        return files.fileExists(atPath: file.path) ? file : nil
     }
 
     func failure(of core: LibretroCoreID) -> String? { failures[core] }
+
+    func isInstalling(_ core: LibretroCoreID) -> Bool { downloads.contains(core) }
+
+    func addObserver(_ handler: @escaping @MainActor () -> Void) { observers.append(handler) }
+
+    private func notifyObservers() { observers.forEach { $0() } }
 
     func install(_ core: LibretroCoreID) {
         guard installedCore(core) == nil, !downloads.contains(core), let url = Self.downloadURL(for: core) else { return }
         downloads.insert(core)
         failures[core] = nil
+        notifyObservers()
         let destination = file(for: core)
         let download = download(url, member: core.fileName)
         // The core comes last: once it is there, everything is.
         let support = core.supportFolder.flatMap { folder in
-            Self.supportURL(folder: folder).map {
+            Self.supportURL(archive: core.supportArchive ?? folder).map {
                 (download: self.download($0, member: "\(folder)/*"),
                  destination: systemDirectory.appendingPathComponent(folder, isDirectory: true))
             }
         }
         Task {
             do {
-                if let support, !FileManager.default.fileExists(atPath: support.destination.path) {
-                    try await Self.fetchFolder(support.download, to: support.destination)
+                if let support, !files.fileExists(atPath: support.destination.path) {
+                    try await Self.fetchFolder(support.download, to: support.destination, on: files)
                 }
-                try await Self.fetch(download, to: destination)
+                try await Self.fetch(download, to: destination, on: files)
                 NSLog("Mamer: installed the %@ core", core.displayName)
             } catch {
                 NSLog("Mamer: cannot install the %@ core: %@", core.displayName, error.localizedDescription)
                 failures[core] = error.localizedDescription
             }
             downloads.remove(core)
+            notifyObservers()
         }
     }
 
@@ -92,6 +119,7 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
         ZippedDatabaseDownload(
             url: url,
             member: member,
+            files: files,
             downloader: downloader,
             extractor: extractor,
             scratchDirectory: directory.appendingPathComponent(".incoming", isDirectory: true)
@@ -99,22 +127,26 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
     }
 
     /// For a download whose member is "Folder/*", every file in a folder.
-    private nonisolated static func fetchFolder(_ download: ZippedDatabaseDownload, to destination: URL) async throws {
+    private nonisolated static func fetchFolder(
+        _ download: ZippedDatabaseDownload, to destination: URL, on disk: FileSystem & FileRelocating
+    ) async throws {
         try await download.withExtractedFile { files in
-            guard !FileManager.default.fileExists(atPath: destination.path) else { return }
-            try FileManager.default.createDirectory(
+            guard !disk.fileExists(atPath: destination.path) else { return }
+            try disk.createDirectory(
                 at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
-            try FileManager.default.moveItem(at: files.deletingLastPathComponent(), to: destination)
+            try disk.moveItem(at: files.deletingLastPathComponent(), to: destination)
         }
     }
 
-    private nonisolated static func fetch(_ download: ZippedDatabaseDownload, to destination: URL) async throws {
+    private nonisolated static func fetch(
+        _ download: ZippedDatabaseDownload, to destination: URL, on disk: FileSystem & FileRelocating
+    ) async throws {
         try await download.withExtractedFile { file in
             // Another store may have finished the same core first.
-            guard !FileManager.default.fileExists(atPath: destination.path) else { return }
-            try FileManager.default.moveItem(at: file, to: destination)
+            guard !disk.fileExists(atPath: destination.path) else { return }
+            try disk.moveItem(at: file, to: destination)
         }
     }
 

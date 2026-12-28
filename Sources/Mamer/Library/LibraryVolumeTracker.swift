@@ -38,8 +38,7 @@ enum VolumeInspector {
         guard let values = try? fileURL.resourceValues(forKeys: keys) else { return nil }
         guard let volumeURL = values.volume,
               let isLocal = values.volumeIsLocal,
-              let isInternal = values.volumeIsInternal,
-              shouldTrack(isInternal: isInternal, isLocal: isLocal) else { return nil }
+              shouldTrack(isInternal: values.volumeIsInternal, isLocal: isLocal) else { return nil }
         return Descriptor(
             rootPath: volumeURL.path,
             name: values.volumeName ?? volumeURL.lastPathComponent,
@@ -48,10 +47,16 @@ enum VolumeInspector {
         )
     }
 
+    /// Whether the file is on a network share.
+    nonisolated static func isNetwork(_ fileURL: URL) -> Bool {
+        classify(fileURL)?.isNetwork == true
+    }
+
     /// External drives, disk images and network shares are tracked; the boot
-    /// and internal volumes are not.
-    nonisolated static func shouldTrack(isInternal: Bool, isLocal: Bool) -> Bool {
-        !isInternal || !isLocal
+    /// and internal volumes are not. macOS does not say whether a network
+    /// share is internal.
+    nonisolated static func shouldTrack(isInternal: Bool?, isLocal: Bool) -> Bool {
+        !isLocal || isInternal == false
     }
 }
 
@@ -60,9 +65,11 @@ enum VolumeInspector {
 final class LibraryVolumeTracker {
     private let registryURL: URL
     private let fs: FileSystem
+    private let now: () -> Date
     private var records: [LibraryVolume] = []
 
-    init(paths: AppPaths, fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fs: FileSystem, now: @escaping () -> Date = Date.init) {
+        self.now = now
         self.registryURL = paths.supportDirectory.appendingPathComponent("volumes.json")
         self.fs = fs
         load()
@@ -100,7 +107,8 @@ final class LibraryVolumeTracker {
         referencedRoots: Set<String>,
         entries: [GameDefinition],
         mountedRootPaths: Set<String>,
-        recordedRoots: Set<String>
+        recordedRoots: Set<String>,
+        now: Date = Date()
     ) -> [LibraryVolume] {
         referencedRoots
             .filter { !mountedRootPaths.contains($0) && !recordedRoots.contains($0) }
@@ -117,7 +125,7 @@ final class LibraryVolumeTracker {
                     isNetwork: false,
                     gameCount: games,
                     biosCount: bios,
-                    lastSeen: Date()
+                    lastSeen: now
                 )
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -132,7 +140,7 @@ final class LibraryVolumeTracker {
         _ volumes: [LibraryVolume],
         mountedRootPaths: Set<String>,
         mediaDirectoryPaths: [String],
-        directoryExists: @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        directoryExists: @Sendable (String) -> Bool
     ) -> [LibraryVolume] {
         volumes.filter { volume in
             if mountedRootPaths.contains(volume.rootPath) { return false }
@@ -150,10 +158,10 @@ final class LibraryVolumeTracker {
     func refresh(
         from entries: [GameDefinition],
         referencedRoots: Set<String>,
-        classifier: @Sendable (URL) -> VolumeInspector.Descriptor? = VolumeInspector.classify
+        classifier: @Sendable (URL) -> VolumeInspector.Descriptor?
     ) {
         let grouped = Self.groupByVolume(entries, classifier: classifier)
-        let now = Date()
+        let now = now()
 
         // One record per referenced root: an existing record is updated in
         // place (keeping its position), a newly seen root is appended.

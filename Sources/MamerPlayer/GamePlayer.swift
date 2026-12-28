@@ -5,10 +5,7 @@ import PlayerControl
 /// Runs the session in step with the display and connects it to the
 /// screen, the speakers and the pads.
 @MainActor
-final class GamePlayer: NSObject {
-    /// Some cores take a state only once they have started, which takes
-    /// PPSSPP a few seconds.
-    private static let resumeAttempts = 600
+final class GamePlayer: NSObject, PlayerControlling {
     /// Saves are also written while playing, so a crash costs little.
     private static let batterySaveInterval: TimeInterval = 5
 
@@ -18,34 +15,55 @@ final class GamePlayer: NSObject {
 
     private let session: LibretroSession
     private let audio: AudioOutput
-    private let gamepads = GamepadInput()
+    private let gamepads: GamepadInput
     /// Nil for games played without guns.
     private let guns: GunInput?
     private let options: PlayerOptions
-    private var zapperTriggers: [ZapperTrigger] = []
+    private let settings: PlayerSettings
+    private let states: StateKeeper
+    private var gunAdapter: any GunAdapting
     private var commands: PlayerCommandReceiver?
+    private let makeCommands: CommandReceiving
     private var pacer: FramePacer
     private var displayLink: CADisplayLink?
     private var lastBatterySave: TimeInterval = 0
-    /// Frames left in which to load the suspended state.
-    private var resumeAttempts: Int
 
-    init(session: LibretroSession, options: PlayerOptions) throws {
+    var onChange: (() -> Void)?
+    var isPaused = false {
+        didSet { onChange?() }
+    }
+    var isHeld = false
+    var usesGuns: Bool { options.usesGuns }
+
+    typealias CommandReceiving = @MainActor (@escaping (PlayerCommand) -> Void) -> PlayerCommandReceiver
+
+    init(
+        session: LibretroSession, options: PlayerOptions, settings: PlayerSettings, states: StateKeeper,
+        view: GameView, audio: AudioOutput, gamepads: GamepadInput, guns: GunInput?,
+        makeCommands: @escaping CommandReceiving
+    ) {
+        self.makeCommands = makeCommands
         self.session = session
         self.options = options
-        resumeAttempts = options.resumes ? Self.resumeAttempts : 0
-        guns = options.usesGuns ? GunInput() : nil
-        view = GameView(renderer: try MetalRenderer())
-        audio = AudioOutput()
+        self.settings = settings
+        gunAdapter = options.gunKind.makeAdapter()
+        self.states = states
+        self.view = view
+        self.audio = audio
+        self.gamepads = gamepads
+        self.guns = guns
         pacer = FramePacer(framesPerSecond: session.framesPerSecond)
         super.init()
         view.showsPointer = options.usesGuns
         view.onQuit = { [weak self] in self?.onQuit?() }
+        view.filter = filter
+        states.onMessage = { [weak self] in self?.view.flash($0) }
     }
 
     func start() {
-        commands = PlayerCommandReceiver { [weak self] in self?.perform($0) }
+        commands = makeCommands { [weak self] in self?.perform($0) }
         audio.start()
+        audio.volume = settings.volume
         let link = view.displayLink(target: self, selector: #selector(refresh(_:)))
         link.add(to: .main, forMode: .common)
         displayLink = link
@@ -62,76 +80,91 @@ final class GamePlayer: NSObject {
     @objc private func refresh(_ link: CADisplayLink) {
         pacer.framesPerSecond = session.framesPerSecond
         let frames = pacer.framesToRun(at: link.timestamp, refreshInterval: link.duration)
+        if isPaused || isHeld {
+            // Still drawn, to show another filter or window size at once.
+            showPicture()
+            return
+        }
         guard frames > 0 else { return }
         for _ in 0 ..< frames {
             updateInput()
             let samples = session.runFrame()
-            if resumeAttempts > 0 { resume() }
+            states.resumeIfNeeded()
             audio.pipeline.write(samples, inputRate: session.sampleRate * pacer.speed)
         }
+        showPicture()
+        saveBatteryIfDue(now: link.timestamp)
+        if session.wantsToQuit { onQuit?() }
+    }
+
+    private func showPicture() {
         if let picture = session.hardwareFrame {
             view.show(picture, aspectRatio: session.aspectRatio)
         } else {
             view.show(session.frame, aspectRatio: session.aspectRatio)
         }
-        saveBatteryIfDue(now: link.timestamp)
-        if session.wantsToQuit { onQuit?() }
     }
 
     // MARK: - Commands from Mamer
 
     private func perform(_ command: PlayerCommand) {
-        let files = options.stateFiles
         switch command {
-        case .saveState:
-            attempt("save the state", success: "State saved") { try writeState(to: files.quick) }
-        case .loadState:
-            attempt("load the state", success: "State loaded") { try session.load(state: Data(contentsOf: files.quick)) }
-        case .reset:
-            session.reset()
-        case .suspend:
-            if attempt("save your place", { try writeState(to: files.suspended) }) { onQuit?() }
+        case .saveState: states.saveQuickState()
+        case .loadState: states.loadQuickState()
+        case .reset: session.reset()
+        case .suspend: if states.suspend() { onQuit?() }
         }
     }
 
-    /// Continues a suspended game. One that cannot be continued starts from
-    /// the beginning.
-    private func resume() {
-        resumeAttempts -= 1
-        do {
-            try session.load(state: Data(contentsOf: options.stateFiles.suspended))
-            resumeAttempts = 0
-        } catch LibretroError.stateRejected where resumeAttempts > 0 {
-            // Not ready yet; the next frame tries again.
-        } catch {
-            resumeAttempts = 0
-            attempt("continue where you left off") { throw error }
+    // MARK: - Commands from the control bar
+
+    var filters: [PictureFilter] {
+        PictureFilter.allCases.filter { $0.drawn(withGuns: usesGuns) == $0 }
+    }
+
+    var filter: PictureFilter {
+        get { settings.filter.drawn(withGuns: usesGuns) }
+        set {
+            settings.filter = newValue
+            view.filter = filter
         }
     }
 
-    private func writeState(to file: URL) throws {
-        let state = try session.state()
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try state.write(to: file, options: .atomic)
-    }
-
-    @discardableResult
-    private func attempt(_ action: String, success: String? = nil, _ work: () throws -> Void) -> Bool {
-        do {
-            try work()
-            if let success { view.flash(success) }
-            return true
-        } catch {
-            NSLog("MamerPlayer: cannot %@: %@", action, error.localizedDescription)
-            view.flash("Could not \(action)")
-            return false
+    var volume: Float {
+        get { settings.volume }
+        set {
+            settings.volume = newValue
+            audio.volume = newValue
+            onChange?()
         }
     }
+
+    var savedStates: [SavedState] { states.saved }
+    var hasQuickState: Bool { states.hasQuickState }
+
+    func saveState() { states.keepState() }
+    func load(_ state: SavedState) {
+        states.load(state)
+        isPaused = false
+    }
+
+    func delete(_ state: SavedState) { states.delete(state) }
+
+    func loadQuickState() {
+        states.loadQuickState()
+        isPaused = false
+    }
+
+    func reset() {
+        session.reset()
+        isPaused = false
+    }
+
+    func quit() { onQuit?() }
 
     // MARK: - Input
 
-    /// The keyboard plays alongside the first pad, as do the guns' own
-    /// d-pads, which the consoles' guns did not have.
+    /// The keyboard plays alongside the first pad.
     private func updateInput() {
         let connected = gamepads.states(sticksAreDpad: !session.usesAnalog)
         var pads = connected.map(\.buttons)
@@ -147,25 +180,16 @@ final class GamePlayer: NSObject {
             let current = aimed.isEmpty ? [view.mouseGun] : aimed
             let size = view.bounds.size
             let extent = PictureFit.extent(aspectRatio: session.aspectRatio, width: size.width, height: size.height)
-            session.guns = current.map { $0.aimed(atPictureCovering: extent) }
-            if options.gunStartIsB {
-                for index in session.guns.indices where session.guns[index].start { session.guns[index].auxiliaryB = true }
-            }
-            if options.gunsAreZappers { closeZapperSwitches() }
-            for gun in current {
-                pads[0] = pads[0].union(gun.pad)
-                if options.gunsAreZappers, gun.start { pads[0][.start] = true }
-            }
+            var input = ControllerInput(
+                guns: current.map { $0.aimed(atPictureCovering: extent) }, pads: pads, analogs: analogs
+            )
+            gunAdapter.adapt(&input)
+            session.guns = input.guns
+            pads = input.pads
+            analogs = input.analogs
         }
         session.joypads = pads
         session.analogs = analogs
-    }
-
-    private func closeZapperSwitches() {
-        while zapperTriggers.count < session.guns.count { zapperTriggers.append(ZapperTrigger()) }
-        for index in session.guns.indices {
-            session.guns[index] = zapperTriggers[index].apply(to: session.guns[index])
-        }
     }
 
     private func saveBatteryIfDue(now: TimeInterval) {

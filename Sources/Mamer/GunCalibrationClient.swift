@@ -9,6 +9,7 @@ import GunCalibrationLib
 final class GunCalibrationClient {
     private let poster: GunCalibrationCommandPosting
     private let launcher: GunCalibrationHelperLaunching
+    private let app: AppActivating
     private var helper: GunCalibrationHelperProcess?
 
     /// Runs when the helper closes after saving new on-gun calibrations.
@@ -20,15 +21,15 @@ final class GunCalibrationClient {
     var isForwardingEscape: Bool { escapeMonitor != nil }
 
     init(
-        poster: GunCalibrationCommandPosting = GunCalibrationNotificationPoster(),
-        launcher: GunCalibrationHelperLaunching = GunCalibrationHelperLauncherImpl()
+        poster: GunCalibrationCommandPosting,
+        launcher: GunCalibrationHelperLaunching,
+        closings: GunCalibrationClosedObserving,
+        app: AppActivating
     ) {
         self.poster = poster
         self.launcher = launcher
-        DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name(GunCalibrationNotificationNames.closed), object: nil, queue: .main
-        ) { [weak self] note in
-            let saved = note.userInfo?["saved"] as? String == "1"
+        self.app = app
+        closings.start { [weak self] saved in
             MainActor.assumeIsolated { self?.helperClosed(saved: saved) }
         }
     }
@@ -89,7 +90,7 @@ final class GunCalibrationClient {
     /// this the overlay never becomes key and Esc does not reach it.
     private func yieldActivation(to helper: GunCalibrationHelperProcess) {
         guard let application = helper.runningApplication else { return }
-        NSApp.yieldActivation(to: application)
+        app.yieldActivation(to: application)
     }
 
     /// Asks the helper to exit. Called when Mamer quits.

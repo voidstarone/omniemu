@@ -53,25 +53,25 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
     }
 
     func testEntriesSurviveReopeningTheFile() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? RealDisk.files.removeItem(at: dir) }
         let url = dir.appendingPathComponent("library.sqlite")
-        try SQLiteLibraryRepository(fileURL: url).replaceAll(with: [game("kept")], scanRevision: GameLibrary.scanRevision)
-        XCTAssertEqual(try SQLiteLibraryRepository(fileURL: url).load()?.map(\.shortName), ["kept"])
+        try SQLiteLibraryRepository(fileURL: url, fs: RealDisk.files).replaceAll(with: [game("kept")], scanRevision: GameLibrary.scanRevision)
+        XCTAssertEqual(try SQLiteLibraryRepository(fileURL: url, fs: RealDisk.files).load()?.map(\.shortName), ["kept"])
     }
 
     func testUnreadableFileIsQuarantinedAndReplaced() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? RealDisk.files.removeItem(at: dir) }
+        try RealDisk.files.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent("library.sqlite")
-        try Data(repeating: 0x42, count: 4096).write(to: url)
+        try RealDisk.files.writeData(Data(repeating: 0x42, count: 4096), to: url, options: [])
 
-        let repository = SQLiteLibraryRepository.openOrRecover(at: url, fs: DefaultFileSystem())
+        let repository = SQLiteLibraryRepository.openOrRecover(at: url, fs: RealDisk.files)
         XCTAssertNil(repository.load())
         repository.replaceAll(with: [game("fresh")], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load()?.map(\.shortName), ["fresh"])
-        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        let names = try RealDisk.files.names(in: dir)
         XCTAssertTrue(names.contains { $0.hasPrefix("library.sqlite.corrupt-") }, "old file kept aside: \(names)")
     }
 }

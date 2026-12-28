@@ -3,15 +3,14 @@ import QuartzCore
 
 /// Artwork box of a grid tile. Draws the box art at its own aspect ratio,
 /// bottom-aligned and centred, with rounded corners and a soft shadow; the
-/// selection ring and the favorite/light-gun badges follow the drawn
-/// artwork rather than the box, so they hug covers of any shape.
+/// selection ring and the favorite star follow the drawn artwork rather
+/// than the box, so they hug covers of any shape.
 @MainActor
 final class GamePosterView: NSView {
     private let shadowLayer = CALayer()
     private let imageLayer = CALayer()
     private let selectionLayer = CAShapeLayer()
     private let starLabel = NSTextField(labelWithString: "★")
-    private let gunLabel = NSTextField(labelWithString: "🔫")
     /// Queued / updating mark over the artwork during a library scan.
     private let workOverlay = GameTileWorkOverlayView()
 
@@ -31,10 +30,6 @@ final class GamePosterView: NSView {
         didSet { starLabel.isHidden = !showsFavorite }
     }
 
-    var showsLightGun = false {
-        didSet { gunLabel.isHidden = !showsLightGun }
-    }
-
     var cornerRadius: CGFloat = 5 {
         didSet { needsLayout = true }
     }
@@ -43,8 +38,8 @@ final class GamePosterView: NSView {
 
     /// Marks the artwork as waiting for or going through metadata work;
     /// nil when the game is ready.
-    func setWorkState(_ state: GameWorkState?, animated: Bool) {
-        workOverlay.setState(state, animated: animated)
+    func setWorkState(_ state: GameWorkState?, animated: Bool, reducesMotion: Bool) {
+        workOverlay.setState(state, animated: animated, reducesMotion: reducesMotion)
     }
 
     /// Larger overlay contents for big (cabinet) tiles.
@@ -56,7 +51,6 @@ final class GamePosterView: NSView {
     var badgeFontSize: CGFloat = 13 {
         didSet {
             starLabel.font = .systemFont(ofSize: badgeFontSize, weight: .bold)
-            gunLabel.font = .systemFont(ofSize: badgeFontSize - 2)
         }
     }
 
@@ -85,20 +79,18 @@ final class GamePosterView: NSView {
         selectionLayer.isHidden = true
         layer?.addSublayer(selectionLayer)
 
-        // Below the badges, so stars and gun markers stay readable.
+        // Below the star, so it stays readable.
         addSubview(workOverlay)
 
-        // Badges sit on the artwork, so a shadow keeps them legible on
+        // The star sits on the artwork, so a shadow keeps it legible on
         // light covers.
         let badgeShadow = NSShadow()
         badgeShadow.shadowColor = NSColor.black.withAlphaComponent(0.8)
         badgeShadow.shadowBlurRadius = 3
         badgeShadow.shadowOffset = .zero
-        for badge in [starLabel, gunLabel] {
-            badge.shadow = badgeShadow
-            badge.isHidden = true
-            addSubview(badge)
-        }
+        starLabel.shadow = badgeShadow
+        starLabel.isHidden = true
+        addSubview(starLabel)
         starLabel.textColor = .systemYellow
         badgeFontSize = 13
     }
@@ -141,20 +133,15 @@ final class GamePosterView: NSView {
 
         workOverlay.frame = art
         workOverlay.cornerRadius = cornerRadius
-        layoutBadges(around: art)
+        layoutStar(on: art)
     }
 
-    /// Star in the artwork's top-right corner, gun marker bottom-left.
-    private func layoutBadges(around art: CGRect) {
+    /// In the artwork's top-right corner.
+    private func layoutStar(on art: CGRect) {
         starLabel.sizeToFit()
-        gunLabel.sizeToFit()
         starLabel.setFrameOrigin(NSPoint(
             x: art.maxX - starLabel.frame.width - Self.badgeInset,
             y: art.maxY - starLabel.frame.height - Self.badgeInset / 2
-        ))
-        gunLabel.setFrameOrigin(NSPoint(
-            x: art.minX + Self.badgeInset,
-            y: art.minY + Self.badgeInset / 2
         ))
     }
 

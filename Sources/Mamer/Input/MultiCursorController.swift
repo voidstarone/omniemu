@@ -42,7 +42,7 @@ struct CursorState: Identifiable, Sendable {
 @MainActor
 final class MultiCursorController {
     private let deviceTracker: CursorDeviceTracker
-    private let systemTracker = SystemCursorTracker()
+    private let systemTracker: SystemCursorTracker
     private let triggerBroker = TriggerBroker()
 
     /// Cursor state snapshots, updated on input. Keys are device ids.
@@ -54,13 +54,9 @@ final class MultiCursorController {
     var onGunDetached: ((GunDetachEvent) -> Void)?
     var onGunTriggerPressed: ((GunTriggerEvent) -> Void)?
 
-    init(playerStore: GunPlayerStore? = nil, pinSystemCursor: Bool = true, ignoreRealGunPIDs: Bool = false) {
-        let classifier = GunPlayerClassifier(store: playerStore)
-        deviceTracker = CursorDeviceTracker(
-            pinSystemCursor: pinSystemCursor,
-            ignoreRealGunPIDs: ignoreRealGunPIDs,
-            classifier: classifier
-        )
+    init(deviceTracker: CursorDeviceTracker, systemTracker: SystemCursorTracker) {
+        self.deviceTracker = deviceTracker
+        self.systemTracker = systemTracker
         deviceTracker.onGunAttached = { [weak self] in self?.onGunAttached?($0) }
         deviceTracker.onGunDetached = { [weak self] in self?.onGunDetached?($0) }
         deviceTracker.onGunTriggerPressed = { [weak self] in self?.onGunTriggerPressed?($0) }
@@ -113,6 +109,12 @@ final class MultiCursorController {
         deviceTracker.stop()
         systemTracker.stop()
         cursors = []
+    }
+
+    /// Applies the cursor settings, live.
+    func configure(pinSystemCursor: Bool, ignoreRealGunPIDs: Bool) {
+        deviceTracker.pinSystemCursor = pinSystemCursor
+        deviceTracker.setIgnoresRealGuns(ignoreRealGunPIDs)
     }
 
     // MARK: - Cabinet integration

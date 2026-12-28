@@ -17,9 +17,15 @@ enum MetadataFetchScope {
         }
     }
 
+    /// The games no source has given a player count, which the Players
+    /// filter can only list as unknown.
+    static func missingPlayerCount(_ games: [GameDefinition]) -> [GameDefinition] {
+        games.filter { !$0.isBios && $0.players == nil }
+    }
+
     /// Whether the sources look the game up by an exact key rather than
-    /// its title: a MAME set name, or a disc serial.
+    /// its title: an arcade set name, or a disc serial.
     static func hasExactKey(_ game: GameDefinition) -> Bool {
-        game.emulatorID == BackendID.mame || game.serial != nil
+        EmulatorBackend.listsSets(emulatorID: game.emulatorID) || game.serial != nil
     }
 }

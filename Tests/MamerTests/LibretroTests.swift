@@ -13,6 +13,8 @@ private final class FakeCores: LibretroCoreStore {
     }
     func install(_ core: LibretroCoreID) { requested.append(core.name) }
     func failure(of core: LibretroCoreID) -> String? { failures[core.name] }
+    func isInstalling(_ core: LibretroCoreID) -> Bool { false }
+    func addObserver(_ handler: @escaping @MainActor () -> Void) {}
 }
 
 private final class RecordingProcess: ProcessLaunching {
@@ -40,11 +42,26 @@ private struct FakeFirmware: LibretroFirmwareStore {
     var ready = true
     func isReady(_ system: LibretroSystem) -> Bool { ready }
     func collect(for system: LibretroSystem, near directories: [URL]) {}
+    func installed(for system: LibretroSystem) -> [LibretroFirmware] { ready ? system.firmware : [] }
+    func add(_ picked: [URL], for system: LibretroSystem) -> Bool { ready }
 }
 
 private struct StubZips: ZipDirectoryReading {
     var members: [String: [ZipMember]] = [:]
     func members(ofArchive url: URL) -> [ZipMember]? { members[url.lastPathComponent] }
+}
+
+/// Every file has the one size, or none is there.
+private struct SizedFiles: FileDescribing {
+    let size: UInt64?
+    func describe(_ file: URL) throws -> FileDescription {
+        guard let size else { throw CocoaError(.fileReadNoSuchFile) }
+        return FileDescription(
+            url: file, isDirectory: false, isRegularFile: true, size: Int64(size), modified: .distantPast
+        )
+    }
+
+    func describeContents(of directory: URL) throws -> [FileDescription] { [] }
 }
 
 private func member(_ path: String..., size: UInt64) -> ZipMember {
@@ -55,7 +72,7 @@ final class LibretroGameIdentifierTests: XCTestCase {
     private func console(_ name: String, size: UInt64? = nil, zip: [ZipMember]? = nil, group: String? = nil, optional: [String] = []) -> String? {
         let identifier = LibretroGameIdentifierImpl(
             zipReader: StubZips(members: zip.map { [name: $0] } ?? [:]),
-            fileSize: { _ in size }
+            discReader: UnreadableGameFiles(), files: SizedFiles(size: size)
         )
         return identifier.system(
             of: URL(fileURLWithPath: "/g/\(name)"),
@@ -80,7 +97,15 @@ final class LibretroGameIdentifierTests: XCTestCase {
         XCTAssertEqual(console("Sega Saturn/a.chd", optional: all), "saturn")
         XCTAssertEqual(console("x/a.chd", group: "psx", optional: all), "psx")
         XCTAssertNil(console("saturn/a.chd", optional: ["psx"]), "a console the player was not picked for")
-        XCTAssertNil(console("ps2/a.iso", optional: all))
+        XCTAssertEqual(console("ps2/games/a.iso", optional: all), "ps2")
+        XCTAssertEqual(console("ps2/a.cso", optional: all), "ps2")
+        XCTAssertEqual(console("psp/a.cso", optional: all), "psp")
+        XCTAssertNil(console("ps2/a.iso", optional: ["psp"]))
+        XCTAssertEqual(console("gamecube/a.rvz", optional: all), "gamecube")
+        XCTAssertEqual(console("wii/a.rvz", optional: all), "wii")
+        XCTAssertEqual(console("x/a.wbfs", optional: all), "wii")
+        XCTAssertNil(console("wii/a.rvz", optional: ["gamecube"]), "a console the player was not picked for")
+        XCTAssertEqual(console("PlayStation 3/a.iso", optional: all), "ps3")
         XCTAssertNil(console("x/a.chd", optional: all), "could be any of them")
         XCTAssertEqual(console("x/a.chd", optional: ["dreamcast"]), "dreamcast")
         XCTAssertEqual(console("x/a.gdi", optional: all), "dreamcast")
@@ -90,6 +115,19 @@ final class LibretroGameIdentifierTests: XCTestCase {
         XCTAssertEqual(console("a.gba", optional: all), "gba")
         XCTAssertNil(console("a.sms"))
         XCTAssertEqual(console("a.zip", zip: [member("Game.z64", size: 8_388_608)], optional: all), "n64")
+    }
+
+    func testROMSetsGoByTheirFolder() {
+        let chips = [member("201-p1.bin", size: 2_097_152)]
+        XCTAssertEqual(console("neogeo/games/mslug.zip", zip: chips, optional: ["neogeo"]), "neogeo")
+        XCTAssertEqual(console("x/mslug.zip", zip: chips, group: "neogeo", optional: ["neogeo"]), "neogeo")
+        XCTAssertNil(console("neogeo/neogeo.zip", zip: chips, optional: ["neogeo"]), "the BIOS is no game")
+        XCTAssertNil(console("neogeo/mslug.zip", zip: chips), "not picked for the console")
+        XCTAssertNil(console("x/mslug.zip", zip: chips, optional: ["neogeo"]))
+        XCTAssertEqual(
+            console("a.zip", zip: [member("a.sfc", size: 524_288)], group: "snes", optional: ["neogeo"]), "snes",
+            "other consoles' zips still go by their contents"
+        )
     }
 
     func testMarkdownIsNotAMegaDriveGame() {
@@ -111,6 +149,7 @@ final class LibretroGameIdentifierTests: XCTestCase {
 
 @MainActor
 final class LibretroProviderTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private let cores = FakeCores()
     private let process = RecordingProcess()
     private let paths = AppPaths(
@@ -123,7 +162,11 @@ final class LibretroProviderTests: XCTestCase {
         folders: [MediaDirectoryConfig] = [],
         zips: StubZips = StubZips(),
         firmware: FakeFirmware = FakeFirmware(),
-        picked: [PickedConsole] = []
+        picked: [PickedConsole] = [],
+        scanners: [String: ConsoleGameScanning] = [:],
+        controllers: ControllerChoosing? = nil,
+        gameFacts: [String: GameFactsSource] = [:],
+        fs realFiles: FileSystem? = nil
     ) -> LibretroProvider {
         let fs = FakeFS()
         for file in files.map({ $0.hasPrefix("/") ? $0 : "/games/\($0)" }) {
@@ -140,10 +183,15 @@ final class LibretroProviderTests: XCTestCase {
             folders: LibretroPlayerFolders(paths: paths),
             cores: cores,
             firmware: firmware,
-            fs: fs,
+            fs: realFiles ?? fs,
+            mediaScanner: MediaScannerImpl(fs: realFiles ?? fs),
             pickedConsoles: picked,
-            identifier: LibretroGameIdentifierImpl(zipReader: zips, fileSize: { _ in nil }),
-            processLauncher: process
+            identifier: LibretroGameIdentifierImpl(zipReader: zips, discReader: UnreadableGameFiles(), files: SizedFiles(size: nil)),
+            scanners: scanners,
+            controllers: controllers,
+            gameFacts: gameFacts,
+            processLauncher: process,
+            inheritedEnvironment: [:]
         )
     }
 
@@ -187,6 +235,49 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertEqual(listed, ["psx/Tekken 3", "nes/Contra"])
     }
 
+    func testPlayStationGamesTakeTheirFactsFromDuckStation() async throws {
+        let file = fs.temporaryDirectory.appendingPathComponent("gamedb-\(UUID().uuidString).yaml")
+        defer { try? fs.removeItem(at: file) }
+        try fs.put("""
+        SLUS-00481:
+          name: "Point Blank"
+          saveName: "Point Blank (USA)"
+          multitap: false
+          metadata:
+            maxPlayers: 8
+            genre: "Shooter"
+        """, at: file)
+        let provider = provider(
+            files: ["/discs/Point Blank (USA).cue"],
+            folders: [MediaDirectoryConfig(path: "/discs", group: "psx")],
+            picked: [PickedConsole(key: "psx", sourceEmulatorIDs: [])],
+            gameFacts: ["psx": DuckStationGameFactsImpl(gameDB: DuckStationGameDB(candidates: [file], files: fs))]
+        )
+        let games = await withCheckedContinuation { continuation in
+            provider.loadGames { continuation.resume(returning: $0) }
+        }
+        XCTAssertEqual(games.map(\.players), [2])
+        XCTAssertEqual(games.map(\.serial), ["SLUS-00481"])
+        XCTAssertEqual(games.map(\.genre), ["Shooter"])
+        XCTAssertEqual(games.map(\.isLightGun), [true])
+    }
+
+    func testNeoGeoSetsGetTheirRealTitles() async {
+        let provider = provider(
+            files: ["/neogeo/mslug.zip", "/neogeo/unknown.zip"],
+            folders: [MediaDirectoryConfig(path: "/neogeo", group: "neogeo")],
+            picked: [PickedConsole(key: "neogeo", sourceEmulatorIDs: [])],
+            gameFacts: EmulatorBackend.libretro.gameFacts(EmulatorConfig(id: BackendID.libretro, displayName: "", executable: ""), .fake(files: RealDisk.files, bundle: .main))
+        )
+        let games = await withCheckedContinuation { continuation in
+            provider.loadGames { continuation.resume(returning: $0) }
+        }
+        XCTAssertEqual(Set(games.map(\.title)), ["Metal Slug - Super Vehicle-001", "unknown"])
+        let slug = games.first { $0.shortName == "neogeo/mslug" }
+        XCTAssertEqual(slug?.year, "1996")
+        XCTAssertEqual(slug?.publisher, "Nazca")
+    }
+
     func testMissingBIOSBlocksTheLaunch() throws {
         cores.installed = ["mednafen_psx_hw"]
         let game = GameDefinition.fixture(emulatorID: BackendID.libretro, consoleKey: "psx")
@@ -202,7 +293,7 @@ final class LibretroProviderTests: XCTestCase {
             "--option", "beetle_psx_hw_gun_cursor=off",
             "--option", "beetle_psx_hw_renderer=software",
         ]
-        let gunCon = ["--guns", "--gun-start-is-b", "--device", "0=260", "--device", "1=260"] + options
+        let gunCon = ["--guns", "--device", "0=260", "--device", "1=260"] + options
         let justifier = ["--guns", "--device", "0=516", "--device", "1=516"] + options
         XCTAssertEqual(gunArguments(console: "psx", title: "Time Crisis"), gunCon)
         XCTAssertEqual(gunArguments(console: "psx", title: "Die Hard Trilogy 2 - Viva Las Vegas"), gunCon)
@@ -215,9 +306,132 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertEqual(gunArguments(console: "saturn", title: "Virtua Cop").prefix(5), [
             "--guns", "--device", "0=516", "--device", "1=516",
         ])
+        XCTAssertEqual(gunArguments(console: "ps2", title: "Time Crisis 2"), [
+            "--guns", "--guncon2",
+            "--option", "pcsx2_lightgun=both",
+            "--option", "pcsx2_lightgun_crosshair=disabled",
+            "--option", "pcsx2_osd_messages=disabled",
+            "--option", "pcsx2_renderer=metal",
+            "--option", "pcsx2_upscale_multiplier=3",
+        ])
         XCTAssertEqual(gunArguments(console: "psx", title: "Tekken 3", isLightGun: false), [
             "--device", "0=517", "--device", "1=517", "--option", "beetle_psx_hw_analog_toggle=enabled",
         ])
+    }
+
+    func testGunButtonsFollowTheLayoutUnderTheirPlayerNames() throws {
+        func buttons(_ console: String, _ title: String, _ layout: GunLayout? = nil) throws -> [String] {
+            let gun = try XCTUnwrap(LibretroLightGun.gun(consoleKey: console, title: title))
+            return gun.buttonArguments([1: layout ?? .standard(gun.key)]).filter { $0 != "--gun-button" }
+        }
+        XCTAssertEqual(try buttons("psx", "Time Crisis"), ["1:a=1", "1:b=3", "1:offscreen=2", "1:trigger=0"])
+        XCTAssertEqual(try buttons("snes", "Battle Clash"), [
+            "1:a=1", "1:trigger=0", "1:start=3", "1:offscreen=2", "1:b=4",
+        ])
+        let swapped = GunLayout(bindings: ["trigger": [.control(.east), .control(.dpadLeft)], "offscreen": []])
+        XCTAssertEqual(try buttons("sms", "Rescue Mission", swapped), ["1:offscreen=", "1:trigger=1,11"])
+        // A gun input without a name would do nothing when rebound.
+        for gun in ConsoleGunCatalog.guns where gun.consoleKeys[0] != "arcade" {
+            let own = try XCTUnwrap(LibretroLightGun.all.first { $0.key == gun.key }, gun.key)
+            XCTAssertEqual(own.buttonArguments([1: .standard(gun.key)]).count, gun.defaults.count * 2, gun.key)
+        }
+    }
+
+    func testWiiGunsAreRemotesThatPoint() {
+        XCTAssertEqual(gunArguments(console: "wii", title: "Ghost Squad"), [
+            "--guns", "--wii-remotes",
+            "--device", "0=1", "--device", "1=1", "--device", "2=769", "--device", "3=769",
+            "--option", "dolphin_efb_scale=3",
+            "--option", "dolphin_ir_mode=2",
+            "--option", "dolphin_ir_offset=15",
+            "--option", "dolphin_ir_pitch=100",
+            "--option", "dolphin_ir_yaw=100",
+            "--option", "dolphin_osd_enabled=disabled",
+        ])
+    }
+
+    func testWiiPlayersHoldWhatTheyChose() {
+        final class Choices: ControllerChoosing {
+            func controllerKey(of player: Int, in game: GameDefinition) -> String {
+                [1: ConsoleControllerCatalog.sidewaysWiiRemoteKey, 2: ConsoleControllerCatalog.gameCubeOnWiiKey][player] ?? game.consoleKey
+            }
+        }
+        cores.installed = ["dolphin"]
+        let choices = Choices()
+        let provider = provider(controllers: choices)
+        _ = provider.launcher.launch(.fixture(emulatorID: BackendID.libretro, consoleKey: "wii"), lightGuns: true)
+        let arguments = process.arguments ?? []
+        XCTAssertEqual(zip(arguments, arguments.dropFirst()).filter { $0.0 == "--device" }.map(\.1), ["0=513", "1=1537", "2=769", "3=769"])
+        XCTAssertFalse(arguments.contains("--guns"))
+    }
+
+    /// Every controller the Controls pane offers must reach the core.
+    func testWiiCoreKnowsEveryController() throws {
+        let wii = try XCTUnwrap(LibretroSystem.system(forConsoleKey: "wii"))
+        XCTAssertEqual(Set(wii.controllers.keys), Set(ConsoleControllerCatalog.controllerKeys(forConsoleKey: "wii")))
+    }
+
+    func testPlayStation3FoldersOpenByTheirDiscFile() throws {
+        let folder = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fs.removeItem(at: folder) }
+        try fs.createDirectory(at: folder.appendingPathComponent("PS3_GAME"), withIntermediateDirectories: true)
+        try fs.writeData(Data(), to: folder.appendingPathComponent("PS3_GAME/PARAM.SFO"), options: [])
+        cores.installed = ["rpcs3"]
+        let provider = provider(fs: fs)
+        let game = GameDefinition.fixture(emulatorID: BackendID.libretro, mediaPath: folder.path, consoleKey: "ps3")
+        _ = provider.launcher.launch(game, lightGuns: false)
+        let arguments = process.arguments ?? []
+        XCTAssertTrue(arguments.contains(folder.appendingPathComponent("PS3_GAME/PARAM.SFO").path), "\(arguments)")
+        XCTAssertTrue(zip(arguments, arguments.dropFirst()).contains { $0 == ("--title", game.title) })
+    }
+
+    func testPlayStation3GunsAreMoves() {
+        XCTAssertEqual(gunArguments(console: "ps3", title: "The Shoot").prefix(2), ["--guns", "--moves"])
+    }
+
+    func testMoveIsOnForGunGamesOnly() throws {
+        let fs = FakeFS()
+        let settings = PS3MoveSettingsImpl(directory: URL(fileURLWithPath: "/rpcs3"), fileSystem: fs)
+        // Before the core has ever run there is no file.
+        try settings.prepare(gun: LibretroLightGun.gun(consoleKey: "ps3", title: "The Shoot"))
+        XCTAssertEqual(
+            fs.string(atPath: "/rpcs3/config.yml"),
+            "Input/Output:\n  Camera: Fake\n  Camera type: PS Eye\n  Move: Fake\n"
+        )
+        fs.write("/rpcs3/config.yml", "Core:\n  A: 1\nInput/Output:\n  Mouse: Raw\n  Move: Fake\nVideo:\n  B: 2\n")
+        try settings.prepare(gun: nil)
+        XCTAssertEqual(
+            fs.string(atPath: "/rpcs3/config.yml"),
+            "Core:\n  A: 1\nInput/Output:\n  Mouse: Raw\n  Camera: \"Null\"\n  Camera type: Unknown\n  Move: \"Null\"\nVideo:\n  B: 2\n"
+        )
+    }
+
+    func testPlayStation3GamesComeFromTheirOwnScan() async {
+        struct Scan: ConsoleGameScanning {
+            func games(in directories: [MediaDirectoryConfig], isWanted: (ScannedMedia) -> Bool) -> [ConsoleGame] {
+                ["/games/ps3/a.iso", "/games/ps2/b.iso"]
+                    .map { ScannedMedia(directory: MediaDirectoryConfig(path: "/games"), url: URL(fileURLWithPath: $0)) }
+                    .filter(isWanted)
+                    .map { ConsoleGame(media: $0, title: "Wet", serial: "BLES-00680") }
+            }
+        }
+        let provider = provider(
+            files: ["/games/ps3/a.iso"],
+            picked: [PickedConsole(key: "ps3", sourceEmulatorIDs: [])],
+            scanners: ["ps3": Scan()]
+        )
+        let games = await withCheckedContinuation { continuation in
+            provider.loadGames { continuation.resume(returning: $0) }
+        }
+        XCTAssertEqual(games.map(\.shortName), ["ps3/a"])
+        XCTAssertEqual(games.map(\.title), ["Wet"])
+        XCTAssertEqual(games.map(\.serial), ["BLES-00680"])
+    }
+
+    func testOnlyCoresWithStatesSuspend() {
+        let backend = LibretroSuspendBackendImpl(folders: LibretroPlayerFolders(paths: paths), sender: Sender(), finder: SavedStateFinderImpl(files: FakeFS()))
+        XCTAssertFalse(backend.canSuspend(.fixture(emulatorID: BackendID.libretro, consoleKey: "ps3")))
+        XCTAssertTrue(backend.canSuspend(.fixture(emulatorID: BackendID.libretro, consoleKey: "wii")))
     }
 
     func testOnlyGameBoyAdvanceMayHaveShortSaves() {
@@ -247,6 +461,7 @@ final class LibretroProviderTests: XCTestCase {
             "--saves", "/support/Player/Saves/nes",
             "--states", "/support/Player/States/nes",
             "--system", "/support/Player/System",
+            "--console", "nes",
         ])
     }
 
@@ -259,7 +474,9 @@ final class LibretroProviderTests: XCTestCase {
             isLightGun: isLightGun
         )
         XCTAssertTrue(provider().launcher.launch(game, lightGuns: true))
-        return Array(process.arguments?.dropFirst(10) ?? [])
+        // What the buttons do has a test of its own.
+        let arguments = Array(process.arguments?.dropFirst(12) ?? [])
+        return arguments.firstIndex(of: "--gun-button").map { Array(arguments[..<$0]) } ?? arguments
     }
 
     func testEachConsoleGetsItsOwnGun() {
@@ -303,37 +520,42 @@ final class LibretroProviderTests: XCTestCase {
         )
     }
 
-    func testBuiltInPlayerIsDetectedWhereverMamerIs() {
+    func testBuiltInPlayerIsDetectedWhereverMamerIs() throws {
         let fs = FakeFS()
+        let application = URL(fileURLWithPath: "/Apps/Mamer.app", isDirectory: true)
         let player = "/Apps/Mamer.app/Contents/Helpers/MamerPlayer.app/Contents/MacOS/MamerPlayer"
         fs.addFile(player)
         fs.executablePaths.insert(player)
         let detected = EmulatorDetector.detect(
             fs: fs,
             home: URL(fileURLWithPath: "/fake/home"),
-            builtInPlayer: URL(fileURLWithPath: player)
+            application: application
         )
         XCTAssertEqual(detected.map(\.id), [BackendID.libretro])
         XCTAssertEqual(detected.first?.executable, player)
         // This test runs inside Mamer, so the bundle must hold the player.
-        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: EmulatorDetector.builtInPlayer.path))
+        let own = EmulatorBackend.libretro.executable(in: Bundle.main.bundleURL)
+        XCTAssertTrue(RealDisk.files.isExecutableFile(atPath: try XCTUnwrap(own)))
     }
 }
 
 @MainActor
 final class LibretroCoreStoreTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private struct Downloader: FileDownloading {
         let response: HTTPResponse
         func download(_ url: URL, to destination: URL) async -> HTTPResponse { response }
     }
 
     private struct Extractor: ZipExtracting {
+        let fs: FileSystem
+
         func extract(member: String, from archive: URL, into directory: URL) async throws -> URL {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try fs.createDirectory(at: directory, withIntermediateDirectories: true)
             // unzip takes "Folder/*" for every file in the folder.
             let file = directory.appendingPathComponent(member.replacingOccurrences(of: "*", with: "font.zim"))
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("core".utf8).write(to: file)
+            try fs.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fs.writeData(Data("core".utf8), to: file, options: [])
             return directory.appendingPathComponent(member)
         }
     }
@@ -342,12 +564,12 @@ final class LibretroCoreStoreTests: XCTestCase {
     private var directory = URL(fileURLWithPath: "/")
 
     override func setUp() async throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        directory = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fs.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     override func tearDown() async throws {
-        try FileManager.default.removeItem(at: directory)
+        try fs.removeItem(at: directory)
     }
 
     private func waitUntil(_ condition: () -> Bool) async throws {
@@ -356,10 +578,13 @@ final class LibretroCoreStoreTests: XCTestCase {
     }
 
     func testInstallsACore() async throws {
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, downloader: Downloader(response: .ok(Data())), extractor: Extractor())
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs))
         XCTAssertNil(store.installedCore(core))
+        var changes: [Bool] = []
+        store.addObserver { [core, unowned store] in changes.append(store.isInstalling(core)) }
         store.install(core)
-        try await waitUntil { store.installedCore(core) != nil }
+        try await waitUntil { changes.count == 2 }
+        XCTAssertEqual(changes, [true, false])
         XCTAssertEqual(store.installedCore(core)?.lastPathComponent, "nestopia_libretro.dylib")
         XCTAssertNil(store.failure(of: core))
     }
@@ -367,14 +592,14 @@ final class LibretroCoreStoreTests: XCTestCase {
     func testInstallsTheCoresSupportFilesFirst() async throws {
         let ppsspp = LibretroCoreID(name: "ppsspp", displayName: "PPSSPP", supportFolder: "PPSSPP")
         let system = directory.appendingPathComponent("System")
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, downloader: Downloader(response: .ok(Data())), extractor: Extractor())
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs))
         store.install(ppsspp)
         try await waitUntil { store.installedCore(ppsspp) != nil }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: system.appendingPathComponent("PPSSPP/font.zim").path))
+        XCTAssertTrue(fs.fileExists(atPath: system.appendingPathComponent("PPSSPP/font.zim").path))
     }
 
     func testFailedDownloadIsReported() async throws {
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, downloader: Downloader(response: .status(503)), extractor: Extractor())
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, files: fs, downloader: Downloader(response: .status(503)), extractor: Extractor(fs: fs))
         store.install(core)
         try await waitUntil { store.failure(of: core) != nil }
         XCTAssertNil(store.installedCore(core))
@@ -383,12 +608,14 @@ final class LibretroCoreStoreTests: XCTestCase {
 }
 
 @MainActor
-final class LibretroGameControlTests: XCTestCase {
-    private final class Sender: PlayerCommandSending {
-        var sent: [String] = []
-        func send(_ command: PlayerCommand, to pid: Int32) { sent.append("\(command) \(pid)") }
-    }
+private final class Sender: PlayerCommandSending {
+    var sent: [String] = []
+    func send(_ command: PlayerCommand, to pid: Int32) { sent.append("\(command) \(pid)") }
+}
 
+@MainActor
+final class LibretroGameControlTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private let sender = Sender()
     private let folders = LibretroPlayerFolders(paths: AppPaths(
         supportDirectory: URL(fileURLWithPath: "/support", isDirectory: true),
@@ -408,7 +635,7 @@ final class LibretroGameControlTests: XCTestCase {
     }
 
     func testSuspendAsksThePlayerAndResumesOnlyWithAState() {
-        let backend = LibretroSuspendBackendImpl(folders: folders, sender: sender)
+        let backend = LibretroSuspendBackendImpl(folders: folders, sender: sender, finder: SavedStateFinderImpl(files: fs))
         XCTAssertEqual(backend.prepareForLaunch(of: game, resuming: nil), [])
         XCTAssertEqual(backend.prepareForLaunch(of: game, resuming: URL(fileURLWithPath: "/s")), ["--resume"])
         backend.requestSuspend(game, pid: 7)
@@ -417,9 +644,9 @@ final class LibretroGameControlTests: XCTestCase {
 
     func testCommandsReachTheAddressedProcessOnly() async throws {
         var received: [PlayerCommand] = []
-        let receiver = PlayerCommandReceiver(pid: 999_001) { received.append($0) }
-        PlayerCommand.reset.send(to: 999_002)
-        PlayerCommand.saveState.send(to: 999_001)
+        let receiver = PlayerCommandReceiver(pid: 999_001, center: .default()) { received.append($0) }
+        PlayerCommand.reset.send(to: 999_002, through: .default())
+        PlayerCommand.saveState.send(to: 999_001, through: .default())
         for _ in 0 ..< 300 where received.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(received, [.saveState])
         withExtendedLifetime(receiver) {}

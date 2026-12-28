@@ -10,7 +10,7 @@ struct GunPlayerStore: Sendable {
     private let log: @Sendable (String) -> Void
 
     init(directory: URL,
-         fileSystem: FileSystem = DefaultFileSystem(),
+         fileSystem: FileSystem,
          log: @escaping @Sendable (String) -> Void = { NSLog("%@", $0) }) {
         url = directory.appendingPathComponent("gun-players.json")
         self.fileSystem = fileSystem

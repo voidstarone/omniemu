@@ -22,22 +22,23 @@ protocol GameMetadataEditing: AnyObject {
     func searchMatches(_ text: String, for game: GameDefinition) -> AsyncStream<MatchSearchBatch>
 }
 
-/// Composition root of the metadata system: the artwork loader the grids
-/// share, the prioritized agents and the fetchers that run them. The
-/// loader is fixed at launch (grid controllers hold it); the agents and
-/// fetchers are rebuilt when Preferences change their inputs.
+/// The metadata system: the artwork loader the grids
+/// share, the prioritized agents and the fetchers that run them, as
+/// `MetadataServicesFactory` builds them. All but
+/// the loader, which the grids hold, are rebuilt when Preferences change
+/// their inputs; the loader follows to the new folders.
 @MainActor
 final class MetadataServices: GameMetadataEditing {
     let loader: ArtworkImageLoader
     /// Sign-in for the sources that need an account.
     let accounts: MetadataAccounts
 
-    private let sources: MetadataSourceServices
     private let infoOverrides: GameInfoOverridesStore
     private let fetchedMetadata: FetchedMetadataStore
-    private let http: HTTPClient
     private let fs: FileSystem
     private let changes: ArtworkChangeBroadcaster
+    private let makeResolver: (AppConfig) -> ArtworkResolver
+    private let makeLookup: (AppConfig, ArtworkResolver) -> Lookup
     private var lookup: Lookup
     /// Told which games wait for and go through metadata work, for the
     /// library's progress display.
@@ -47,79 +48,66 @@ final class MetadataServices: GameMetadataEditing {
     private var autoMatchReported: Set<String> = []
 
     /// Everything built from one config.
-    private struct Lookup {
+    struct Lookup {
         let artworkAgents: [ArtworkAgent]
         let resolver: ArtworkResolver
         let artworkFetcher: ArtworkFetcher
         let infoFetcher: GameInfoFetcher
         let customArtwork: ArtworkFileStore
+        let downloadedArtwork: ArtworkFileStore
         let gallery: ArtworkGallery
         let matchSearch: MatchSearchCatalog
         let autoMatcher: AutoMatcher
     }
 
     init(
-        config: AppConfig,
+        accounts: MetadataAccounts,
+        loader: ArtworkImageLoader,
+        changes: ArtworkChangeBroadcaster,
+        lookup: Lookup,
         infoOverrides: GameInfoOverridesStore,
         fetchedMetadata: FetchedMetadataStore,
-        http: HTTPClient? = nil,
-        sources: MetadataSourceServices? = nil,
-        fs: FileSystem = DefaultFileSystem(),
-        progress: (any MetadataWorkReporting)? = nil
+        fs: FileSystem,
+        progress: (any MetadataWorkReporting)?,
+        makeResolver: @escaping (AppConfig) -> ArtworkResolver,
+        makeLookup: @escaping (AppConfig, ArtworkResolver) -> Lookup
     ) {
-        // The web, plus the games' own files for the agents that read them.
-        let http = http ?? LocalMediaHTTPClient(fs: fs)
+        self.accounts = accounts
+        self.loader = loader
+        self.changes = changes
+        self.lookup = lookup
         self.infoOverrides = infoOverrides
         self.fetchedMetadata = fetchedMetadata
-        self.http = http
         self.fs = fs
         self.progress = progress
-        let sources = sources ?? .standard(cacheDirectory: config.paths.cacheDirectory, fs: fs)
-        self.sources = sources
-        accounts = MetadataAccountsImpl(
-            agents: MetadataAgentCatalog.standard(sources: sources).accountAgents,
-            store: sources.credentials
-        )
-        let resolver = Self.makeResolver(config, fs: fs)
-        let loader = ArtworkImageLoader(resolver: resolver)
-        self.loader = loader
-        changes = ArtworkChangeBroadcaster(loader: loader, launchResolver: resolver)
-        lookup = Self.makeLookup(
-            config,
-            resolver: resolver,
-            http: http,
-            sources: sources,
-            fs: fs,
-            changes: changes,
-            fetchedMetadata: fetchedMetadata,
-            progress: progress
-        )
+        self.makeResolver = makeResolver
+        self.makeLookup = makeLookup
     }
 
     /// Rebuilds agents and fetchers for new folders, paths, thumbnail
-    /// systems or agent priority. Existing grid controllers keep the
-    /// launch-time loader.
+    /// systems or agent priority.
     func rebuildLookup(for config: AppConfig) {
-        lookup = Self.makeLookup(
-            config,
-            resolver: Self.makeResolver(config, fs: fs),
-            http: http,
-            sources: sources,
-            fs: fs,
-            changes: changes,
-            fetchedMetadata: fetchedMetadata,
-            progress: progress
-        )
+        let resolver = makeResolver(config)
+        // Before the agents: their new priority makes the screens look again.
+        loader.use(resolver)
+        lookup = makeLookup(config, resolver)
         autoMatchReported = []
     }
 
     /// Starts background downloads of missing artwork and metadata, then
     /// matches the games nobody has matched yet (see `autoMatch`).
     /// `retryingFailures` also asks again about games the sources had
-    /// nothing for (or failed on) earlier this session.
-    func fetchMissing(for games: [GameDefinition], retryingFailures: Bool = false) {
+    /// nothing for (or failed on) earlier. `detailsOnly` are games to ask
+    /// the info sources about without touching their artwork or match.
+    func fetchMissing(
+        for games: [GameDefinition],
+        detailsOnly: [GameDefinition] = [],
+        retryingFailures: Bool = false
+    ) {
         let artworkRequests = games.map(artworkRequest)
-        let infoRequests = games.filter { !$0.isBios }.map(infoRequest)
+        let infoRequests = (games + detailsOnly).filter { !$0.isBios }.map { game in
+            infoRequest(for: game, retryingNotFound: retryingFailures)
+        }
         let unmatched = games.filter { !$0.isBios && infoOverrides.overrides(for: $0.id).matchName == nil }
         let lookup = lookup
         let matching = Set(unmatched.map(\.id).filter { autoMatchReported.insert($0).inserted })
@@ -144,7 +132,8 @@ final class MetadataServices: GameMetadataEditing {
 
     /// Library > Fetch Metadata: asks again about the games still missing
     /// a match or an image (`MetadataFetchScope`), including the ones the
-    /// sources had nothing for earlier. Complete games are left alone.
+    /// sources had nothing for earlier. Complete games are left alone,
+    /// except that the info sources are asked for a missing player count.
     func fetchIncomplete(for games: [GameDefinition]) {
         let resolver = lookup.resolver
         let incomplete = MetadataFetchScope.incomplete(
@@ -154,11 +143,13 @@ final class MetadataServices: GameMetadataEditing {
             },
             hasImage: { game in resolver.url(emulatorID: game.emulatorID, shortName: game.shortName) != nil }
         )
-        fetchMissing(for: incomplete, retryingFailures: true)
+        let incompleteIDs = Set(incomplete.map(\.id))
+        let uncounted = MetadataFetchScope.missingPlayerCount(games).filter { !incompleteIDs.contains($0.id) }
+        fetchMissing(for: incomplete, detailsOnly: uncounted, retryingFailures: true)
     }
 
-    /// Library > Fetch All Metadata (Shift): asks every source again about
-    /// every game, replacing downloaded artwork and details, then matches
+    /// Library > Fetch All Metadata (Shift), or Fetch Metadata for the
+    /// selected game: asks every source again about every one of `games`, replacing downloaded artwork and details, then matches
     /// the games still unmatched. Custom artwork and Get Info choices stay.
     func fetchAll(for games: [GameDefinition]) {
         let targets = games.filter { !$0.isBios }
@@ -169,7 +160,8 @@ final class MetadataServices: GameMetadataEditing {
             return request
         }
         let unmatched = targets.filter { infoOverrides.overrides(for: $0.id).matchName == nil }
-        let matching = Set(unmatched.map(\.id).filter { autoMatchReported.insert($0).inserted })
+        let matching = Set(unmatched.map(\.id))
+        autoMatchReported.formUnion(matching)
         let ids = targets.map(\.id)
         progress?.queue(ids, for: .artwork)
         progress?.queue(ids, for: .info)
@@ -178,6 +170,7 @@ final class MetadataServices: GameMetadataEditing {
         Task {
             await lookup.artworkFetcher.forgetFailures()
             await lookup.infoFetcher.forgetAsked()
+            await lookup.autoMatcher.forget(matching)
             await lookup.artworkFetcher.refresh(artwork, reportsProgress: true)
             await lookup.infoFetcher.refresh(info, reportsProgress: true)
             await autoMatch(unmatched, reporting: matching, using: lookup)
@@ -187,7 +180,7 @@ final class MetadataServices: GameMetadataEditing {
     /// Matches each game to its best guess that has an image
     /// (`AutoMatcher`), as Find Match would, then fetches its artwork
     /// again so the match's highest-priority image (box art first, see
-    /// `ArtworkKind.matchedPriority`) replaces the downloaded one. Games
+    /// `ArtworkKind.downloadPriority`) replaces the downloaded one. Games
     /// the user matched meanwhile are left alone.
     /// `reporting` are the games queued with `progress` for matching;
     /// a match queues their artwork and info refresh before the matching
@@ -279,11 +272,15 @@ final class MetadataServices: GameMetadataEditing {
         ArtworkRequest(game: game, overrides: infoOverrides.overrides(for: game.id))
     }
 
-    private func infoRequest(for game: GameDefinition) -> InfoRequest {
+    /// `retryingNotFound` asks sources that did not know the game again:
+    /// their databases grow, and so does what the app reads from them.
+    private func infoRequest(for game: GameDefinition, retryingNotFound: Bool = false) -> InfoRequest {
         InfoRequest(
             game: game,
             matchName: infoOverrides.overrides(for: game.id).matchName,
-            answeredAgentIDs: fetchedMetadata.answeredAgentIDs(for: game.id)
+            answeredAgentIDs: retryingNotFound
+                ? fetchedMetadata.foundAgentIDs(for: game.id)
+                : fetchedMetadata.answeredAgentIDs(for: game.id)
         )
     }
 
@@ -291,53 +288,16 @@ final class MetadataServices: GameMetadataEditing {
         lookup.resolver.invalidate(emulatorID: game.emulatorID, shortName: game.shortName)
         changes.artworkChanged(emulatorID: game.emulatorID, shortName: game.shortName)
     }
+}
 
-    private static func makeResolver(_ config: AppConfig, fs: FileSystem) -> ArtworkResolver {
-        ArtworkResolver(artworkDirectories: AppConfigChanges.artworkDirectories(config), paths: config.paths, fs: fs)
-    }
-
-    private static func makeLookup(
-        _ config: AppConfig,
-        resolver: ArtworkResolver,
-        http: HTTPClient,
-        sources: MetadataSourceServices,
-        fs: FileSystem,
-        changes: ArtworkChangeBroadcaster,
-        fetchedMetadata: FetchedMetadataStore,
-        progress: (any MetadataWorkReporting)?
-    ) -> Lookup {
-        let catalog = MetadataAgentCatalog.standard(thumbnailSystems: config.thumbnailSystems, http: http, sources: sources)
-        let settings = config.metadataAgents
-        fetchedMetadata.setAgentPriority(catalog.enabledIDs(settings))
-        let artworkAgents = catalog.artworkAgents(settings)
-        let matchSearch = MatchSearchCatalog.standard(config: config, http: http, fs: fs)
-        return Lookup(
-            artworkAgents: artworkAgents,
-            resolver: resolver,
-            artworkFetcher: ArtworkFetcher(
-                agents: artworkAgents,
-                http: http,
-                resolver: resolver,
-                paths: config.paths,
-                fs: fs,
-                onSaved: { emulatorID, shortName in
-                    await changes.artworkChanged(emulatorID: emulatorID, shortName: shortName)
-                },
-                progress: progress
-            ),
-            infoFetcher: GameInfoFetcher(
-                agents: catalog.infoAgents(settings),
-                deliver: { records in await fetchedMetadata.record(records) },
-                progress: progress
-            ),
-            customArtwork: ArtworkFileStore(directory: config.paths.customArtworkDirectory, fs: fs),
-            gallery: ArtworkGallery(agents: artworkAgents, http: http, includedArt: catalog.includedArtworkAgents),
-            matchSearch: matchSearch,
-            autoMatcher: AutoMatcher(
-                catalog: matchSearch,
-                checker: MatchImageCheckerImpl(agents: artworkAgents, http: http)
-            )
-        )
+extension MetadataServices: GameDataCarrying {
+    func carry(_ moves: [GameDataMove]) {
+        for move in moves {
+            let moved = [lookup.customArtwork, lookup.downloadedArtwork].map { $0.carry(move) }
+            guard moved.contains(true) else { continue }
+            lookup.resolver.invalidate(emulatorID: move.to.emulatorID, shortName: move.to.shortName)
+            changes.artworkChanged(emulatorID: move.to.emulatorID, shortName: move.to.shortName)
+        }
     }
 }
 
@@ -352,23 +312,22 @@ enum CustomArtworkError: LocalizedError {
     }
 }
 
-/// Tells the launch-time artwork objects and the grids that one game's
+/// Tells the artwork loader and the grids that one game's
 /// artwork changed on disk: cached lookups and decoded images are dropped
 /// before the notification makes the grids reload the cell.
 @MainActor
 final class ArtworkChangeBroadcaster {
     private let loader: ArtworkImageLoader
-    private let launchResolver: ArtworkResolver
+    private let notifications: NotificationCenter
 
-    init(loader: ArtworkImageLoader, launchResolver: ArtworkResolver) {
+    init(loader: ArtworkImageLoader, notifications: NotificationCenter) {
+        self.notifications = notifications
         self.loader = loader
-        self.launchResolver = launchResolver
     }
 
     func artworkChanged(emulatorID: String, shortName: String) {
-        launchResolver.invalidate(emulatorID: emulatorID, shortName: shortName)
-        loader.forget(gameID: "\(emulatorID):\(shortName)")
-        NotificationCenter.default.post(
+        loader.artworkChanged(emulatorID: emulatorID, shortName: shortName)
+        notifications.post(
             name: .artworkDownloaded,
             object: nil,
             userInfo: ["emulator": emulatorID, "name": shortName]

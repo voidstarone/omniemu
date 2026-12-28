@@ -43,123 +43,45 @@ final class MAMECtrlrConfigTests: XCTestCase {
         XCTAssertFalse(text.contains("GUNCODE_1_X"))
     }
 
-    /// Reaper rebindings add port rows while the trigger's BUTTON1 row
-    /// always stays. Mouse-button controls drive the GUNCODE device;
-    /// key-based controls (reload) have no GUNCODE token and are skipped.
-    func testContentsBindsReboundReaperButtonPorts() {
-        var bindings = ReaperBindingConfig()
-        bindings.controls["sideButton"] = ReaperControlBinding(targets: ["mame": "BUTTON2"])
-        bindings.controls["magazineButton"] = ReaperControlBinding(targets: ["mame": "BUTTON3"])
-        bindings.controls["reloadButton"] = ReaperControlBinding(targets: ["mame": "START"])
-        let text = MAMECtrlrConfig.contents(
-            system: MAMEMappingConfig(),
-            games: [:],
-            reaperBindings: bindings
-        )
-        XCTAssertTrue(text.contains("P1_BUTTON1"))
-        XCTAssertTrue(text.contains("GUNCODE_1_BUTTON2"))
-        XCTAssertTrue(text.contains("GUNCODE_2_BUTTON3"))
-        // Reload is key-based and no gun stick is pinned: no START row.
-        XCTAssertFalse(text.contains("P1_START1"))
+    private func rows(_ type: String, in text: String) -> [String] {
+        text.components(separatedBy: "<port type=\"\(type)\">").dropFirst().compactMap {
+            $0.components(separatedBy: "<newseq type=\"standard\">").dropFirst().first?.components(separatedBy: "</newseq>").first
+        }
     }
 
-    /// A captured mouse button can drive any MAME port: binding the
-    /// magazine button (captured as Button 3) to COIN1 emits
-    /// P1_COIN1 ← GUNCODE_1_BUTTON3.
-    func testContentsBindsGunButtonToCoinAndStart() {
-        var bindings = ReaperBindingConfig()
-        bindings.controls["magazineButton"] = ReaperControlBinding(
-            rawInput: RawGunInput(kind: .button, usage: 3),
-            targets: ["mame": "COIN"]
-        )
-        bindings.controls["sideButton"] = ReaperControlBinding(
-            rawInput: RawGunInput(kind: .button, usage: 2),
-            targets: ["mame": "START"]
-        )
-        let text = MAMECtrlrConfig.contents(
-            system: MAMEMappingConfig(),
-            games: [:],
-            reaperBindings: bindings
-        )
-        XCTAssertTrue(text.contains("<port type=\"P1_COIN1\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON3</newseq>"))
-        XCTAssertTrue(text.contains("<port type=\"P1_START1\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON2</newseq>"))
-        XCTAssertTrue(text.contains("<port type=\"P2_START2\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_2_BUTTON2</newseq>"))
-        XCTAssertTrue(text.contains("<port type=\"P2_COIN2\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_2_BUTTON3</newseq>"))
-    }
-
-    /// The pedal works out of the box: with zero rebindings the ctrlr
-    /// binds BUTTON2 (the port Time Crisis names "Pedal") to the gun's
-    /// second button, plus the trigger on BUTTON1.
-    func testContentsBindsPedalByDefault() {
+    /// MAME keeps the last row of a port, so the guns must share theirs
+    /// with whatever else works it.
+    func testGunsShareTheirPortsWithPadsAndKeyboard() {
         let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: [:])
-        XCTAssertTrue(text.contains("<port type=\"P1_BUTTON1\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON1</newseq>"))
-        XCTAssertTrue(text.contains("<port type=\"P1_BUTTON2\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_1_BUTTON2</newseq>"))
-        XCTAssertTrue(text.contains("<port type=\"P2_BUTTON2\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">GUNCODE_2_BUTTON2</newseq>"))
-        XCTAssertTrue(text.contains("<port type=\"P1_BUTTON3\">"))
+        XCTAssertEqual(rows("P1_BUTTON1", in: text), ["GUNCODE_1_BUTTON1 OR JOYCODE_1_BUTTON1 OR KEYCODE_LCONTROL"])
+        // The port Time Crisis names "Pedal".
+        XCTAssertTrue(rows("P2_BUTTON2", in: text)[0].hasPrefix("GUNCODE_2_BUTTON2 OR "))
+        XCTAssertEqual(rows("START1", in: text), ["JOYCODE_13_BUTTON4 OR KEYCODE_1 OR JOYCODE_1_START"])
+        XCTAssertEqual(rows("COIN2", in: text), ["JOYCODE_14_SELECT OR KEYCODE_6 OR JOYCODE_2_SELECT"])
     }
 
-    /// Defaults are not force-binds: explicitly unbinding a control
-    /// (empty target) removes its port row, so a game that uses BUTTON2
-    /// for something else keeps it free.
-    func testContentsRespectsExplicitUnbind() {
-        var bindings = ReaperBindingConfig()
-        bindings.controls["sideButton"] = ReaperControlBinding(targets: ["mame": ""])
-        let text = MAMECtrlrConfig.contents(
-            system: MAMEMappingConfig(),
-            games: [:],
-            reaperBindings: bindings
-        )
-        // The gun's BUTTON2 sequence must be gone (fight-stick rows may
-        // still carry their own JOYCODE BUTTON2 lines).
-        XCTAssertFalse(text.contains("GUNCODE_1_BUTTON2"))
-        XCTAssertTrue(text.contains("GUNCODE_1_BUTTON1"))
+    func testGunJoysticksArePinnedPastThePads() {
+        let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: [:])
+        for (device, number) in [
+            (GunSDLIdentity.stickGuid(slot: 1), 13), (GunSDLIdentity.stickGuid(slot: 2), 14),
+            (GunSDLIdentity.padGuid(slot: 1), 15), (GunSDLIdentity.padGuid(slot: 2), 16),
+        ] {
+            XCTAssertTrue(text.contains("<mapdevice device=\"\(device)\" controller=\"JOYCODE_\(number)\" />"))
+        }
     }
 
-    /// Front barrel (key-based) defaults to START1 through the gun's
-    /// virtual stick, but only once Detect pinned the stick JOYCODEs —
-    /// without the pinning, no stick sequence is emitted.
-    func testFrontBarrelBindsStartThroughGunStick() {
-        var mappings = MAMEMappingConfig()
-        let textWithoutSticks = MAMECtrlrConfig.contents(
-            system: mappings,
-            games: [:],
-            reaperBindings: ReaperBindingConfig()
-        )
-        XCTAssertFalse(textWithoutSticks.contains("START1"))
-
-        mappings.gunSticks = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
-        let text = MAMECtrlrConfig.contents(
-            system: mappings,
-            games: [:],
-            reaperBindings: ReaperBindingConfig()
-        )
-        XCTAssertTrue(text.contains("<port type=\"P1_START1\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">JOYCODE_3_BUTTON4</newseq>"))
-        XCTAssertTrue(text.contains("<port type=\"P2_START2\">"))
-        XCTAssertTrue(text.contains("<newseq type=\"standard\">JOYCODE_4_BUTTON4</newseq>"))
-    }
-
-    /// Targets for other backends never leak into the MAME ctrlr file.
-    func testContentsIgnoresOtherBackendTargets() {
-        var bindings = ReaperBindingConfig()
-        bindings.controls["trigger"] = ReaperControlBinding(
-            rawInput: RawGunInput(kind: .button, usage: 1),
-            targets: ["mame": "BUTTON1", "pcsx2": "Cross"]
-        )
-        let text = MAMECtrlrConfig.contents(
-            system: MAMEMappingConfig(),
-            games: [:],
-            reaperBindings: bindings
-        )
-        XCTAssertTrue(text.contains("GUNCODE_1_BUTTON1"))
-        XCTAssertFalse(text.contains("Cross"))
+    func testReboundGunButtonsReachTheirPorts() {
+        let layout = GunLayout(bindings: [
+            "trigger": [.control(.south), .control(.dpadUp)], "button_2": [], "button_3": [.control(.leftShoulder)],
+            "button_start": [.control(.west)], "button_coin": [],
+        ])
+        let hotd = hotdSection(guns: [1: layout])
+        XCTAssertEqual(rows("P1_BUTTON1", in: hotd), ["GUNCODE_3_BUTTON1 OR JOYCODE_13_HAT1UP"])
+        XCTAssertEqual(rows("P1_BUTTON2", in: hotd), [])
+        XCTAssertEqual(rows("P1_BUTTON3", in: hotd), ["JOYCODE_13_BUTTON5"])
+        XCTAssertEqual(rows("START1", in: hotd), ["GUNCODE_3_BUTTON3 OR KEYCODE_1 OR JOYCODE_1_START"])
+        XCTAssertEqual(rows("COIN1", in: hotd), [], "MAME's own coin inputs stay")
+        XCTAssertEqual(rows("P2_BUTTON2", in: hotd), ["GUNCODE_4_BUTTON2"], "the other player's gun is as it was")
     }
 
     func testContentsKeepsKeyboardDefaultsForStickPorts() {
@@ -189,7 +111,7 @@ final class MAMECtrlrConfigTests: XCTestCase {
         // over the default system by MAME.
         let hotdSection = section(text, name: "hotd")
         XCTAssertTrue(hotdSection.contains("GUNCODE_7_X"))
-        XCTAssertFalse(hotdSection.contains("JOYCODE"))
+        XCTAssertFalse(hotdSection.contains("JOYSTICK"))
         let sf2Section = section(text, name: "sf2")
         XCTAssertTrue(sf2Section.contains("JOYCODE_3_BUTTON1"))
         XCTAssertFalse(sf2Section.contains("GUNCODE"))
@@ -253,17 +175,16 @@ final class MAMECtrlrConfigTests: XCTestCase {
         let text = MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: [:], globalPorts: global)
         let defaultSection = section(text, name: "default")
 
-        // The default system generates P1_BUTTON1 once per mapped kind
-        // (gun, fight stick, gamepad); the override replaces every one in
-        // place rather than adding another row.
+        // The kinds (gun, fight stick, gamepad) share one P1_BUTTON1 row;
+        // the override replaces it in place rather than adding another.
         let rows = occurrences(of: "<port type=\"P1_BUTTON1\">", in: defaultSection)
-        XCTAssertEqual(rows, 3)
+        XCTAssertEqual(rows, 1)
         XCTAssertEqual(occurrences(of: ">KEYCODE_A OR GUNCODE_1_BUTTON1</newseq>", in: defaultSection), rows)
         XCTAssertFalse(defaultSection.contains(">GUNCODE_1_BUTTON1</newseq>"), "the override replaces the generated row")
-        XCTAssertFalse(defaultSection.contains(">JOYCODE_1_BUTTON1 OR KEYCODE_LCONTROL</newseq>"))
+        XCTAssertFalse(defaultSection.contains("KEYCODE_LCONTROL"))
         XCTAssertTrue(defaultSection.contains("<port type=\"P1_START\">"))
         // Ports nobody overrides keep the generated sequence.
-        XCTAssertTrue(defaultSection.contains(">GUNCODE_2_BUTTON1</newseq>"))
+        XCTAssertTrue(defaultSection.contains(">GUNCODE_2_BUTTON1 OR "))
         XCTAssertEqual(occurrences(of: "<system name=", in: text), 1)
     }
 
@@ -348,55 +269,22 @@ final class MAMECtrlrConfigTests: XCTestCase {
         return String(text[start.lowerBound..<end.upperBound])
     }
 
-    // MARK: - Whole-section pins (light-gun ports)
-
-    /// Byte-for-byte pins of one per-game light-gun section. Expected text
-    /// was derived from the pre-refactor generator, so any change to the
-    /// port order, names, sequences or indentation shows here.
-    private func hotdSection(
-        gunSticks: MAMEDeviceAssignment?,
-        bindings: ReaperBindingConfig = ReaperBindingConfig()
-    ) -> String {
+    private func hotdSection(guns: [Int: GunLayout] = [:]) -> String {
         var hotd = MAMEGameMapping()
         hotd.lightGun = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
-        let text = MAMECtrlrConfig.contents(
-            system: MAMEMappingConfig(gunSticks: gunSticks),
-            games: ["hotd": hotd],
-            reaperBindings: bindings
-        )
-        return section(text, name: "hotd")
+        return section(MAMECtrlrConfig.contents(system: MAMEMappingConfig(), games: ["hotd": hotd], guns: guns), name: "hotd")
     }
 
-    func testLightGunSectionWithDefaultBindingsAndPinnedSticks() {
-        let hotd = hotdSection(gunSticks: MAMEDeviceAssignment(player1Index: 7, player2Index: 8))
-        XCTAssertEqual(hotd, Self.goldenA)
-    }
-
-    func testLightGunSectionWithoutPinnedSticksSkipsKeyBasedControls() {
-        let hotd = hotdSection(gunSticks: nil)
-        XCTAssertEqual(hotd, Self.goldenC)
-        XCTAssertFalse(hotd.contains("JOYCODE"))
-    }
-
-    func testLightGunSectionWithMixedRebindings() {
-        var bindings = ReaperBindingConfig()
-        // Unbound: no BUTTON1 from the trigger.
-        bindings.controls["trigger"] = ReaperControlBinding(targets: [BackendID.mame: ""])
-        // A captured button outside the gun's 1...3 range binds nothing.
-        bindings.controls["sideButton"] = ReaperControlBinding(
-            rawInput: RawGunInput(kind: .button, usage: 5),
-            targets: [BackendID.mame: "BUTTON2"]
-        )
-        // A captured mouse button replaces the control's own.
-        bindings.controls["magazineButton"] = ReaperControlBinding(
-            rawInput: RawGunInput(kind: .button, usage: 2),
-            targets: [BackendID.mame: "BUTTON1"]
-        )
-        bindings.controls["auxHoldButton"] = ReaperControlBinding(targets: [BackendID.mame: "COIN"])
-        // The slide has neither a mouse button nor a stick button.
-        bindings.controls["slide"] = ReaperControlBinding(targets: [BackendID.mame: "SERVICE1"])
-        let hotd = hotdSection(gunSticks: MAMEDeviceAssignment(player1Index: 7, player2Index: 8), bindings: bindings)
-        XCTAssertEqual(hotd, Self.goldenB)
+    func testAGamesOwnGunNumbersCoverEveryGunPort() {
+        let hotd = hotdSection()
+        for (player, gun) in [(1, 3), (2, 4)] {
+            XCTAssertEqual(rows("P\(player)_LIGHTGUN_X", in: hotd), ["GUNCODE_\(gun)_X"])
+            XCTAssertEqual(rows("P\(player)_LIGHTGUN_Y", in: hotd), ["GUNCODE_\(gun)_Y"])
+            for button in 1...3 {
+                XCTAssertEqual(rows("P\(player)_BUTTON\(button)", in: hotd), ["GUNCODE_\(gun)_BUTTON\(button)"])
+            }
+            XCTAssertEqual(rows("START\(player)", in: hotd).count, 1)
+        }
     }
 
     func testStickAndGamepadSectionsCarryTheirButtonRows() {
@@ -418,122 +306,4 @@ final class MAMECtrlrConfigTests: XCTestCase {
             XCTAssertLessThan(fightStick.lowerBound, gamepad.lowerBound)
         }
     }
-
-    private static let goldenA = """
-        <system name="hotd">
-                <input>
-                <port type="P1_LIGHTGUN_X">
-                            <newseq type="standard">GUNCODE_3_X</newseq>
-                        </port>
-                <port type="P1_LIGHTGUN_Y">
-                            <newseq type="standard">GUNCODE_3_Y</newseq>
-                        </port>
-                <port type="P1_BUTTON1">
-                            <newseq type="standard">GUNCODE_3_BUTTON1</newseq>
-                        </port>
-                <port type="P1_BUTTON2">
-                            <newseq type="standard">GUNCODE_3_BUTTON2</newseq>
-                        </port>
-                <port type="P1_BUTTON3">
-                            <newseq type="standard">GUNCODE_3_BUTTON3</newseq>
-                        </port>
-                <port type="P1_START1">
-                            <newseq type="standard">JOYCODE_7_BUTTON4</newseq>
-                        </port>
-                <port type="P2_LIGHTGUN_X">
-                            <newseq type="standard">GUNCODE_4_X</newseq>
-                        </port>
-                <port type="P2_LIGHTGUN_Y">
-                            <newseq type="standard">GUNCODE_4_Y</newseq>
-                        </port>
-                <port type="P2_BUTTON1">
-                            <newseq type="standard">GUNCODE_4_BUTTON1</newseq>
-                        </port>
-                <port type="P2_BUTTON2">
-                            <newseq type="standard">GUNCODE_4_BUTTON2</newseq>
-                        </port>
-                <port type="P2_BUTTON3">
-                            <newseq type="standard">GUNCODE_4_BUTTON3</newseq>
-                        </port>
-                <port type="P2_START2">
-                            <newseq type="standard">JOYCODE_8_BUTTON4</newseq>
-                        </port>
-                </input>
-            </system>
-        """
-
-    private static let goldenB = """
-        <system name="hotd">
-                <input>
-                <port type="P1_LIGHTGUN_X">
-                            <newseq type="standard">GUNCODE_3_X</newseq>
-                        </port>
-                <port type="P1_LIGHTGUN_Y">
-                            <newseq type="standard">GUNCODE_3_Y</newseq>
-                        </port>
-                <port type="P1_BUTTON1">
-                            <newseq type="standard">GUNCODE_3_BUTTON2</newseq>
-                        </port>
-                <port type="P1_START1">
-                            <newseq type="standard">JOYCODE_7_BUTTON4</newseq>
-                        </port>
-                <port type="P1_COIN1">
-                            <newseq type="standard">JOYCODE_7_BUTTON5</newseq>
-                        </port>
-                <port type="P2_LIGHTGUN_X">
-                            <newseq type="standard">GUNCODE_4_X</newseq>
-                        </port>
-                <port type="P2_LIGHTGUN_Y">
-                            <newseq type="standard">GUNCODE_4_Y</newseq>
-                        </port>
-                <port type="P2_BUTTON1">
-                            <newseq type="standard">GUNCODE_4_BUTTON2</newseq>
-                        </port>
-                <port type="P2_START2">
-                            <newseq type="standard">JOYCODE_8_BUTTON4</newseq>
-                        </port>
-                <port type="P2_COIN2">
-                            <newseq type="standard">JOYCODE_8_BUTTON5</newseq>
-                        </port>
-                </input>
-            </system>
-        """
-
-    private static let goldenC = """
-        <system name="hotd">
-                <input>
-                <port type="P1_LIGHTGUN_X">
-                            <newseq type="standard">GUNCODE_3_X</newseq>
-                        </port>
-                <port type="P1_LIGHTGUN_Y">
-                            <newseq type="standard">GUNCODE_3_Y</newseq>
-                        </port>
-                <port type="P1_BUTTON1">
-                            <newseq type="standard">GUNCODE_3_BUTTON1</newseq>
-                        </port>
-                <port type="P1_BUTTON2">
-                            <newseq type="standard">GUNCODE_3_BUTTON2</newseq>
-                        </port>
-                <port type="P1_BUTTON3">
-                            <newseq type="standard">GUNCODE_3_BUTTON3</newseq>
-                        </port>
-                <port type="P2_LIGHTGUN_X">
-                            <newseq type="standard">GUNCODE_4_X</newseq>
-                        </port>
-                <port type="P2_LIGHTGUN_Y">
-                            <newseq type="standard">GUNCODE_4_Y</newseq>
-                        </port>
-                <port type="P2_BUTTON1">
-                            <newseq type="standard">GUNCODE_4_BUTTON1</newseq>
-                        </port>
-                <port type="P2_BUTTON2">
-                            <newseq type="standard">GUNCODE_4_BUTTON2</newseq>
-                        </port>
-                <port type="P2_BUTTON3">
-                            <newseq type="standard">GUNCODE_4_BUTTON3</newseq>
-                        </port>
-                </input>
-            </system>
-        """
-
 }

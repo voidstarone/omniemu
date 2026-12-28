@@ -53,20 +53,14 @@ final class RecoilService: @unchecked Sendable {
     }
 
     init(config: RecoilConfig,
-         paths: AppPaths = .defaultPaths(),
-         client: MAMEOutputSession = MAMEOutputSessionImpl(),
-         registry: LightGunDriverRegistry? = nil,
-         portScanner: PortScanning = IOKitScannerImpl(),
-         loadPluginSpecs: (() -> [GenericDriverSpec])? = nil,
-         loadINI: ((String) -> MAMEHookerINI?)? = nil,
+         client: MAMEOutputSession,
+         registry: LightGunDriverRegistry,
+         loadINI: @escaping (String) -> MAMEHookerINI?,
          playerForPID: ((Int32) -> Int?)? = nil) {
         self.config = config
         self.client = client
-        self.registry = registry ?? RecoilService.makeDefaultRegistry(
-            loadPluginSpecs: loadPluginSpecs ?? { RecoilService.loadPlugins(paths: paths) },
-            scanner: portScanner
-        )
-        self.loadINI = loadINI ?? RecoilService.defaultINILoader(paths: paths)
+        self.registry = registry
+        self.loadINI = loadINI
         self.playerForPID = playerForPID
     }
 
@@ -216,24 +210,25 @@ final class RecoilService: @unchecked Sendable {
         let handler = onSessionChanged
         DispatchQueue.main.async { handler?(armed) }
     }
+
     // MARK: - Default wiring
 
-    /// Built-in drivers plus JSON plugins from the plugins directory.
-    /// Drivers scan ports through `scanner`, so tests can inject fakes.
-    static func makeDefaultRegistry(loadPluginSpecs: @escaping () -> [GenericDriverSpec],
-                                    scanner: PortScanning = IOKitScannerImpl()) -> LightGunDriverRegistry {
+    /// Built-in drivers plus the user's JSON plugins.
+    static func makeDefaultRegistry(plugins: [GenericDriverSpec],
+                                    scanner: PortScanning,
+                                    makeSerial: @escaping () -> SerialPortWriting) -> LightGunDriverRegistry {
         let registry = LightGunDriverRegistry()
-        registry.register(RS3ReaperDriver(scanner: scanner))
-        registry.register(RetroShooterPistolDriver())
-        registry.register(OpenFIREProtocolDriver(scanner: scanner))
-        for spec in loadPluginSpecs() {
-            registry.register(GenericSerialDriver(spec: spec, scanner: scanner))
+        registry.register(RS3ReaperDriver(scanner: scanner, makeSerial: makeSerial))
+        registry.register(RetroShooterPistolDriver(makeSerial: makeSerial))
+        registry.register(OpenFIREProtocolDriver(scanner: scanner, makeSerial: makeSerial))
+        for spec in plugins {
+            registry.register(GenericSerialDriver(spec: spec, scanner: scanner, makeSerial: makeSerial))
         }
         return registry
     }
 
-    static func loadPlugins(paths: AppPaths = .defaultPaths()) -> [GenericDriverSpec] {
-        GenericDriverLoader.load(paths: paths) { file, error in
+    static func loadPlugins(paths: AppPaths, files: FileReading) -> [GenericDriverSpec] {
+        GenericDriverLoader.load(paths: paths, files: files) { file, error in
             NSLog("Recoil: skipping plugin %@: %@", file, error.localizedDescription)
         }
     }
@@ -242,12 +237,13 @@ final class RecoilService: @unchecked Sendable {
     /// normal (most games have no INI); a file that exists but does not
     /// parse is reported through `log` so a corrupt INI is never silently
     /// treated as "no recoil rules".
-    static func defaultINILoader(paths: AppPaths = .defaultPaths(),
+    static func defaultINILoader(paths: AppPaths,
+                                 files: FileReading,
                                  log: @escaping (String) -> Void = { NSLog("%@", $0) }) -> (String) -> MAMEHookerINI? {
         let iniDirectory = paths.supportDirectory.appendingPathComponent("ini", isDirectory: true)
         return { game in
             let url = iniDirectory.appendingPathComponent(game + ".ini")
-            guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            guard let data = try? files.readData(from: url), let text = String(data: data, encoding: .utf8) else { return nil }
             guard let ini = MAMEHookerINIParser.parse(text) else {
                 log("Recoil: \(game).ini exists but does not parse; ignoring it")
                 return nil

@@ -4,12 +4,43 @@ import Foundation
 /// every "what did this Preferences save change" decision is testable
 /// without windows, services or hardware.
 enum AppConfigChanges {
-    /// Game sources the emulator providers were built from: backend ids,
+    /// Whether both hold the same settings, as config.plist would store them.
+    static func matches(_ lhs: AppConfig, _ rhs: AppConfig) -> Bool {
+        func stored(_ config: AppConfig) -> NSDictionary? {
+            let data = try? PropertyListEncoder().encode(config)
+            return data.flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) } as? NSDictionary
+        }
+        guard let left = stored(lhs), let right = stored(rhs) else { return false }
+        return left == right
+    }
+
+    /// Everything the emulator providers are built from: backend ids,
     /// executables, launch arguments, the platforms' folders and which
     /// emulator runs which console.
     static func gameSourcesChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {
         !emulatorConfigsMatch(previous.emulators, next.emulators)
-            || previous.platforms != next.platforms
+            || folders(previous) != folders(next)
+            || previous.consoleEmulators != next.consoleEmulators
+    }
+
+    /// The platforms without what only matters when a game starts.
+    private static func folders(_ config: AppConfig) -> [PlatformConfig] {
+        config.platforms.map {
+            PlatformConfig(key: $0.key, gameDirectories: $0.gameDirectories, artworkDirectories: $0.artworkDirectories)
+        }
+    }
+
+    /// The part of the game sources that decides which games a scan finds;
+    /// names and arguments do not.
+    static func foundGamesChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {
+        func scanned(_ config: AppConfig) -> [EmulatorConfig] {
+            config.emulators.map {
+                EmulatorConfig(id: $0.id, displayName: "", executable: $0.executable, mediaDirectories: $0.mediaDirectories)
+            }
+        }
+        return !emulatorConfigsMatch(scanned(previous), scanned(next))
+            || previous.platforms.map(\.key) != next.platforms.map(\.key)
+            || previous.platforms.map(\.gameDirectories) != next.platforms.map(\.gameDirectories)
             || previous.consoleEmulators != next.consoleEmulators
     }
 
@@ -44,12 +75,11 @@ enum AppConfigChanges {
     }
 
     /// Settings baked into MAME's launch plan when its provider was built:
-    /// controller mappings, Reaper bindings, global port overrides, aim
+    /// controller mappings, global port overrides, aim
     /// calibration (launch environment) and whether recoil asks MAME for
     /// `-output network`.
     static func mameLaunchSettingsChanged(_ previous: AppConfig, _ next: AppConfig) -> Bool {
         previous.mameMappings != next.mameMappings
-            || previous.reaperBindings != next.reaperBindings
             || previous.mamePortOverrides != next.mamePortOverrides
             || previous.gunCalibration != next.gunCalibration
             || recoil(previous).enabled != recoil(next).enabled
@@ -92,76 +122,10 @@ enum AppConfigChanges {
     }
 }
 
-/// A saved setting the running app cannot honour: the objects that use it
-/// captured the launch-time value, so it takes effect after a relaunch.
-enum UnappliedChange: String, CaseIterable, Equatable, Sendable {
-    /// Emulator providers (and the cabinet's MAME directory) are built once.
-    case gameSources
-    /// The cabinet window is placed on its screen at launch.
-    case cabinetScreen
-    /// Favorites, library cache, Get Info overrides, game mappings, gun
-    /// players and the volume registry keep their launch-time locations.
-    case dataLocations
-    /// MAME's launch plan captured mappings, bindings, calibration and the
-    /// recoil output flag.
-    case mameLaunchSettings
-    /// The virtual-HID gun pipeline (extension, watchdog, cursor filter,
-    /// cabinet input) is chosen at launch.
-    case gunDaemon
-    /// The cursor controller reads the pin setting once.
-    case systemCursorPinning
-    /// Grids keep the artwork loader built at launch; only downloads see the
-    /// new folders.
-    case artworkPreviews
-
-    /// Every setting in `current` that differs from what the running
-    /// objects were built with (`launched`), in declaration order. Measured
-    /// against the launch config, not the previous save, so a change stays
-    /// listed until relaunch and disappears if the user reverts it.
-    static func between(launched: AppConfig, current: AppConfig) -> [UnappliedChange] {
-        allCases.filter { $0.differs(launched, current) }
-    }
-
-    /// One line for logs and the Preferences window.
-    var summary: String {
-        switch self {
-        case .gameSources:
-            return "Platform changes (folders, emulators, executables, arguments) apply after restart; rescans use the launch-time emulators."
-        case .cabinetScreen:
-            return "The cabinet screen applies after restart."
-        case .dataLocations:
-            return "Recoil and artwork use the new data locations now; favorites, the library cache, game info and mappings move after restart."
-        case .mameLaunchSettings:
-            return "MAME mappings, Reaper bindings, aim calibration bounds and the recoil output flag reach MAME after restart."
-        case .gunDaemon:
-            return "Switching the virtual-HID gun pipeline applies after restart."
-        case .systemCursorPinning:
-            return "System cursor pinning applies after restart."
-        case .artworkPreviews:
-            return "Library previews keep the launch-time artwork folders until restart; downloads use the new ones."
-        }
-    }
-
-    private func differs(_ launched: AppConfig, _ current: AppConfig) -> Bool {
-        switch self {
-        case .gameSources: return AppConfigChanges.gameSourcesChanged(launched, current)
-        case .cabinetScreen: return launched.cabinetScreenIndex != current.cabinetScreenIndex
-        case .dataLocations: return AppConfigChanges.pathsChanged(launched, current)
-        case .mameLaunchSettings: return AppConfigChanges.mameLaunchSettingsChanged(launched, current)
-        case .gunDaemon: return launched.gunDaemonEnabled != current.gunDaemonEnabled
-        case .systemCursorPinning: return launched.pinSystemCursor != current.pinSystemCursor
-        case .artworkPreviews: return AppConfigChanges.artworkPreviewsChanged(launched, current)
-        }
-    }
-}
-
-/// Decides whether a Preferences save rescans the library. The emulator
-/// providers are fixed at launch, so no config change alters what a scan
-/// finds; a scan is still worth its cost when its completion does work
-/// that depends on the new config:
-/// - game sources changed: the post-scan volume-registry refresh picks up
-///   the new referenced media/artwork volumes (and the user expects the
-///   list to refresh after editing folders);
+/// Decides whether a Preferences save rescans the library:
+/// - game sources changed: other platform folders or emulators find other
+///   games, and the post-scan volume-registry refresh picks up the new
+///   referenced media/artwork volumes;
 /// - artwork downloads newly apply: the post-scan hook is what starts
 ///   `fetchMissing`, so enabling downloads or rebuilding the lookup while
 ///   they are on needs a scan to kick it.
@@ -169,7 +133,7 @@ enum UnappliedChange: String, CaseIterable, Equatable, Sendable {
 /// handled live or reported as unapplied without touching the library.
 enum LibraryRescanPolicy {
     static func shouldRescan(previous: AppConfig, next: AppConfig) -> Bool {
-        AppConfigChanges.gameSourcesChanged(previous, next) || startsArtworkDownloads(previous: previous, next: next)
+        AppConfigChanges.foundGamesChanged(previous, next) || startsArtworkDownloads(previous: previous, next: next)
     }
 
     static func startsArtworkDownloads(previous: AppConfig, next: AppConfig) -> Bool {

@@ -5,7 +5,7 @@ import AppKit
 /// whole app against the user's real config and hardware.
 enum TestHost {
     static func isHostingTests(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
+        environment: [String: String],
         classLookup: (String) -> AnyClass? = { NSClassFromString($0) }
     ) -> Bool {
         environment["XCTestConfigurationFilePath"] != nil || classLookup("XCTestCase") != nil

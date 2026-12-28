@@ -124,7 +124,7 @@ private extension FilterState {
     /// Reads whether `id` is currently selected in `facet`, asks `transform`
     /// for the desired membership, writes it back when it differs, and
     /// returns the previous membership. Nil when `id` is not a valid option
-    /// id for the facet (an unknown controller kind), leaving state alone.
+    /// id for the facet (an unknown controller kind or player count), leaving state alone.
     mutating func updateOption(
         _ id: String,
         in facet: FilterFacet.Name,
@@ -137,6 +137,9 @@ private extension FilterState {
         case .controller:
             guard let kind = ControllerKind(rawValue: id) else { return nil }
             return Self.update(kind, in: &controllers, transform)
+        case .players:
+            guard let count = PlayerCount(rawValue: id) else { return nil }
+            return Self.update(count, in: &playerCounts, transform)
         }
     }
 

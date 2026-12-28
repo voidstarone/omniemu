@@ -3,11 +3,11 @@ import Foundation
 /// AppKit-free copy for the desktop library's status bar and empty-state
 /// overlay.
 enum LibraryStatusLine {
-    /// Title, year and publisher of the selected game; a prompt (or the
-    /// scanning note) when nothing is selected.
-    static func text(selected: GameDefinition?, isScanning: Bool) -> String {
+    /// Title, year and publisher of the selected game; a prompt when
+    /// nothing is selected. The scan bar beside it tells about scans.
+    static func text(selected: GameDefinition?) -> String {
         guard let selected else {
-            return isScanning ? "Scanning…" : "Select a game"
+            return "Select a game"
         }
         var parts = [selected.displayTitle]
         if let year = selected.year, !year.isEmpty { parts.append("(\(year))") }

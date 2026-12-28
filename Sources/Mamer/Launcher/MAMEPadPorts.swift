@@ -301,6 +301,24 @@ struct MAMEAnalogRow: Equatable, Sendable {
     }
 }
 
+/// The joysticks the gun driver publishes, given numbers past any pad's:
+/// the sticks to be bound by, the pads (meant for other emulators) to keep
+/// them from pressing a player's buttons.
+enum MAMEGunJoysticks {
+    static let first = 13
+
+    static func stick(slot: Int) -> Int {
+        first + slot - GunSDLIdentity.slots.lowerBound
+    }
+
+    static var pins: [MAMEPadPorts.Pin] {
+        GunSDLIdentity.slots.map { .init(device: GunSDLIdentity.stickGuid(slot: $0), joystick: stick(slot: $0)) }
+            + GunSDLIdentity.slots.map {
+                .init(device: GunSDLIdentity.padGuid(slot: $0), joystick: stick(slot: $0) + GunSDLIdentity.slots.count)
+            }
+    }
+}
+
 /// The players' own pads as rows of MAME's controller file.
 struct MAMEPadPorts: Equatable, Sendable {
     /// Ties a device to a joystick number, whatever order MAME finds
@@ -324,15 +342,11 @@ struct MAMEPadPorts: Equatable, Sendable {
 
     static let mouseOption = "-mouse"
 
-    static let none = MAMEPadPorts(players: [], gunSticks: nil)
+    static let none = MAMEPadPorts(players: [])
 
-    /// - Parameter gunSticks: the joystick numbers the guns' virtual
-    ///   sticks are bound by. Pads take other numbers, and the sticks are
-    ///   pinned too, since pinning a pad swaps it with whatever was there.
-    init(players: [PlayerPad], gunSticks: MAMEDeviceAssignment?) {
-        let guns = gunSticks.map { [$0.player1Index, $0.player2Index] } ?? []
-        var free = (1...16).filter { !guns.contains($0) }
-        var pins: [Pin] = []
+    init(players: [PlayerPad]) {
+        var free = Array(1..<MAMEGunJoysticks.first)
+        var pins = MAMEGunJoysticks.pins
         var inputs: [String: MAMEInputAlternatives] = [:]
         var analogRows: [MAMEAnalogRow] = []
         let mouseIsTaken = players.contains(where: \.pad.reference.isMouse)
@@ -359,11 +373,6 @@ struct MAMEPadPorts: Equatable, Sendable {
             }
             for (port, key) in Self.keyboard(player: player.player) {
                 inputs[port] = inputs[port]?.adding(MAMEInputAlternatives(key))
-            }
-        }
-        if !pins.isEmpty {
-            pins += zip(GunSDLIdentity.slots, guns).map {
-                Pin(device: GunSDLIdentity.stickGuid(slot: $0), joystick: $1)
             }
         }
         self.pins = pins

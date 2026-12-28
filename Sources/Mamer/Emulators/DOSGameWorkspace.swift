@@ -29,7 +29,7 @@ final class DOSGameWorkspaceImpl: DOSGameWorkspace {
         paths.supportDirectory.appendingPathComponent("dos", isDirectory: true)
     }
 
-    init(directory: URL, fs: FileSystem = DefaultFileSystem(), extractor: ArchiveExtracting = DittoArchiveExtractor()) {
+    init(directory: URL, fs: FileSystem, extractor: ArchiveExtracting) {
         self.directory = directory
         self.fs = fs
         self.extractor = extractor
@@ -61,15 +61,16 @@ final class DOSGameWorkspaceImpl: DOSGameWorkspace {
 /// "<destination>.partial" folder first so an interrupted unpack never
 /// looks like a finished one.
 struct DittoArchiveExtractor: ArchiveExtracting {
+    let files: FileWriting & FileRelocating
+
     struct Failure: LocalizedError {
         let status: Int32
         var errorDescription: String? { "ditto exited with status \(status)" }
     }
 
     func extract(_ archive: URL, to destination: URL) throws {
-        let fileManager = FileManager.default
         let partial = destination.appendingPathExtension("partial")
-        try? fileManager.removeItem(at: partial)
+        try? files.removeItem(at: partial)
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
@@ -77,9 +78,9 @@ struct DittoArchiveExtractor: ArchiveExtracting {
         try process.run()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            try? fileManager.removeItem(at: partial)
+            try? files.removeItem(at: partial)
             throw Failure(status: process.terminationStatus)
         }
-        try fileManager.moveItem(at: partial, to: destination)
+        try files.moveItem(at: partial, to: destination)
     }
 }

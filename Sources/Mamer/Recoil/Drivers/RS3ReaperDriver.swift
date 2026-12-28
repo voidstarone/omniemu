@@ -17,9 +17,11 @@ final class RS3ReaperDriver: LightGunDriver {
     static let serialBaudRate = 115200
 
     private let scanner: PortScanning
+    private let makeSerial: () -> SerialPortWriting
 
-    init(scanner: PortScanning = IOKitScannerImpl()) {
+    init(scanner: PortScanning, makeSerial: @escaping () -> SerialPortWriting) {
         self.scanner = scanner
+        self.makeSerial = makeSerial
     }
 
     var typeID: String { "rs3-reaper" }
@@ -41,12 +43,12 @@ final class RS3ReaperDriver: LightGunDriver {
     }
 
     func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
-        RS3ReaperDevice(descriptor: descriptor, baudRate: baudRate)
+        RS3ReaperDevice(descriptor: descriptor, baudRate: baudRate, serial: makeSerial())
     }
 }
 
 final class RS3ReaperDevice: SerialLightGunDevice, LightGunDevice {
-    init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting = POSIXSerialPort()) {
+    init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting) {
         super.init(
             descriptor: descriptor,
             capabilities: [.recoil, .ammoInRecoil, .slideControl, .rumble, .screenMode],

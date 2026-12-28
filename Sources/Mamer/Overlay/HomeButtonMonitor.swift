@@ -22,11 +22,16 @@ protocol HomeButtonMonitor: AnyObject {
 final class GameControllerHomeButtonMonitorImpl: HomeButtonMonitor {
     var onPressed: (() -> Void)?
     private var observer: NSObjectProtocol?
+    private let notifications: NotificationCenter
+
+    init(notifications: NotificationCenter) {
+        self.notifications = notifications
+    }
 
     func start() {
         guard observer == nil else { return }
         GCController.shouldMonitorBackgroundEvents = true
-        observer = NotificationCenter.default.addObserver(
+        observer = notifications.addObserver(
             forName: .GCControllerDidConnect, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.watchConnectedControllers() }
@@ -36,7 +41,7 @@ final class GameControllerHomeButtonMonitorImpl: HomeButtonMonitor {
 
     func stop() {
         guard let observer else { return }
-        NotificationCenter.default.removeObserver(observer)
+        notifications.removeObserver(observer)
         self.observer = nil
         for button in homeButtons() {
             button.pressedChangedHandler = nil

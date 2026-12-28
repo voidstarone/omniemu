@@ -20,6 +20,8 @@ struct MachineMetadata: Codable, Sendable {
     let controls: [String]
     /// Highest input button count; used for fight-pad detection.
     let buttons: Int
+    /// Most players the machine takes; nil when MAME gives none.
+    let players: Int?
 }
 
 /// Metadata for one software-list entry from `mame <machine> -listsoftware`.
@@ -50,21 +52,19 @@ final class MAMEMetadataStore {
     /// this is a wedged MAME.
     nonisolated static let dumpTimeout: TimeInterval = 180
 
-    /// `versionResolver` defaults to one private to this store, so the
-    /// version is probed once per store; pass a shared resolver to probe
-    /// once for several stores.
+    /// Stores that share a `versionResolver` probe the version once.
     init(
         executable: String,
-        paths: AppPaths = .defaultPaths(),
-        fs: FileSystem = DefaultFileSystem(),
-        runner: ProcessRunner = ProcessRunnerImpl(),
-        versionResolver: MAMEVersionResolver? = nil
+        paths: AppPaths,
+        fs: FileSystem,
+        runner: ProcessRunner,
+        versionResolver: MAMEVersionResolver
     ) {
         self.executable = executable
         self.paths = paths
         self.fs = fs
         self.runner = runner
-        self.versionResolver = versionResolver ?? MAMEVersionResolver(runner: runner)
+        self.versionResolver = versionResolver
     }
 
     var cacheDirectory: URL { paths.cacheDirectory }
@@ -107,12 +107,13 @@ final class MAMEMetadataStore {
         version: String?,
         cacheDirectory: URL,
         fs: FileSystem,
-        runner: ProcessRunner = ProcessRunnerImpl()
+        runner: ProcessRunner
     ) -> [String: MachineMetadata]? {
         NSLog("MAMEMetadataStore: loadMachinesSync start, exe=%@, version=%@", executable, version ?? "(undetermined)")
         // v4: MAME >= 0.280-ish moved buttons onto <control> and split
         // joy8way into type="joy" ways="8"; v3 caches lost both.
-        let cacheURL = version.map { cacheDirectory.appendingPathComponent("machines-\($0)-v4.json") }
+        // v5: the player count.
+        let cacheURL = version.map { cacheDirectory.appendingPathComponent("machines-\($0)-v5.json") }
 
         if let cacheURL,
            let cached = try? fs.readData(from: cacheURL),
@@ -181,7 +182,7 @@ final class MAMEMetadataStore {
         version: String?,
         cacheDirectory: URL,
         fs: FileSystem,
-        runner: ProcessRunner = ProcessRunnerImpl()
+        runner: ProcessRunner
     ) -> [String: SoftwareMetadata] {
         let cacheURL = version.map { cacheDirectory.appendingPathComponent("software-\($0)-\(machine)-v2.json") }
 

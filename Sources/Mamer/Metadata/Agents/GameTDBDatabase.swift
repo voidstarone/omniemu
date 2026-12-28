@@ -14,10 +14,11 @@ struct GameTDBDatabase: GameTDBLookup {
 
     private let index: DownloadedIndex<[String: GameMetadata]>
 
-    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem = DefaultFileSystem()) {
+    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
             member: Self.member,
+            files: fs,
             downloader: downloader,
             extractor: extractor,
             scratchDirectory: cacheDirectory.appendingPathComponent("downloads", isDirectory: true)

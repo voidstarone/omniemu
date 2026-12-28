@@ -35,12 +35,13 @@ struct DOSFingerprintDatabaseImpl: DOSFingerprintDatabase {
         cacheDirectory: URL,
         downloader: FileDownloading,
         extractor: ZipExtracting,
-        fs: FileSystem = DefaultFileSystem(),
+        fs: FileSystem,
         now: @escaping @Sendable () -> Date = Date.init
     ) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
             member: Self.member,
+            files: fs,
             downloader: downloader,
             extractor: extractor,
             scratchDirectory: cacheDirectory.appendingPathComponent("downloads", isDirectory: true)

@@ -3,7 +3,7 @@ import AppKit
 /// The window controller's concern the Features tab delegates upward.
 @MainActor
 protocol FeaturesTabViewDelegate: AnyObject {
-    func featuresTabMarkDirty()
+    func featuresTabChanged()
     /// A calibration could not start because a field it needs is invalid.
     func featuresTabRejectedCalibration(message: String)
 }
@@ -33,6 +33,7 @@ final class FeaturesTabView: NSView {
     private let fightP2JoyField = NSTextField()
     private let gamepadP1JoyField = NSTextField()
     private let gamepadP2JoyField = NSTextField()
+    private let mamePortEditor = MAMEPortOverridesEditorView()
     /// Called with the cabinet screen index when the user asks to calibrate
     /// the guns; the window controller spawns the helper process.
     var onCalibrateGuns: ((Int) -> Void)?
@@ -53,7 +54,8 @@ final class FeaturesTabView: NSView {
         PrefsLayout.configureField(gamepadP2JoyField, placeholder: "2", delegate: self)
         configureCheckbox(recoilEnabledButton, title: "Enable recoil feedback")
         configureCheckbox(sindenEnabledButton, title: "Enable Sinden border")
-        configureCheckbox(downloadArtworkButton, title: "Download missing artwork and metadata")
+        configureCheckbox(downloadArtworkButton, title: "Also download missing artwork and metadata for older games")
+        downloadArtworkButton.toolTip = "New games are always matched and get their artwork when a scan finds them. This asks again about the others after every scan."
         configureCheckbox(showConsoleButton, title: "Show console under game titles")
         configureCheckbox(showYearButton, title: "Show year under game titles")
         configureCheckbox(pinCursorButton, title: "Pin system cursor when guns move")
@@ -98,10 +100,16 @@ final class FeaturesTabView: NSView {
         calibrateAimNote.textColor = .secondaryLabelColor
         calibrateAimNote.translatesAutoresizingMaskIntoConstraints = false
 
-        let joyNote = NSTextField(wrappingLabelWithString: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working. Light gun mapping lives in the Light Guns & MAME tab.")
+        let joyNote = NSTextField(wrappingLabelWithString: "MAME joystick number each player uses (MAME's \"Input: Adding joystick #N\" order). Keyboard stays on every mapping, so desktop play keeps working.")
         joyNote.font = .systemFont(ofSize: 11)
         joyNote.textColor = .secondaryLabelColor
         joyNote.translatesAutoresizingMaskIntoConstraints = false
+
+        let portNote = NSTextField(wrappingLabelWithString: "Set the input sequence MAME reads for any port in every game, for example P1_BUTTON1 = KEYCODE_A OR JOYCODE_1_BUTTON1. A port listed here replaces what the Controls tab sets for it; NONE unbinds it. Get Info has the same for one game.")
+        portNote.font = .systemFont(ofSize: 11)
+        portNote.textColor = .secondaryLabelColor
+        portNote.translatesAutoresizingMaskIntoConstraints = false
+        mamePortEditor.onEdit = { [weak self] in self?.delegate?.featuresTabChanged() }
 
         let recoilSeparator = NSBox()
         recoilSeparator.boxType = .separator
@@ -133,6 +141,9 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 1 joystick", controls: [gamepadP1JoyField]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow("Player 2 joystick", controls: [gamepadP2JoyField]), to: stack)
         PrefsLayout.addFullWidth(joyNote, to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("MAME port overrides"), to: stack)
+        PrefsLayout.addFullWidth(portNote, to: stack)
+        PrefsLayout.addFullWidth(mamePortEditor, to: stack)
         PrefsLayout.addFullWidth(librarySeparator, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel("Library"), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
@@ -147,7 +158,7 @@ final class FeaturesTabView: NSView {
         pinCursorNote.translatesAutoresizingMaskIntoConstraints = false
         PrefsLayout.addFullWidth(pinCursorNote, to: stack)
         PrefsLayout.addFullWidth(gunDaemonButton, to: stack)
-        let gunDaemonNote = NSTextField(wrappingLabelWithString: "The MamerGunHID system extension claims the real guns as USB HID devices and publishes virtual absolute mice and joysticks for MAME, PCSX2 and DuckStation. The real guns never touch the system pointer. Needs the system extension approved in System Settings, and a restart. Turn off to calibrate the guns.")
+        let gunDaemonNote = NSTextField(wrappingLabelWithString: "The MamerGunHID system extension claims the real guns as USB HID devices and publishes virtual absolute mice and joysticks for MAME, PCSX2 and DuckStation. The real guns never touch the system pointer. Needs the system extension approved in System Settings. Turn off to calibrate the guns.")
         gunDaemonNote.font = .systemFont(ofSize: 11)
         gunDaemonNote.textColor = .secondaryLabelColor
         gunDaemonNote.translatesAutoresizingMaskIntoConstraints = false
@@ -206,6 +217,7 @@ final class FeaturesTabView: NSView {
         fightP2JoyField.stringValue = String(mappings.fightPad.player2Index)
         gamepadP1JoyField.stringValue = String(mappings.gamepad.player1Index)
         gamepadP2JoyField.stringValue = String(mappings.gamepad.player2Index)
+        mamePortEditor.load(config.mamePortOverrides)
         updateFeatureEnabledStates()
     }
 
@@ -237,7 +249,8 @@ final class FeaturesTabView: NSView {
                     player1: gamepadP1JoyField.stringValue,
                     player2: gamepadP2JoyField.stringValue
                 ),
-            ])
+            ]),
+            mamePorts: mamePortEditor.editedRows
         )
     }
 
@@ -254,11 +267,11 @@ final class FeaturesTabView: NSView {
 
     @objc private func featureToggled(_ sender: NSButton) {
         updateFeatureEnabledStates()
-        delegate?.featuresTabMarkDirty()
+        delegate?.featuresTabChanged()
     }
 
     @objc private func calibrateGuns(_ sender: NSButton) {
-        // Same rule Apply & Save uses: an invalid index is reported, never
+        // Same rule the setting itself uses: an invalid index is reported, never
         // silently replaced by screen 0.
         do {
             let screenIndex = try PreferencesModel.cabinetScreenIndex(cabinetScreenField.stringValue)
@@ -274,8 +287,8 @@ final class FeaturesTabView: NSView {
 }
 
 extension FeaturesTabView: NSTextFieldDelegate {
-    func controlTextDidChange(_ notification: Notification) {
+    func controlTextDidEndEditing(_ notification: Notification) {
         guard notification.object as? NSTextField != nil else { return }
-        delegate?.featuresTabMarkDirty()
+        delegate?.featuresTabChanged()
     }
 }

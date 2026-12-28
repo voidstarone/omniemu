@@ -2,27 +2,28 @@ import XCTest
 @testable import mamer
 
 final class ManualMediaTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private var root: URL!
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory
+        root = fs.temporaryDirectory
             .appendingPathComponent("ManualMediaTests-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try fs.createDirectory(at: root, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: root)
+        try? fs.removeItem(at: root)
     }
 
     private func touch(_ relative: String) throws -> URL {
         let url = root.appendingPathComponent(relative)
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: url.path, contents: Data())
+        try fs.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fs.writeData(Data(), to: url, options: [])
         return url.standardizedFileURL
     }
 
     private func store() -> ManualMediaStore {
-        ManualMediaStore(fileURL: root.appendingPathComponent("manual-games.json"))
+        ManualMediaStore(paths: .fixture, fileURL: root.appendingPathComponent("manual-games.json"), fs: fs)
     }
 
     private func disc(_ url: URL, isManual: Bool = false) -> GameDefinition {
@@ -73,7 +74,7 @@ final class ManualMediaTests: XCTestCase {
             ManualMedia(path: root.appendingPathComponent("gone.chd").path, emulatorID: "duckstation"),
             ManualMedia(path: otherEmulator.path, emulatorID: "pcsx2"),
         ])
-        let fs = DefaultFileSystem()
+        let fs = fs
         let scanner = ManualMediaScanner(base: MediaScannerImpl(fs: fs), emulatorID: "duckstation", source: manual, fs: fs)
 
         let found = scanner.scan(

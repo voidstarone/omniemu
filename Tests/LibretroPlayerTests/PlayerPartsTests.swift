@@ -1,6 +1,7 @@
 import CLibretro
 import XCTest
 @testable import LibretroPlayerLib
+import PlayerControl
 
 final class PlayerOptionsTests: XCTestCase {
     private let support = URL(fileURLWithPath: "/support")
@@ -28,7 +29,7 @@ final class PlayerOptionsTests: XCTestCase {
         )
         XCTAssertTrue(options.usesGuns)
         XCTAssertTrue(options.resumes)
-        XCTAssertFalse(options.gunsAreZappers)
+        XCTAssertEqual(options.gunKind, .plain)
         XCTAssertEqual(options.devices, [1: 516, 2: 772])
         XCTAssertEqual(options.coreOptions, ["a": "b=c"])
         XCTAssertEqual(options.stateFiles.quick.path, "/st/A.B (U).state")
@@ -156,6 +157,35 @@ final class GunStateTests: XCTestCase {
         XCTAssertNil(GunState(stickReport: [1, 0, 0] as [UInt8]))
     }
 
+    func testReboundButtonsGiveUpWhatTheyDid() throws {
+        let layout = GunButtonLayout.standard.replacing([.trigger: [0, 8], .offscreen: [], .b: [3]])
+        func gun(_ low: UInt8, _ high: UInt8 = 0) throws -> GunState {
+            try XCTUnwrap(GunState(stickReport: [1, 0, 0, 0, 0, 0, 0, 0, 0, low, high] as [UInt8], layout: layout))
+        }
+        XCTAssertTrue(try gun(1).trigger)
+        let up = try gun(0, 1)
+        XCTAssertTrue(up.trigger)
+        XCTAssertEqual(up.pad, JoypadState([]))
+        XCTAssertFalse(try gun(0b100).offscreenShot)
+        let front = try gun(0b1000)
+        XCTAssertTrue(front.auxiliaryB)
+        XCTAssertFalse(front.start)
+        XCTAssertTrue(try gun(0b10).auxiliaryA, "nobody changed it")
+    }
+
+    func testGunButtonArguments() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c", "--game", "/g", "--gun-button", "2:start=3,4", "--gun-button", "2:offscreen="],
+            support: URL(fileURLWithPath: "/s")
+        )
+        XCTAssertEqual(options.gunLayouts, [2: GunButtonLayout.standard.replacing([.start: [3, 4], .offscreen: []])])
+        for bad in ["2:start", "start=1", "2:jump=1", "2:start=x"] {
+            XCTAssertThrowsError(try PlayerOptions(
+                arguments: ["--core", "/c", "--game", "/g", "--gun-button", bad], support: URL(fileURLWithPath: "/s")
+            ), bad)
+        }
+    }
+
     func testAimFollowsThePictureInsideItsBlackBars() {
         // 4:3 on a 16:9 screen covers three quarters of its width.
         let extent = PictureFit.extent(aspectRatio: 4.0 / 3, width: 1920, height: 1080)
@@ -208,5 +238,214 @@ final class AnalogStateTests: XCTestCase {
         state.left = SIMD2(0.3, 0.3)
         state.push(with: JoypadState([.left]))
         XCTAssertEqual(state.left, SIMD2(-1, 0.3))
+    }
+}
+
+final class WiiRemotePointerTests: XCTestCase {
+    func testAimStaysInsideTheRangeThatReachesTheScreen() {
+        var gun = GunState()
+        gun.x = 1
+        gun.y = -0.5
+        let full = Double(Int16.max) * WiiRemotePointer.screenShare
+        XCTAssertEqual(Double(gun.pointerValue(forID: 0)), full, accuracy: 1)
+        XCTAssertEqual(Double(gun.pointerValue(forID: 1)), -full / 2, accuracy: 1)
+        XCTAssertEqual(gun.pointerValue(forID: 2), 1)
+        gun.offscreenShot = true
+        XCTAssertEqual(gun.pointerValue(forID: 0), .max, "out of the sensor bar's sight")
+        XCTAssertEqual(gun.pointerValue(forID: 2), 0)
+    }
+
+    func testButtonsJoinThePlayersPad() {
+        var gun = GunState()
+        gun.trigger = true
+        gun.start = true
+        gun.pad[.select] = true
+        var pads = [JoypadState([.up])]
+        WiiRemotePointer.press([gun, GunState()], on: &pads)
+        XCTAssertEqual(pads, [JoypadState([.up, .b, .start, .select]), JoypadState()])
+    }
+
+    func testOptions() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c.dylib", "--game", "/g/PS3_DISC.SFB", "--title", "Wet", "--guns", "--wii-remotes"],
+            support: URL(fileURLWithPath: "/s")
+        )
+        XCTAssertEqual(options.gunKind, .wiiRemote)
+        XCTAssertEqual(options.title, "Wet")
+    }
+}
+
+final class CoreExchangeTests: XCTestCase {
+    /// Dolphin delivers sound and reads the pads on threads of its own.
+    func testSoundFromAnotherThreadIsHandedOverOnce() async {
+        let exchange = CoreExchange()
+        await Task.detached {
+            [Int16](1...4).withUnsafeBufferPointer { exchange.append($0) }
+        }.value
+        XCTAssertEqual(exchange.takeSound(), [1, 2, 3, 4])
+        XCTAssertEqual(exchange.takeSound(), [])
+    }
+
+    func testUnheardSoundIsDroppedOldestFirst() {
+        let exchange = CoreExchange()
+        [Int16](repeating: 1, count: 48_000).withUnsafeBufferPointer { exchange.append($0) }
+        [Int16](repeating: 2, count: 10).withUnsafeBufferPointer { exchange.append($0) }
+        let sound = exchange.takeSound()
+        XCTAssertEqual(sound.count, 48_000)
+        XCTAssertEqual(sound.suffix(11), [1] + [Int16](repeating: 2, count: 10))
+    }
+}
+
+final class MovePadTests: XCTestCase {
+    /// What RPCS3's libretro core makes of a stick: `ConvertToSquirclePoint`.
+    private func aim(of stick: SIMD2<Float>) -> SIMD2<Float> {
+        let angle = atan2(-stick.y, stick.x)
+        let length = (1 + pow(sin(2 * angle), 2) / 4) * min(hypot(stick.x, stick.y), 1)
+        return SIMD2(length * cos(angle), length * sin(angle))
+    }
+
+    func testTheCoreSeesTheAimUnbent() {
+        for (x, y) in [(0.0, 0.0), (0.5, 0.5), (-0.8, 0.8), (0.9, -0.3), (0, 0.95), (-0.4, -0.7)] {
+            let seen = aim(of: MovePad.stick(of: GunState(x: x, y: y)))
+            XCTAssertEqual(Double(seen.x), x, accuracy: 0.001, "\(x), \(y)")
+            XCTAssertEqual(Double(seen.y), y, accuracy: 0.001, "\(x), \(y)")
+        }
+    }
+
+    func testOnlyAimOffThePictureTiltsTheStickFully() {
+        var reloading = GunState()
+        reloading.offscreenShot = true
+        XCTAssertEqual(MovePad.stick(of: reloading), SIMD2(-1, 0))
+        XCTAssertEqual(MovePad.stick(of: GunState(x: 0.2, y: 1.1)), SIMD2(-1, 0))
+        XCTAssertGreaterThan(MovePad.stick(of: GunState(x: -1, y: 0)).x, -1)
+    }
+
+    func testGunsTakeTheLastPads() {
+        var first = GunState()
+        first.trigger = true
+        first.pad[.select] = true
+        var second = GunState()
+        second.offscreenShot = true
+        var pads = [JoypadState()]
+        pads[0][.b] = true
+        var analogs = [AnalogState()]
+        MovePad.press([first, second], on: &pads, analogs: &analogs)
+        XCTAssertEqual(pads.count, 7)
+        XCTAssertEqual(analogs.count, 7)
+        XCTAssertTrue(pads[0][.b])
+        XCTAssertTrue(pads[6][.r2])
+        XCTAssertTrue(pads[6][.select])
+        XCTAssertTrue(pads[5][.r2])
+        XCTAssertEqual(analogs[5].left.x, -1)
+    }
+
+    func testTheFlagIsRead() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c", "--game", "/g", "--guns", "--moves"], support: URL(fileURLWithPath: "/s")
+        )
+        XCTAssertEqual(options.gunKind, .move)
+    }
+}
+
+final class GunCon2TriggerTests: XCTestCase {
+    private func pulled(x: Double = 0, y: Double = 0) -> GunState {
+        var gun = GunState(x: x, y: y)
+        gun.trigger = true
+        return gun
+    }
+
+    func testAShotAtTheMiddleCalibratesOnceAMomentLater() {
+        var trigger = GunCon2Trigger(player: 0)
+        var gun = pulled(x: 0.1, y: -0.1)
+        let once = [false, false, false, false, true, true, false, false]
+        XCTAssertEqual(once.map { _ in trigger.calibrates(&gun) }, once)
+        gun.trigger = false
+        XCTAssertFalse(trigger.calibrates(&gun))
+        gun.trigger = true
+        XCTAssertEqual(once.map { _ in trigger.calibrates(&gun) }, once)
+    }
+
+    func testAShortPullIsHeldUntilItHasCalibrated() {
+        var trigger = GunCon2Trigger(player: 0)
+        var gun = pulled()
+        _ = trigger.calibrates(&gun)
+        let held = (0 ..< 6).map { _ in
+            var released = GunState()
+            _ = trigger.calibrates(&released)
+            return released.trigger
+        }
+        XCTAssertEqual(held, [true, true, true, true, true, false])
+    }
+
+    func testNoTwoGunsCalibrateEquallyLate() {
+        let delays = (0 ..< 2).map { player in
+            var trigger = GunCon2Trigger(player: player)
+            var gun = pulled()
+            return (0 ..< 20).first { _ in trigger.calibrates(&gun) }
+        }
+        XCTAssertEqual(delays, [4, 8])
+    }
+
+    func testShotsElsewhereAreLeftAlone() {
+        var trigger = GunCon2Trigger(player: 0)
+        var gun = pulled(x: 0.5)
+        XCTAssertFalse((0 ..< 10).contains { _ in trigger.calibrates(&gun) })
+        // Dragging a held trigger over the middle is no shot at it.
+        gun.x = 0
+        XCTAssertFalse((0 ..< 10).contains { _ in trigger.calibrates(&gun) })
+    }
+
+    func testOffscreenShotsLeaveTheTriggerAlone() {
+        var gun = GunState()
+        gun.offscreenShot = true
+        gun.hasOffscreenButton = true
+        XCTAssertEqual(gun.value(forID: UInt32(RETRO_DEVICE_ID_LIGHTGUN_TRIGGER)), 0)
+        XCTAssertEqual(gun.value(forID: UInt32(RETRO_DEVICE_ID_LIGHTGUN_RELOAD)), 1)
+    }
+}
+
+final class PictureFilterTests: XCTestCase {
+    func testTelevisionLinesDoNotGrowWithTheResolution() {
+        let lines = [144, 224, 240, 448, 480, 512, 1344, 1536, 1584, 0].map(PictureFilter.televisionLines)
+        XCTAssertEqual(lines, [144, 224, 240, 224, 240, 256, 224, 256, 226, 1])
+    }
+
+    func testGunsNeedAFlatPicture() {
+        XCTAssertEqual(PictureFilter.curvedCRT.drawn(withGuns: true), .crt)
+        XCTAssertEqual(PictureFilter.curvedCRT.drawn(withGuns: false), .curvedCRT)
+    }
+}
+
+final class SaveStateStoreTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
+    private var directory: URL!
+    private var store: SaveStateStore!
+
+    override func setUp() {
+        directory = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        store = SaveStateStore(files: PlayerStateFiles(directory: directory, game: URL(fileURLWithPath: "/g/Game (U).iso")), disk: fs)
+    }
+
+    override func tearDown() { try? fs.removeItem(at: directory) }
+
+    func testKeepsStatesNewestFirstUntilDeleted() throws {
+        let old = try store.add(Data([1]), picture: Data([9]), date: Date(timeIntervalSince1970: 1000))
+        let new = try store.add(Data([2]), picture: nil, date: Date(timeIntervalSince1970: 2000.5))
+        XCTAssertEqual(store.all().map(\.date), [new.date, old.date])
+        XCTAssertEqual(try store.read(store.all()[0].file), Data([2]))
+        XCTAssertEqual(try fs.readData(from: old.picture), Data([9]))
+
+        try store.delete(old)
+        XCTAssertEqual(store.all().map(\.date), [new.date])
+        XCTAssertFalse(fs.fileExists(atPath: old.picture.path))
+    }
+
+    func testEmptySpaceTakesNoRoomAndOldFilesStillLoad() throws {
+        let state = Data([1, 2, 3]) + Data(count: 5_000_000)
+        try store.write(state, to: store.files.quick)
+        XCTAssertLessThan(try fs.readData(from: store.files.quick).count, 100_000)
+        XCTAssertEqual(try store.read(store.files.quick), state)
+        try fs.writeData(state, to: store.files.quick, options: [])
+        XCTAssertEqual(try store.read(store.files.quick), state)
     }
 }

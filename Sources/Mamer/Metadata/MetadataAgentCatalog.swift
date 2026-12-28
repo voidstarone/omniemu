@@ -43,8 +43,8 @@ struct MetadataAgentCatalog: Sendable {
     /// since IGDB moved behind Mamer's own service.
     static func standard(
         thumbnailSystems: [String: String] = [:],
-        http: HTTPClient = URLSessionHTTPClientImpl(),
-        sources: MetadataSourceServices = .unavailable
+        http: HTTPClient,
+        sources: MetadataSourceServices
     ) -> MetadataAgentCatalog {
         MetadataAgentCatalog(agents: [
             SerialCoverAgent(),

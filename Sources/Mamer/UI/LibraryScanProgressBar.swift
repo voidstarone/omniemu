@@ -1,28 +1,24 @@
 import AppKit
 
-/// Strip at the bottom of the library window showing the scan and the
-/// metadata work after it: a progress bar and a short status line. It
-/// takes layout room only while there is something to show (its height
-/// collapses to zero otherwise), so it never covers the grid.
+/// Part of the library's status bar showing the scan and the metadata work
+/// after it: a progress bar and a short text. Hidden while there is nothing
+/// to show, so the stack view it sits in gives its room away.
 @MainActor
 final class LibraryScanProgressBar: NSView {
-    static let shownHeight: CGFloat = 26
     /// A finished run stays up this long, so the gap between the media
     /// walk ending and the metadata work being queued does not flash the
-    /// strip away and back.
+    /// bar away and back.
     private static let hideDelay: Duration = .milliseconds(600)
 
     private let indicator = NSProgressIndicator()
     private let label = NSTextField(labelWithString: "")
-    private lazy var heightConstraint = heightAnchor.constraint(equalToConstant: 0)
     private var hideTask: Task<Void, Never>?
+    private let accessibility: AccessibilityReading
     private(set) var isShown = false
 
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.masksToBounds = true
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.11, alpha: 1).cgColor
+    init(accessibility: AccessibilityReading) {
+        self.accessibility = accessibility
+        super.init(frame: .zero)
         alphaValue = 0
         isHidden = true
 
@@ -38,20 +34,18 @@ final class LibraryScanProgressBar: NSView {
         label.textColor = .secondaryLabelColor
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
-        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // A long game title gives way before this does.
+        label.setContentCompressionResistancePriority(.defaultLow + 1, for: .horizontal)
         addSubview(label)
 
-        // The contents keep their own height while the strip collapses;
-        // the layer clips them.
-        let centerY = indicator.centerYAnchor.constraint(equalTo: topAnchor, constant: Self.shownHeight / 2)
         NSLayoutConstraint.activate([
-            heightConstraint,
-            indicator.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            indicator.widthAnchor.constraint(equalToConstant: 180),
-            centerY,
-            label.leadingAnchor.constraint(equalTo: indicator.trailingAnchor, constant: 10),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
-            label.centerYAnchor.constraint(equalTo: indicator.centerYAnchor),
+            indicator.leadingAnchor.constraint(equalTo: leadingAnchor),
+            indicator.widthAnchor.constraint(equalToConstant: 140),
+            indicator.centerYAnchor.constraint(equalTo: centerYAnchor),
+            label.leadingAnchor.constraint(equalTo: indicator.trailingAnchor, constant: 8),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor),
+            label.topAnchor.constraint(equalTo: topAnchor),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
     }
 
@@ -59,7 +53,7 @@ final class LibraryScanProgressBar: NSView {
         fatalError("init(coder:) not supported")
     }
 
-    /// Shows `content`, or hides the strip (after a short grace) when nil.
+    /// Shows `content`, or hides the bar (after a short grace) when nil.
     func render(_ content: LibraryScanBarContent?) {
         guard let content else {
             scheduleHide()
@@ -93,27 +87,22 @@ final class LibraryScanProgressBar: NSView {
     private func setShown(_ shown: Bool) {
         guard shown != isShown else { return }
         isShown = shown
-        let height = shown ? Self.shownHeight : 0
         let alpha: CGFloat = shown ? 1 : 0
         if shown { isHidden = false }
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, window != nil else {
-            heightConstraint.constant = height
+        guard !accessibility.reducesMotion, window != nil else {
             alphaValue = alpha
-            hideIfCollapsed()
+            hideIfFadedOut()
             return
         }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.2
-            context.allowsImplicitAnimation = true
-            heightConstraint.animator().constant = height
             animator().alphaValue = alpha
-            superview?.layoutSubtreeIfNeeded()
         }, completionHandler: {
-            MainActor.assumeIsolated { [weak self] in self?.hideIfCollapsed() }
+            MainActor.assumeIsolated { [weak self] in self?.hideIfFadedOut() }
         })
     }
 
-    private func hideIfCollapsed() {
+    private func hideIfFadedOut() {
         guard !isShown else { return }
         isHidden = true
     }

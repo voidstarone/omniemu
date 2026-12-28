@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 final class CabinetBezelViewTests: XCTestCase {
     private func makeBezel(width: CGFloat = 1600, height: CGFloat = 900) -> CabinetBezelView {
-        let bezel = CabinetBezelView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        let bezel = CabinetBezelView(frame: NSRect(x: 0, y: 0, width: width, height: height), propModels: SelectorPropModels(resources: .mamer))
         bezel.needsLayout = true
         bezel.layoutSubtreeIfNeeded()
         return bezel

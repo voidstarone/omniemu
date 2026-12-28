@@ -106,13 +106,13 @@ protocol RPCS3LogSource: Sendable {
 
 struct RPCS3LogSourceImpl: RPCS3LogSource {
     let logFile: URL
+    let files: FileReading & FileDescribing
 
     func text(writtenSince launch: Date) -> String? {
         guard
-            let attributes = try? FileManager.default.attributesOfItem(atPath: logFile.path),
-            let modified = attributes[.modificationDate] as? Date,
-            modified >= launch,
-            let data = FileManager.default.contents(atPath: logFile.path)
+            let file = try? files.describe(logFile),
+            file.modified >= launch,
+            let data = try? files.readData(from: logFile)
         else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
@@ -168,13 +168,14 @@ enum RAPLicenceLocator {
 struct RPCS3PackageInstallerImpl: PackageInstalling {
     let executable: String
     let dataDirectory: RPCS3DataDirectory
-    var fs: FileSystem = DefaultFileSystem()
-    var launcher: SupervisedProcessLaunching = SupervisedProcessLauncherImpl()
-    var log: RPCS3LogSource?
+    let fs: FileSystem & FileDescribing
+    let launcher: SupervisedProcessLaunching
+    let log: RPCS3LogSource
     /// Large games copied from a network volume take a while.
     var timeout: TimeInterval = 60 * 60
     var pollInterval: TimeInterval = 1
-    var readPackage: @Sendable (URL) -> PS3PackageInfo? = { PS3PackageReader.read(contentsOf: $0) }
+    var now: @Sendable () -> Date = Date.init
+    let readPackage: @Sendable (URL) -> PS3PackageInfo?
 
     static func arguments(for package: URL) -> [String] {
         ["--installpkg", package.path]
@@ -185,7 +186,7 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
         guard let info = readPackage(package) else { throw PackageInstallError.notAPackage(name) }
 
         // Whole seconds: file modification dates can be truncated.
-        let launchedAt = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.down))
+        let launchedAt = Date(timeIntervalSince1970: now().timeIntervalSince1970.rounded(.down))
         let process: SupervisedProcess
         do {
             process = try launcher.launch(executable: executable, arguments: Self.arguments(for: package))
@@ -194,7 +195,6 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
         }
         defer { process.stop() }
 
-        let log = self.log ?? RPCS3LogSourceImpl(logFile: dataDirectory.logFile)
         let deadline = launchedAt.addingTimeInterval(timeout)
         while true {
             let running = process.isRunning
@@ -204,7 +204,7 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
                 break
             }
             guard running else { throw PackageInstallError.closedEarly(name) }
-            guard Date() < deadline else { throw PackageInstallError.timedOut(name) }
+            guard now() < deadline else { throw PackageInstallError.timedOut(name) }
             Thread.sleep(forTimeInterval: pollInterval)
         }
 

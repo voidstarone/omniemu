@@ -54,6 +54,12 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     let controls: [String]
     /// Highest button count across all inputs; used for fight-pad detection.
     let buttons: Int
+    /// Most players at once, never above `playerLimit`; nil when no source
+    /// says.
+    let players: Int?
+    /// Most players the console has controller ports for in this game, when
+    /// known. Sources also count people taking turns (Point Blank: 8).
+    let playerLimit: Int?
     /// The user's Get Info controller choice, when one exists. Authoritative
     /// for `controllerKinds`: the buckets are not re-derived from `controls`
     /// (several kinds share one raw control type, so that round trip is
@@ -119,6 +125,13 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         return copy
     }
 
+    /// The same game opened from a copy of its file.
+    func loading(from url: URL) -> GameDefinition {
+        var copy = self
+        copy.mediaURL = url
+        return copy
+    }
+
     /// One listing standing for `media`, keeping this entry's identity
     /// and a title without disc marker.
     func grouping(_ media: [GameMedia], title: String) -> GameDefinition {
@@ -144,6 +157,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             genre: genre,
             controls: controls,
             buttons: buttons,
+            players: players,
+            playerLimit: playerLimit,
             controllerKindsOverride: controllerKindsOverride,
             isFavorite: isFavorite,
             isManual: isManual,
@@ -153,6 +168,9 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
 
     /// Coarse genre bucket used by the filter facets.
     var genreBucket: String { GameGenre.bucket(for: genre) }
+
+    /// The filter choice this game counts under.
+    var playerCount: PlayerCount { PlayerCount(maxPlayers: players) }
 
     /// Coarse controller buckets derived from raw controls and button count.
     /// The light-gun flag also adds the Light Gun bucket: console backends
@@ -222,6 +240,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             isLightGun: effectiveLightGun,
             controls: effectiveControls,
             buttons: effectiveButtons,
+            players: players,
             controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride
         ).titled(overrides.customTitle ?? customTitle, sortTitle: overrides.sortTitle ?? customSortTitle)
         // Booting last: rebuilding the copy resets the default file.
@@ -231,7 +250,9 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// Returns this game with the fields its emulator left empty taken
-    /// from agent metadata. The emulator's own values always win.
+    /// from agent metadata. The emulator's own values win, except that the
+    /// higher player count does: a database that is wrong about it has
+    /// missed a multiplayer mode (DuckStation lists Point Blank 2 as 1).
     func filling(from metadata: GameMetadata) -> GameDefinition {
         guard !metadata.isEmpty else { return self }
         return replacing(
@@ -241,6 +262,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             isLightGun: isLightGun,
             controls: controls,
             buttons: buttons,
+            players: [players, metadata.players].compactMap { $0 }.max(),
             controllerKindsOverride: controllerKindsOverride
         )
     }
@@ -254,6 +276,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         isLightGun: Bool,
         controls: [String],
         buttons: Int,
+        players: Int?,
         controllerKindsOverride: Set<ControllerKind>?
     ) -> GameDefinition {
         GameDefinition(
@@ -278,6 +301,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             genre: genre,
             controls: controls,
             buttons: buttons,
+            players: players,
+            playerLimit: playerLimit,
             controllerKindsOverride: controllerKindsOverride,
             isFavorite: isFavorite,
             isManual: isManual,
@@ -307,6 +332,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         genre: String? = nil,
         controls: [String] = [],
         buttons: Int = 0,
+        players: Int? = nil,
+        playerLimit: Int? = nil,
         controllerKindsOverride: Set<ControllerKind>? = nil,
         isFavorite: Bool = false,
         isManual: Bool = false,
@@ -334,6 +361,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         self.genre = genre
         self.controls = controls
         self.buttons = buttons
+        self.players = players.map { min($0, playerLimit ?? $0) }
+        self.playerLimit = playerLimit
         self.controllerKindsOverride = controllerKindsOverride
         self.isFavorite = isFavorite
         self.isManual = isManual
@@ -346,7 +375,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         case shortName, title, year, publisher, systemKey, systemTitle
         case emulatorID, mediaURL, serial, launchName, media, consoleKey, consoleTitle, launchHints
         case isLightGun, isBios, cloneOf, cloneOfTitle
-        case genre, controls, buttons, controllerKindsOverride, isFavorite, isManual, available
+        case genre, controls, buttons, players, playerLimit, controllerKindsOverride, isFavorite, isManual, available
     }
 
     init(from decoder: Decoder) throws {
@@ -373,6 +402,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         genre = try container.decodeIfPresent(String.self, forKey: .genre)
         controls = try container.decodeIfPresent([String].self, forKey: .controls) ?? []
         buttons = try container.decodeIfPresent(Int.self, forKey: .buttons) ?? 0
+        players = try container.decodeIfPresent(Int.self, forKey: .players)
+        playerLimit = try container.decodeIfPresent(Int.self, forKey: .playerLimit)
         controllerKindsOverride = try container.decodeIfPresent(Set<ControllerKind>.self, forKey: .controllerKindsOverride)
         isFavorite = try container.decode(Bool.self, forKey: .isFavorite)
         isManual = try container.decodeIfPresent(Bool.self, forKey: .isManual) ?? false
@@ -402,6 +433,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(genre, forKey: .genre)
         try container.encode(controls, forKey: .controls)
         try container.encode(buttons, forKey: .buttons)
+        try container.encodeIfPresent(players, forKey: .players)
+        try container.encodeIfPresent(playerLimit, forKey: .playerLimit)
         try container.encodeIfPresent(controllerKindsOverride, forKey: .controllerKindsOverride)
         try container.encode(isFavorite, forKey: .isFavorite)
         try container.encode(isManual, forKey: .isManual)

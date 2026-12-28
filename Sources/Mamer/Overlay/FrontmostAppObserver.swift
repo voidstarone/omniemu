@@ -13,12 +13,17 @@ protocol FrontmostAppObserver: AnyObject {
 final class WorkspaceFrontmostAppObserverImpl: FrontmostAppObserver {
     var onChange: (() -> Void)?
     private var observer: NSObjectProtocol?
+    private let workspace: NSWorkspace
 
-    var frontmostPID: Int32? { NSWorkspace.shared.frontmostApplication?.processIdentifier }
+    init(workspace: NSWorkspace) {
+        self.workspace = workspace
+    }
+
+    var frontmostPID: Int32? { workspace.frontmostApplication?.processIdentifier }
 
     func start() {
         guard observer == nil else { return }
-        observer = NSWorkspace.shared.notificationCenter.addObserver(
+        observer = workspace.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [weak self] _ in
             Task { @MainActor in self?.onChange?() }
@@ -27,7 +32,7 @@ final class WorkspaceFrontmostAppObserverImpl: FrontmostAppObserver {
 
     func stop() {
         guard let observer else { return }
-        NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        workspace.notificationCenter.removeObserver(observer)
         self.observer = nil
     }
 }

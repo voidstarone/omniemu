@@ -34,7 +34,7 @@ struct WorkspaceFileRevealerImpl: FileRevealing {
     private let fs: FileSystem
     private let workspace: NSWorkspace
 
-    init(fs: FileSystem = DefaultFileSystem(), workspace: NSWorkspace = .shared) {
+    init(fs: FileSystem, workspace: NSWorkspace) {
         self.fs = fs
         self.workspace = workspace
     }

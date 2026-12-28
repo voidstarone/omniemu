@@ -15,11 +15,15 @@ import OnGunCalibrationLib
 enum GunCalibratorMain {
     static func main() {
         let arguments = Array(CommandLine.arguments.dropFirst())
+        let guns = RetroShooterConnections.live()
         if arguments.isEmpty || arguments.first == "--helper" {
-            runHelper(initialScreen: screen(in: arguments))
+            runHelper(
+                initialScreen: screen(in: arguments),
+                registry: OnGunCalibrationRegistry(backends: [RetroShooterCalibrationBackend(makeLink: guns.makeLink)])
+            )
         } else {
             do {
-                try CalibratorCLI.run(arguments)
+                try CalibratorCLI(guns: guns).run(arguments)
             } catch {
                 FileHandle.standardError.write(Data("gun-calibrator: \(error)\n".utf8))
                 exit(2)
@@ -32,25 +36,27 @@ enum GunCalibratorMain {
         return Int(arguments[index + 1])
     }
 
-    private static func runHelper(initialScreen: Int?) {
+    private static func runHelper(initialScreen: Int?, registry: OnGunCalibrationRegistry) {
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
 
-        let overlay = CalibrationOverlayController()
+        let signals = DistributedNotificationCenter.default()
+        let overlay = CalibrationOverlayController(registry: registry, app: app)
         let service = CalibrationService(
             display: overlay,
-            observer: GunCalibrationNotificationObserver(),
+            observer: GunCalibrationNotificationObserver(center: signals),
             currentParentPID: { getppid() },
             exitProcess: { Darwin.exit($0) }
         )
         service.start()
 
+        let closed = GunCalibrationClosedNotifier(center: signals)
         overlay.onDismiss = { [weak overlay] in
             // Mamer stops forwarding Esc, and after a save follows up with
             // aim fine-tuning (MAME + emulators).
-            GunCalibrationClosedNotifier.post(saved: overlay?.savedAny == true)
+            closed.post(saved: overlay?.savedAny == true)
         }
-        buildMenu()
+        app.mainMenu = makeMenu()
         if let initialScreen {
             overlay.present(screenIndex: initialScreen)
         }
@@ -58,7 +64,7 @@ enum GunCalibratorMain {
         app.run()
     }
 
-    static func buildMenu() {
+    static func makeMenu() -> NSMenu {
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
@@ -69,6 +75,6 @@ enum GunCalibratorMain {
             keyEquivalent: "q"
         )
         appMenuItem.submenu = appMenu
-        NSApp.mainMenu = mainMenu
+        return mainMenu
     }
 }

@@ -14,9 +14,10 @@ enum ConsoleControllerCatalog {
         let model: ControllerModelDescriptor
     }
 
-    /// The controller to show for a console, or nil for an unknown console.
+    /// The controller to show for a console, or for the key of one of its
+    /// other controllers or light guns; nil for an unknown key.
     static func controller(forConsoleKey key: String) -> ControllerModelDescriptor? {
-        entries.first { $0.consoleKeys.contains(key) }?.model
+        entries.first { $0.consoleKeys.contains(key) }?.model ?? ConsoleGunCatalog.gun(forKey: key)?.model
     }
 
     /// The PlayStation's original controller, without sticks.
@@ -61,9 +62,11 @@ enum ConsoleControllerCatalog {
         choices[key] ?? [key]
     }
 
-    /// Whether a key is a console's other controller, not its usual one.
+    /// Whether a key is a console's other controller or a light gun, not its
+    /// usual controller.
     static func isAlternative(_ controllerKey: String) -> Bool {
         choices.values.contains { $0.dropFirst().contains(controllerKey) }
+            || ConsoleGunCatalog.gun(forKey: controllerKey) != nil
     }
 
     private typealias Control = ControllerModelDescriptor.Control
@@ -436,6 +439,17 @@ enum ConsoleControllerCatalog {
             ] + buttons("Pause") + [
                 control("button_option2", "Option 2"),
             ]
+        )),
+        // The arcade panel stands in: the console's joystick has the same
+        // stick and its first four buttons.
+        Entry(consoleKeys: ["neogeo"], model: ControllerModelDescriptor(
+            displayName: "Neo Geo Joystick",
+            resourceName: "pad_arcade",
+            controls: [
+                stick("stick", "Joystick"),
+                control("button_1", "A"), control("button_2", "B"), control("button_3", "C"), control("button_4", "D"),
+            ] + buttons("Start", "Coin"),
+            restAngle: ControllerViewAngle(yaw: 20, pitch: 25)
         )),
         Entry(consoleKeys: ["ngp"], model: ControllerModelDescriptor(
             displayName: "Neo Geo Pocket",

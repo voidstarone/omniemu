@@ -27,7 +27,8 @@ final class AppCoordinatorsTests: XCTestCase {
             paths: AppPaths(
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
-            )
+            ),
+            configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
     }
 
@@ -36,7 +37,7 @@ final class AppCoordinatorsTests: XCTestCase {
     func testSindenToggleFlipsPersistsAndShowsTheMode() {
         let status = RecordingStatus()
         var saved: [AppConfig] = []
-        let sinden = SindenModeCoordinator(status: status, save: { saved.append($0) })
+        let sinden = SindenModeCoordinator(status: status, makeOverlay: { _ in NoSindenHelper() }, save: { saved.append($0) })
 
         let updated = sinden.toggle(config())
 
@@ -47,7 +48,7 @@ final class AppCoordinatorsTests: XCTestCase {
 
     func testSindenToggleStillAppliesWhenTheSaveFails() {
         let status = RecordingStatus()
-        let sinden = SindenModeCoordinator(status: status, save: { _ in throw DiskFull() })
+        let sinden = SindenModeCoordinator(status: status, makeOverlay: { _ in NoSindenHelper() }, save: { _ in throw DiskFull() })
 
         let updated = sinden.toggle(config(sinden: SindenBorderConfig(enabled: true)))
 
@@ -57,7 +58,7 @@ final class AppCoordinatorsTests: XCTestCase {
 
     func testSindenConfigChangeRefreshesTheMenu() {
         let status = RecordingStatus()
-        let sinden = SindenModeCoordinator(status: status, save: { _ in })
+        let sinden = SindenModeCoordinator(status: status, makeOverlay: { _ in NoSindenHelper() }, save: { _ in })
 
         sinden.configChanged(from: config(), to: config(sinden: SindenBorderConfig(enabled: true, borderThickness: 0.05)))
 
@@ -66,10 +67,12 @@ final class AppCoordinatorsTests: XCTestCase {
 
     // MARK: - Recoil
 
+    private static let noService: RecoilCoordinator.MakeService = { _, _, _ in fatalError("no service was wanted") }
+
     func testDisabledRecoilShowsDisabledAndStartsNothing() {
         let status = RecordingStatus()
         var sessionChanges: [Bool] = []
-        let recoil = RecoilCoordinator(status: status) { sessionChanges.append($0) }
+        let recoil = RecoilCoordinator(status: status, makeService: Self.noService, onSessionChanged: { sessionChanges.append($0) })
 
         recoil.start(with: config())
 
@@ -79,7 +82,7 @@ final class AppCoordinatorsTests: XCTestCase {
 
     func testRecoilIgnoresUnrelatedConfigChanges() {
         let status = RecordingStatus()
-        let recoil = RecoilCoordinator(status: status) { _ in }
+        let recoil = RecoilCoordinator(status: status, makeService: Self.noService, onSessionChanged: { _ in })
         var next = config()
         next.cabinetScreenIndex = 2
 
@@ -90,7 +93,7 @@ final class AppCoordinatorsTests: XCTestCase {
 
     func testDisablingRecoilAgainReportsDisabled() {
         let status = RecordingStatus()
-        let recoil = RecoilCoordinator(status: status) { _ in }
+        let recoil = RecoilCoordinator(status: status, makeService: Self.noService, onSessionChanged: { _ in })
 
         recoil.configChanged(from: config(recoil: RecoilConfig(enabled: false, port: 1)), to: config())
 

@@ -7,12 +7,8 @@ final class CabinetWindowIsolation {
     private let visibleWindows: @MainActor () -> [NSWindow]
     private var hiddenWindows: [NSWindow] = []
 
-    init(visibleWindows: @escaping @MainActor () -> [NSWindow] = CabinetWindowIsolation.appVisibleWindows) {
+    init(visibleWindows: @escaping @MainActor () -> [NSWindow]) {
         self.visibleWindows = visibleWindows
-    }
-
-    static func appVisibleWindows() -> [NSWindow] {
-        NSApp.windows.filter { $0.isVisible }
     }
 
     func hideAll(except cabinetWindow: NSWindow?) {

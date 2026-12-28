@@ -80,11 +80,6 @@ public struct OnGunCalibrationRegistry {
         self.backends = backends
     }
 
-    /// Every family Mamer can calibrate on the gun.
-    public static func standard() -> OnGunCalibrationRegistry {
-        OnGunCalibrationRegistry(backends: [RetroShooterCalibrationBackend()])
-    }
-
     public func backend(vendorID: Int, productID: Int) -> OnGunCalibrationBackend? {
         backends.first { $0.supports(vendorID: vendorID, productID: productID) }
     }

@@ -32,13 +32,9 @@ struct MAMEMappingDraft: Equatable {
 
     /// Entries per mapped controller kind; a missing kind reads as blank.
     var pairs: [ControllerKind: Pair]
-    /// JOYCODE entries for the virtual gun sticks. Not a controller kind
-    /// of its own: the sticks belong to the light guns.
-    var gunSticks: Pair
 
-    init(pairs: [ControllerKind: Pair] = [:], gunSticks: Pair = Pair()) {
+    init(pairs: [ControllerKind: Pair] = [:]) {
         self.pairs = pairs
-        self.gunSticks = gunSticks
     }
 
     func pair(for kind: ControllerKind) -> Pair {
@@ -47,16 +43,7 @@ struct MAMEMappingDraft: Equatable {
 
     /// True when no entry holds any text.
     var isBlank: Bool {
-        gunSticks.isBlank && pairs.values.allSatisfy(\.isBlank)
-    }
-
-    /// Combines the entries two tabs edit. `other` wins for a kind both
-    /// carry, and its gun sticks win unless they are blank.
-    func merging(_ other: MAMEMappingDraft) -> MAMEMappingDraft {
-        MAMEMappingDraft(
-            pairs: pairs.merging(other.pairs) { _, theirs in theirs },
-            gunSticks: other.gunSticks.isBlank ? gunSticks : other.gunSticks
-        )
+        pairs.values.allSatisfy(\.isBlank)
     }
 }
 
@@ -84,6 +71,9 @@ struct FeaturesDraft: Equatable {
     var gameTileCaptions: GameTileCaptions
     /// Fight stick and gamepad joystick entries.
     var mameMappings: MAMEMappingDraft
+    /// Global MAME port override rows as edited, validated on save; nil
+    /// keeps the saved overrides.
+    var mamePorts: MAMEPortOverrideRows? = nil
 }
 
 /// What the Cabinet tab edits.
@@ -92,14 +82,4 @@ struct CabinetDraft: Equatable {
     /// ids are stored so controllers added in later builds appear by
     /// default.
     var hiddenControlChoiceIDs: [String] = []
-}
-
-/// What the Controllers tab edits.
-struct ControllersDraft: Equatable {
-    /// Light gun and gun stick entries.
-    var mameMappings: MAMEMappingDraft
-    var reaperBindings: ReaperBindingConfig?
-    /// Global MAME port override rows as edited, validated on save; nil
-    /// keeps the saved overrides.
-    var mamePorts: MAMEPortOverrideRows? = nil
 }

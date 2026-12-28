@@ -2,16 +2,17 @@ import XCTest
 @testable import mamer
 
 final class AppConfigTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     // MARK: - Fixtures
 
     /// Builds a temp support/cache pair and removes it when `body` returns.
     private func withTempPaths(_ body: (AppPaths) throws -> Void) throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = fs.temporaryDirectory
             .appendingPathComponent("MamerTests-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer { try? fs.removeItem(at: root) }
         let support = root.appendingPathComponent("Support", isDirectory: true)
         let cache = root.appendingPathComponent("Cache", isDirectory: true)
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        try fs.createDirectory(at: support, withIntermediateDirectories: true)
         try body(AppPaths(supportDirectory: support, cacheDirectory: cache))
     }
 
@@ -44,12 +45,12 @@ final class AppConfigTests: XCTestCase {
 
     private func writeConfig(_ object: [String: Any], to paths: AppPaths) throws {
         let data = try PropertyListSerialization.data(fromPropertyList: object, format: .xml, options: 0)
-        try data.write(to: paths.supportDirectory.appendingPathComponent("config.plist"))
+        try fs.writeData(data, to: paths.supportDirectory.appendingPathComponent("config.plist"), options: [])
     }
 
     private func writeLegacyJSONConfig(_ object: [String: Any], to paths: AppPaths) throws {
         let data = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
-        try data.write(to: paths.supportDirectory.appendingPathComponent("config.json"))
+        try fs.writeData(data, to: paths.supportDirectory.appendingPathComponent("config.json"), options: [])
     }
 
     // MARK: - Tests
@@ -58,9 +59,9 @@ final class AppConfigTests: XCTestCase {
         try withTempPaths { fixture in
             try writeConfig(config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")]), to: fixture)
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
-            XCTAssertEqual(loaded.paths, AppPaths.defaultPaths())
+            XCTAssertEqual(loaded.paths, fixture)
             XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"])
             // A nil recoil/sindenBorder means disabled and must stay nil.
             XCTAssertNil(loaded.recoil)
@@ -82,7 +83,7 @@ final class AppConfigTests: XCTestCase {
             ]
             try writeConfig(json, to: fixture)
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
             XCTAssertEqual(loaded.paths.supportDirectory.path, customSupport.path)
             XCTAssertEqual(loaded.paths.cacheDirectory.path, customCache.path)
             XCTAssertTrue(loaded.paths.supportDirectory.isFileURL, "plain path must decode as a file URL")
@@ -101,7 +102,7 @@ final class AppConfigTests: XCTestCase {
             ]
             try writeConfig(json, to: fixture)
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
             XCTAssertEqual(loaded.paths.supportDirectory.path, customSupport.path)
             XCTAssertEqual(loaded.paths.cacheDirectory.path, customCache.path)
             XCTAssertEqual(
@@ -110,14 +111,14 @@ final class AppConfigTests: XCTestCase {
             )
             XCTAssertEqual(loaded.configDirectory.path, fixture.supportDirectory.path)
 
-            try loaded.save()
+            try loaded.save(fs: fs)
 
             XCTAssertFalse(
-                FileManager.default.fileExists(atPath: customSupport.appendingPathComponent("config.plist").path),
+                fs.fileExists(atPath: customSupport.appendingPathComponent("config.plist").path),
                 "config.plist must stay at the bootstrap location, not follow the relocated support directory"
             )
             let savedURL = fixture.supportDirectory.appendingPathComponent("config.plist")
-            let roundTrip = try PropertyListDecoder().decode(AppConfig.self, from: Data(contentsOf: savedURL))
+            let roundTrip = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: fs.readData(from: savedURL))
             XCTAssertEqual(roundTrip.paths.supportDirectory.path, customSupport.path)
             XCTAssertEqual(roundTrip.paths.cacheDirectory.path, customCache.path)
             XCTAssertEqual(roundTrip.emulators.map(\.id), ["pcsx2"])
@@ -139,16 +140,16 @@ final class AppConfigTests: XCTestCase {
                 .deletingLastPathComponent()
                 .appendingPathComponent("Relocated", isDirectory: true)
 
-            var loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            var loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
             loaded.paths.supportDirectory = relocated
             loaded.cabinetScreenIndex = 2
-            try loaded.save()
+            try loaded.save(fs: fs)
 
-            let reloaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let reloaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
             XCTAssertEqual(reloaded.paths.supportDirectory.path, relocated.path)
             XCTAssertEqual(reloaded.cabinetScreenIndex, 2)
             XCTAssertEqual(reloaded.configDirectory.path, fixture.supportDirectory.path)
-            XCTAssertFalse(FileManager.default.fileExists(atPath: relocated.appendingPathComponent("config.plist").path))
+            XCTAssertFalse(fs.fileExists(atPath: relocated.appendingPathComponent("config.plist").path))
         }
     }
 
@@ -164,11 +165,11 @@ final class AppConfigTests: XCTestCase {
                 1: GunCalibrationConfig(xMin: 196, xMax: 4026, yMin: 436, yMax: 3070),
                 2: GunCalibrationConfig(xMin: 120, xMax: 3990, yMin: 500, yMax: 3000),
             ]
-            var loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            var loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
             loaded.gunCalibration = calibration
-            try loaded.save()
+            try loaded.save(fs: fs)
 
-            let reloaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let reloaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
             XCTAssertEqual(reloaded.gunCalibration, calibration, "per-gun aim calibration must survive a save/load round trip")
         }
     }
@@ -180,7 +181,7 @@ final class AppConfigTests: XCTestCase {
                 to: fixture
             )
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
             XCTAssertEqual(loaded.emulators.count, 1, "an unavailable executable must not delete the emulator")
             let executable = try XCTUnwrap(loaded.emulators.first?.executable)
@@ -209,7 +210,7 @@ final class AppConfigTests: XCTestCase {
             ]
             try writeConfig(json, to: fixture)
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
             let migratedMAME = try XCTUnwrap(loaded.emulators.first { $0.id == "mame" })
             XCTAssertEqual(migratedMAME.extraArgs, ["-keep", "-artwork_crop", "-fallback_artwork", "mamer-fallback"])
@@ -220,9 +221,9 @@ final class AppConfigTests: XCTestCase {
             XCTAssertEqual(untouchedPCSX2.lightgunExtraArgs, [])
 
             // The migrated arguments are persisted to the configured directory.
-            let persisted = try PropertyListDecoder().decode(
+            let persisted = try PropertyListDecoder.forConfig().decode(
                 AppConfig.self,
-                from: Data(contentsOf: fixture.supportDirectory.appendingPathComponent("config.plist"))
+                from: fs.readData(from: fixture.supportDirectory.appendingPathComponent("config.plist"))
             )
             let persistedMAME = try XCTUnwrap(persisted.emulators.first { $0.id == "mame" })
             XCTAssertEqual(persistedMAME.extraArgs, migratedMAME.extraArgs)
@@ -239,19 +240,19 @@ final class AppConfigTests: XCTestCase {
                 to: fixture
             )
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
             XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"])
             let plistURL = fixture.supportDirectory.appendingPathComponent("config.plist")
             XCTAssertTrue(
-                FileManager.default.fileExists(atPath: plistURL.path),
+                fs.fileExists(atPath: plistURL.path),
                 "legacy JSON must be migrated to a plist"
             )
             XCTAssertFalse(
-                FileManager.default.fileExists(atPath: fixture.supportDirectory.appendingPathComponent("config.json").path),
+                fs.fileExists(atPath: fixture.supportDirectory.appendingPathComponent("config.json").path),
                 "the legacy JSON file must be removed after migration"
             )
-            let roundTrip = try PropertyListDecoder().decode(AppConfig.self, from: Data(contentsOf: plistURL))
+            let roundTrip = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: fs.readData(from: plistURL))
             XCTAssertEqual(roundTrip.emulators.first?.executable, "/nonexistent/pcsx2")
         }
     }
@@ -266,7 +267,7 @@ final class AppConfigTests: XCTestCase {
             ]
             try writeConfig(minimal, to: fixture)
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
             XCTAssertEqual(loaded.cabinetScreenIndex, 0)
             XCTAssertTrue(loaded.downloadArtwork)
@@ -296,7 +297,7 @@ final class AppConfigTests: XCTestCase {
             ]
             try writeConfig(damaged, to: fixture)
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
             XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"], "an entry without an id must be dropped")
         }
@@ -315,7 +316,7 @@ final class AppConfigTests: XCTestCase {
             try writeConfig(json, to: fixture)
 
             let duck = EmulatorConfig(id: "duckstation", displayName: "DuckStation", executable: "/fake/duckstation-qt")
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [duck] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [duck] })
 
             XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2", "duckstation"])
             XCTAssertEqual(
@@ -333,7 +334,7 @@ final class AppConfigTests: XCTestCase {
             try writeConfig(json, to: fixture)
 
             let duck = EmulatorConfig(id: "duckstation", displayName: "DuckStation", executable: "/fake/duckstation-qt")
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [duck] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [duck] })
 
             XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"], "a removed emulator must stay removed")
             XCTAssertEqual(loaded.disabledEmulatorIDs, ["duckstation"])
@@ -344,7 +345,7 @@ final class AppConfigTests: XCTestCase {
         try withTempPaths { fixture in
             try writeConfig(config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")]), to: fixture)
 
-            let loaded = AppConfig.load(paths: fixture, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+            let loaded = AppConfig.load(fs: fs, paths: fixture, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
             XCTAssertEqual(loaded.disabledEmulatorIDs, [])
         }
@@ -403,7 +404,7 @@ final class AppConfigTests: XCTestCase {
         )
         fs.failingWriteNames = ["config.plist"]
 
-        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
         XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"], "the migrated settings still drive this session")
         XCTAssertNotNil(fs.files[legacyPath], "the legacy file is the only persisted copy and must survive a failed save")
@@ -417,7 +418,7 @@ final class AppConfigTests: XCTestCase {
             withJSONObject: config(emulators: [emulator(id: "pcsx2", executable: "/nonexistent/pcsx2")])
         )
 
-        _ = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+        _ = AppConfig.load(fs: fs, paths: memoryPaths, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
         XCTAssertNil(fs.files[legacyPath])
         XCTAssertNotNil(fs.files["/memfs/Support/config.plist"])
@@ -432,7 +433,7 @@ final class AppConfigTests: XCTestCase {
         object["disabledEmulatorIDs"] = ["duckstation"]
         fs.files["/memfs/Support/config.plist"] = try plistData(object)
 
-        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
         XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"], "one damaged key must not reset the whole config")
         XCTAssertEqual(loaded.disabledEmulatorIDs, ["duckstation"])
@@ -452,7 +453,7 @@ final class AppConfigTests: XCTestCase {
         object["gunCalibration"] = ["1": ["xMin": 100.0, "xMax": 4000.0, "fitted": true]]
         fs.files["/memfs/Support/config.plist"] = try plistData(object)
 
-        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
         XCTAssertEqual(loaded.emulators.map(\.id), ["pcsx2"])
         let sinden = try XCTUnwrap(loaded.sindenBorder, "a partial section must not be discarded")
@@ -469,7 +470,7 @@ final class AppConfigTests: XCTestCase {
         let mame = EmulatorConfig(id: "mame", displayName: "MAME", executable: "/fake/mame")
         let duck = EmulatorConfig(id: "duckstation", displayName: "DuckStation", executable: "/fake/duckstation-qt")
 
-        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, detectEmulators: { _ in [duck] }, detectMAME: { _ in mame })
+        let loaded = AppConfig.load(fs: fs, paths: memoryPaths, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [mame, duck] })
 
         XCTAssertEqual(loaded.emulators.map(\.id), ["mame", "duckstation"], "defaults must come from the injected detectors")
         XCTAssertFalse(loaded.setupCompleted)
@@ -482,8 +483,7 @@ final class AppConfigTests: XCTestCase {
         let defaults = AppConfig.makeDefault(
             fs: InMemoryFS(),
             paths: memoryPaths,
-            detectEmulators: { _ in [] },
-            detectMAME: { _ in mame }
+            detectEmulators: { _ in [mame] }
         )
 
         XCTAssertEqual(defaults.emulators.map(\.id), ["mame"])

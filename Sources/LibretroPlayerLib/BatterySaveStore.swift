@@ -1,13 +1,16 @@
+import FileAccess
 import Foundation
 
 /// Keeps one game's battery-backed memory on disk, in the raw `.srm` format
 /// RetroArch also uses.
 public final class BatterySaveStore {
     public let file: URL
+    private let disk: FileSystem
     /// What the file holds; nil before anything was loaded or saved.
     private var stored: Data?
 
-    public init(directory: URL, game: URL) {
+    public init(directory: URL, game: URL, disk: FileSystem) {
+        self.disk = disk
         file = directory
             .appendingPathComponent(game.deletingPathExtension().lastPathComponent)
             .appendingPathExtension("srm")
@@ -17,7 +20,7 @@ public final class BatterySaveStore {
     /// throws: starting without it would later overwrite the player's save.
     public func load() throws -> Data? {
         do {
-            stored = try Data(contentsOf: file)
+            stored = try disk.readData(from: file)
         } catch CocoaError.fileReadNoSuchFile {
             stored = nil
         }
@@ -33,11 +36,11 @@ public final class BatterySaveStore {
     /// Writes `memory` when it changed since the last load or save.
     public func save(_ memory: Data) throws {
         guard memory != stored else { return }
-        try FileManager.default.createDirectory(
+        try disk.createDirectory(
             at: file.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try memory.write(to: file, options: .atomic)
+        try disk.writeData(memory, to: file, options: .atomic)
         stored = memory
     }
 }

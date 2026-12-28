@@ -8,7 +8,7 @@ protocol GameOverlayGamepadInput: AnyObject {
     func stop()
 }
 
-/// Polls a `GamepadSource`. Only framework-managed pads by default: the raw
+/// Polls a `GamepadSource`. Give it framework-managed pads only: the raw
 /// HID source seizes devices, which would take them from the running game.
 @MainActor
 final class PollingGameOverlayGamepadInputImpl: GameOverlayGamepadInput {
@@ -23,7 +23,7 @@ final class PollingGameOverlayGamepadInputImpl: GameOverlayGamepadInput {
     private var timer: Timer?
     private var previousY = 0
 
-    init(source: GamepadSource = MFiGamepadSource()) {
+    init(source: GamepadSource) {
         self.source = source
     }
 

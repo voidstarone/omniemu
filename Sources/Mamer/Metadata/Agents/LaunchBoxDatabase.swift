@@ -15,10 +15,11 @@ struct LaunchBoxDatabase: LaunchBoxLookup {
 
     private let index: DownloadedIndex<[String: GameMetadata]>
 
-    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem = DefaultFileSystem()) {
+    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
             member: Self.member,
+            files: fs,
             downloader: downloader,
             extractor: extractor,
             scratchDirectory: cacheDirectory.appendingPathComponent("downloads", isDirectory: true)
@@ -78,6 +79,7 @@ enum LaunchBoxPlatforms {
         "a5200": "Atari 5200",
         "a7800": "Atari 7800",
         "lynx": "Atari Lynx",
+        "neogeo": "SNK Neo Geo AES",
         "ngp": "SNK Neo Geo Pocket",
         "ngpc": "SNK Neo Geo Pocket Color",
         "dos": "MS-DOS",

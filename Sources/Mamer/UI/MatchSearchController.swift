@@ -17,6 +17,7 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
     private var running: Task<Void, Never>?
 
     private let searchField = NSSearchField()
+    private let links: LinkOpening
     private let table = NSTableView()
     private let statusLabel = NSTextField(labelWithString: "")
     private let useButton = NSButton(title: "Use Match", target: nil, action: nil)
@@ -28,7 +29,11 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
         static let source = NSUserInterfaceItemIdentifier("match.source")
     }
 
-    init(gameTitle: String, initialQuery: String, search: @escaping Search, onChoose: @escaping (MatchCandidate) -> Void) {
+    init(
+        gameTitle: String, initialQuery: String, search: @escaping Search,
+        links: LinkOpening, onChoose: @escaping (MatchCandidate) -> Void
+    ) {
+        self.links = links
         self.gameTitle = gameTitle
         self.initialQuery = initialQuery
         self.search = search
@@ -176,7 +181,7 @@ final class MatchSearchController: NSViewController, NSTableViewDataSource, NSTa
     /// Opens the selected entry's page, to check it before choosing.
     @objc private func viewOnline() {
         guard results.indices.contains(table.selectedRow), let link = results[table.selectedRow].link else { return }
-        NSWorkspace.shared.open(link)
+        links.open(link)
     }
 
     @objc private func cancel(_ sender: Any?) {

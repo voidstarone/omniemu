@@ -47,23 +47,3 @@ actor DOSGameCatalogStore: DOSGameCatalogProviding {
         return catalog
     }
 }
-
-extension DOSGameCatalogStore {
-    /// The store over the standard downloads in `cacheDirectory`.
-    static func standard(
-        cacheDirectory: URL,
-        http: HTTPClient = URLSessionHTTPClientImpl(),
-        fs: FileSystem = DefaultFileSystem()
-    ) -> DOSGameCatalogStore {
-        let network = URLSessionHTTPClientImpl()
-        return DOSGameCatalogStore(
-            libretro: DOSGameDatabaseImpl(cacheDirectory: cacheDirectory, http: http, fs: fs),
-            fingerprints: DOSFingerprintDatabaseImpl(
-                cacheDirectory: cacheDirectory,
-                downloader: network,
-                extractor: UnzipExtractorImpl(),
-                fs: fs
-            )
-        )
-    }
-}

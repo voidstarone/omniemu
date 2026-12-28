@@ -58,6 +58,7 @@ private final class MachinesParserDelegate: NSObject, XMLParserDelegate {
     private var inMachine: Bool = false
     private var currentControls: Set<String> = []
     private var currentButtons = 0
+    private var currentPlayers: Int?
     private var isBios: Bool = false
     private var textBuffer: String = ""
 
@@ -76,8 +77,11 @@ private final class MachinesParserDelegate: NSObject, XMLParserDelegate {
             isDevice = attributeDict["isdevice"] == "yes"
             currentControls = []
             currentButtons = 0
+            currentPlayers = nil
             isBios = attributeDict["isbios"] == "yes"
         } else if elementName == "input", inMachine {
+            // "0" marks machines nobody plays (jukeboxes, computers).
+            currentPlayers = attributeDict["players"].flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
             if let buttons = attributeDict["buttons"], let count = Int(buttons), count > currentButtons {
                 currentButtons = count
             }
@@ -127,7 +131,8 @@ private final class MachinesParserDelegate: NSObject, XMLParserDelegate {
                     cloneOf: currentCloneOf,
                     category: currentCategory,
                     controls: currentControls.sorted(),
-                    buttons: currentButtons
+                    buttons: currentButtons,
+                    players: currentPlayers
                 )
             }
             inMachine = false

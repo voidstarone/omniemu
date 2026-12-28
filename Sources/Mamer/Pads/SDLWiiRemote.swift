@@ -26,7 +26,7 @@ enum SDLWiiRemote {
     /// does not work with the DolphinBar, which it would keep asking about
     /// remotes that are not there.
     static func environment(
-        base: [String: String], finder: WiiRemoteFinder = WiiRemoteFinderImpl()
+        base: [String: String], finder: WiiRemoteFinder
     ) -> [String: String] {
         guard base[hint] == nil else { return base }
         let remotes = finder.attached()

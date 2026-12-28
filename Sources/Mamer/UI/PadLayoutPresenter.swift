@@ -7,30 +7,41 @@ final class PadLayoutPresenter {
     private let store: PadLayoutStore
     private let finder: PadFinder
     private let watcher: JoystickWatcher
+    private let paneServices: ControlsPaneServices
     /// Executables of the set-up emulators, by `BackendID`.
-    private let executables: [String: String]
+    var executables: [String: String]
 
     init(
-        store: PadLayoutStore, finder: PadFinder = MousePadFinderImpl(), watcher: JoystickWatcher = JoystickWatcherImpl(),
-        executables: [String: String]
+        store: PadLayoutStore, finder: PadFinder, watcher: JoystickWatcher,
+        executables: [String: String], paneServices: ControlsPaneServices
     ) {
         self.store = store
         self.finder = finder
         self.watcher = watcher
         self.executables = executables
+        self.paneServices = paneServices
     }
 
     /// Consoles whose controllers can be rebound with the emulators the
     /// user has set up.
     var consoles: [ConsoleCatalog.Console] {
-        let keys = PadEmulator.all.filter { executables[$0.id] != nil }.reduce(into: Set<String>()) {
-            $0.formUnion($1.consoleKeys)
-        }
-        return ConsoleCatalog.all.filter { keys.contains($0.key) }
+        ConsoleCatalog.all.filter { padEmulator(forConsoleKey: $0.key) != nil || takesGuns(consoleKey: $0.key) }
+    }
+
+    private func padEmulator(forConsoleKey key: String) -> PadEmulator? {
+        PadEmulator.all.first { executables[$0.id] != nil && $0.consoleKeys.contains(key) }
+    }
+
+    private func takesGuns(consoleKey key: String) -> Bool {
+        GunEmulator.all.contains { executables[$0.id] != nil && $0.consoleKeys.contains(key) }
+    }
+
+    private func padEmulator(for game: GameDefinition) -> PadEmulator? {
+        PadEmulator.emulator(id: game.emulatorID, consoleKey: game.consoleKey)
     }
 
     func canEdit(_ game: GameDefinition) -> Bool {
-        PadEmulator.emulator(id: game.emulatorID, consoleKey: game.consoleKey) != nil && executables[game.emulatorID] != nil
+        executables[game.emulatorID] != nil && (padEmulator(for: game) != nil || !GunEmulator.gunKeys(for: game).isEmpty)
     }
 
     /// One line on how a game's layout relates to its system's.
@@ -44,23 +55,34 @@ final class PadLayoutPresenter {
     /// is set up.
     func makeControlsPane() -> ControlsPaneController? {
         let subjects = consoles.compactMap { console in
-            PadEmulator.all.first { executables[$0.id] != nil && $0.consoleKeys.contains(console.key) }
-                .flatMap { subject(.console(key: console.key), title: console.title, emulator: $0) }
+            subject(
+                .console(key: console.key), title: console.title, emulator: padEmulator(forConsoleKey: console.key),
+                guns: takesGuns(consoleKey: console.key) ? ConsoleGunCatalog.keys(forConsoleKey: console.key) : []
+            )
         }
-        return subjects.isEmpty ? nil : ControlsPaneController(subjects: subjects, store: store)
+        return subjects.isEmpty ? nil : ControlsPaneController(subjects: subjects, store: store, services: paneServices)
     }
 
     func editGame(_ game: GameDefinition, on window: NSWindow, onClose: @escaping () -> Void) {
-        guard let emulator = PadEmulator.emulator(id: game.emulatorID, consoleKey: game.consoleKey),
-              let subject = subject(
-                  .game(id: game.id, consoleKey: game.consoleKey), title: game.displayTitle, emulator: emulator
-              ) else { return }
-        let pane = ControlsPaneController(subjects: [subject], store: store)
+        guard canEdit(game), let subject = subject(
+            .game(id: game.id, consoleKey: game.consoleKey), title: game.displayTitle, emulator: padEmulator(for: game),
+            guns: GunEmulator.gunKeys(for: game)
+        ) else { return }
+        let pane = ControlsPaneController(subjects: [subject], store: store, services: paneServices)
         window.beginSheet(NSWindow(contentViewController: GameControlsSheetController(pane: pane, onClose: onClose)))
     }
 
-    private func subject(_ scope: PadLayoutScope, title: String, emulator: PadEmulator) -> ControlsPaneController.Subject? {
-        guard let executable = executables[emulator.id] else { return nil }
+    /// - Parameter emulator: what takes pad layouts there, if anything does.
+    private func subject(
+        _ scope: PadLayoutScope, title: String, emulator: PadEmulator?, guns: [String]
+    ) -> ControlsPaneController.Subject? {
+        guard let emulator, let executable = executables[emulator.id] else {
+            guard !guns.isEmpty else { return nil }
+            return ControlsPaneController.Subject(
+                scope: scope, title: title, playerCount: GunSDLIdentity.slots.count, listPads: { [] },
+                guns: guns, takesPads: false
+            )
+        }
         let finder = finder, watcher = watcher
         return ControlsPaneController.Subject(
             scope: scope, title: title, playerCount: emulator.playerCount,
@@ -70,7 +92,8 @@ final class PadLayoutPresenter {
             watchJoysticks: { watcher.readings(seenBy: emulator, executable: executable) },
             realControllers: emulator.realControllers,
             pairingHelp: emulator.pairingHelp,
-            multitap: emulator.multitaps[scope.consoleKey]
+            multitap: emulator.multitaps[scope.consoleKey],
+            guns: guns
         )
     }
 }

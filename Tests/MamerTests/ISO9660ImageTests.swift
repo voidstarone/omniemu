@@ -77,11 +77,11 @@ final class ISO9660ImageTests: XCTestCase {
     private var url: URL!
 
     override func setUpWithError() throws {
-        url = FileManager.default.temporaryDirectory.appendingPathComponent("ISO9660ImageTests-\(UUID().uuidString).iso")
+        url = RealDisk.files.temporaryDirectory.appendingPathComponent("ISO9660ImageTests-\(UUID().uuidString).iso")
     }
 
     override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(at: url)
+        try? RealDisk.files.removeItem(at: url)
     }
 
     func testReadsFilesInSubdirectoriesCaseInsensitively() throws {
@@ -99,7 +99,7 @@ final class ISO9660ImageTests: XCTestCase {
     }
 
     func testMissingOversizedAndDirectoryPathsYieldNothing() throws {
-        try ISO9660Builder.image(files: ["PS3_GAME/PIC1.PNG": Data(repeating: 1, count: 4096)]).write(to: url)
+        try RealDisk.files.writeData(ISO9660Builder.image(files: ["PS3_GAME/PIC1.PNG": Data(repeating: 1, count: 4096)]), to: url, options: [])
         let reader = ISO9660FileReaderImpl()
 
         XCTAssertNil(reader.contents(ofFile: "PS3_GAME/ICON0.PNG", inImage: url, maxBytes: 1 << 20))
@@ -110,9 +110,9 @@ final class ISO9660ImageTests: XCTestCase {
 
     func testLocalMediaClientServesDiscFilesAndLocalFilesAndForwardsTheRest() async throws {
         let png = MetadataFixtures.png
-        try ISO9660Builder.image(files: ["PS3_GAME/ICON0.PNG": png]).write(to: url)
+        try RealDisk.files.writeData(ISO9660Builder.image(files: ["PS3_GAME/ICON0.PNG": png]), to: url, options: [])
         let remote = StubHTTPClient(["https://example.com/a.png": .ok(png)])
-        let client = LocalMediaHTTPClient(remote: remote)
+        let client = LocalMediaHTTPClient(remote: remote, fs: RealDisk.files, discFiles: ISO9660FileReaderImpl())
 
         let inside = try XCTUnwrap(DiscFileURL.make(image: url, file: "PS3_GAME/ICON0.PNG"))
         let missing = try XCTUnwrap(DiscFileURL.make(image: url, file: "PS3_GAME/PIC1.PNG"))
@@ -124,7 +124,7 @@ final class ISO9660ImageTests: XCTestCase {
 
         XCTAssertEqual(responseInside, .ok(png))
         XCTAssertEqual(responseMissing, .status(404))
-        XCTAssertEqual(responseFile, .ok(try Data(contentsOf: url)))
+        XCTAssertEqual(responseFile, .ok(try RealDisk.files.readData(from: url)))
         XCTAssertEqual(responseNoFile, .status(404))
         XCTAssertEqual(responseRemote, .ok(png))
         XCTAssertEqual(remote.requestedURLs, ["https://example.com/a.png"])

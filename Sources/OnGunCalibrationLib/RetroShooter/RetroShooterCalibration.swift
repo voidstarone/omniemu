@@ -16,9 +16,8 @@ public struct RetroShooterCalibrationBackend: OnGunCalibrationBackend {
     public var targets: [OnGunCalibrationTarget] { RetroShooterCalibrationSession.vendorTargets }
     private let makeLink: (Int) throws -> RetroShooterLink
 
-    /// `makeLink` opens the calibration channel for a USB product ID; the
-    /// default talks to the real gun.
-    public init(makeLink: @escaping (Int) throws -> RetroShooterLink = { try RetroShooterLinkImpl(productID: $0) }) {
+    /// `makeLink` opens the calibration channel for a USB product ID.
+    public init(makeLink: @escaping (Int) throws -> RetroShooterLink) {
         self.makeLink = makeLink
     }
 

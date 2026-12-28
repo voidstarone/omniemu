@@ -48,18 +48,16 @@ struct AppPaths: Codable, Sendable, Equatable {
     }
 
     /// Standard per-user locations: Application Support/Mamer and Caches/Mamer.
-    static func defaultPaths() -> AppPaths {
-        let baseSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        let baseCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return AppPaths(
-            supportDirectory: baseSupport.appendingPathComponent("Mamer", isDirectory: true),
-            cacheDirectory: baseCache.appendingPathComponent("Mamer", isDirectory: true)
+    static func standard(in folders: UserFolderLocating) -> AppPaths {
+        AppPaths(
+            supportDirectory: folders.applicationSupportDirectory.appendingPathComponent("Mamer", isDirectory: true),
+            cacheDirectory: folders.cachesDirectory.appendingPathComponent("Mamer", isDirectory: true)
         )
     }
 
     /// Persisted as plain path strings so the plist stays hand-editable and
     /// self-repairing. Missing or unreadable values fall back to the
-    /// standard per-user locations instead of failing the config decode.
+    /// `ConfigSurroundings` instead of failing the config decode.
     private enum CodingKeys: String, CodingKey {
         case supportDirectory
         case cacheDirectory
@@ -67,7 +65,7 @@ struct AppPaths: Codable, Sendable, Equatable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let defaults = Self.defaultPaths()
+        let defaults = try ConfigSurroundings.of(decoder).paths
         supportDirectory = Self.decodeURL(container, key: .supportDirectory, fallback: defaults.supportDirectory)
         cacheDirectory = Self.decodeURL(container, key: .cacheDirectory, fallback: defaults.cacheDirectory)
     }

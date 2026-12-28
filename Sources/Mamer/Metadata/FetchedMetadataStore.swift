@@ -22,7 +22,7 @@ final class FetchedMetadataStore {
     private var agentPriority: [String] = []
     private var observers = ObserverRegistry<Void>()
 
-    init(paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fs: FileSystem) {
         file = JSONFileStore<Records>(fileURL: paths.fetchedMetadataFile, fs: fs, label: "FetchedMetadataStore")
         records = file.load() ?? [:]
     }
@@ -50,11 +50,24 @@ final class FetchedMetadataStore {
         Set(records[gameID]?.keys.map { $0 } ?? [])
     }
 
+    /// Agents that know the game.
+    func foundAgentIDs(for gameID: String) -> Set<String> {
+        Set((records[gameID] ?? [:]).filter { !$0.value.isEmpty }.keys)
+    }
+
     func record(_ batch: [FetchedMetadataRecord]) {
         guard !batch.isEmpty else { return }
         for entry in batch {
             records[entry.gameID, default: [:]][entry.agentID] = entry.metadata
         }
+        file.save(records)
+        observers.notify(())
+    }
+}
+
+extension FetchedMetadataStore: GameDataCarrying {
+    func carry(_ moves: [GameDataMove]) {
+        guard records.carry(moves) else { return }
         file.save(records)
         observers.notify(())
     }

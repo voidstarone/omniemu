@@ -39,6 +39,7 @@ struct FilterSidebarSelection: Equatable {
         state.consoles = checked[.console] ?? []
         state.genres = checked[.genre] ?? []
         state.controllers = Set((checked[.controller] ?? []).compactMap(ControllerKind.init(rawValue:)))
+        state.playerCounts = Set((checked[.players] ?? []).compactMap(PlayerCount.init(rawValue:)))
         state.decades = checked[.decade] ?? []
         return state
     }

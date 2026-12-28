@@ -3,7 +3,7 @@ import AppKit
 /// The window controller's concerns the Directories tab delegates upward.
 @MainActor
 protocol DirectoriesTabViewDelegate: AnyObject {
-    func directoriesTabMarkDirty()
+    func directoriesTabChanged()
     func directoriesTabSyncMedia()
 }
 
@@ -37,7 +37,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         configPathSummaryLabel.isSelectable = true
         configPathSummaryLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let note = NSTextField(wrappingLabelWithString: "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder.")
+        let note = NSTextField(wrappingLabelWithString: "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Changing a directory switches to what the new one holds; nothing is moved or deleted.")
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
@@ -50,7 +50,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         syncMediaStatusLabel.textColor = .secondaryLabelColor
         syncMediaStatusLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let syncNote = NSTextField(wrappingLabelWithString: "Rescans the platforms' game folders and stores the result in the library database (library.sqlite); launch shows the stored library without scanning. Run this (or Library > Rescan Library) after adding or removing game files. Changes to game source paths apply after restarting Mamer.")
+        let syncNote = NSTextField(wrappingLabelWithString: "Rescans the platforms' game folders and stores the result in the library database (library.sqlite); launch shows the stored library without scanning. Run this (or Library > Rescan Library) after adding or removing game files.")
         syncNote.font = .systemFont(ofSize: 11)
         syncNote.textColor = .secondaryLabelColor
         syncNote.translatesAutoresizingMaskIntoConstraints = false
@@ -159,7 +159,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         field.stringValue = url.path
         updateDirectorySummary()
-        delegate?.directoriesTabMarkDirty()
+        delegate?.directoriesTabChanged()
     }
 
     @objc private func syncMediaClicked(_ sender: NSButton) {
@@ -174,7 +174,6 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         guard let field = notification.object as? NSTextField,
               field === supportDirectoryField || field === cacheDirectoryField else { return }
         updateDirectorySummary()
-        delegate?.directoriesTabMarkDirty()
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
@@ -185,6 +184,6 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
             field.stringValue = expanded
         }
         updateDirectorySummary()
-        delegate?.directoriesTabMarkDirty()
+        delegate?.directoriesTabChanged()
     }
 }

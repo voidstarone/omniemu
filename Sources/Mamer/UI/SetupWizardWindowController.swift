@@ -10,28 +10,27 @@ import AppKit
 final class SetupWizardWindowController: NSWindowController {
     private let baseConfig: AppConfig
     private let fs: FileSystem
+    private let home: URL
+    /// The running Mamer.app, which some emulators ship inside.
+    private let application: URL
     private let onComplete: @MainActor (AppConfig) -> Void
     /// Tells the user the setup could not be saved; injectable so tests do
     /// not block on a modal alert.
     private let presentSaveFailure: @MainActor (Error) -> Void
     private let lightGuns: LightGunSetupController
 
-    /// Emulator backends the wizard knows about, in display order. Read from
-    /// the provider factory so the backend registry stays one source.
-    private static let specs: [(id: String, name: String)] =
-        EmulatorProviderFactory.knownBackends.map { (id: $0.id, name: $0.displayName) }
-
     private struct Row {
-        let id: String
-        let displayName: String
+        let backend: EmulatorBackend
         var config: EmulatorConfig?
         var selected: Bool
         var status: String
+
+        var id: String { backend.id }
     }
 
     private var rows: [Row] = []
-    /// MAME binary the user picked manually, overriding detection.
-    private var customMAME: EmulatorConfig?
+    /// Emulators whose binary the user picked, overriding detection.
+    private var chosen: [String: EmulatorConfig] = [:]
     /// Choices the user unchecked; re-detection keeps them unchecked.
     private var previouslyUnchecked: Set<String> = []
 
@@ -49,17 +48,20 @@ final class SetupWizardWindowController: NSWindowController {
     private let continueButton = NSButton()
     private let backButton = NSButton()
     private let emulatorsContinueButton = NSButton()
-    private let chooseMAMEButton = NSButton()
 
     init(
         config: AppConfig,
-        fs: FileSystem = DefaultFileSystem(),
+        fs: FileSystem,
+        home: URL,
+        application: URL,
         presentSaveFailure: @escaping @MainActor (Error) -> Void = SetupWizardWindowController.presentSaveFailureAlert,
         lightGuns: LightGunSetupController,
         onComplete: @escaping @MainActor (AppConfig) -> Void
     ) {
         self.baseConfig = config
         self.fs = fs
+        self.home = home
+        self.application = application
         self.presentSaveFailure = presentSaveFailure
         self.lightGuns = lightGuns
         self.onComplete = onComplete
@@ -193,7 +195,7 @@ final class SetupWizardWindowController: NSWindowController {
     /// Rebuilds the page from current detection state, preserving the user's
     /// unchecked choices.
     private func rebuildEmulatorsPage() {
-        rows = Self.detect(customMAME: customMAME, previouslyUnchecked: previouslyUnchecked, fs: fs)
+        rows = detect()
         let page = makeEmulatorsPage()
         let wasVisible = currentPage == .emulators && emulatorsPage?.superview != nil
         emulatorsPage?.removeFromSuperview()
@@ -204,15 +206,13 @@ final class SetupWizardWindowController: NSWindowController {
         }
     }
 
-    private static func detect(customMAME: EmulatorConfig?, previouslyUnchecked: Set<String>, fs: FileSystem) -> [Row] {
-        let console = EmulatorDetector.detect(fs: fs)
-        var byID = Dictionary(console.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if let mame = customMAME ?? EmulatorDetector.mameConfig(fs: fs) {
-            byID[BackendID.mame] = mame
-        }
+    private func detect() -> [Row] {
+        let detected = EmulatorDetector.detect(fs: fs, home: home, application: application)
+        let byID = Dictionary(detected.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            .merging(chosen) { _, chosen in chosen }
 
-        return specs.map { spec in
-            let config = byID[spec.id]
+        return EmulatorProviderFactory.knownBackends.map { backend in
+            let config = byID[backend.id]
             let status: String
             if let config {
                 let folderCount = config.mediaDirectories.count
@@ -221,16 +221,13 @@ final class SetupWizardWindowController: NSWindowController {
                 } else {
                     status = "Found, but no game folders configured"
                 }
-            } else if spec.id == BackendID.mame {
-                status = "Not installed"
             } else {
-                status = "Not installed — look in /Applications or ~/Applications"
+                status = backend.detection?.missingStatus ?? EmulatorDetection.usualMissingStatus
             }
             return Row(
-                id: spec.id,
-                displayName: spec.name,
+                backend: backend,
                 config: config,
-                selected: config != nil && !previouslyUnchecked.contains(spec.id),
+                selected: config != nil && !previouslyUnchecked.contains(backend.id),
                 status: status
             )
         }
@@ -299,7 +296,7 @@ final class SetupWizardWindowController: NSWindowController {
         box.borderColor = .separatorColor
         box.translatesAutoresizingMaskIntoConstraints = false
 
-        let checkbox = NSButton(checkboxWithTitle: row.displayName, target: self, action: #selector(checkboxToggled(_:)))
+        let checkbox = NSButton(checkboxWithTitle: row.backend.displayName, target: self, action: #selector(checkboxToggled(_:)))
         checkbox.state = row.selected ? .on : .off
         checkbox.isEnabled = row.config != nil
         checkbox.identifier = NSUserInterfaceItemIdentifier(row.id)
@@ -315,12 +312,11 @@ final class SetupWizardWindowController: NSWindowController {
         }
 
         let trailing: NSView
-        if row.id == BackendID.mame, row.config == nil {
-            chooseMAMEButton.title = "Choose…"
-            chooseMAMEButton.bezelStyle = .rounded
-            chooseMAMEButton.target = self
-            chooseMAMEButton.action = #selector(chooseMAMETapped)
-            trailing = chooseMAMEButton
+        if row.backend.detection?.installation != nil, row.config == nil {
+            let button = NSButton(title: "Choose…", target: self, action: #selector(chooseTapped(_:)))
+            button.bezelStyle = .rounded
+            button.identifier = NSUserInterfaceItemIdentifier(row.id)
+            trailing = button
         } else {
             trailing = NSView()
         }
@@ -389,16 +385,17 @@ final class SetupWizardWindowController: NSWindowController {
         }
     }
 
-    @objc private func chooseMAMETapped() {
+    @objc private func chooseTapped(_ sender: NSButton) {
+        guard let backend = rows.first(where: { $0.id == sender.identifier?.rawValue })?.backend else { return }
         let panel = NSOpenPanel()
-        panel.title = "Choose the MAME executable"
-        panel.prompt = "Use this MAME"
+        panel.title = "Choose the \(backend.displayName) executable"
+        panel.prompt = "Use this \(backend.displayName)"
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        customMAME = EmulatorDetector.mameConfig(executable: url.path, fs: fs)
-        previouslyUnchecked.remove(BackendID.mame)
+        chosen[backend.id] = EmulatorDetector.config(for: backend, executable: url.path)
+        previouslyUnchecked.remove(backend.id)
         rebuildEmulatorsPage()
     }
 

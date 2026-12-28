@@ -61,10 +61,10 @@ final class GunGamepadMappingTests: XCTestCase {
         XCTAssertEqual(environment["SDL_GAMECONTROLLERCONFIG"], GunGamepadMapping.controllerConfig)
     }
 
-    func testGamepadEnvironmentInheritsWhenBaseNil() {
-        let environment = ProcessGameLauncher.gamepadEnvironment(base: nil)
+    func testGamepadEnvironmentKeepsTheInheritedOne() {
+        let environment = ProcessGameLauncher.gamepadEnvironment(base: ["PATH": "/usr/bin:/bin"])
         XCTAssertEqual(environment["SDL_GAMECONTROLLERCONFIG"], GunGamepadMapping.controllerConfig)
         // The inherited environment still passes through.
-        XCTAssertEqual(environment["PATH"], ProcessInfo.processInfo.environment["PATH"])
+        XCTAssertEqual(environment["PATH"], "/usr/bin:/bin")
     }
 }

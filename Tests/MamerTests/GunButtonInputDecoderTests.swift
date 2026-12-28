@@ -38,16 +38,4 @@ final class GunButtonInputDecoderTests: XCTestCase {
         XCTAssertNil(decode(0x01, 0x30, 512))
         XCTAssertNil(decode(0x01, 0x31, 0))
     }
-
-    /// The rebind capture maps the shared decoder onto RawGunInput.
-    func testRebindCaptureCapturesHatNorth() {
-        XCTAssertEqual(RebindCaptureSession.decode(usagePage: 0x01, usage: 0x39, value: 0),
-                       RawGunInput(kind: .hat, usage: 0))
-        XCTAssertEqual(RebindCaptureSession.decode(usagePage: 0x09, usage: 3, value: 1),
-                       RawGunInput(kind: .button, usage: 3))
-        XCTAssertEqual(RebindCaptureSession.decode(usagePage: 0x07, usage: 0x14, value: 1),
-                       RawGunInput(kind: .key, usage: 0x14))
-        XCTAssertNil(RebindCaptureSession.decode(usagePage: 0x09, usage: 3, value: 0))
-        XCTAssertNil(RebindCaptureSession.decode(usagePage: 0x01, usage: 0x39, value: 8))
-    }
 }

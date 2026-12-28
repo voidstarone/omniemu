@@ -155,7 +155,7 @@ final class LibraryScanProgressTests: XCTestCase {
         XCTAssertNil(LibraryScanProgressText.bar(for: .idle))
         XCTAssertEqual(
             LibraryScanProgressText.bar(for: LibraryScanSummary(isScanningFiles: true)),
-            LibraryScanBarContent(text: "Scanning game folders…", fraction: nil)
+            LibraryScanBarContent(text: "Scanning…", fraction: nil)
         )
         XCTAssertEqual(
             LibraryScanProgressText.bar(for: LibraryScanSummary(stage: .artwork, completedGames: 12, totalGames: 33)),

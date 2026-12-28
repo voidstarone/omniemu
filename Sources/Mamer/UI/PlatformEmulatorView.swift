@@ -5,11 +5,29 @@ import AppKit
 /// shows up here without touching this view.
 @MainActor
 final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
-    /// Runs after a setting changed.
+    /// Runs after a setting changed; for text, once its field is left.
     var onEdit: (() -> Void)?
     /// Presents the executable open panel.
     var chooseExecutable: ((_ initialPath: String) -> String?)?
 
+    /// Downloads cores for the built-in player.
+    var cores: PlatformCoreInstalling? {
+        didSet {
+            cores?.observeCores { [weak self] in self?.reloadGuide() }
+            reloadGuide()
+        }
+    }
+    /// Takes in the BIOS files those cores need.
+    var bios: PlatformBIOSInstalling? {
+        didSet {
+            bios?.observeBIOS { [weak self] in self?.reloadGuide() }
+            reloadGuide()
+        }
+    }
+    /// Presents the open panel for BIOS files.
+    var chooseBIOS: ((_ message: String) -> [URL])?
+
+    let playerGuide = PlatformPlayerGuideView()
     let emulatorPopUp = NSPopUpButton()
     let ownFolders: FolderListSection
     let ownArtwork: FolderListSection
@@ -47,6 +65,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         PrefsLayout.configureButton(browseButton, title: "Browse…", target: self, action: #selector(browseExecutable(_:)))
         PrefsLayout.configureButton(removeButton, title: "Remove Emulator", target: self, action: #selector(removeEmulator(_:)))
         removeButton.toolTip = "Removes this emulator from Mamer. The app itself stays installed."
+        playerGuide.onAction = { [weak self] in self?.perform($0) }
         layOut()
     }
 
@@ -83,6 +102,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         emulatorPopUp.widthAnchor.constraint(greaterThanOrEqualToConstant: 260).isActive = true
         stack.addArrangedSubview(PrefsLayout.labeledRow("Run games with", controls: [emulatorPopUp], labelWidth: 100))
         PrefsLayout.addFullWidth(explanation, to: stack)
+        PrefsLayout.addFullWidth(playerGuide, to: stack)
         PrefsLayout.addFullWidth(settings, to: stack)
         PrefsLayout.pin(stack, to: self, inset: 12)
     }
@@ -97,6 +117,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
     func reload() {
         reloadPopUp()
         explanation.stringValue = draft.emulatorExplanation
+        reloadGuide()
         let emulator = draft.currentEmulator
         settings.isHidden = emulator == nil
         guard let emulator else { return }
@@ -117,6 +138,24 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         if let own { ownFolders.describe(title: own.title, hint: own.hint) }
         ownFolders.reload()
         ownArtwork.reload()
+    }
+
+    func reloadGuide() {
+        guard let platform = draft.selectedPlatform, let core = cores?.core(for: platform.key) else {
+            playerGuide.show(nil)
+            return
+        }
+        let bios = bios?.bios(for: platform.key)
+        playerGuide.show(PlatformPlayerGuide(
+            platform: platform.console.title,
+            core: core,
+            bios: bios,
+            isInUse: draft.currentEmulator?.id == BackendID.libretro
+        ))
+        // The BIOS is the step after the core; often it is here already.
+        if core.state == .installed, let bios, !bios.isReady {
+            self.bios?.searchOnce(consoleKey: platform.key, gameFolders: platform.gameDirectories)
+        }
     }
 
     private func reloadPopUp() {
@@ -143,9 +182,28 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
     // MARK: - Actions
 
     @objc private func emulatorPicked(_ sender: NSPopUpButton) {
-        draft.pickEmulator(sender.selectedItem?.representedObject as? String)
+        pick(sender.selectedItem?.representedObject as? String)
+    }
+
+    private func pick(_ id: String?) {
+        draft.pickEmulator(id)
         reload()
         onEdit?()
+    }
+
+    private func perform(_ action: PlatformPlayerGuide.Action) {
+        guard let platform = draft.selectedPlatform else { return }
+        switch action {
+        case .downloadCore:
+            cores?.install(consoleKey: platform.key)
+        case .searchBIOS:
+            bios?.search(consoleKey: platform.key, gameFolders: platform.gameDirectories)
+        case .chooseBIOS:
+            let message = "Choose your \(platform.console.title) BIOS file, or the folder it is in"
+            bios?.add(chooseBIOS?(message) ?? [], consoleKey: platform.key)
+        case .usePlayer:
+            pick(BackendID.libretro)
+        }
     }
 
     @objc private func browseExecutable(_ sender: NSButton) {
@@ -172,7 +230,6 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
         guard let (field, kind) = kind(of: notification) else { return }
         draft.updateCurrentEmulator { kind.apply(field.stringValue, to: &$0) }
-        onEdit?()
     }
 
     func controlTextDidEndEditing(_ notification: Notification) {
@@ -180,8 +237,8 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         if let committed = kind.committedText(for: field.stringValue) {
             field.stringValue = committed
             draft.updateCurrentEmulator { kind.apply(committed, to: &$0) }
-            onEdit?()
         }
+        onEdit?()
         // The new name shows in the menu and titles too.
         if kind == .displayName { reload() }
     }

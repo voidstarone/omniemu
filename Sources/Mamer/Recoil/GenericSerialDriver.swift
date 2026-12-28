@@ -56,14 +56,16 @@ struct GenericDriverSpec: Codable, Sendable {
 final class GenericSerialDriver: LightGunDriver {
     let spec: GenericDriverSpec
     private let scanner: PortScanning
+    private let makeSerial: () -> SerialPortWriting
 
     var typeID: String { spec.typeID }
     var displayName: String { spec.displayName }
     var baudRate: Int { spec.baudRate }
 
-    init(spec: GenericDriverSpec, scanner: PortScanning = IOKitScannerImpl()) {
+    init(spec: GenericDriverSpec, scanner: PortScanning, makeSerial: @escaping () -> SerialPortWriting) {
         self.spec = spec
         self.scanner = scanner
+        self.makeSerial = makeSerial
     }
 
     func detect(claimedPaths: Set<String>) -> [GunDeviceDescriptor] {
@@ -83,14 +85,14 @@ final class GenericSerialDriver: LightGunDriver {
     }
 
     func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
-        GenericSerialDevice(descriptor: descriptor, baudRate: baudRate, spec: spec)
+        GenericSerialDevice(descriptor: descriptor, baudRate: baudRate, spec: spec, serial: makeSerial())
     }
 }
 
 final class GenericSerialDevice: SerialLightGunDevice, LightGunDevice {
     private let commands: GenericDriverSpec.Commands
 
-    init(descriptor: GunDeviceDescriptor, baudRate: Int, spec: GenericDriverSpec, serial: SerialPortWriting = POSIXSerialPort()) {
+    init(descriptor: GunDeviceDescriptor, baudRate: Int, spec: GenericDriverSpec, serial: SerialPortWriting) {
         self.commands = spec.commands
         var capabilities: Set<RecoilCapability> = [.recoil]
         if Self.nonEmpty(spec.commands.recoilAmmo) != nil { capabilities.insert(.ammoInRecoil) }
@@ -141,22 +143,19 @@ final class GenericSerialDevice: SerialLightGunDevice, LightGunDevice {
 
 /// Loads JSON plugin files from the plugins directory.
 enum GenericDriverLoader {
-    static func pluginsDirectory(paths: AppPaths = .defaultPaths()) -> URL {
+    static func pluginsDirectory(paths: AppPaths) -> URL {
         paths.supportDirectory.appendingPathComponent("plugins", isDirectory: true)
     }
 
     /// Parses every "<name>.json" file into driver specs. Invalid files are
     /// reported through `onError` and skipped.
-    static func load(paths: AppPaths = .defaultPaths(), onError: @escaping (String, Error) -> Void) -> [GenericDriverSpec] {
+    static func load(paths: AppPaths, files disk: FileReading, onError: @escaping (String, Error) -> Void) -> [GenericDriverSpec] {
         let directory = pluginsDirectory(paths: paths)
         let decoder = JSONDecoder()
         var specs: [GenericDriverSpec] = []
         let files: [URL]
         do {
-            files = try FileManager.default.contentsOfDirectory(
-                at: directory,
-                includingPropertiesForKeys: nil
-            )
+            files = try disk.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [])
         } catch {
             // A missing plugins directory simply means no plugins are installed.
             let nsError = error as NSError
@@ -167,7 +166,7 @@ enum GenericDriverLoader {
         }
         for url in files where url.pathExtension.lowercased() == "json" {
             do {
-                let data = try Data(contentsOf: url)
+                let data = try disk.readData(from: url)
                 specs.append(try decoder.decode(GenericDriverSpec.self, from: data))
             } catch {
                 onError(url.lastPathComponent, error)

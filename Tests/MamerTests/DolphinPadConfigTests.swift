@@ -195,7 +195,11 @@ final class DolphinPadConfigTests: XCTestCase {
         let fs = FakeFS(), process = HeldProcess()
         let provider = DolphinProvider(
             config: EmulatorConfig(id: BackendID.dolphin, displayName: "Dolphin", executable: "/D", extraArgs: ["-u", "/d"]),
-            fs: fs, discReader: StubDisc(), padLayouts: StubLayouts(), processLauncher: process
+            padConfig: DolphinPadConfigWriter(
+                root: URL(fileURLWithPath: "/d"), fileSystem: fs, discReader: StubDisc()
+            ),
+            mediaScanner: MediaScannerImpl(fs: fs), discReader: StubDisc(),
+            padLayouts: StubLayouts(), wiiRemotes: NoWiiRemotes(), processLauncher: process, inheritedEnvironment: [:]
         )
         provider.launcher.launch(wii, lightGuns: false)
         XCTAssertTrue(fs.fileExists(atPath: gameFile))

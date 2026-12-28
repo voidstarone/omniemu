@@ -96,21 +96,6 @@ final class PreferencesTests: XCTestCase {
 
     // MARK: - Draft lifecycle
 
-    func testDirtyDraftSurvivesBeingHidden() {
-        // The calibration buttons order the window out without the save
-        // prompt; reopening must not throw the unsaved edits away.
-        XCTAssertFalse(PreferencesModel.shouldReloadDraft(windowVisible: false, isDirty: true))
-    }
-
-    func testCleanClosedDraftReloadsFromSavedConfig() {
-        XCTAssertTrue(PreferencesModel.shouldReloadDraft(windowVisible: false, isDirty: false))
-    }
-
-    func testVisibleWindowKeepsItsDraft() {
-        XCTAssertFalse(PreferencesModel.shouldReloadDraft(windowVisible: true, isDirty: false))
-        XCTAssertFalse(PreferencesModel.shouldReloadDraft(windowVisible: true, isDirty: true))
-    }
-
     // MARK: - Config mutation helpers (enabled)
 
     func testEnabledRecoilPreservesUntouchedSettings() throws {
@@ -181,10 +166,9 @@ final class PreferencesTests: XCTestCase {
         ))
     }
 
-    /// Runs the eight raw entries through the typed draft the tabs produce.
+    /// Runs the six raw entries through the typed draft the tabs produce.
     private func mappings(
         gunP1Text: String, gunP2Text: String,
-        gunStickP1Text: String, gunStickP2Text: String,
         fightP1Text: String, fightP2Text: String,
         gamepadP1Text: String, gamepadP2Text: String,
         existing: MAMEMappingConfig?
@@ -194,8 +178,7 @@ final class PreferencesTests: XCTestCase {
                 .lightGun: .init(player1: gunP1Text, player2: gunP2Text),
                 .fightPad: .init(player1: fightP1Text, player2: fightP2Text),
                 .gamepad: .init(player1: gamepadP1Text, player2: gamepadP2Text),
-            ],
-            gunSticks: .init(player1: gunStickP1Text, player2: gunStickP2Text)
+            ]
         )
         return try PreferencesModel.mameMappingsConfig(draft: draft, existing: existing)
     }
@@ -203,21 +186,18 @@ final class PreferencesTests: XCTestCase {
     func testMAMEMappingsConfigParsing() throws {
         let config = try XCTUnwrap(mappings(
             gunP1Text: " 4 ", gunP2Text: "5",
-            gunStickP1Text: "2", gunStickP2Text: "3",
             fightP1Text: "1", fightP2Text: "2",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
         XCTAssertEqual(config.lightGun, MAMEDeviceAssignment(player1Index: 4, player2Index: 5))
         XCTAssertEqual(config.fightPad, MAMEDeviceAssignment(player1Index: 1, player2Index: 2))
-        XCTAssertEqual(config.gunSticks, MAMEDeviceAssignment(player1Index: 2, player2Index: 3))
         // An untouched pair falls back to the built-in defaults.
         XCTAssertEqual(config.gamepad, MAMEMappingConfig().gamepad)
 
         // All fields blank means "use the defaults" (nil).
         XCTAssertNil(try mappings(
             gunP1Text: "", gunP2Text: " ",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -225,7 +205,6 @@ final class PreferencesTests: XCTestCase {
         // A blank pair keeps the existing value for that kind.
         let kept = try XCTUnwrap(mappings(
             gunP1Text: "6", gunP2Text: "7",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: MAMEMappingConfig()
@@ -235,7 +214,6 @@ final class PreferencesTests: XCTestCase {
 
         let blank = try mappings(
             gunP1Text: "", gunP2Text: "",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -244,14 +222,12 @@ final class PreferencesTests: XCTestCase {
 
         XCTAssertThrowsError(try mappings(
             gunP1Text: "3", gunP2Text: "",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
         XCTAssertThrowsError(try mappings(
             gunP1Text: "one", gunP2Text: "4",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -260,14 +236,12 @@ final class PreferencesTests: XCTestCase {
         // lightgun device; there is no system-pointer slot).
         XCTAssertThrowsError(try mappings(
             gunP1Text: "0", gunP2Text: "4",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
         ))
         XCTAssertThrowsError(try mappings(
             gunP1Text: "4", gunP2Text: "4",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "", fightP2Text: "",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil
@@ -275,7 +249,6 @@ final class PreferencesTests: XCTestCase {
         // Joysticks start at 1.
         XCTAssertThrowsError(try mappings(
             gunP1Text: "", gunP2Text: "",
-            gunStickP1Text: "", gunStickP2Text: "",
             fightP1Text: "0", fightP2Text: "2",
             gamepadP1Text: "", gamepadP2Text: "",
             existing: nil

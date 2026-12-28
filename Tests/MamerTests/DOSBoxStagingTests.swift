@@ -207,11 +207,15 @@ final class DOSBoxStagingProviderTests: XCTestCase {
     func testListsArchivesAndFoldersAsDOSGames() async {
         let provider = DOSBoxStagingProvider(
             config: EmulatorConfig(id: BackendID.dosboxStaging, displayName: "DOSBox Staging", executable: "/fake/dosbox"),
-            workspace: DOSGameWorkspaceImpl(directory: URL(fileURLWithPath: "/support/dos"), fs: FakeFS()),
+            workspace: DOSGameWorkspaceImpl(directory: URL(fileURLWithPath: "/support/dos"), fs: FakeFS(), extractor: UnreadableArchives()),
             catalogs: FakeDOSGameCatalogs(),
             identificationCache: FakeDOSIdentificationCache(),
             fs: FakeFS(),
-            mediaScanner: StubScanner()
+            mediaScanner: StubScanner(),
+            attributes: StubDOSAttributes(),
+            evidenceReader: StubDOSEvidenceReader([:]),
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
 
         let games = await withCheckedContinuation { continuation in

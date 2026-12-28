@@ -2,6 +2,12 @@ import XCTest
 @testable import mamer
 
 final class RecoilServiceWiringTests: XCTestCase {
+    private final class SilentOutputSession: MAMEOutputSession {
+        var onEvent: ((MAMEOutputEvent) -> Void)?
+        func start(host: String, port: UInt16) {}
+        func stop() {}
+    }
+
     /// A service rebuilt after a Preferences save used to come up without
     /// the session callback, so the idle gun display kept the serial ports
     /// while a game armed the guns.
@@ -9,8 +15,8 @@ final class RecoilServiceWiringTests: XCTestCase {
         // Never started: no network, no ports.
         let service = RecoilService(
             config: RecoilConfig(enabled: false),
+            client: SilentOutputSession(),
             registry: LightGunDriverRegistry(),
-            loadPluginSpecs: { [] },
             loadINI: { _ in nil }
         )
         var statuses: [String] = []

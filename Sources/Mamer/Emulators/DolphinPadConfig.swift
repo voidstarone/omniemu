@@ -17,8 +17,8 @@ struct DolphinPadConfigWriter {
 
     init(
         root: URL,
-        fileSystem: FileSystem = DefaultFileSystem(),
-        discReader: NintendoDiscReading = NintendoDiscReaderImpl()
+        fileSystem: FileSystem,
+        discReader: NintendoDiscReading
     ) {
         self.root = root
         self.fileSystem = fileSystem
@@ -27,7 +27,7 @@ struct DolphinPadConfigWriter {
     }
 
     /// The folder named on Dolphin's command line, else the usual one.
-    static func userDirectory(arguments: [String], home: URL = EmulatorDetector.defaultHome()) -> URL {
+    static func userDirectory(arguments: [String], home: URL) -> URL {
         for (index, argument) in arguments.enumerated() {
             if ["-u", "--user"].contains(argument), index + 1 < arguments.count {
                 return URL(fileURLWithPath: (arguments[index + 1] as NSString).expandingTildeInPath, isDirectory: true)

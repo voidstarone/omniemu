@@ -33,17 +33,24 @@ enum DuckStationGunType: Sendable {
         }
     }
 
-    /// Buttons on a virtual stick, in the order they are written. Shoot
-    /// Offscreen = the magazine button (games reload by shooting away from
-    /// the screen), Start = the front barrel, the same on every emulator.
-    /// - GunCon (has no Start): A = side/pedal, B = front barrel.
-    /// - Justifier: Back = side/pedal.
-    var buttonBindings: [(name: String, button: GunPadButton)] {
+    /// The same gun in `ConsoleGunCatalog`.
+    var key: String {
+        switch self {
+        case .gunCon: return ConsoleGunCatalog.gunConKey
+        case .justifier: return ConsoleGunCatalog.playStationJustifierKey
+        }
+    }
+
+    /// DuckStation's names for the gun's inputs, in the order they are
+    /// written.
+    var inputNames: [(name: String, input: String)] {
         switch self {
         case .gunCon:
-            return [("Trigger", .faceSouth), ("A", .faceEast), ("B", .faceNorth), ("ShootOffscreen", .faceWest)]
+            return [("Trigger", "trigger"), ("A", "button_a"), ("B", "button_b"), ("ShootOffscreen", "offscreen")]
         case .justifier:
-            return [("Trigger", .faceSouth), ("Start", .faceNorth), ("Back", .faceEast), ("ShootOffscreen", .faceWest)]
+            return [
+                ("Trigger", "trigger"), ("Start", "button_start"), ("Back", "button_back"), ("ShootOffscreen", "offscreen"),
+            ]
         }
     }
 }
@@ -75,21 +82,25 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
     private let reader: EmulatorConfigFileReader
     /// The gun a disc serial supports, or nil when it supports none.
     private let gunType: (String) -> DuckStationGunType?
+    /// What the players' guns do as that gun, by slot.
+    private let gunLayouts: (DuckStationGunType, GameDefinition) -> [Int: GunLayout]
     /// The players' own pads for a game.
     private let pads: (GameDefinition) -> [PlayerPad]
     /// What to do with the multitap when those players play a game.
     private let multitap: (GameDefinition, [PlayerPad]) -> MultitapState
 
     init(
-        settingsDirectory: URL = DuckStationGunConfigWriter.defaultSettingsDirectory(),
-        fileSystem: FileSystem = DefaultFileSystem(),
+        settingsDirectory: URL,
+        fileSystem: FileSystem,
         gunType: @escaping (String) -> DuckStationGunType? = { _ in .gunCon },
+        gunLayouts: @escaping (DuckStationGunType, GameDefinition) -> [Int: GunLayout] = { gun, _ in GunLayout.standards(gun.key) },
         pads: @escaping (GameDefinition) -> [PlayerPad] = { _ in [] },
         multitap: @escaping (GameDefinition, [PlayerPad]) -> MultitapState = { _, _ in .usersOwn }
     ) {
         self.pads = pads
         self.multitap = multitap
         self.gunType = gunType
+        self.gunLayouts = gunLayouts
         self.settingsDirectory = settingsDirectory
         self.fileSystem = fileSystem
         self.reader = EmulatorConfigFileReader(fileSystem: fileSystem)
@@ -98,7 +109,7 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
     /// DuckStation reads per-game settings from `<serial>.ini` inside
     /// `~/Library/Application Support/DuckStation/gamesettings`.
     nonisolated static func defaultSettingsDirectory(
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL
     ) -> URL {
         home
             .appendingPathComponent("Library/Application Support/DuckStation/gamesettings", isDirectory: true)
@@ -122,7 +133,7 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
 
         let text: String
         if lightGuns, let gun = gunType(serial) {
-            text = Self.iniText(gun: gun)
+            text = Self.iniText(gun: gun, layouts: gunLayouts(gun, game))
         } else if case let players = pads(game), !players.isEmpty {
             let global = reader.read(settingsDirectory.deletingLastPathComponent().appendingPathComponent("settings.ini"))
             text = Self.iniText(sections: DuckStationPadConfig.sections(
@@ -162,10 +173,12 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
     /// One `[PadN]` section: the gun bound to a slot's virtual stick by its
     /// SDL GUID, raw buttons and raw axes. Stick X/Y are absolute, so the
     /// half-axis bindings track 1:1.
-    nonisolated static func padSection(slot: Int, gun: DuckStationGunType) -> [String] {
+    nonisolated static func padSection(slot: Int, gun: DuckStationGunType, layout: GunLayout) -> [String] {
         let device = "SDL-\(GunSDLIdentity.stickGuid(slot: slot))"
         return ["[Pad\(slot)]", "Type = \(gun.typeName)"]
-            + gun.buttonBindings.map { "\($0.name) = \(device)/Button\($0.button.rawButton)" }
+            + gun.inputNames.flatMap { name, input in
+                layout.buttons(for: input).map { "\(name) = \(device)/Button\($0.rawButton)" }
+            }
             + GunConBindings.aim.map { "\($0.name) = \(device)/\($0.sign)Axis\($0.axis.rawAxis)" }
     }
 
@@ -176,9 +189,11 @@ final class DuckStationGunConfigWriter: EmulatorGunConfigurator {
 
     /// The complete settings file with both ports as the gun bound to the
     /// virtual sticks (gun 1 is slot 1, gun 2 slot 2).
-    nonisolated static func iniText(gun: DuckStationGunType) -> String {
+    nonisolated static func iniText(gun: DuckStationGunType, layouts: [Int: GunLayout] = [:]) -> String {
         iniText(sections: [controllerPortsSection.joined(separator: "\n")]
-            + ports.map { padSection(slot: $0, gun: gun).joined(separator: "\n") })
+            + ports.map {
+                padSection(slot: $0, gun: gun, layout: layouts[$0] ?? .standard(gun.key)).joined(separator: "\n")
+            })
     }
 
     /// The marker, then the sections, one blank line between them and no

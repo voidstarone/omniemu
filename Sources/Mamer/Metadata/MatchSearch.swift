@@ -45,8 +45,8 @@ enum MatchSearchOutcome: Equatable, Sendable {
 
 /// A source the user can search by name for the entry a game should be
 /// matched to, in the manner of Plex's Fix Match. Each source searches its
-/// own catalog; adding one is one type plus one line in
-/// `MatchSearchCatalog.standard`.
+/// own catalog. An emulator's own database is declared by its
+/// `EmulatorBackend`; any other is one line in `MatchSearchCatalog.standard`.
 protocol MatchSearchSource: Sendable {
     var displayName: String { get }
     /// True when the source has a catalog for the game's platform.
@@ -60,71 +60,63 @@ struct MatchSearchBatch: Sendable {
     let outcome: MatchSearchOutcome
 }
 
+/// What an emulator's `matchSource` is made from.
+struct MatchSourceMeans: Sendable {
+    let cacheDirectory: URL
+    let http: HTTPClient
+    let downloader: FileDownloading
+    let extractor: ZipExtracting
+    let fs: FileSystem & UserFolderLocating
+    let dosEvidence: DOSGameEvidenceReading
+    /// The agent that has pictures for games known by name only.
+    let thumbnailsAgentID: String
+}
+
 /// The search sources this build ships, for one config.
 struct MatchSearchCatalog: Sendable {
     let sources: [MatchSearchSource]
 
-    /// The disc databases first (a serial is an exact key): the
-    /// emulators' own, then GameTDB's PS3 list, which has PSN titles; then
-    /// the DOS catalogs (libretro's dat, the Total DOS Collection); then
-    /// the libretro image names for every platform.
+    /// The databases of the emulators in the config first (a serial is an
+    /// exact key); then GameTDB's PS3 list, which has PSN titles;
+    /// then the libretro image names for every
+    /// platform.
     static func standard(
         config: AppConfig,
         http: HTTPClient,
-        fs: FileSystem
+        downloader: FileDownloading,
+        extractor: ZipExtracting,
+        fs: FileSystem & UserFolderLocating,
+        dosEvidence: DOSGameEvidenceReading
     ) -> MatchSearchCatalog {
-        let executable = { (id: String) in config.emulators.first { $0.id == id }?.executable }
-        var sources: [MatchSearchSource] = []
-        if let pcsx2 = executable(BackendID.pcsx2) {
-            sources.append(DiscCatalogMatchSource(
-                displayName: "PCSX2 game index",
-                consoleKey: "ps2",
-                catalog: DiscCatalog(load: DiscCatalog.loader(
-                    candidates: GameIndexStore.standardCandidates(executable: pcsx2), fs: fs, parse: GameIndexStore.catalogEntries
-                )),
-                missingHint: "GameIndex.yaml not found next to the PCSX2 set in Preferences."
-            ))
-        }
-        if let duckStation = executable(BackendID.duckStation) {
-            sources.append(DiscCatalogMatchSource(
-                displayName: "DuckStation game database",
-                consoleKey: "psx",
-                catalog: DiscCatalog(load: DiscCatalog.loader(
-                    candidates: DuckStationGameDB.standardCandidates(executable: duckStation).filter { $0.pathExtension == "yaml" },
-                    fs: fs,
-                    parse: DuckStationGameDB.catalogEntries
-                )),
-                missingHint: "gamedb.yaml not found in the DuckStation set in Preferences."
-            ))
-        }
-        sources.append(DiscCatalogMatchSource(
-            displayName: "GameTDB PS3 titles",
-            consoleKey: RPCS3Provider.console.key,
-            catalog: DiscCatalog(load: GameTDBTitleList(
-                http: http,
-                cacheFile: config.paths.cacheDirectory.appendingPathComponent("gametdb-ps3.json"),
-                fs: fs
-            ).entries),
-            missingHint: "GameTDB's PS3 title list could not be downloaded.",
-            covers: GameTDBAgent()
-        ))
         let thumbnails = LibretroThumbnailsAgent(thumbnailSystems: config.thumbnailSystems)
-        if executable(BackendID.dosboxStaging) != nil {
-            sources.append(DOSDatMatchSource(
-                catalogs: DOSGameCatalogStore.standard(cacheDirectory: config.paths.cacheDirectory, http: http, fs: fs),
-                evidenceReader: DOSGameEvidenceReaderImpl(fs: fs),
-                artworkAgentID: thumbnails.id
-            ))
+        let means = MatchSourceMeans(
+            cacheDirectory: config.paths.cacheDirectory, http: http, downloader: downloader, extractor: extractor,
+            fs: fs, dosEvidence: dosEvidence, thumbnailsAgentID: thumbnails.id
+        )
+        let emulatorSources = EmulatorBackend.all.compactMap { backend in
+            config.emulators.first { $0.id == backend.id }.flatMap { backend.matchSource($0, means) }
         }
-        sources.append(LibretroIndexMatchSource(
-            thumbnails: thumbnails,
-            index: LibretroThumbnailIndex(
-                http: http,
-                cacheDirectory: config.paths.cacheDirectory.appendingPathComponent("libretro-index", isDirectory: true),
-                fs: fs
-            )
-        ))
-        return MatchSearchCatalog(sources: sources)
+        return MatchSearchCatalog(sources: emulatorSources + [
+            DiscCatalogMatchSource(
+                displayName: "GameTDB PS3 titles",
+                consoleKey: RPCS3Provider.console.key,
+                catalog: DiscCatalog(load: GameTDBTitleList(
+                    http: http,
+                    cacheFile: config.paths.cacheDirectory.appendingPathComponent("gametdb-ps3.json"),
+                    fs: fs
+                ).entries),
+                missingHint: "GameTDB's PS3 title list could not be downloaded.",
+                covers: GameTDBAgent(database: NoGameTDBLookup())
+            ),
+            LibretroIndexMatchSource(
+                thumbnails: thumbnails,
+                index: LibretroThumbnailIndex(
+                    http: http,
+                    cacheDirectory: config.paths.cacheDirectory.appendingPathComponent("libretro-index", isDirectory: true),
+                    fs: fs
+                )
+            ),
+        ])
     }
 
     /// Every source that supports the game, searched in parallel; each

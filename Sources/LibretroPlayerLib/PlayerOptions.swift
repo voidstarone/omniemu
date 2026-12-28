@@ -23,7 +23,10 @@ public struct PlayerOptions: Equatable, Sendable {
         usage: MamerPlayer --core <core.dylib> --game <file>
                            [--saves <directory>] [--states <directory>] [--system <directory>]
                            [--device <port>=<libretro device>]... [--option <key>=<value>]...
-                           [--guns] [--zapper] [--gun-start-is-b] [--short-saves] [--resume] [--windowed]
+                           [--console <key>] [--title <name>]
+                           [--guns] [\(GunKind.flagged.compactMap(\.flag).joined(separator: " | "))]
+                           [--gun-button <gun>:<action>=<buttons>]...
+                           [--short-saves] [--resume] [--windowed]
         """
 
     public var core: URL
@@ -42,14 +45,19 @@ public struct PlayerOptions: Equatable, Sendable {
     public var coreOptions: [String: String] = [:]
     /// Play with light guns (or the mouse, without any).
     public var usesGuns = false
-    /// The guns stand in for NES Zappers: the pad has the Start button, and
-    /// the trigger closes only for a moment.
-    public var gunsAreZappers = false
-    /// The console's gun has no Start button; games take its B button for it.
-    public var gunStartIsB = false
+    /// Which console's guns they stand in for.
+    public var gunKind = GunKind.plain
+    /// What each gun's buttons do, by gun counted from 1, where it is not
+    /// the usual.
+    public var gunLayouts: [Int: GunButtonLayout] = [:]
     /// The core claims room for the largest save until it has seen which
     /// kind the game uses, so a shorter save is not a damaged one.
     public var allowsShortSaves = false
+    /// The console played on, which picture settings are kept for.
+    public var console = ""
+    /// The game's name, where its file does not tell it.
+    private var givenTitle: String?
+    public var title: String { givenTitle ?? game.deletingPathExtension().lastPathComponent }
     /// Continue from the suspended state.
     public var resumes = false
 
@@ -60,6 +68,7 @@ public struct PlayerOptions: Equatable, Sendable {
     public init(arguments: [String], support: URL) throws {
         var paths: [String: URL] = [:]
         var windowed = false
+        var gunButtons: [Int: [GunButtonLayout.Action: [Int]]] = [:]
         var remaining = arguments[...]
         while let argument = remaining.popFirst() {
             switch argument {
@@ -78,16 +87,30 @@ public struct PlayerOptions: Equatable, Sendable {
                     throw ParseError.malformed("\(argument) \(value)")
                 }
             case "--guns": usesGuns = true
-            case "--zapper": gunsAreZappers = true
-            case "--gun-start-is-b": gunStartIsB = true
+            case "--title":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                givenTitle = value
+            case "--console":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                console = value
+            case "--gun-button":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                guard let (gun, action, buttons) = Self.gunButton(value) else {
+                    throw ParseError.malformed("\(argument) \(value)")
+                }
+                gunButtons[gun, default: [:]][action] = buttons
             case "--short-saves": allowsShortSaves = true
             case "--resume": resumes = true
             case "--windowed":
                 windowed = true
             default:
-                throw ParseError.unknown(argument)
+                guard let kind = GunKind.flagged.first(where: { $0.flag == argument }) else {
+                    throw ParseError.unknown(argument)
+                }
+                gunKind = kind
             }
         }
+        gunLayouts = gunButtons.mapValues(GunButtonLayout.standard.replacing)
         guard let core = paths["--core"] else { throw ParseError.missing("--core") }
         guard let game = paths["--game"] else { throw ParseError.missing("--game") }
         self.core = core
@@ -96,5 +119,17 @@ public struct PlayerOptions: Equatable, Sendable {
         savesDirectory = paths["--saves"] ?? support.appendingPathComponent("Saves", isDirectory: true)
         statesDirectory = paths["--states"] ?? support.appendingPathComponent("States", isDirectory: true)
         systemDirectory = paths["--system"] ?? support.appendingPathComponent("System", isDirectory: true)
+    }
+
+    /// Reads "1:start=3,4"; no buttons at all leave the action without one.
+    private static func gunButton(_ text: String) -> (gun: Int, action: GunButtonLayout.Action, buttons: [Int])? {
+        let sides = text.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        guard sides.count == 2 else { return nil }
+        let target = sides[0].split(separator: ":", maxSplits: 1)
+        let numbers = sides[1].split(separator: ",")
+        let buttons = numbers.compactMap { Int($0) }
+        guard target.count == 2, let gun = Int(target[0]), let action = GunButtonLayout.Action(rawValue: String(target[1])),
+              buttons.count == numbers.count else { return nil }
+        return (gun, action, buttons)
     }
 }

@@ -69,9 +69,10 @@ final class CabinetBezelView: NSView {
 
     /// 3D rendering of the panel controls; mouse clicks route through it,
     /// gun hits through `panelControl(at:)`.
-    private let panelScene = CabinetPanelSceneView(frame: .zero)
+    private let panelScene: CabinetPanelSceneView
 
-    override init(frame frameRect: NSRect) {
+    init(frame frameRect: NSRect, propModels: SelectorPropModels) {
+        panelScene = CabinetPanelSceneView(frame: .zero, propModels: propModels)
         super.init(frame: frameRect)
         // Layer-backed hierarchy so the Metal-backed panel scene composites
         // with the painted cabinet.

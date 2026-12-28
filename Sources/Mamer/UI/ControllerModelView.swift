@@ -87,7 +87,7 @@ final class ControllerModelView: SCNView {
         static let directionOffset = 16.0
     }
 
-    init(descriptor: ControllerModelDescriptor, bundle: Bundle = .main) {
+    init(descriptor: ControllerModelDescriptor, bundle: Bundle) {
         self.descriptor = descriptor
         super.init(frame: .zero, options: nil)
         translatesAutoresizingMaskIntoConstraints = false

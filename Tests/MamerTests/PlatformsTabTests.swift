@@ -5,6 +5,7 @@ import XCTest
 /// The Platforms tab's draft rules and its real controls.
 @MainActor
 final class PlatformsTabTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private func emulator(_ id: String, _ name: String) -> EmulatorConfig {
         EmulatorConfig(id: id, displayName: name, executable: "/apps/\(id)", extraArgs: ["-fullscreen"])
     }
@@ -28,7 +29,7 @@ final class PlatformsTabTests: XCTestCase {
     ]
 
     private func draft(selecting key: String = "psx") -> PlatformsDraft {
-        let draft = PlatformsDraft()
+        let draft = PlatformsDraft(application: ConfigSurroundings.fixture.application)
         draft.load(platforms: platforms, emulators: emulators, picks: [:])
         draft.addPlatform(key)
         return draft
@@ -37,15 +38,16 @@ final class PlatformsTabTests: XCTestCase {
     private final class Delegate: PlatformsTabViewDelegate {
         var edits = 0
         var folders: [String] = []
-        func platformsTabMarkDirty() { edits += 1 }
+        func platformsTabChanged() { edits += 1 }
         func platformsTabChooseExecutable(initialPath: String) -> String? { "/chosen" }
+        func platformsTabChooseBIOS(message: String) -> [URL] { [URL(fileURLWithPath: "/bios.bin")] }
         func platformsTabChooseDirectories(message: String, startingAt path: String?) -> [URL] {
             folders.map { URL(fileURLWithPath: $0) }
         }
     }
 
     private func makeTab(selecting key: String = "psx") -> (PlatformsTabView, Delegate, NSWindow) {
-        let tab = PlatformsTabView()
+        let tab = PlatformsTabView(application: ConfigSurroundings.fixture.application)
         let delegate = Delegate()
         tab.delegate = delegate
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 940, height: 540), styleMask: [.titled], backing: .buffered, defer: false)
@@ -54,12 +56,176 @@ final class PlatformsTabTests: XCTestCase {
         tab.draft.addPlatform(key)
         var config = AppConfig(
             emulators: emulators, disabledEmulatorIDs: [], cabinetScreenIndex: 0, downloadArtwork: false,
-            thumbnailSystems: [:], recoil: nil, sindenBorder: nil
+            thumbnailSystems: [:], recoil: nil, sindenBorder: nil,
+            paths: .fixture, configDirectory: AppPaths.fixture.supportDirectory
         )
         config.platforms = platforms
         tab.load(config: config)
         tab.layoutSubtreeIfNeeded()
         return (tab, delegate, window)
+    }
+
+    // MARK: - Scan Games
+
+    private final class Scanner: PlatformScanning {
+        var isScanning = false
+        var scans: [String] = []
+        private var handlers: [() -> Void] = []
+
+        func state(of consoleKey: String) -> PlatformScanState {
+            isScanning ? .scanning : .ready(gameCount: 3)
+        }
+        func scan(consoleKey: String) {
+            scans.append(consoleKey)
+            isScanning = true
+            handlers.forEach { $0() }
+        }
+        func observeScans(_ handler: @escaping () -> Void) { handlers.append(handler) }
+    }
+
+    func testScanButtonScansTheSelectedPlatformAndFollowsTheScan() {
+        let (tab, _, window) = makeTab()
+        defer { window.close() }
+        XCTAssertTrue(tab.scanButton.isHidden, "nothing to scan with before setup finished")
+        let scanner = Scanner()
+        tab.scanner = scanner
+        XCTAssertEqual(tab.scanStatus.stringValue, "3 games")
+
+        tab.scanButton.performClick(nil)
+
+        XCTAssertEqual(scanner.scans, ["psx"])
+        XCTAssertFalse(tab.scanButton.isEnabled)
+        XCTAssertEqual(tab.scanStatus.stringValue, "Scanning…")
+    }
+
+    func testCopyingIsChosenPerPlatform() {
+        let (tab, delegate, window) = makeTab()
+        defer { window.close() }
+        XCTAssertEqual(tab.gamesView.copyCheckbox.state, .off)
+        tab.gamesView.copyCheckbox.performClick(nil)
+        XCTAssertEqual(delegate.edits, 1)
+        XCTAssertEqual(tab.draft.platforms.filter(\.copiesRemoteGames).map(\.key), ["psx"])
+    }
+
+    // MARK: - Playing inside Mamer
+
+    private final class Cores: PlatformCoreInstalling {
+        var state = PlatformCore.State.missing { didSet { handlers.forEach { $0() } } }
+        var installs: [String] = []
+        private var handlers: [@MainActor () -> Void] = []
+
+        func core(for consoleKey: String) -> PlatformCore? {
+            consoleKey == "wii" ? nil : PlatformCore(name: "Beetle", state: state)
+        }
+        func install(consoleKey: String) {
+            installs.append(consoleKey)
+            state = .downloading
+        }
+        func observeCores(_ handler: @escaping @MainActor () -> Void) { handlers.append(handler) }
+    }
+
+    private final class BIOS: PlatformBIOSInstalling {
+        var isReady = false { didSet { handlers.forEach { $0() } } }
+        var searches: [[String]] = []
+        var added: [String] = []
+        private var handlers: [@MainActor () -> Void] = []
+
+        func bios(for consoleKey: String) -> PlatformBIOS? {
+            guard consoleKey == "psx" else { return nil }
+            return PlatformBIOS(
+                files: [
+                    .init(name: "scph5500.bin", region: "Japan", isInstalled: false),
+                    .init(name: "scph5501.bin", region: "USA", isInstalled: isReady),
+                ],
+                acceptsAnyVersion: false, size: 512 * 1024, isReady: isReady, isSearching: false, note: nil
+            )
+        }
+        func search(consoleKey: String, gameFolders: [String]) { searches.append(gameFolders) }
+        func searchOnce(consoleKey: String, gameFolders: [String]) {
+            if searches.isEmpty { search(consoleKey: consoleKey, gameFolders: gameFolders) }
+        }
+        func add(_ picked: [URL], consoleKey: String) { added += picked.map(\.path) }
+        func observeBIOS(_ handler: @escaping @MainActor () -> Void) { handlers.append(handler) }
+    }
+
+    private func click(_ title: String, in tab: PlatformsTabView, line: UInt = #line) throws {
+        let button = try XCTUnwrap(tab.emulatorView.playerGuide.buttons.first { $0.title == title }, title, line: line)
+        XCTAssertTrue(button.isEnabled, title, line: line)
+        button.performClick(nil)
+    }
+
+    func testGuidesFromCoreThroughBIOSToThePlayer() throws {
+        let (tab, delegate, window) = makeTab()
+        defer { window.close() }
+        let view = tab.emulatorView.playerGuide
+        XCTAssertTrue(view.isHidden, "nothing to download with before setup finished")
+        let cores = Cores()
+        let bios = BIOS()
+        tab.cores = cores
+        tab.bios = bios
+        XCTAssertEqual(view.guide?.steps.map(\.isDone), [false, false, false])
+
+        try click("Download Core", in: tab)
+        cores.state = .failed("HTTP 503")
+        XCTAssertTrue(try XCTUnwrap(view.guide).steps[0].text.contains("HTTP 503"))
+        try click("Try Again", in: tab)
+        XCTAssertEqual(cores.installs, ["psx", "psx"])
+        XCTAssertEqual(bios.searches, [], "the BIOS comes after the core")
+
+        cores.state = .installed
+        XCTAssertEqual(bios.searches, [["/a", "/b"]], "looked for without asking")
+        XCTAssertFalse(try XCTUnwrap(view.buttons.first { $0.title == "Use Built-in Player" }).isEnabled)
+        try click("Search Again", in: tab)
+        XCTAssertEqual(bios.searches.count, 2)
+        try click("Choose BIOS…", in: tab)
+        XCTAssertEqual(bios.added, ["/bios.bin"])
+
+        bios.isReady = true
+        XCTAssertEqual(view.guide?.steps.map(\.isDone), [true, true, false])
+        XCTAssertTrue(try XCTUnwrap(view.guide).steps[1].text.contains("scph5500.bin (Japan)"), "still useful for Japanese games")
+        XCTAssertEqual(tab.draft.picks, [:], "nothing so far changed the emulator")
+        try click("Use Built-in Player", in: tab)
+        XCTAssertEqual(tab.draft.picks, ["psx": BackendID.libretro])
+        XCTAssertEqual(delegate.edits, 1)
+        XCTAssertEqual(view.guide?.steps.map(\.isDone), [true, true, true])
+    }
+
+    func testPlatformsWithoutBIOSSkipThatStep() {
+        let (tab, _, window) = makeTab(selecting: "n64")
+        defer { window.close() }
+        tab.cores = Cores()
+        tab.bios = BIOS()
+        XCTAssertEqual(tab.emulatorView.playerGuide.guide?.steps.count, 2)
+    }
+
+    func testOffersNoCoreForAPlatformTheBuiltInPlayerCannotRun() {
+        let (tab, _, window) = makeTab(selecting: "wii")
+        defer { window.close() }
+        tab.cores = Cores()
+        XCTAssertTrue(tab.emulatorView.playerGuide.isHidden)
+    }
+
+    func testBIOSInstallerExplainsAFileThatIsNoBIOS() async throws {
+        let folder = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fs.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? fs.removeItem(at: folder) }
+        let installer = PlatformBIOSInstallerImpl(firmware: LibretroFirmwareStoreImpl(directory: folder.appendingPathComponent("System"), files: fs))
+        XCTAssertNil(installer.bios(for: "n64"))
+        let wrong = folder.appendingPathComponent("wrong.bin")
+        try fs.writeData(Data(count: 4 << 20), to: wrong, options: [])
+
+        for (file, ready, words) in [(wrong, false, "not a PlayStation 2 BIOS"), (folder.appendingPathComponent("b.zip"), false, "Unpack")] {
+            installer.add([file], consoleKey: "ps2")
+            XCTAssertEqual(installer.bios(for: "ps2")?.isSearching, true)
+            for _ in 0 ..< 500 where installer.bios(for: "ps2")?.isSearching == true { try await Task.sleep(for: .milliseconds(10)) }
+            XCTAssertEqual(installer.bios(for: "ps2")?.isReady, ready)
+            XCTAssertTrue(installer.bios(for: "ps2")?.note?.contains(words) ?? false, words)
+        }
+        try fs.writeData((Data("....ROMVER".utf8) + Data(count: (4 << 20) - 10)), to: wrong, options: [])
+        installer.add([wrong], consoleKey: "ps2")
+        for _ in 0 ..< 500 where installer.bios(for: "ps2")?.isSearching == true { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(installer.bios(for: "ps2")?.isReady, true)
+        XCTAssertNil(installer.bios(for: "ps2")?.note)
     }
 
     // MARK: - Draft
@@ -82,7 +248,10 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(draft.emulatorOptions.map(\.id), [BackendID.duckStation, BackendID.retroArch, BackendID.libretro])
         XCTAssertEqual(draft.automaticEmulator?.id, BackendID.duckStation)
         draft.addPlatform("ps2")
-        XCTAssertEqual(draft.emulatorOptions.map(\.isSetUp), [true, false])
+        XCTAssertEqual(
+            Dictionary(uniqueKeysWithValues: draft.emulatorOptions.map { ($0.id, $0.isSetUp) }),
+            [BackendID.pcsx2: false, BackendID.retroArch: true, BackendID.libretro: true]
+        )
         XCTAssertNil(draft.currentEmulator)
 
         draft.pickEmulator(BackendID.pcsx2)
@@ -115,7 +284,7 @@ final class PlatformsTabTests: XCTestCase {
     }
 
     func testFolderEditingRules() {
-        XCTAssertEqual(FolderListEditing.replacing(" ~/roms ", at: 0, in: ["/a", "/b"]), [NSHomeDirectory() + "/roms", "/b"])
+        XCTAssertEqual(FolderListEditing.replacing(" ~/roms ", at: 0, in: ["/a", "/b"]), [("~/roms" as NSString).expandingTildeInPath, "/b"])
         XCTAssertNil(FolderListEditing.replacing("/b", at: 1, in: ["/a", "/b"]), "unchanged")
         XCTAssertNil(FolderListEditing.replacing("  ", at: 1, in: ["/a", "/b"]), "blank keeps the old path")
         XCTAssertNil(FolderListEditing.replacing("/x", at: 2, in: ["/a", "/b"]))
@@ -186,11 +355,11 @@ final class PlatformsTabTests: XCTestCase {
     }
 
     func testPickingTheBuiltInPlayerSetsItUpReadyToRun() {
-        let draft = PlatformsDraft()
+        let draft = PlatformsDraft(application: ConfigSurroundings.fixture.application)
         draft.load(platforms: platforms, emulators: [], picks: [:])
         draft.addPlatform("psx")
         draft.pickEmulator(BackendID.libretro)
-        XCTAssertEqual(draft.currentEmulator?.executable, EmulatorDetector.builtInPlayer.path)
+        XCTAssertEqual(draft.currentEmulator?.executable, "/fake/Mamer.app/Contents/Helpers/MamerPlayer.app/Contents/MacOS/MamerPlayer")
         draft.pickEmulator(BackendID.duckStation)
         XCTAssertEqual(draft.currentEmulator?.executable, "", "an installed emulator is the user's to locate")
     }
@@ -204,6 +373,12 @@ final class PlatformsTabTests: XCTestCase {
                 popUp.selectItem(at: popUp.indexOfItem(withRepresentedObject: key == "retro" ? BackendID.retroArch : BackendID.libretro))
                 _ = popUp.target?.perform(popUp.action, with: popUp)
             }
+            let cores = Cores()
+            cores.state = .installed
+            let bios = BIOS()
+            bios.isReady = key == "builtin"
+            tab.cores = cores
+            tab.bios = bios
             tab.detailTabs.selectTabViewItem(withIdentifier: inner)
             tab.layoutSubtreeIfNeeded()
             XCTAssertFalse(tab.hasAmbiguousLayout)

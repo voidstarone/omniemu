@@ -1,3 +1,4 @@
+import FileAccess
 import Foundation
 import GunIdentity
 
@@ -70,22 +71,30 @@ public enum GunWatchdogCore {
 /// gun watchdog daemon watches. Lives in `/var/tmp` so both the app and
 /// the root LaunchDaemon can touch it without any TCC grant. Contents
 /// "1" = enabled; anything else or a missing file = disabled.
-public enum GunCursorFlagStore {
+public struct GunCursorFlagStore: Sendable {
     public static let path = "/var/tmp/com.tlee.Mamer.gun-cursor-enabled"
+
+    private let files: FileSystem
+    private let file: URL
+
+    public init(files: FileSystem, path: String = Self.path) {
+        self.files = files
+        file = URL(fileURLWithPath: path)
+    }
 
     /// Writes the flag atomically (replace), so the daemon's dispatch
     /// source sees delete/rename events and re-arms on the new file.
     @discardableResult
-    public static func sync(enabled: Bool, path: String = Self.path) -> Bool {
+    public func sync(enabled: Bool) -> Bool {
         do {
-            try (enabled ? "1" : "0").write(toFile: path, atomically: true, encoding: .utf8)
+            try files.writeData(Data((enabled ? "1" : "0").utf8), to: file, options: .atomic)
             return true
         } catch {
             return false
         }
     }
 
-    public static func readContents(path: String = Self.path) -> String? {
-        try? String(contentsOfFile: path, encoding: .utf8)
+    public func readContents() -> String? {
+        (try? files.readData(from: file)).flatMap { String(data: $0, encoding: .utf8) }
     }
 }

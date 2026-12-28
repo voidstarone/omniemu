@@ -21,7 +21,7 @@ public struct HIDValueSnapshot: Sendable {
     public init(
         cookie: UInt32, usagePage: UInt32, usage: UInt32, intValue: Int,
         logicalMin: Int = 0, logicalMax: Int = 0,
-        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+        uptime: TimeInterval
     ) {
         self.cookie = cookie
         self.usagePage = usagePage

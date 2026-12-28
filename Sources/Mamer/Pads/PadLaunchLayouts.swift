@@ -30,10 +30,21 @@ struct PlayerPad: Equatable, Sendable {
     }
 }
 
+/// Tells which of a console's controllers a player holds.
+@MainActor
+protocol ControllerChoosing: AnyObject {
+    /// A `ConsoleControllerCatalog` key.
+    func controllerKey(of player: Int, in game: GameDefinition) -> String
+}
+
+extension ControllerChoosing {
+    func controllerKey(of player: Int, in game: GameDefinition) -> String { game.consoleKey }
+}
+
 /// Works out who plays with which pad, and how it is laid out, at the
 /// moment a game launches.
 @MainActor
-protocol PadLaunchLayouts: AnyObject {
+protocol PadLaunchLayouts: GunLaunchLayouts, ControllerChoosing {
     /// Players whose chosen pad is connected. Players without one are
     /// left out: the emulator's own settings stand for them.
     func players(for game: GameDefinition, emulator: PadEmulator, executable: String) -> [PlayerPad]
@@ -66,7 +77,7 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
     private let store: PadLayoutStore
     private let finder: PadFinder
 
-    init(store: PadLayoutStore, finder: PadFinder = MousePadFinderImpl()) {
+    init(store: PadLayoutStore, finder: PadFinder) {
         self.store = store
         self.finder = finder
     }
@@ -105,6 +116,14 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
             guard let real = emulator.realControllers[key] else { return false }
             return store.pad(forPlayer: player, playing: key) == real.reference
         }
+    }
+
+    func gunLayouts(of gunKey: String, for game: GameDefinition?) -> [Int: GunLayout] {
+        store.gunLayouts(of: gunKey, for: game)
+    }
+
+    func controllerKey(of player: Int, in game: GameDefinition) -> String {
+        store.controllerKey(for: .game(id: game.id, consoleKey: game.consoleKey), player: player)
     }
 
     func multitapChoice(for game: GameDefinition) -> MultitapChoice? {

@@ -22,90 +22,64 @@ final class AppConfigChangesTests: XCTestCase {
             paths: AppPaths(
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
-            )
+            ),
+            configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
     }
 
-    // MARK: - Unapplied changes
+    // MARK: - Same settings
 
-    func testIdenticalConfigsHaveNoUnappliedChanges() {
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: config()), [])
-    }
-
-    func testLiveSettingsAreNotReportedAsUnapplied() {
-        var current = config()
-        current.recoil = RecoilConfig(enabled: false, port: 9000)
-        current.sindenBorder = SindenBorderConfig(enabled: true, borderThickness: 0.05)
-        current.gunCursorEnabled = true
-        current.thumbnailSystems = ["mame:arcade": "MAME"]
-        current.disabledEmulatorIDs = ["pcsx2"]
-
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: current), [])
-    }
-
-    func testEmulatorEditsNeedARestart() {
-        var current = config()
-        current.emulators[0].mediaDirectories.append(MediaDirectoryConfig(path: "/Volumes/more"))
-
-        XCTAssertTrue(UnappliedChange.between(launched: config(), current: current).contains(.gameSources))
-    }
-
-    func testPlatformFolderEditsNeedARestartAndARescan() {
+    func testMatchesComparesWhatIsStored() {
+        XCTAssertTrue(AppConfigChanges.matches(config(), config()))
         var next = config()
-        next.platforms = [PlatformConfig(key: "arcade", gameDirectories: ["/sets"], artworkDirectories: ["/snap"])]
-
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: next), [.gameSources, .artworkPreviews])
-        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
+        next.gameTileCaptions.showYear.toggle()
+        XCTAssertFalse(AppConfigChanges.matches(config(), next))
+        next = config()
+        next.paths.cacheDirectory = URL(fileURLWithPath: "/tmp/elsewhere")
+        XCTAssertFalse(AppConfigChanges.matches(config(), next))
     }
 
-    func testCabinetScreenNeedsARestart() {
-        var current = config()
-        current.cabinetScreenIndex = 1
+    // MARK: - Game sources
 
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: current), [.cabinetScreen])
+    func testArgumentsAndNamesRebuildTheProvidersWithoutARescan() {
+        var next = config()
+        next.emulators[0].extraArgs = ["-window"]
+        next.emulators[0].displayName = "My MAME"
+
+        XCTAssertTrue(AppConfigChanges.gameSourcesChanged(config(), next))
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
     }
 
-    func testGunDaemonAndCursorPinningChangesNeedARestart() {
-        var current = config()
-        current.gunDaemonEnabled.toggle()
-        current.pinSystemCursor.toggle()
-
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: current), [.gunDaemon, .systemCursorPinning])
+    func testCopyingGamesRebuildsNothing() {
+        var off = config()
+        off.platforms = [PlatformConfig(key: "psx", gameDirectories: ["/sets"])]
+        var on = off
+        on.platforms[0].copiesRemoteGames = true
+        XCTAssertFalse(AppConfigChanges.matches(off, on), "still a change to save")
+        XCTAssertFalse(AppConfigChanges.gameSourcesChanged(off, on))
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: off, next: on))
+        XCTAssertTrue(on.copiesRemoteGames(ofConsole: "psx"))
+        XCTAssertFalse(on.copiesRemoteGames(ofConsole: "ps2"))
     }
 
-    func testPathChangeReportsDataLocationsAndPreviews() {
-        var current = config()
-        current.paths = AppPaths(
-            supportDirectory: URL(fileURLWithPath: "/tmp/elsewhere"),
-            cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
-        )
-
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: current), [.dataLocations, .artworkPreviews])
+    func testPlatformFoldersAndPicksRescan() {
+        var folders = config()
+        folders.platforms = [PlatformConfig(key: "arcade", gameDirectories: ["/sets"])]
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: folders))
+        var picks = config()
+        picks.consoleEmulators = ["psx": "libretro"]
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: picks))
     }
 
-    func testAimCalibrationAndRecoilToggleReachMAMEOnlyAfterRestart() {
+    func testAimCalibrationAndRecoilReachMAME() {
         var calibrated = config()
         calibrated.gunCalibration = [1: GunCalibrationConfig(xMin: 10, xMax: 4000, yMin: 20, yMax: 3900)]
         var recoilOn = config()
         recoilOn.recoil = RecoilConfig(enabled: true)
 
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: calibrated), [.mameLaunchSettings])
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: recoilOn), [.mameLaunchSettings])
-    }
-
-    func testRevertedChangeIsNoLongerUnapplied() {
-        var changed = config()
-        changed.cabinetScreenIndex = 2
-        var reverted = changed
-        reverted.cabinetScreenIndex = 0
-
-        XCTAssertEqual(UnappliedChange.between(launched: config(), current: reverted), [])
-    }
-
-    func testEveryUnappliedChangeHasASummary() {
-        for change in UnappliedChange.allCases {
-            XCTAssertFalse(change.summary.isEmpty, "\(change)")
-        }
+        XCTAssertTrue(AppConfigChanges.mameLaunchSettingsChanged(config(), calibrated))
+        XCTAssertTrue(AppConfigChanges.mameLaunchSettingsChanged(config(), recoilOn))
+        XCTAssertFalse(AppConfigChanges.mameLaunchSettingsChanged(config(), config()))
     }
 
     // MARK: - Library rescan

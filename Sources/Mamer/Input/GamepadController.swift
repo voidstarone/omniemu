@@ -21,14 +21,14 @@ protocol RealGunExcludingGamepadSource: GamepadSource {
 extension HIDGamepadSource: RealGunExcludingGamepadSource {}
 
 /// Facade combining every gamepad source into one view for cabinet
-/// navigation. By default MFi pads (Sony/Microsoft/Nintendo) come through
+/// navigation. In the app MFi pads (Sony/Microsoft/Nintendo) come through
 /// Apple's Game Controller framework and everything else through raw HID.
 @MainActor
 final class GamepadController {
     private let sources: [GamepadSource]
 
-    /// - Parameter sources: Polled in order; defaults to raw HID, then MFi.
-    init(sources: [GamepadSource] = [HIDGamepadSource(), MFiGamepadSource()]) {
+    /// - Parameter sources: Polled in order.
+    init(sources: [GamepadSource]) {
         self.sources = sources
     }
 

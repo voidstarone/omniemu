@@ -61,10 +61,10 @@ actor ArtworkFetcher {
     /// `agents` are the enabled artwork agents, highest priority first.
     init(
         agents: [ArtworkAgent],
-        http: HTTPClient = URLSessionHTTPClientImpl(),
+        http: HTTPClient,
         resolver: ArtworkResolver? = nil,
-        paths: AppPaths = .defaultPaths(),
-        fs: FileSystem = DefaultFileSystem(),
+        paths: AppPaths,
+        fs: FileSystem,
         onSaved: (@Sendable (String, String) async -> Void)? = nil,
         progress: (any MetadataWorkReporting)? = nil
     ) {
@@ -189,17 +189,15 @@ actor ArtworkFetcher {
         }
     }
 
-    /// Every image URL to try, in order. Normally each agent's own order
-    /// (snaps first, the grid's look); for a matched game, the kinds in
-    /// `ArtworkKind.matchedPriority` across the selected agents.
+    /// Every image URL to try, in order: box art from any selected agent
+    /// before other kinds of image (`ArtworkKind.downloadPriority`).
     static func attempts(
         for request: ArtworkRequest,
         agents: [ArtworkAgent],
         query: AgentQuery
     ) -> [(agent: ArtworkAgent, candidate: ArtworkCandidate)] {
         let pairs = agents.flatMap { agent in agent.artworkCandidates(for: query).map { (agent: agent, candidate: $0) } }
-        guard request.matchName != nil else { return pairs }
-        return ArtworkKind.ordered(pairs, by: ArtworkKind.matchedPriority, kind: \.candidate.kind)
+        return ArtworkKind.ordered(pairs, by: ArtworkKind.downloadPriority, kind: \.candidate.kind)
     }
 
     /// Stores a downloaded image and tells the resolver to forget its

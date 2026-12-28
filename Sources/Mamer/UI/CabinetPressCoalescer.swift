@@ -16,7 +16,7 @@ struct PressCoalescer<Press> {
 
     init(
         window: TimeInterval,
-        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        clock: @escaping () -> TimeInterval,
         isDuplicate: @escaping (_ press: Press, _ accepted: Press) -> Bool
     ) {
         self.window = window
@@ -49,7 +49,7 @@ extension PressCoalescer where Press == CGPoint {
     static func nearby(
         window: TimeInterval,
         radius: CGFloat,
-        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        clock: @escaping () -> TimeInterval
     ) -> PressCoalescer<CGPoint> {
         PressCoalescer(window: window, clock: clock) { press, accepted in
             abs(press.x - accepted.x) < radius && abs(press.y - accepted.y) < radius
@@ -61,7 +61,7 @@ extension PressCoalescer where Press: Equatable {
     /// Presses count as echoes when they equal the last accepted press.
     static func identical(
         window: TimeInterval,
-        clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        clock: @escaping () -> TimeInterval
     ) -> PressCoalescer<Press> {
         PressCoalescer(window: window, clock: clock) { press, accepted in press == accepted }
     }

@@ -25,7 +25,7 @@ struct RPCS3GunConfigWriter {
     private let reader: EmulatorConfigFileReader
     private let profiles: RPCS3PadProfiles
 
-    init(dataDirectory: RPCS3DataDirectory, fileSystem: FileSystem = DefaultFileSystem()) {
+    init(dataDirectory: RPCS3DataDirectory, fileSystem: FileSystem) {
         self.profiles = RPCS3PadProfiles(dataDirectory: dataDirectory, fileSystem: fileSystem)
         self.dataDirectory = dataDirectory
         self.fileSystem = fileSystem
@@ -48,12 +48,13 @@ struct RPCS3GunConfigWriter {
     /// still starts with the user's own setup.
     /// - Parameter players: the players' own pads, which share the profile
     ///   with the guns.
-    func installForLaunch(serial: String?, players: [PlayerPad] = []) -> [String] {
+    /// - Parameter layouts: what the guns do, by slot; the usual where missing.
+    func installForLaunch(serial: String?, players: [PlayerPad] = [], layouts: [Int: GunLayout] = [:]) -> [String] {
         let titleID = RPCS3PadProfiles.titleID(serial: serial)
         do {
             try write(Self.gameConfig(base: gameSettings(titleID: titleID)), to: gameConfigURL)
             let pads = RPCS3PadProfiles.applying(players, to: profiles.userProfile(titleID: titleID))
-            try write(Self.inputProfile(base: pads), to: inputProfileURL)
+            try write(Self.inputProfile(base: pads, layouts: layouts), to: inputProfileURL)
         } catch {
             NSLog("Mamer RPCS3: failed to write light gun settings: %@", error.localizedDescription)
             return []
@@ -101,10 +102,10 @@ struct RPCS3GunConfigWriter {
     }
 
     /// `base` with each gun in the pad slot its Move reads.
-    static func inputProfile(base: String) -> String {
+    static func inputProfile(base: String, layouts: [Int: GunLayout] = [:]) -> String {
         GunSDLIdentity.slots.reduce(base) { text, slot in
             YAMLSectionEditor.replacingSection(
-                "Player \(moveControllerPlayer(slot: slot)) Input", body: padBody(slot: slot), in: text
+                "Player \(moveControllerPlayer(slot: slot)) Input", body: padBody(slot: slot, layout: layouts[slot] ?? standardLayout), in: text
             )
         }
     }
@@ -114,6 +115,8 @@ struct RPCS3GunConfigWriter {
     /// The user's own pads stay on player 1 up.
     static func moveControllerPlayer(slot: Int) -> Int { 8 - slot }
 
+    static let standardLayout = GunLayout.standard(ConsoleGunCatalog.moveKey)
+
     /// One pad slot driven by a gun stick. The pad buttons are the ones
     /// RPCS3's default Move mapping (gem.yml) reads: R2 = T (trigger),
     /// R1 = the Move button.
@@ -121,24 +124,29 @@ struct RPCS3GunConfigWriter {
     /// Aim has to reach the game unbent: no dead zones, and squircling off
     /// (RPCS3's default bends the corners).
     ///
-    /// The magazine button shoots off screen: it pulls the trigger while
+    /// The button that shoots off screen pulls the trigger while
     /// pushing the stick fully left, which RPCS3 treats as aiming outside
     /// the screen. The gun's own aim would cancel that push, so the same
     /// button is also the "analog limiter", which scales the real stick by
     /// the multiplier (0) while held.
-    static func padBody(slot: Int) -> [String] {
-        let offscreen = GunPadButton.faceWest.rpcs3Name
+    static func padBody(slot: Int, layout: GunLayout = standardLayout) -> [String] {
+        func names(_ inputs: String...) -> String {
+            inputs.flatMap(layout.buttons).map(\.rpcs3Name).joined(separator: ",")
+        }
+        let offscreen = names("offscreen")
         let bindings: [(String, String)] = [
-            ("Left Stick Left", "LS X-,\(offscreen)"),
+            ("Left Stick Left", ["LS X-", offscreen].filter { !$0.isEmpty }.joined(separator: ",")),
             ("Left Stick Right", "LS X+"),
             ("Left Stick Up", "LS Y+"),
             ("Left Stick Down", "LS Y-"),
-            ("R2", "\(GunPadButton.faceSouth.rpcs3Name),\(offscreen)"),
-            ("R1", GunPadButton.faceEast.rpcs3Name),
-            ("Start", GunPadButton.faceNorth.rpcs3Name),
-            ("Cross", GunPadButton.back.rpcs3Name),
-            ("Select", GunPadButton.start.rpcs3Name),
-            ("Circle", GunPadButton.leftShoulder.rpcs3Name),
+            ("R2", names("trigger", "offscreen")),
+            ("R1", names("button_move")),
+            ("Start", names("button_start")),
+            ("Cross", names("button_cross")),
+            ("Select", names("button_select")),
+            ("Circle", names("button_circle")),
+            ("Square", names("button_square")),
+            ("Triangle", names("button_triangle")),
             ("Up", GunPadButton.dpadUp.rpcs3Name),
             ("Down", GunPadButton.dpadDown.rpcs3Name),
             ("Left", GunPadButton.dpadLeft.rpcs3Name),

@@ -23,6 +23,9 @@ final class ControllerStageView: NSView {
         didSet { model?.pressedControlIDs = pressedControlIDs }
     }
 
+    private let accessibility: AccessibilityReading
+    /// Holds the 3D models.
+    private let resources: Bundle
     private let slider = NSView()
     private let ring = HighlightRingView()
     private var model: ControllerModelView?
@@ -33,8 +36,10 @@ final class ControllerStageView: NSView {
         static let key = "slide"
     }
 
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+    init(accessibility: AccessibilityReading, resources: Bundle) {
+        self.accessibility = accessibility
+        self.resources = resources
+        super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
         layer?.masksToBounds = true
@@ -66,7 +71,7 @@ final class ControllerStageView: NSView {
         guard newDescriptor != descriptor else { return }
         descriptor = newDescriptor
         guard model != nil, let layer = slider.layer, window != nil,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+              !accessibility.reducesMotion else {
             install(newDescriptor)
             return
         }
@@ -95,9 +100,9 @@ final class ControllerStageView: NSView {
 
     private func install(_ descriptor: ControllerModelDescriptor) {
         model?.removeFromSuperview()
-        let model = ControllerModelView(descriptor: descriptor)
+        let model = ControllerModelView(descriptor: descriptor, bundle: resources)
         model.highlightsSelection = false
-        model.animatesTurns = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        model.animatesTurns = !accessibility.reducesMotion
         model.pressedControlIDs = pressedControlIDs
         model.onClick = { [weak self] in self?.clicked(at: $0) }
         model.onTurn = { [weak self] in self?.placeRing(animated: false) }
@@ -129,7 +134,7 @@ final class ControllerStageView: NSView {
 
     private func placeRing(animated: Bool) {
         let point = selectedInputID.flatMap { model?.point(forInputID: $0) }
-        ring.show(at: point, animated: animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        ring.show(at: point, animated: animated && !accessibility.reducesMotion)
     }
 
     /// A click on the controller picks the closest input; one outside the

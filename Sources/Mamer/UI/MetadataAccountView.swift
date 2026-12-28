@@ -10,6 +10,7 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
     var onChange: (() -> Void)?
 
     private let accounts: MetadataAccounts
+    private let links: LinkOpening
     private var descriptor: AgentDescriptor?
     private var fields: [String: NSTextField] = [:]
 
@@ -25,7 +26,8 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
     private let messageLabel = NSTextField(wrappingLabelWithString: "")
     private var signInTask: Task<Void, Never>?
 
-    init(accounts: MetadataAccounts) {
+    init(accounts: MetadataAccounts, links: LinkOpening) {
+        self.links = links
         self.accounts = accounts
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
@@ -141,7 +143,7 @@ final class MetadataAccountView: NSView, NSTextFieldDelegate {
 
     @objc private func openSignUp(_ sender: NSButton) {
         guard let url = descriptor?.account?.signUpURL else { return }
-        NSWorkspace.shared.open(url)
+        links.open(url)
     }
 
     @objc private func signIn(_ sender: NSButton) {

@@ -117,10 +117,10 @@ enum GameInfoText {
         TitleSearch.initialQuery(for: game, matchName: matchName)
     }
 
-    /// What the info sources say about the game, for the panel's
-    /// description area.
-    static func description(_ info: GameMetadata) -> String {
-        let players = info.players.map { $0 == 1 ? "1 player" : "\($0) players" }
+    /// The game's player count and what the info sources say about it, for
+    /// the panel's description area.
+    static func description(_ info: GameMetadata, players: Int?) -> String {
+        let players = players.map { $0 == 1 ? "1 player" : "\($0) players" }
         return [players, info.summary].compactMap { $0 }.joined(separator: "\n\n")
     }
 
@@ -150,7 +150,7 @@ enum GameInfoDeviceMapping {
     /// own machine-specific port tags), and only for the mapped kinds the
     /// game actually uses.
     static func kinds(for game: GameDefinition) -> [ControllerKind] {
-        guard game.emulatorID == "mame", game.consoleKey == "arcade" else { return [] }
+        guard GameInfoPortOverrides.isAvailable(for: game) else { return [] }
         return MAMEMappingResolver.mappedKinds
             .intersection(game.controllerKinds)
             .sorted { $0.label < $1.label }

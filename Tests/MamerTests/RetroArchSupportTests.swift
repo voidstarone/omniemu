@@ -2,6 +2,7 @@ import XCTest
 @testable import mamer
 
 final class RetroArchSupportTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     // MARK: - ConsoleCatalog
 
     func testConsoleCatalogMapsLibretroNames() {
@@ -41,9 +42,9 @@ final class RetroArchSupportTests: XCTestCase {
     // MARK: - Playlist parsing
 
     private func writePlaylist(_ json: [String: Any], name: String = "Test.lpl") throws -> URL {
-        let url = FileManager.default.temporaryDirectory
+        let url = fs.temporaryDirectory
             .appendingPathComponent("mamer-retroarch-\(UUID().uuidString)-\(name)")
-        try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted]).write(to: url)
+        try fs.writeData(JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted]), to: url, options: [])
         return url
     }
 
@@ -62,8 +63,8 @@ final class RetroArchSupportTests: XCTestCase {
             ],
         ])
 
-        let items = RetroArchProvider.parse(url)
-        try? FileManager.default.removeItem(at: url)
+        let items = RetroArchProvider.parse(url, fs: fs)
+        try? fs.removeItem(at: url)
 
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items[0].path, "/roms/snes/Super Mario World.sfc")
@@ -80,8 +81,8 @@ final class RetroArchSupportTests: XCTestCase {
             ],
         ])
 
-        let items = RetroArchProvider.parse(url)
-        try? FileManager.default.removeItem(at: url)
+        let items = RetroArchProvider.parse(url, fs: fs)
+        try? fs.removeItem(at: url)
 
         XCTAssertEqual(items.count, 2)
         XCTAssertEqual(items[0].label, "Only A Label")
@@ -89,25 +90,25 @@ final class RetroArchSupportTests: XCTestCase {
     }
 
     func testParseReturnsEmptyForNonPlaylistFile() throws {
-        let url = FileManager.default.temporaryDirectory
+        let url = fs.temporaryDirectory
             .appendingPathComponent("mamer-retroarch-\(UUID().uuidString).lpl")
-        try Data(Array("just text".utf8)).write(to: url)
-        defer { try? FileManager.default.removeItem(at: url) }
+        try fs.writeData(Data(Array("just text".utf8)), to: url, options: [])
+        defer { try? fs.removeItem(at: url) }
 
-        XCTAssertEqual(RetroArchProvider.parse(url), [])
+        XCTAssertEqual(RetroArchProvider.parse(url, fs: fs), [])
     }
 
     // MARK: - Provider games
 
     @MainActor
     func testBuildsGamesFromPlaylistsWithConsoleSeparation() async throws {
-        let dir = FileManager.default.temporaryDirectory
+        let dir = fs.temporaryDirectory
             .appendingPathComponent("mamer-retroarch-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        try fs.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fs.removeItem(at: dir) }
 
         let psxURL = dir.appendingPathComponent("Sony - PlayStation.lpl")
-        try JSONSerialization.data(withJSONObject: [
+        try fs.writeData(JSONSerialization.data(withJSONObject: [
             "items": [
                 [
                     "path": "/roms/psx/Final Fantasy VII.cue",
@@ -116,9 +117,9 @@ final class RetroArchSupportTests: XCTestCase {
                     "core_name": "DuckStation",
                 ],
             ],
-        ]).write(to: psxURL)
+        ]), to: psxURL, options: [])
         let snesURL = dir.appendingPathComponent("Nintendo - Super Nintendo Entertainment System.lpl")
-        try JSONSerialization.data(withJSONObject: [
+        try fs.writeData(JSONSerialization.data(withJSONObject: [
             "items": [
                 [
                     "path": "/roms/snes/Super Mario World.sfc",
@@ -127,7 +128,7 @@ final class RetroArchSupportTests: XCTestCase {
                     "core_name": "Snes9x",
                 ],
             ],
-        ]).write(to: snesURL)
+        ]), to: snesURL, options: [])
 
         let config = EmulatorConfig(
             id: "retroarch",
@@ -135,7 +136,11 @@ final class RetroArchSupportTests: XCTestCase {
             executable: "/Applications/RetroArch.app/Contents/MacOS/retroarch",
             mediaDirectories: [MediaDirectoryConfig(path: dir.path)]
         )
-        let provider = RetroArchProvider(config: config)
+        let provider = RetroArchProvider(
+            config: config, fs: fs, padConfig: .fixture(fs: fs), mediaScanner: MediaScannerImpl(fs: fs),
+            databaseStore: RetroArchDatabaseStore(executable: config.executable, fs: fs, home: fs.homeDirectory),
+            processLauncher: IdleProcess(), inheritedEnvironment: [:]
+        )
         let games = try await awaitGames(from: provider)
 
         XCTAssertEqual(games.count, 2)

@@ -20,7 +20,7 @@ final class GameIndexStore {
     private let candidates: [URL]
     private let fs: FileSystem
 
-    init(candidates: [URL], fs: FileSystem = DefaultFileSystem()) {
+    init(candidates: [URL], fs: FileSystem) {
         self.candidates = candidates
         self.fs = fs
     }

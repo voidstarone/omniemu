@@ -11,6 +11,7 @@ final class CursorOverlayView: NSView {
     }
 
     private var flashTimes: [UInt64: TimeInterval] = [:]
+    private let uptime: () -> TimeInterval
     /// Stable sprite slot per device id, assigned on first sight. Keeping it
     /// keyed by id means attaching/detaching another device cannot recolor or
     /// relabel the remaining crosshairs.
@@ -21,6 +22,15 @@ final class CursorOverlayView: NSView {
         .systemRed, .systemCyan, .systemGreen, .systemYellow,
         .systemPurple, .systemOrange, .systemPink, .systemBlue,
     ]
+
+    init(frame: NSRect, uptime: @escaping () -> TimeInterval) {
+        self.uptime = uptime
+        super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) not supported")
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil // transparent to the system mouse
@@ -35,7 +45,7 @@ final class CursorOverlayView: NSView {
             // been read; the slot number is only a fallback.
             let label = cursor.player.map { "P\($0)" } ?? "P\(slot + 1)"
             drawCursor(at: center, color: color, label: label)
-            if let flash = flashTimes[cursor.id], Date().timeIntervalSinceReferenceDate - flash < 0.18 {
+            if let flash = flashTimes[cursor.id], uptime() - flash < 0.18 {
                 drawFlash(at: center, color: color)
             }
         }
@@ -54,7 +64,7 @@ final class CursorOverlayView: NSView {
     /// Records a button press so the sprite flashes even after the armed
     /// flag is consumed.
     func noteTrigger(_ cursor: CursorState) {
-        flashTimes[cursor.id] = Date().timeIntervalSinceReferenceDate
+        flashTimes[cursor.id] = uptime()
         needsDisplay = true
     }
 

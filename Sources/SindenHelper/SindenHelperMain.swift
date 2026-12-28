@@ -9,32 +9,40 @@ import SindenHelperLib
 @main
 @MainActor
 enum SindenHelperMain {
-    /// Keeps the hotkey handler alive for the whole session.
-    private static var hotKey: SindenHotKey?
-
     static func main() {
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
 
+        let signals = DistributedNotificationCenter.default()
         let service = SindenHelperService(
             display: SindenOverlayController(),
-            observer: SindenNotificationObserver(),
+            observer: SindenNotificationObserver(center: signals),
+            poster: SindenNotificationPoster(center: signals),
             currentParentPID: { getppid() },
-            exitProcess: { Darwin.exit($0) }
+            exitProcess: { Darwin.exit($0) },
+            makeWindowFitter: { pid, thickness in
+                SindenWindowFitter(
+                    pid: pid,
+                    thicknessFraction: thickness,
+                    windowInfo: SindenWindowTools.windowInfo,
+                    setWindowFrame: SindenWindowTools.setWindowFrame
+                )
+            }
         )
         service.start()
 
         // Cmd+Shift+B dismisses/restores the border at any time, from any
         // app, no permissions needed.
-        hotKey = SindenHotKey { service.toggleDismissed() }
-        hotKey?.register()
+        let hotKey = SindenHotKey { service.toggleDismissed() }
+        hotKey.register()
 
-        buildMenu()
+        app.mainMenu = makeMenu()
 
-        app.run()
+        // `run` never returns here on its own; the hotkey must outlive it.
+        withExtendedLifetime(hotKey) { app.run() }
     }
 
-    private static func buildMenu() {
+    private static func makeMenu() -> NSMenu {
         let mainMenu = NSMenu()
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
@@ -45,6 +53,6 @@ enum SindenHelperMain {
             keyEquivalent: "q"
         )
         appMenuItem.submenu = appMenu
-        NSApp.mainMenu = mainMenu
+        return mainMenu
     }
 }

@@ -4,8 +4,16 @@ import IOKit.hid
 /// Notices joysticks being plugged in and out, including the wheels Apple's
 /// Game Controller framework leaves out. It does not open them.
 @MainActor
-final class JoystickConnectionObserver {
+protocol JoystickConnectionObserver: AnyObject {
     /// Also called once for each device already there.
+    var onChange: (() -> Void)? { get set }
+    func start()
+    /// Must be called before the observer is let go.
+    func stop()
+}
+
+@MainActor
+final class JoystickConnectionObserverImpl: JoystickConnectionObserver {
     var onChange: (() -> Void)?
 
     private var manager: IOHIDManager?
@@ -22,7 +30,7 @@ final class JoystickConnectionObserver {
             // Scheduled on the main run loop below, and `stop` ends the
             // callbacks before the observer goes.
             MainActor.assumeIsolated {
-                Unmanaged<JoystickConnectionObserver>.fromOpaque(context).takeUnretainedValue().onChange?()
+                Unmanaged<JoystickConnectionObserverImpl>.fromOpaque(context).takeUnretainedValue().onChange?()
             }
         }
         let context = Unmanaged.passUnretained(self).toOpaque()
@@ -32,7 +40,6 @@ final class JoystickConnectionObserver {
         self.manager = manager
     }
 
-    /// Must be called before the observer is let go.
     func stop() {
         guard let manager else { return }
         IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)

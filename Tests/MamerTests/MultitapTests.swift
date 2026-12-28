@@ -126,7 +126,7 @@ final class MultitapTests: XCTestCase {
 
     /// Keys 5 to 8 are coins, not start buttons.
     func testMAMEGivesLaterPlayersPadsButNoKeys() throws {
-        let ports = MAMEPadPorts(players: players(8, "arcade"), gunSticks: nil)
+        let ports = MAMEPadPorts(players: players(8, "arcade"))
         let none = MAMEInputAlternatives(items: [])
         let start5 = try XCTUnwrap(ports.sequence(forPort: "START5", besides: none))
         XCTAssertTrue(start5.contains("JOYCODE_5_"))
@@ -141,7 +141,7 @@ final class MultitapTests: XCTestCase {
             fs.write("/ra/retroarch.cfg", "")
             let config = RetroArchPadConfig(
                 settingsFile: URL(fileURLWithPath: "/ra/retroarch.cfg"), launchDirectory: URL(fileURLWithPath: "/launch"),
-                fileSystem: fs
+                fileSystem: fs, systemPads: NoPads()
             )
             let game = GameDefinition(
                 shortName: "g", title: "G", year: nil, publisher: nil, systemKey: "retroarch:\(console)",

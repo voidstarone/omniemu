@@ -37,9 +37,11 @@ final class OpenFIREProtocolDriver: LightGunDriver {
     ]
 
     private let scanner: PortScanning
+    private let makeSerial: () -> SerialPortWriting
 
-    init(scanner: PortScanning = IOKitScannerImpl()) {
+    init(scanner: PortScanning, makeSerial: @escaping () -> SerialPortWriting) {
         self.scanner = scanner
+        self.makeSerial = makeSerial
     }
 
     func detect(claimedPaths: Set<String>) -> [GunDeviceDescriptor] {
@@ -63,12 +65,12 @@ final class OpenFIREProtocolDriver: LightGunDriver {
     }
 
     func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
-        OpenFIREProtocolDevice(descriptor: descriptor, baudRate: baudRate)
+        OpenFIREProtocolDevice(descriptor: descriptor, baudRate: baudRate, serial: makeSerial())
     }
 }
 
 final class OpenFIREProtocolDevice: SerialLightGunDevice, LightGunDevice {
-    init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting = POSIXSerialPort()) {
+    init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting) {
         super.init(
             descriptor: descriptor,
             capabilities: [.recoil, .ammoLED, .rumble],

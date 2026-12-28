@@ -13,8 +13,8 @@ final class CombinedHomeButtonMonitorImpl: HomeButtonMonitor {
     private var lastPress: TimeInterval?
 
     init(
-        monitors: [HomeButtonMonitor] = [HIDHomeButtonMonitorImpl(), GameControllerHomeButtonMonitorImpl()],
-        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        monitors: [HomeButtonMonitor],
+        uptime: @escaping () -> TimeInterval
     ) {
         self.monitors = monitors
         self.uptime = uptime

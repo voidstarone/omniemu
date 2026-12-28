@@ -9,6 +9,8 @@ final class GameFacetTests: XCTestCase {
         genre: String? = "Fighter / Versus",
         controls: [String] = ["joy8way"],
         buttons: Int = 6,
+        players: Int? = nil,
+        playerLimit: Int? = nil,
         bios: Bool = false,
         isLightGun: Bool = false,
         consoleKey: String? = nil,
@@ -29,7 +31,9 @@ final class GameFacetTests: XCTestCase {
             isBios: bios,
             genre: genre,
             controls: controls,
-            buttons: buttons
+            buttons: buttons,
+            players: players,
+            playerLimit: playerLimit
         )
     }
 
@@ -119,7 +123,7 @@ final class GameFacetTests: XCTestCase {
         ]
         let facets = GameLibrary.facets(for: entries)
 
-        XCTAssertEqual(facets.map(\.name), [.console, .genre, .controller, .decade])
+        XCTAssertEqual(facets.map(\.name), [.console, .genre, .controller, .players, .decade])
 
         let console = facets[0]
         XCTAssertEqual(console.options.map(\.id), ["arcade", "ps2"])
@@ -136,8 +140,50 @@ final class GameFacetTests: XCTestCase {
         XCTAssertEqual(controller.options.map(\.id), ["lightGun", "fightPad", "gamepad", "wheel"])
         XCTAssertEqual(controller.options.map(\.count), [1, 1, 1, 1])
 
-        let decade = facets[3]
+        let decade = facets[4]
         XCTAssertEqual(decade.options.map(\.id), ["1980s", "1990s"])
+    }
+
+    func testPlayersFacetGroupsCountsAndFilters() {
+        let entries = [
+            game(title: "Quake", players: 15),
+            game(title: "Gauntlet", players: 4),
+            game(title: "Rampage", players: 3),
+            game(title: "Tekken", players: 2),
+            game(title: "Doom", players: 1),
+            game(title: "Mystery", players: nil),
+            game(title: "Neo Geo BIOS", bios: true),
+        ]
+        let players = GameLibrary.facets(for: entries).first { $0.name == .players }
+        XCTAssertEqual(players?.options.map(\.title), ["1 Player", "2 Players", "3–4 Players", "5+ Players", "Unknown"])
+        XCTAssertEqual(players?.options.map(\.count), [1, 1, 2, 1, 1])
+
+        func titles(_ counts: Set<PlayerCount>) -> [String] {
+            GameLibrary.filtered(entries: entries, filter: FilterState(playerCounts: counts)).map(\.title)
+        }
+        XCTAssertEqual(titles([.threeOrFour]), ["Gauntlet", "Rampage"])
+        XCTAssertEqual(titles([.one, .fiveOrMore]), ["Quake", "Doom"])
+        XCTAssertEqual(titles([.unknown]), ["Mystery"])
+    }
+
+    func testPlayersSurviveTheStoredLibraryAndGetInfoEdits() throws {
+        let stored = try JSONDecoder().decode(GameDefinition.self, from: JSONEncoder().encode(game(players: 2)))
+        XCTAssertEqual(stored.players, 2)
+        XCTAssertEqual(stored.applying(GameInfoOverrides(year: "1999")).players, 2)
+        XCTAssertEqual(stored.filling(from: GameMetadata(players: 4)).players, 4, "the higher count wins")
+        XCTAssertEqual(stored.filling(from: GameMetadata(players: 1)).players, 2)
+        XCTAssertEqual(game().filling(from: GameMetadata(players: 8)).players, 8)
+    }
+
+    func testPeopleTakingTurnsDoNotCountPastTheControllerPorts() throws {
+        // Point Blank: DuckStation says 8, LaunchBox 4, no multitap.
+        let pointBlank = game(title: "Point Blank", players: 8, playerLimit: 2)
+        XCTAssertEqual(pointBlank.players, 2)
+        let stored = try JSONDecoder().decode(GameDefinition.self, from: JSONEncoder().encode(pointBlank))
+        XCTAssertEqual(stored.filling(from: GameMetadata(players: 4)).players, 2)
+        XCTAssertEqual(stored.filling(from: GameMetadata(players: 4)).playerCount, .two)
+        XCTAssertEqual(game(players: 1, playerLimit: 2).players, 1, "a limit is not a count")
+        XCTAssertNil(game(playerLimit: 2).players)
     }
 
     func testLightGunFlagCountsInControllerFacet() {
@@ -228,9 +274,9 @@ final class GameFacetTests: XCTestCase {
         ]
         let facets = GameLibrary.facets(for: entries, configuredConsoles: configured)
         let console = facets[0]
-        XCTAssertEqual(console.options.map(\.id), ["ps2", "ps3", "arcade"], "scanned consoles first, then configured")
-        XCTAssertEqual(console.options.map(\.count), [1, 0, 0])
-        XCTAssertEqual(console.options.map(\.title), ["PlayStation 2", "PlayStation 3", "Arcade"])
+        XCTAssertEqual(console.options.map(\.id), ["arcade", "ps2", "ps3"], "oldest first, with or without games")
+        XCTAssertEqual(console.options.map(\.count), [0, 1, 0])
+        XCTAssertEqual(console.options.map(\.title), ["Arcade", "PlayStation 2", "PlayStation 3"])
     }
 
     func testConfiguredConsolesDontDuplicateScanned() {

@@ -293,7 +293,7 @@ final class AutoMatchTests: XCTestCase {
     func testImageCheckAsksTheAgentTheMatchPins() async {
         let game = MetadataFixtures.game(emulatorID: "rpcs3", shortName: "Shoot, The (UK)", title: "The Shoot", consoleKey: "ps3")
         let http = StubHTTPClient(["https://art.gametdb.com/ps3/cover/US/BCUS98180.jpg": .ok(MetadataFixtures.jpeg)])
-        let checker = MatchImageCheckerImpl(agents: [GameTDBAgent()], http: http)
+        let checker = MatchImageCheckerImpl(agents: [GameTDBAgent(database: NoGameTDBLookup())], http: http)
         let hit = MatchCandidate(title: "The Shoot", detail: "", sourceName: "GameTDB", matchName: "BCUS-98180", agentID: "gametdb")
         let miss = MatchCandidate(title: "The Shoot", detail: "", sourceName: "GameTDB", matchName: "BCES-01058", agentID: "gametdb")
         let found = await checker.check(hit, for: game)

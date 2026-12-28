@@ -3,8 +3,9 @@ import XCTest
 
 @MainActor
 final class GameInfoOverridesTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     private func tempURL() -> URL {
-        let url = FileManager.default.temporaryDirectory
+        let url = fs.temporaryDirectory
             .appendingPathComponent("mamer-overrides-\(UUID().uuidString)")
             .appendingPathComponent("game-info.json")
         return url
@@ -12,12 +13,12 @@ final class GameInfoOverridesTests: XCTestCase {
 
     func testSetPersistsAndReloads() throws {
         let url = tempURL()
-        let store = GameInfoOverridesStore(fileURL: url)
+        let store = GameInfoOverridesStore(paths: .fixture, fileURL: url, fs: fs)
 
         store.set(GameInfoOverrides(genre: "Racing"), for: "mame:outrun")
         store.set(GameInfoOverrides(controllerKinds: [.wheel, .lightGun]), for: "mame:tcrisis")
 
-        let reloaded = GameInfoOverridesStore(fileURL: url)
+        let reloaded = GameInfoOverridesStore(paths: .fixture, fileURL: url, fs: fs)
         XCTAssertEqual(reloaded.overrides(for: "mame:outrun"), GameInfoOverrides(genre: "Racing"))
         XCTAssertEqual(
             reloaded.overrides(for: "mame:tcrisis"),
@@ -28,18 +29,18 @@ final class GameInfoOverridesTests: XCTestCase {
 
     func testEmptyOverrideIsRemovedFromStoreAndFile() throws {
         let url = tempURL()
-        let store = GameInfoOverridesStore(fileURL: url)
+        let store = GameInfoOverridesStore(paths: .fixture, fileURL: url, fs: fs)
 
         store.set(GameInfoOverrides(genre: "Racing"), for: "mame:outrun")
         store.set(GameInfoOverrides(), for: "mame:outrun")
 
         XCTAssertTrue(store.overrides(for: "mame:outrun").isEmpty)
-        let reloaded = GameInfoOverridesStore(fileURL: url)
+        let reloaded = GameInfoOverridesStore(paths: .fixture, fileURL: url, fs: fs)
         XCTAssertTrue(reloaded.overrides(for: "mame:outrun").isEmpty)
     }
 
     func testObserverNotifiedOnSet() {
-        let store = GameInfoOverridesStore(fileURL: tempURL())
+        let store = GameInfoOverridesStore(paths: .fixture, fileURL: tempURL(), fs: fs)
         var notified = 0
         let token = store.addObserver { notified += 1 }
 

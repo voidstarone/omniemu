@@ -1,40 +1,48 @@
 import AppKit
 import GunCalibrationLib
-import GunWatchdogLib
 
 /// Thin adapter between AppKit and the app: loads the config, runs the
-/// first-run wizard, builds `LaunchServices` through the composition root
-/// and forwards menu, Preferences and termination events to the
+/// first-run wizard, has `AppAssembling` build the services and windows, and
+/// forwards menu, Preferences and termination events to the
 /// coordinators that own them.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let assembler: AppAssembling
     private let menu = AppMainMenu()
-    private let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
-    private let watchdog: GunWatchdogService = GunWatchdogServiceImpl()
-    /// Reaches the on-gun calibration helper (spawned by Preferences) to
-    /// make it quit with Mamer.
-    private let calibrationHelper: GunCalibrationCommandPosting = GunCalibrationNotificationPoster()
-    /// Docked controllers the cabinet's control selector and the Cabinet
-    /// settings tab offer.
-    private let controlChoices = ControlChoiceCatalog.standard
-    private let cabinetMemory: CabinetModeMemory = CabinetModeMemoryImpl()
-    private lazy var sinden: SindenModeCoordinator = SindenModeCoordinator(status: self.menu)
-    private lazy var recoil: RecoilCoordinator = RecoilCoordinator(status: self.menu) { [weak self] armed in
-        self?.gunSerialSessionChanged(armed: armed)
-    }
+    private lazy var sinden = assembler.makeSinden(status: menu)
+    private lazy var recoil = assembler.makeRecoil(
+        status: menu, onSessionChanged: { [weak self] armed in self?.gunSerialSessionChanged(armed: armed) }
+    )
 
     private var config: AppConfig?
     /// Nil until setup is complete and the app has launched.
     private var services: LaunchServices?
     private var setupWizard: SetupWizardWindowController?
     private var preferencesController: PreferencesWindowController?
+    private var replacesPreferencesOnClose = false
 
-    /// Saved settings the running app cannot honour until it is relaunched,
-    /// measured against the launch config. Updated by every `apply`.
-    private(set) var unappliedChanges: [UnappliedChange] = []
-    /// Told after every `apply` with the current `unappliedChanges`, so a
-    /// window can tell the user a relaunch is needed.
-    var onUnappliedChangesChanged: (([UnappliedChange]) -> Void)?
+    /// How long a game may take to quit along with Mamer.
+    private static let gameQuitTime: Duration = .seconds(15)
+
+    private lazy var localGames: LocalGameStoring & LocalGameDisposing = {
+        let store = assembler.makeLocalGames()
+        store.onRecovered = { [weak self] folder in self?.reportRecoveredFiles(in: folder) }
+        return store
+    }()
+
+    init(assembler: AppAssembling) {
+        self.assembler = assembler
+        super.init()
+    }
+
+    private func reportRecoveredFiles(in folder: URL) {
+        NSLog("Mamer: files a game wrote are in %@", folder.path)
+        guard let window = services?.mainWindowController.window, window.isVisible else { return }
+        let alert = NSAlert()
+        alert.messageText = "Files a game saved could not go back to its drive"
+        alert.informativeText = "They are kept in \(folder.path)."
+        alert.beginSheetModal(for: window)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menu.install(actions: AppMainMenu.Actions(
@@ -44,11 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rescanLibrary: #selector(rescanLibrary(_:)),
             fetchMetadata: #selector(fetchMetadata(_:)),
             fetchAllMetadata: #selector(fetchAllMetadata(_:))
-        ))
+        ), in: .shared)
 
-        let config = AppConfig.load()
+        let config = assembler.loadConfig()
         self.config = config
-        aimCorrectionSync.sync(config.gunCalibration)
+        assembler.aimCorrectionSync.sync(config.gunCalibration)
 
         if config.setupCompleted {
             finishLaunching()
@@ -63,25 +71,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// the main window appears.
     private func showSetupWizard() {
         guard let config else { return }
-        let lightGuns = LightGunSetupController(
-            detector: ConnectedGunDetectorImpl(),
-            inputMonitoring: InputMonitoringPermissionImpl(),
-            driver: GunDaemonClient(),
-            watchdog: watchdog,
-            settings: SystemSettingsOpenerImpl()
-        )
-        let wizard = SetupWizardWindowController(config: config, lightGuns: lightGuns, onComplete: { [weak self] updated in
+        let wizard = assembler.makeSetupWizard(config: config) { [weak self] updated in
             guard let self else { return }
             self.config = updated
             self.finishLaunching()
-        })
+        }
         setupWizard = wizard
         wizard.showWindow(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        assembler.app.activate()
     }
 
     private func finishLaunching() {
         guard let config else { return }
+        // Recoil feedback is live from app launch.
+        recoil.start(with: config)
+        // Sinden border: light gun games get the tracking border while the
+        // mode is on.
+        sinden.start(with: config)
+        localGames.removeLeftovers()
         let services = makeLaunchServices(config: config)
         // Stored before anything is shown: the volume prompt runs a modal
         // loop, and callbacks arriving during it resolve through `services`.
@@ -90,16 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeLaunchServices(config: AppConfig) -> LaunchServices {
-        LaunchServicesFactory(
-            config: config,
-            recoil: recoil,
-            sinden: sinden,
-            watchdog: watchdog,
-            aimCorrectionSync: aimCorrectionSync,
-            controlChoices: controlChoices,
-            cabinetMemory: cabinetMemory,
-            hooks: launchHooks()
-        ).make()
+        assembler.makeLaunchServices(config: config, sinden: sinden, localGames: localGames, hooks: launchHooks())
     }
 
     private func launchHooks() -> LaunchServicesFactory.Hooks {
@@ -121,20 +119,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// walked only when nothing was ever stored; otherwise Library > Rescan
     /// Library does it.
     private func presentLibrary(_ services: LaunchServices) {
-        if cabinetMemory.wasActive {
+        if assembler.cabinetMemory.wasActive {
             // Back to where the user left off: the calibration prompt is a
             // first-entry guard, not something to repeat on every launch.
             toggleCabinet(skippingCalibration: true)
         } else {
             services.mainWindowController.showWindow(nil)
         }
-        NSApp.activate(ignoringOtherApps: true)
+        assembler.app.activate()
 
         // Report game drives that are not connected yet, before the scan
         // refreshes the list. The registry was persisted by an earlier
         // session, so cached entries can already name the missing volumes.
         services.volumePrompt.refreshAndPrompt()
+        followLibrary(services)
+    }
 
+    private func followLibrary(_ services: LaunchServices) {
+        services.library.onNewGames = { [weak self] games in
+            self?.newGamesFound(games)
+        }
         services.library.addObserver { [weak self] in
             self?.libraryDidChange()
         }
@@ -144,6 +148,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if services.library.needsLaunchScan {
             services.library.scan()
         }
+    }
+
+    /// New games are matched and get their artwork and details without
+    /// being asked for. With downloads on for the whole library,
+    /// `libraryDidChange` includes them.
+    private func newGamesFound(_ games: [GameDefinition]) {
+        guard let services, config?.downloadArtwork == false else { return }
+        NSLog("Mamer: matching %d new games", games.count)
+        services.metadata.fetchMissing(for: games)
     }
 
     /// Once a scan lands: kick thumbnail downloads and refresh the volume
@@ -180,43 +193,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferencesController?.show(config: config)
     }
 
-    /// Sign-in for Preferences opened before the library services exist.
-    private static func standaloneMetadataAccounts(config: AppConfig) -> MetadataAccounts {
-        let sources = MetadataSourceServices.standard(cacheDirectory: config.paths.cacheDirectory)
-        return MetadataAccountsImpl(
-            agents: MetadataAgentCatalog.standard(sources: sources).accountAgents,
-            store: sources.credentials
-        )
-    }
-
     private func makePreferencesController(config: AppConfig) -> PreferencesWindowController {
-        let accounts = services?.metadata.accounts ?? Self.standaloneMetadataAccounts(config: config)
-        let controller = PreferencesWindowController(config: config, controlChoices: controlChoices, metadataAccounts: accounts, onApply: { [weak self] newConfig in
-            self?.apply(newConfig)
-        }, onSyncMedia: { [weak self] in
-            self?.services?.library.scan()
-        })
+        let controller = assembler.makePreferences(
+            config: config,
+            accounts: services?.metadata.accounts,
+            onApply: { [weak self] in self?.apply($0) },
+            onSyncMedia: { [weak self] in self?.services?.library.scan() }
+        )
         controller.onClose = { [weak self] in
-            self?.services?.cabinetController.resume()
-        }
-        controller.onDetectDevices = { [weak self] completion in
-            self?.detectInputDevices(completion: completion)
-        }
-        controller.onScanGuns = { [weak self] completion in
-            guard let self, let config = self.config else {
-                completion([])
-                return
+            guard let self else { return }
+            if self.replacesPreferencesOnClose {
+                self.replacesPreferencesOnClose = false
+                // Not while the window is still closing.
+                Task { self.preferencesController = nil }
             }
-            let players = GunPlayerStore(directory: config.paths.supportDirectory).load()
-            completion(GunScanner.scan(players: players, dextActive: config.gunDaemonEnabled))
+            self.services?.cabinetController.resume()
         }
         controller.onCalibrateMAMEAim = { [weak self] in
             self?.showAimCalibration()
         }
-        controller.perGameMAMEOverrides = { [weak self] in
-            self?.services?.gameMappings.snapshot() ?? [:]
-        }
-        controller.padLayouts = services?.padLayouts
+        services.map { assembler.connect(controller, to: $0) }
         controller.onGunsCalibrated = { [weak self] in
             // The gun's own calibration leaves a small bias; measure it
             // with real shots and correct it per gun.
@@ -232,42 +228,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return controller
     }
 
-    /// Applies a configuration saved by the Preferences window. Recoil is
-    /// restarted, the artwork lookup is rebuilt and Sinden status refreshed
-    /// when their settings changed; the library is rescanned only when the
-    /// change needs it (`LibraryRescanPolicy`). Settings that objects
-    /// captured at launch are reported through `unappliedChanges`.
+    /// Takes over a changed configuration at once. Every setting reaches
+    /// the running app here.
     func apply(_ newConfig: AppConfig) {
         let previousConfig = config
         config = newConfig
+        preferencesController?.currentConfig = newConfig
         services?.cabinetController.gunCalibration = newConfig.gunCalibration
-        services?.cabinetController.setControlChoices(controlChoices.visible(hiding: newConfig.hiddenControlChoiceIDs))
+        services?.cabinetController.setControlChoices(assembler.controlChoices.visible(hiding: newConfig.hiddenControlChoiceIDs))
         services?.libraryController.tileCaptions = newConfig.gameTileCaptions
         services?.cabinetController.setTileCaptions(newConfig.gameTileCaptions)
-        aimCorrectionSync.sync(newConfig.gunCalibration)
-        GunCursorFlagStore.sync(enabled: newConfig.gunDaemonEnabled && newConfig.gunCursorEnabled)
+        assembler.aimCorrectionSync.sync(newConfig.gunCalibration)
+        assembler.syncGunCursor(with: newConfig)
 
         // Before launch there is nothing running to update: the services
         // are built from this config when setup completes.
         guard let services, let previousConfig else { return }
         recoil.configChanged(from: previousConfig, to: newConfig)
         sinden.configChanged(from: previousConfig, to: newConfig)
-        if AppConfigChanges.artworkLookupChanged(previousConfig, newConfig) {
-            services.metadata.rebuildLookup(for: newConfig)
-            NSLog("AppConfig.apply: artwork lookup rebuilt; existing grid previews keep the launch-time resolver until restart")
+        if services.paths != newConfig.paths {
+            // A running game still uses the old folders.
+            services.launchService.whenIdle { [weak self] in self?.moveToCurrentDataFolders() }
+        } else {
+            services.apply(from: previousConfig, to: newConfig)
+            if assembler.executables(of: previousConfig) != assembler.executables(of: newConfig) {
+                // The Controls tab offers what the emulators can take.
+                preferencesController?.padLayouts = services.padLayouts
+            }
         }
-        if LibraryRescanPolicy.shouldRescan(previous: previousConfig, next: newConfig) {
-            services.library.scan()
-        }
-        reportUnappliedChanges(UnappliedChange.between(launched: services.launchConfig, current: newConfig))
     }
 
-    private func reportUnappliedChanges(_ changes: [UnappliedChange]) {
-        unappliedChanges = changes
-        for change in changes {
-            NSLog("AppConfig.apply: needs restart: %@", change.summary)
+    /// Replaces the services with ones that read everything from the data
+    /// folders now set. What the old folders hold stays there.
+    private func moveToCurrentDataFolders(resumingCabinet: Bool = false) {
+        guard let config, let old = services, old.paths != config.paths else { return }
+        if old.cabinetController.isActive {
+            old.cabinetController.suspend { [weak self] in self?.moveToCurrentDataFolders(resumingCabinet: true) }
+            return
         }
-        onUnappliedChangesChanged?(changes)
+        NSLog("Mamer: moving to the data folders %@ and %@", config.paths.supportDirectory.path, config.paths.cacheDirectory.path)
+        let oldWindow = old.mainWindowController.window
+        let wasShown = oldWindow?.isVisible == true
+        let wasSuspended = old.cabinetController.isSuspended
+        old.retire()
+
+        let new = makeLaunchServices(config: config)
+        services = new
+        if let oldWindow { new.mainWindowController.window?.setFrame(oldWindow.frame, display: false) }
+        if wasShown {
+            // Preferences stays in front.
+            new.mainWindowController.window?.orderFront(nil)
+            preferencesController?.window?.orderFront(nil)
+        }
+        if wasSuspended { new.cabinetController.startSuspended() }
+        if resumingCabinet { new.cabinetController.resume() }
+        followLibrary(new)
+        if let preferencesController {
+            assembler.connect(preferencesController, to: new)
+            // Its sign-ins still belong to the old services.
+            replacesPreferencesOnClose = true
+        }
     }
 
     // MARK: - Guns and cabinet
@@ -309,32 +329,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Probes MAME's input enumeration for the Preferences "Detect
-    /// devices" button. Uses the first MAME light gun game as the probe
-    /// vehicle (any working set boots far enough to print the input
-    /// listing), runs on a background queue, and completes on whatever
-    /// queue the caller provided — the window controller hops to the
-    /// main actor before touching the UI.
-    private func detectInputDevices(completion: @escaping @Sendable (Result<[MAMEInputListParser.Device], Error>) -> Void) {
-        guard let mame = config?.emulators.first(where: { $0.id == "mame" }) else {
-            completion(.failure(NSError(domain: "Mamer", code: 2, userInfo: [NSLocalizedDescriptionKey: "No MAME backend configured."])))
-            return
-        }
-        guard let probeGame = MAMEProbeGame.choose(from: services?.library.entries ?? []) else {
-            completion(.failure(NSError(domain: "Mamer", code: 3, userInfo: [NSLocalizedDescriptionKey: "No MAME games scanned yet — scan the library first, then detect."])))
-            return
-        }
-        let executable = (mame.executable as NSString).expandingTildeInPath
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                let output = try MAMEInputProbe.run(executable: executable, game: probeGame)
-                completion(.success(MAMEInputListParser.parse(output)))
-            } catch {
-                completion(.failure(error))
-            }
-        }
-    }
-
     // MARK: - Library
 
     /// Library menu: walks every configured media directory again and
@@ -343,12 +337,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services?.library.scan()
     }
 
-    /// Library menu: asks the metadata sources about the games still
-    /// missing a match or an image, including the ones they had nothing
-    /// for earlier. Works with automatic downloads switched off.
+    /// The game the Library menu acts on; nil means the whole library.
+    private var menuSelection: GameDefinition? {
+        guard let services, !services.cabinetController.isActive else { return nil }
+        return services.libraryController.selectedGame
+    }
+
+    /// Library menu: asks every metadata source again about the selected
+    /// game. With none selected, asks about the games still missing a match, an image or a player count, including the ones
+    /// they had nothing for earlier. Works with automatic downloads switched off.
     @objc private func fetchMetadata(_ sender: Any?) {
         guard let services else { return }
-        services.metadata.fetchIncomplete(for: services.library.entries)
+        if let game = menuSelection {
+            services.metadata.fetchAll(for: [game])
+        } else {
+            services.metadata.fetchIncomplete(for: services.library.entries)
+        }
     }
 
     /// Library menu with Shift held: asks again about every game,
@@ -372,6 +376,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let config else { return nil }
         let updated = sinden.toggle(config)
         self.config = updated
+        preferencesController?.configChangedElsewhere(updated)
         return SindenModeToggle.isEnabled(updated.sindenBorder)
     }
 
@@ -384,6 +389,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return !cabinet.isActive && !cabinet.isSuspended
     }
 
+    /// Copied games are deleted before Mamer is gone, and only once the
+    /// running one has quit and its saves are back on their drive.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        services?.launchService.cancelPreparation()
+        guard !localGames.isEmpty else { return .terminateNow }
+        services?.terminateRunningGames()
+        Task {
+            let deadline = ContinuousClock.now + Self.gameQuitTime
+            while localGames.isInUse, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            await localGames.removeAll()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         services?.terminateRunningGames()
         services?.cursors.stop()
@@ -393,18 +415,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services?.gunSerial.shutdown()
         sinden.shutdown()
         // The on-gun calibration helper must not outlive Mamer either.
-        calibrationHelper.post(.quit)
+        assembler.calibrationHelper.post(.quit)
         services?.tearDownControllers()
     }
 }
 
 extension AppDelegate: NSMenuItemValidation {
-    /// Rescan Library and Fetch Metadata are unavailable before launch
-    /// finishes and while a scan is running.
+    /// Rescanning waits for a running scan. Fetching does not: it goes by
+    /// the games already listed.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        let libraryActions = [#selector(rescanLibrary(_:)), #selector(fetchMetadata(_:)), #selector(fetchAllMetadata(_:))]
-        guard let action = menuItem.action, libraryActions.contains(action) else { return true }
-        guard let library = services?.library else { return false }
-        return !library.isScanning
+        switch menuItem.action {
+        case #selector(rescanLibrary(_:)):
+            return services?.library.isScanning == false
+        case #selector(fetchMetadata(_:)):
+            menuItem.title = AppMainMenu.fetchMetadataTitle(selected: menuSelection)
+            return services?.library.entries.isEmpty == false
+        case #selector(fetchAllMetadata(_:)):
+            return services?.library.entries.isEmpty == false
+        default:
+            return true
+        }
     }
 }

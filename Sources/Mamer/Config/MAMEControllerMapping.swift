@@ -31,23 +31,15 @@ struct MAMEMappingConfig: Codable, Equatable, Sendable {
     var lightGun: MAMEDeviceAssignment
     var fightPad: MAMEDeviceAssignment
     var gamepad: MAMEDeviceAssignment
-    /// JOYCODE indices for the MamerGunHID virtual gun sticks (which
-    /// carry the gun's keyboard buttons and d-pad). Nil means unassigned
-    /// — ctrlr generation skips stick sequences until the Detect flow
-    /// pins them, so a fight stick never fires a gun's START by
-    /// accident.
-    var gunSticks: MAMEDeviceAssignment?
 
     init(
         lightGun: MAMEDeviceAssignment = MAMEDeviceAssignment(player1Index: 1, player2Index: 2),
         fightPad: MAMEDeviceAssignment = MAMEDeviceAssignment(player1Index: 1, player2Index: 2),
-        gamepad: MAMEDeviceAssignment = MAMEDeviceAssignment(player1Index: 1, player2Index: 2),
-        gunSticks: MAMEDeviceAssignment? = nil
+        gamepad: MAMEDeviceAssignment = MAMEDeviceAssignment(player1Index: 1, player2Index: 2)
     ) {
         self.lightGun = lightGun
         self.fightPad = fightPad
         self.gamepad = gamepad
-        self.gunSticks = gunSticks
     }
 
     /// The system-wide assignment for a mapped controller kind; nil for

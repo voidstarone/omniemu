@@ -42,12 +42,13 @@ final class GameTileCaptionsTests: XCTestCase {
 
     func testAppConfigRoundTripsCaptions() throws {
         var config = AppConfig.makeDefault(
-            detectEmulators: { _ in [] },
-            detectMAME: { _ in nil }
+            fs: FakeFS(),
+            paths: .fixture,
+            detectEmulators: { _ in [] }
         )
         config.gameTileCaptions = GameTileCaptions(showConsole: false, showYear: true)
         let data = try PropertyListEncoder().encode(config)
-        let decoded = try PropertyListDecoder().decode(AppConfig.self, from: data)
+        let decoded = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: data)
         XCTAssertEqual(decoded.gameTileCaptions, config.gameTileCaptions)
     }
 }

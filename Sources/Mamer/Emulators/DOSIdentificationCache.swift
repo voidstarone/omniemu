@@ -23,7 +23,7 @@ struct DOSIdentificationCacheImpl: DOSIdentificationCaching {
     let file: URL
     let fs: FileSystem
 
-    init(cacheDirectory: URL, fs: FileSystem = DefaultFileSystem()) {
+    init(cacheDirectory: URL, fs: FileSystem) {
         file = cacheDirectory.appendingPathComponent("dos-identifications.v1.json")
         self.fs = fs
     }

@@ -57,7 +57,7 @@ final class PadLayoutStore {
     private let file: JSONFileStore<Stored>
     private var stored: Stored
 
-    init(paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fs: FileSystem) {
         file = JSONFileStore(
             fileURL: paths.supportDirectory.appendingPathComponent("pad-layouts.json"),
             fs: fs,
@@ -183,7 +183,8 @@ final class PadLayoutStore {
     /// Whether `scope` changes anything of its own for any player.
     func hasChanges(for scope: PadLayoutScope) -> Bool {
         stored.controllers?[scope.id] != nil || stored.multitaps?[scope.id] != nil
-            || ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey).contains {
+            || (ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey)
+                + ConsoleGunCatalog.keys(forConsoleKey: scope.consoleKey)).contains {
                 !layouts(for: scope.playedWith($0)).isEmpty
             }
     }
@@ -211,5 +212,26 @@ final class PadLayoutStore {
         case .console(let key): return stored.consoles[key] ?? [:]
         case .game: return stored.games[scope.id] ?? [:]
         }
+    }
+}
+
+extension PadLayoutStore: GameDataCarrying {
+    func carry(_ moves: [GameDataMove]) {
+        let old = stored
+        // Alternative controllers' layouts go by the game's id and theirs.
+        let suffixes = [""] + Set(old.games.keys.compactMap { $0.split(separator: "/").last.map(String.init) })
+            .filter(ConsoleControllerCatalog.isAlternative).map { "/\($0)" }
+        for suffix in suffixes {
+            let moves = moves.map { move in
+                GameDataMove(
+                    from: GameIdentity(emulatorID: move.from.emulatorID, shortName: move.from.shortName + suffix),
+                    to: GameIdentity(emulatorID: move.to.emulatorID, shortName: move.to.shortName + suffix)
+                )
+            }
+            _ = stored.games.carry(moves)
+            _ = stored.controllers?.carry(moves)
+            _ = stored.multitaps?.carry(moves)
+        }
+        if stored != old { file.save(stored) }
     }
 }

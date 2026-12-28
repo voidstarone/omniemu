@@ -12,9 +12,11 @@ final class GameLaunchServiceLightGunTests: XCTestCase {
         var launchedPID: Int32?
         var onTermination: (() -> Void)?
         private(set) var lightGunFlags: [Bool] = []
+        private(set) var files: [String] = []
 
         func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
             lightGunFlags.append(lightGuns)
+            files.append(game.mediaURL.path)
             return true
         }
 
@@ -83,5 +85,77 @@ final class GameLaunchServiceLightGunTests: XCTestCase {
         XCTAssertFalse(service.launch(game(isLightGun: false), lightGuns: false, context: .desktop))
         XCTAssertEqual(reasons, ["Downloading"])
         XCTAssertEqual(launcher.lightGunFlags, [])
+    }
+
+    // MARK: - Games copied to this Mac first
+
+    private final class LocalGames: LocalGameStoring {
+        var waiting: [CheckedContinuation<Void, Never>] = []
+        var error: Error?
+        private(set) var ended: [String] = []
+
+        func localGame(for game: GameDefinition, progress: @escaping @MainActor (LocalCopyProgress) -> Void) async throws -> GameDefinition {
+            progress(LocalCopyProgress(copied: 1, total: 2))
+            await withCheckedContinuation { waiting.append($0) }
+            try Task.checkCancellation()
+            if let error { throw error }
+            return game.loading(from: URL(fileURLWithPath: "/local/game.chd"))
+        }
+        func gameEnded(_ game: GameDefinition) { ended.append(game.mediaURL.path) }
+    }
+
+    private func settle() async { for _ in 0..<20 { await Task.yield() } }
+
+    func testCopiedGameStartsFromTheCopyOnceItIsThere() async {
+        let launcher = RecordingLauncher()
+        let copies = LocalGames()
+        let service = GameLaunchService(library: library(launcher), localGames: copies) { _ in true }
+        var progress: [Double?] = []
+        var began: [String] = []
+        var starts = 0
+        service.onPreparing = { progress.append($2?.fraction) }
+        service.onWillLaunch = { game, _ in began.append(game.mediaURL.path) }
+
+        XCTAssertTrue(service.launch(game(isLightGun: true), lightGuns: false, context: .cabinet) { starts += 1 })
+        await settle()
+        XCTAssertFalse(service.launch(game(isLightGun: true), lightGuns: false, context: .cabinet), "already on its way")
+        XCTAssertEqual(launcher.files, [])
+        XCTAssertEqual(starts, 0)
+        XCTAssertTrue(service.isBusy)
+
+        copies.waiting.forEach { $0.resume() }
+        await settle()
+        XCTAssertEqual(launcher.files, ["/local/game.chd"])
+        XCTAssertEqual(launcher.lightGunFlags, [true])
+        XCTAssertEqual(began, ["/roms/game.chd"], "the rest of Mamer knows the game by its own file")
+        XCTAssertEqual(progress, [0.5, nil])
+        XCTAssertEqual(starts, 1)
+        launcher.onTermination?()
+        XCTAssertEqual(copies.ended, ["/roms/game.chd"])
+    }
+
+    func testCancelledOrFailedCopyStartsNothing() async {
+        let launcher = RecordingLauncher()
+        let copies = LocalGames()
+        let service = GameLaunchService(library: library(launcher), localGames: copies) { _ in true }
+        var reasons: [String] = []
+        service.onLaunchBlocked = { reason, _ in reasons.append(reason) }
+        service.launch(game(isLightGun: false), lightGuns: false, context: .desktop)
+        await settle()
+        service.cancelPreparation()
+        copies.waiting.forEach { $0.resume() }
+        copies.waiting = []
+        await settle()
+        XCTAssertEqual(reasons, [])
+
+        let problem = LocalGameError.failed(title: "Game", reason: "gone")
+        copies.error = problem
+        service.launch(game(isLightGun: false), lightGuns: false, context: .desktop)
+        await settle()
+        copies.waiting.forEach { $0.resume() }
+        await settle()
+        XCTAssertEqual(reasons, [problem.localizedDescription])
+        XCTAssertEqual(launcher.files, [])
+        XCTAssertFalse(service.isBusy)
     }
 }

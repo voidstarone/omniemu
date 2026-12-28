@@ -1,5 +1,7 @@
 import AppKit
+import FileAccess
 import LibretroPlayerLib
+import PlayerControl
 
 // Plays one game in one libretro core, then exits. Mamer starts it as a
 // separate process so a crashing core cannot take the library down with it.
@@ -9,7 +11,8 @@ private func fail(_ message: String) -> Never {
     exit(EXIT_FAILURE)
 }
 
-let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+let disk = FileSystemImpl()
+let support = disk.applicationSupportDirectory
     .appendingPathComponent("Mamer/Player", isDirectory: true)
 
 let options: PlayerOptions
@@ -21,7 +24,7 @@ do {
 
 let session: LibretroSession
 do {
-    session = try LibretroSession(options: options)
+    session = try LibretroSession(options: options, disk: disk, unpacker: GameArchiveUnpackerImpl())
 } catch {
     fail(error.localizedDescription)
 }
@@ -30,9 +33,27 @@ let app = NSApplication.shared
 let delegate: PlayerAppDelegate
 do {
     delegate = PlayerAppDelegate(
-        player: try GamePlayer(session: session, options: options),
-        title: options.game.deletingPathExtension().lastPathComponent,
-        windowed: options.windowed
+        player: GamePlayer(
+            session: session,
+            options: options,
+            settings: PlayerSettingsImpl(console: options.console, defaults: .standard),
+            states: StateKeeper(
+                session: session, store: SaveStateStore(files: options.stateFiles, disk: disk), resumes: options.resumes
+            ),
+            view: GameView(renderer: try MetalRenderer(), notifications: .default),
+            audio: AudioOutput(notifications: .default),
+            gamepads: GamepadInput(),
+            guns: options.usesGuns ? GunInput(layouts: options.gunLayouts) : nil,
+            makeCommands: { onCommand in
+                PlayerCommandReceiver(
+                    pid: ProcessInfo.processInfo.processIdentifier, center: .default(), onCommand: onCommand
+                )
+            }
+        ),
+        title: options.title,
+        windowed: options.windowed,
+        app: app,
+        notifications: .default
     )
 } catch {
     fail(error.localizedDescription)

@@ -17,8 +17,8 @@ struct RetroArchPadConfig {
     init(
         settingsFile: URL,
         launchDirectory: URL,
-        fileSystem: FileSystem = DefaultFileSystem(),
-        systemPads: SystemPads = SystemPadsImpl()
+        fileSystem: FileSystem,
+        systemPads: SystemPads
     ) {
         self.settingsFile = settingsFile
         self.launchDirectory = launchDirectory
@@ -35,12 +35,11 @@ struct RetroArchPadConfig {
 
     /// The settings RetroArch starts from: its own file, or the one named
     /// in the user's extra arguments.
-    static func settingsFile(arguments: [String]) -> URL {
+    static func settingsFile(arguments: [String], home: URL) -> URL {
         for option in ["--config", "-c"] {
             if let path = value(of: option, in: arguments) { return URL(fileURLWithPath: expanded(path)) }
         }
-        return URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
-            .appendingPathComponent("Library/Application Support/RetroArch/config/retroarch.cfg")
+        return home.appendingPathComponent("Library/Application Support/RetroArch/config/retroarch.cfg")
     }
 
     /// Writes the files for this launch and returns `arguments` with them

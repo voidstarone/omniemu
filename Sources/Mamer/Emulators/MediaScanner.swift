@@ -87,7 +87,7 @@ extension MediaScanning {
 final class MediaScannerImpl: MediaScanning {
     private let fs: FileSystem
 
-    init(fs: FileSystem = DefaultFileSystem()) {
+    init(fs: FileSystem) {
         self.fs = fs
     }
 

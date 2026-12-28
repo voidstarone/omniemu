@@ -67,7 +67,7 @@ final class GameCellView: NSCollectionViewItem {
     /// Every subview must already be in `root`: the constraints relate
     /// them to each other and to the root.
     private func activateConstraints(in root: NSView) {
-        let posterHeight = posterView.heightAnchor.constraint(equalToConstant: GameTileStyle.desktop.artHeight)
+        let posterHeight = posterHeightConstraint(for: .desktop)
         let titleTop = titleLabel.topAnchor.constraint(equalTo: posterView.bottomAnchor, constant: GameTileStyle.desktop.captionGap)
         let subtitleTop = subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: GameTileStyle.desktop.lineGap)
         self.posterHeight = posterHeight
@@ -100,7 +100,8 @@ final class GameCellView: NSCollectionViewItem {
         loader: ArtworkImageLoader,
         style: GameTileStyle,
         captions: GameTileCaptions,
-        workState: GameWorkState? = nil
+        workState: GameWorkState? = nil,
+        reducesMotion: Bool
     ) {
         // Bump the generation and clear the old artwork here rather than
         // relying on AppKit to call prepareForReuse first.
@@ -115,7 +116,6 @@ final class GameCellView: NSCollectionViewItem {
         subtitleLabel.stringValue = subtitle ?? ""
         subtitleLabel.isHidden = subtitle == nil
         posterView.showsFavorite = game.isFavorite
-        posterView.showsLightGun = game.isLightGun
         posterView.image = nil
         // Games on a disconnected volume stay listed but greyed out.
         let dimmed = !game.available
@@ -124,7 +124,7 @@ final class GameCellView: NSCollectionViewItem {
         posterView.alphaValue = dimmed ? 0.35 : 1
         // A reused cell shows the new game's state at once, not a fade.
         view.setAccessibilityLabel(game.displayTitle)
-        setWorkState(workState, animated: false)
+        setWorkState(workState, animated: false, reducesMotion: reducesMotion)
 
         artworkLoadTask = Task { [weak self] in
             let image = await loader.image(for: game)
@@ -135,13 +135,18 @@ final class GameCellView: NSCollectionViewItem {
 
     /// Shows the game's library-scan state over its artwork and tells
     /// VoiceOver about it.
-    func setWorkState(_ state: GameWorkState?, animated: Bool) {
-        posterView.setWorkState(state, animated: animated)
+    func setWorkState(_ state: GameWorkState?, animated: Bool, reducesMotion: Bool) {
+        posterView.setWorkState(state, animated: animated, reducesMotion: reducesMotion)
         view.setAccessibilityValue(LibraryScanProgressText.accessibilityValue(for: state))
     }
 
     private func apply(_ style: GameTileStyle) {
-        posterHeight?.constant = style.artHeight
+        let height = posterHeightConstraint(for: style)
+        if height.multiplier != posterHeight?.multiplier {
+            posterHeight?.isActive = false
+            height.isActive = true
+            posterHeight = height
+        }
         titleTop?.constant = style.captionGap
         subtitleTop?.constant = style.lineGap
         titleLabel.font = style.titleFont
@@ -149,6 +154,12 @@ final class GameCellView: NSCollectionViewItem {
         posterView.cornerRadius = style.cornerRadius
         posterView.badgeFontSize = style.titleFontSize + 1
         posterView.usesLargeOverlay = style.artHeight > GameTileStyle.desktop.artHeight
+    }
+
+    /// The artwork box follows the tile's width, so tiles already on screen
+    /// resize with the grid without being configured again.
+    private func posterHeightConstraint(for style: GameTileStyle) -> NSLayoutConstraint {
+        posterView.heightAnchor.constraint(equalTo: posterView.widthAnchor, multiplier: style.artHeight / style.width)
     }
 
     @objc private func doubleClicked(_ sender: NSClickGestureRecognizer) {
@@ -164,8 +175,7 @@ final class GameCellView: NSCollectionViewItem {
         gameID = nil
         posterView.image = nil
         posterView.showsFavorite = false
-        posterView.showsLightGun = false
-        setWorkState(nil, animated: false)
+        setWorkState(nil, animated: false, reducesMotion: true)
     }
 
     override var isSelected: Bool {

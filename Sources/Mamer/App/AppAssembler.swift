@@ -1,0 +1,209 @@
+import AppKit
+import GunCalibrationLib
+import GunWatchdogLib
+import SindenHelperLib
+
+/// Builds what the app delegate runs, so that the delegate itself knows
+/// only what the parts do.
+@MainActor
+protocol AppAssembling {
+    var app: AppActivating { get }
+    var cabinetMemory: CabinetModeMemory { get }
+    var aimCorrectionSync: GunAimCorrectionSyncing { get }
+    /// Reaches the on-gun calibration helper (spawned by Preferences) to
+    /// make it quit with Mamer.
+    var calibrationHelper: GunCalibrationCommandPosting { get }
+    /// Docked controllers the cabinet's control selector and the Cabinet
+    /// settings tab offer.
+    var controlChoices: ControlChoiceCatalog { get }
+
+    /// The saved config, or a fresh one from what is on this Mac.
+    func loadConfig() -> AppConfig
+    /// Executables of the emulators that can run now, by backend id.
+    func executables(of config: AppConfig) -> [String: URL]
+    /// Tells the gun watchdog whether the gun cursor tool may run.
+    func syncGunCursor(with config: AppConfig)
+
+    func makeLocalGames() -> LocalGameStoring & LocalGameDisposing
+    func makeSinden(status: SindenStatusDisplay) -> SindenModeCoordinator
+    func makeRecoil(status: RecoilStatusDisplay, onSessionChanged: @escaping @MainActor (Bool) -> Void) -> RecoilCoordinator
+    func makeSetupWizard(
+        config: AppConfig, onComplete: @escaping @MainActor (AppConfig) -> Void
+    ) -> SetupWizardWindowController
+    func makeLaunchServices(
+        config: AppConfig, sinden: SindenModeCoordinator, localGames: LocalGameStoring, hooks: LaunchServicesFactory.Hooks
+    ) -> LaunchServices
+    /// - Parameter accounts: The running services' sign-ins; nil before
+    ///   there are any.
+    func makePreferences(
+        config: AppConfig,
+        accounts: MetadataAccounts?,
+        onApply: @escaping @MainActor (AppConfig) -> Void,
+        onSyncMedia: @escaping @MainActor () -> Void
+    ) -> PreferencesWindowController
+    /// Lets Preferences act on the running services.
+    func connect(_ preferences: PreferencesWindowController, to services: LaunchServices)
+}
+
+/// Composition root of the app, over the Mac it runs on.
+@MainActor
+final class AppAssemblerImpl: AppAssembling {
+    let cabinetMemory: CabinetModeMemory
+    let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
+    let calibrationHelper: GunCalibrationCommandPosting
+    let controlChoices = ControlChoiceCatalog.standard
+
+    private let host: HostServices
+    private let watchdog: GunWatchdogService = GunWatchdogServiceImpl(
+        daemon: LaunchDaemonRegistrationImpl(plistName: GunWatchdogServiceImpl.plistName)
+    )
+
+    init(host: HostServices) {
+        self.host = host
+        cabinetMemory = CabinetModeMemoryImpl(defaults: host.desktop.defaults)
+        calibrationHelper = GunCalibrationNotificationPoster(center: host.desktop.helperSignals)
+    }
+
+    var app: AppActivating { host.desktop.app }
+    private var home: URL { host.files.homeDirectory }
+    /// The running Mamer.app.
+    private var application: URL { host.bundle.bundleURL }
+
+    // MARK: - Config
+
+    func loadConfig() -> AppConfig {
+        AppConfig.load(
+            fs: host.files,
+            paths: host.standardPaths,
+            application: application,
+            detectEmulators: { [home, application] in EmulatorDetector.detect(fs: $0, home: home, application: application) }
+        )
+    }
+
+    func executables(of config: AppConfig) -> [String: URL] {
+        config.availableExecutables(fs: host.files)
+    }
+
+    func syncGunCursor(with config: AppConfig) {
+        GunCursorFlagStore(files: host.files).sync(enabled: config.gunDaemonEnabled && config.gunCursorEnabled)
+    }
+
+    // MARK: - Services
+
+    /// Always on this Mac, wherever the user keeps Mamer's data folders.
+    func makeLocalGames() -> LocalGameStoring & LocalGameDisposing {
+        let paths = host.standardPaths
+        return LocalGameStoreImpl(
+            root: paths.cacheDirectory.appendingPathComponent("Local Games", isDirectory: true),
+            recovered: paths.supportDirectory.appendingPathComponent("Recovered Game Files", isDirectory: true),
+            disk: host.files,
+            processID: host.processID,
+            isRemote: VolumeInspector.isNetwork,
+            freeSpace: LocalGameStoreImpl.availableSpace
+        )
+    }
+
+    func makeSinden(status: SindenStatusDisplay) -> SindenModeCoordinator {
+        SindenModeCoordinator(
+            status: status,
+            makeOverlay: { [host] thickness in
+                SindenHelperClient(
+                    thicknessFraction: thickness,
+                    launcher: SindenHelperLauncherImpl(files: host.files, helpers: host.helpers),
+                    poster: SindenNotificationPoster(center: host.desktop.helperSignals),
+                    readiness: SindenReadyObserverImpl(center: host.desktop.helperSignals)
+                )
+            },
+            save: { [host] in try $0.save(fs: host.files) }
+        )
+    }
+
+    func makeRecoil(status: RecoilStatusDisplay, onSessionChanged: @escaping @MainActor (Bool) -> Void) -> RecoilCoordinator {
+        RecoilCoordinator(
+            status: status,
+            makeService: { [host] in host.recoilService(config: $0, paths: $1, playerForPID: $2) },
+            onSessionChanged: onSessionChanged
+        )
+    }
+
+    func makeLaunchServices(
+        config: AppConfig, sinden: SindenModeCoordinator, localGames: LocalGameStoring, hooks: LaunchServicesFactory.Hooks
+    ) -> LaunchServices {
+        LaunchServicesFactory(
+            host: host,
+            config: config,
+            sinden: sinden,
+            watchdog: watchdog,
+            aimCorrectionSync: aimCorrectionSync,
+            controlChoices: controlChoices,
+            cabinetMemory: cabinetMemory,
+            localGames: localGames,
+            hooks: hooks
+        ).make()
+    }
+
+    // MARK: - Windows
+
+    func makeSetupWizard(
+        config: AppConfig, onComplete: @escaping @MainActor (AppConfig) -> Void
+    ) -> SetupWizardWindowController {
+        SetupWizardWindowController(
+            config: config,
+            fs: host.files,
+            home: home,
+            application: application,
+            lightGuns: LightGunSetupController(
+                detector: ConnectedGunDetectorImpl(),
+                inputMonitoring: InputMonitoringPermissionImpl(),
+                driver: GunDaemonClient(),
+                watchdog: watchdog,
+                settings: SystemSettingsOpenerImpl(links: host.desktop.links)
+            ),
+            onComplete: onComplete
+        )
+    }
+
+    func makePreferences(
+        config: AppConfig,
+        accounts: MetadataAccounts?,
+        onApply: @escaping @MainActor (AppConfig) -> Void,
+        onSyncMedia: @escaping @MainActor () -> Void
+    ) -> PreferencesWindowController {
+        PreferencesWindowController(
+            config: config,
+            controlChoices: controlChoices,
+            metadataSources: MetadataAgentCatalog.standard(http: host.network, sources: .unavailable).descriptors,
+            metadataAccounts: accounts ?? standaloneAccounts(config: config),
+            gunCalibration: GunCalibrationClient(
+                poster: calibrationHelper,
+                launcher: GunCalibrationHelperLauncherImpl(files: host.files, helpers: host.helpers),
+                closings: GunCalibrationClosedObserverImpl(center: host.desktop.helperSignals),
+                app: host.desktop.app
+            ),
+            application: application,
+            fs: host.files,
+            links: host.desktop.links,
+            app: host.desktop.app,
+            onApply: onApply,
+            onSyncMedia: onSyncMedia
+        )
+    }
+
+    /// Sign-in for Preferences opened before the library services exist.
+    private func standaloneAccounts(config: AppConfig) -> MetadataAccounts {
+        let sources = host.metadataSources(cacheDirectory: config.paths.cacheDirectory)
+        return MetadataAccountsImpl(
+            agents: MetadataAgentCatalog.standard(http: host.network, sources: sources).accountAgents,
+            store: sources.credentials
+        )
+    }
+
+    func connect(_ preferences: PreferencesWindowController, to services: LaunchServices) {
+        preferences.padLayouts = services.padLayouts
+        preferences.platformScanner = PlatformScannerImpl(library: services.library)
+        preferences.platformCores = PlatformCoreInstallerImpl(cores: services.librarySources.libretroCores)
+        preferences.platformBIOS = PlatformBIOSInstallerImpl(
+            firmware: LibretroFirmwareStoreImpl(directory: LibretroPlayerFolders(paths: services.paths).system, files: host.files)
+        )
+    }
+}

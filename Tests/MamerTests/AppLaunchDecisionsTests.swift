@@ -2,32 +2,6 @@ import XCTest
 @testable import mamer
 
 final class AppLaunchDecisionsTests: XCTestCase {
-    // MARK: - MAME probe game
-
-    func testProbePrefersAMAMELightGunGame() {
-        let games: [GameDefinition] = [
-            .fixture(shortName: "ff7", emulatorID: "duckstation", isLightGun: true),
-            .fixture(shortName: "pacman"),
-            .fixture(shortName: "lethalen", isLightGun: true),
-        ]
-
-        XCTAssertEqual(MAMEProbeGame.choose(from: games), "lethalen")
-    }
-
-    func testProbeFallsBackToAnyMAMEGame() {
-        let games: [GameDefinition] = [
-            .fixture(shortName: "ff7", emulatorID: "duckstation"),
-            .fixture(shortName: "pacman"),
-        ]
-
-        XCTAssertEqual(MAMEProbeGame.choose(from: games), "pacman")
-    }
-
-    func testProbeNeedsAScannedMAMEGame() {
-        XCTAssertNil(MAMEProbeGame.choose(from: [.fixture(shortName: "ff7", emulatorID: "duckstation")]))
-        XCTAssertNil(MAMEProbeGame.choose(from: []))
-    }
-
     // MARK: - Missing volumes prompt
 
     private func volume(_ name: String, games: Int, bios: Int) -> LibraryVolume {

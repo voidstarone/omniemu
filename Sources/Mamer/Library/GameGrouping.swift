@@ -54,7 +54,7 @@ enum GameGrouping {
     }
 
     private static func usesCloneFamilies(_ game: GameDefinition) -> Bool {
-        game.emulatorID == BackendID.mame
+        EmulatorBackend.listsSets(emulatorID: game.emulatorID)
     }
 
     /// The one listing for a group: the leading member's identity, every

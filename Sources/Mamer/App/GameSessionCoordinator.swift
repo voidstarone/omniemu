@@ -12,6 +12,8 @@ final class GameSessionCoordinator {
     private let overlay: GameOverlayCoordinator
     private let mainWindowController: MainWindowController
     private let cabinetController: CabinetWindowController
+    private var copySheet: LocalCopySheet?
+    private let app: AppActivating
 
     init(
         aimCorrectionSync: GunAimCorrectionSyncing,
@@ -20,8 +22,10 @@ final class GameSessionCoordinator {
         sinden: SindenModeCoordinator,
         overlay: GameOverlayCoordinator,
         mainWindowController: MainWindowController,
-        cabinetController: CabinetWindowController
+        cabinetController: CabinetWindowController,
+        app: AppActivating
     ) {
+        self.app = app
         self.aimCorrectionSync = aimCorrectionSync
         self.currentConfig = currentConfig
         self.gunSerial = gunSerial
@@ -40,6 +44,9 @@ final class GameSessionCoordinator {
         }
         launchService.onLaunchBlocked = { [weak self] reason, context in
             self?.launchBlocked(reason, context: context)
+        }
+        launchService.onPreparing = { [weak self, weak launchService] game, context, progress in
+            self?.showCopying(game, context: context, progress: progress) { launchService?.cancelPreparation() }
         }
         launchService.onGameEnded = { [weak self] game, context in
             self?.gameEnded(game, context: context)
@@ -72,6 +79,26 @@ final class GameSessionCoordinator {
         }
     }
 
+    private func showCopying(
+        _ game: GameDefinition, context: GameLaunchService.Context, progress: LocalCopyProgress?, cancel: @escaping () -> Void
+    ) {
+        guard let progress else {
+            copySheet?.close()
+            copySheet = nil
+            return
+        }
+        switch context {
+        case .desktop:
+            if copySheet == nil {
+                copySheet = LocalCopySheet(title: game.displayTitle, on: mainWindowController.window, onCancel: cancel)
+            }
+            copySheet?.show(progress)
+        case .cabinet:
+            // Launching another game or leaving the cabinet gives it up.
+            cabinetController.flashMarquee("Copying: \(Int(progress.fraction * 100))%")
+        }
+    }
+
     private func gameDidLaunch(_ game: GameDefinition, pid: Int32) {
         sinden.gameDidLaunch(game, pid: pid, config: currentConfig())
         overlay.gameDidLaunch(game, pid: pid)
@@ -87,7 +114,7 @@ final class GameSessionCoordinator {
         }
         // Also runs when the emulator fails to start, so the front end is
         // restored instead of staying hidden.
-        NSApp.activate(ignoringOtherApps: true)
+        app.activate()
         let notice = unsavedGame.map { GameOverlayText.placeNotSaved(game: $0.displayTitle) }
         switch context {
         case .desktop:

@@ -7,13 +7,22 @@ import AppKit
 @MainActor
 final class CabinetWindowController: NSWindowController, NSWindowDelegate, LibrarySearchFocusing {
     private let library: GameLibrary
+    private let fs: FileSystem
     private let favorites: FavoriteStore
     private let artworkLoader: ArtworkImageLoader
     private let launchService: GameLaunchService
     private let cursors: MultiCursorController
-    private let screenIndex: Int
+    /// The screen cabinet mode comes up on, from the next time it does.
+    var screenIndex: Int
     /// MAME directory whose generated fallback bezel frames the cabinet UI.
-    private let mameDirectory: URL?
+    var mameDirectory: URL? {
+        didSet {
+            guard mameDirectory != oldValue else { return }
+            bezelLoadTask?.cancel()
+            bezelLoadTask = nil
+            bezel.bezelImage = nil
+        }
+    }
     /// Per-gun on-screen axis bounds captured by the calibration tool,
     /// keyed by gun slot (1/2). Gun raw values only span part of the
     /// virtual range (the camera sees more than a 16:9 screen), so
@@ -41,11 +50,19 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     private let gamepad: any CabinetGamepad
     /// Virtual-HID mode: excludes the daemon-seized real guns from
     /// gamepad navigation candidates.
-    private let gunDaemonEnabled: Bool
+    var gunDaemonEnabled: Bool {
+        didSet { gamepad.setRealGunsExcluded(gunDaemonEnabled) }
+    }
     private var inputRouter: CabinetInputRouter
     /// The one cursor hide cabinet mode holds; shown again at the top of
     /// the screen, while a menu is open and on exit.
     private let cursorVisibility: any CursorVisibility
+    private let app: AppActivating
+    private let accessibility: AccessibilityReading
+    private let notifications: NotificationCenter
+    private let uptime: () -> TimeInterval
+    private let menuBarHeight: () -> CGFloat
+    private let propModels: SelectorPropModels
     /// A menu from the menu bar is open; the poll timer does not run then.
     private var menuTracking = false
     private var menuTrackingObservers: [NSObjectProtocol] = []
@@ -55,21 +72,13 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     private var marqueeRestoreTask: Task<Void, Never>?
     /// Coalesces the duplicate triggers a single gun press produces (see
     /// `handleGunTrigger`).
-    private var triggerCoalescer = PressCoalescer<CGPoint>.nearby(
-        window: CabinetWindowController.triggerCoalesceWindow,
-        radius: CabinetWindowController.triggerCoalesceRadius
-    )
+    private var triggerCoalescer: PressCoalescer<CGPoint>
     /// Coalesces the OS click plus gun trigger a single docked-controller
     /// press produces.
-    private var selectorCoalescer = PressCoalescer<CGPoint>.nearby(
-        window: CabinetWindowController.triggerCoalesceWindow,
-        radius: CabinetWindowController.triggerCoalesceRadius
-    )
+    private var selectorCoalescer: PressCoalescer<CGPoint>
     /// Coalesces the double activation one painted-control press produces
     /// (OS click plus cursor trigger).
-    private var panelControlCoalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(
-        window: CabinetWindowController.triggerCoalesceWindow
-    )
+    private var panelControlCoalescer: PressCoalescer<CabinetBezelView.PanelControl>
     /// Coins inserted at the cabinet, handed to the next game that takes
     /// them.
     private var coinBank = CoinBank()
@@ -112,10 +121,18 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         controlChoices: [ControlChoice] = [],
         tileCaptions: GameTileCaptions = GameTileCaptions(),
         scanProgress: LibraryScanProgress? = nil,
-        gamepad: any CabinetGamepad = GamepadController(),
+        fs: FileSystem,
+        app: AppActivating,
+        accessibility: AccessibilityReading,
+        notifications: NotificationCenter,
+        uptime: @escaping () -> TimeInterval,
+        menuBarHeight: @escaping () -> CGFloat,
+        propModels: SelectorPropModels,
+        gamepad: any CabinetGamepad,
         inputRouter: CabinetInputRouter = CabinetInputRouter(),
-        cursorVisibility: any CursorVisibility = CursorVisibilityImpl()
+        cursorVisibility: any CursorVisibility
     ) {
+        self.fs = fs
         self.library = library
         self.favorites = favorites
         self.artworkLoader = artworkLoader
@@ -132,9 +149,21 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         self.gamepad = gamepad
         self.inputRouter = inputRouter
         self.cursorVisibility = cursorVisibility
+        self.app = app
+        self.accessibility = accessibility
+        self.notifications = notifications
+        self.uptime = uptime
+        self.menuBarHeight = menuBarHeight
+        self.propModels = propModels
+        triggerCoalescer = .nearby(
+            window: Self.triggerCoalesceWindow, radius: Self.triggerCoalesceRadius, clock: uptime
+        )
+        selectorCoalescer = .nearby(
+            window: Self.triggerCoalesceWindow, radius: Self.triggerCoalesceRadius, clock: uptime
+        )
+        panelControlCoalescer = .identical(window: Self.triggerCoalesceWindow, clock: uptime)
 
-        let screen = NSScreen.screens.indices.contains(screenIndex) ? NSScreen.screens[screenIndex] : (NSScreen.main ?? NSScreen.screens[0])
-        let window = CabinetWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let window = CabinetWindow(contentRect: Self.screen(at: screenIndex).frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.level = .normal
         window.backgroundColor = .black
         // A real full-screen Space: hides the dock and menu bar and gives
@@ -149,7 +178,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         window.acceptsMouseMovedEvents = true
         super.init(window: window)
         window.delegate = self
-        fullScreenGuard = CabinetFullScreenGuard(window: window)
+        fullScreenGuard = CabinetFullScreenGuard(window: window, app: app, notifications: notifications)
         fullScreenGuard.onGiveUp = { [weak self] in
             self?.exit()
         }
@@ -168,15 +197,22 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         fatalError("init(coder:) not supported")
     }
 
+    private static func screen(at index: Int) -> NSScreen {
+        NSScreen.screens.indices.contains(index) ? NSScreen.screens[index] : (NSScreen.main ?? NSScreen.screens[0])
+    }
+
     private func buildContent() {
-        bezel = CabinetBezelView(frame: (window?.contentView?.bounds ?? .zero))
+        bezel = CabinetBezelView(frame: window?.contentView?.bounds ?? .zero, propModels: propModels)
         bezel.autoresizingMask = [.width, .height]
 
         libraryVC = CabinetLibraryViewController(
             library: library,
             favorites: favorites,
             artworkLoader: artworkLoader,
-            scanProgress: scanProgress
+            scanProgress: scanProgress,
+            accessibility: accessibility,
+            notifications: notifications,
+            uptime: uptime
         )
         libraryVC.tileCaptions = tileCaptions
         libraryVC.onSelectionChange = { [weak self] game in
@@ -196,7 +232,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
             self?.apply(.insertCoin)
         }
 
-        overlay = CursorOverlayView(frame: bezel.bounds)
+        overlay = CursorOverlayView(frame: bezel.bounds, uptime: uptime)
         overlay.autoresizingMask = [.width, .height]
 
         searchView = CabinetSearchView { [library] query, limit in
@@ -264,6 +300,10 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         isExiting = false
         isSuspended = false
         suspendedWork = nil
+        let screenFrame = Self.screen(at: screenIndex).frame
+        if window.frame != screenFrame {
+            window.setFrame(screenFrame, display: false)
+        }
         // Frame the cabinet UI with the same bezel MAME renders in-game.
         // Rendering the 2560x1440 PNG happens off the main thread.
         if let mameDirectory, bezel.bezelImage == nil {
@@ -273,7 +313,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         onEnter?()
         // Activate first: AppKit ignores a full-screen request from an
         // inactive app (relaunching straight into cabinet mode).
-        NSApp.activate(ignoringOtherApps: true)
+        app.activate()
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
         // Move into a dedicated full-screen Space; covers dock and menu
@@ -386,6 +426,10 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         }
     }
 
+    func reloadArtwork() {
+        libraryVC.reloadArtwork()
+    }
+
     // MARK: - Suspension
 
     /// Leaves cabinet mode without ending it: the other windows stay
@@ -396,6 +440,11 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         isSuspended = true
         suspendedWork = work
         exit()
+    }
+
+    /// Stands in for a suspended cabinet it replaces, so `resume()` enters.
+    func startSuspended() {
+        isSuspended = true
     }
 
     /// Re-enters cabinet mode after `suspend(then:)`; a no-op otherwise.
@@ -458,7 +507,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         let hide = CabinetCursorPolicy.shouldHide(
             mouse: NSEvent.mouseLocation,
             screenFrame: screen.frame,
-            revealBand: CabinetCursorPolicy.revealBand,
+            revealBand: CabinetCursorPolicy.revealBand(menuBarHeight: menuBarHeight()),
             menuTracking: menuTracking
         )
         if hide, cursorVisibility.isHidden {
@@ -470,7 +519,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
     private func observeMenuTracking() {
         guard menuTrackingObservers.isEmpty else { return }
-        let center = NotificationCenter.default
+        let center = notifications
         menuTrackingObservers = [
             center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -488,7 +537,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     }
 
     private func removeMenuTrackingObservers() {
-        menuTrackingObservers.forEach(NotificationCenter.default.removeObserver)
+        menuTrackingObservers.forEach(notifications.removeObserver)
         menuTrackingObservers = []
         menuTracking = false
     }
@@ -554,7 +603,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         }
 
         let dpad = gamepad.dpad
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = uptime()
         apply(inputRouter.action(
             forDpadX: dpad.x,
             y: dpad.y,
@@ -697,10 +746,10 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     /// for the next game that does.
     private func launch(_ game: GameDefinition) {
         let credits = launchService.acceptsCoins(for: game) ? coinBank.credits : 0
-        let started = launchService.launch(game, lightGuns: true, context: .cabinet, credits: credits)
-        if started, credits > 0 {
-            coinBank.withdrawAll()
-            bezel.setCredits(coinBank.credits)
+        launchService.launch(game, lightGuns: true, context: .cabinet, credits: credits) { [weak self] in
+            guard let self, credits > 0 else { return }
+            self.coinBank.withdrawAll()
+            self.bezel.setCredits(self.coinBank.credits)
         }
     }
 
@@ -779,7 +828,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     private func loadBezelImageIfNeeded(_ mameDirectory: URL) {
         guard bezel.bezelImage == nil, bezelLoadTask == nil else { return }
         bezelLoadTask = Task { [weak self] in
-            let image = await Self.loadBezelImage(mameDirectory: mameDirectory)
+            guard let fs = self?.fs else { return }
+            let image = await Self.loadBezelImage(mameDirectory: mameDirectory, fs: fs)
             guard let self else { return }
             self.bezelLoadTask = nil
             guard !Task.isCancelled else { return }
@@ -791,8 +841,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
 
     /// Nonisolated async work runs off the main actor, so cabinet entry does
     /// not block on the PNG render/file read.
-    private nonisolated static func loadBezelImage(mameDirectory: URL) async -> NSImage? {
-        FallbackBezelGenerator.loadBezelImage(mameDirectory: mameDirectory)
+    private nonisolated static func loadBezelImage(mameDirectory: URL, fs: FileSystem) async -> NSImage? {
+        FallbackBezelGenerator.loadBezelImage(mameDirectory: mameDirectory, fs: fs)
     }
 
     /// What a gun shot landed on.

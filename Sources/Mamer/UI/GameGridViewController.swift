@@ -11,7 +11,8 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     let collectionView = NSCollectionView()
 
     private(set) var visibleGames: [GameDefinition] = []
-    /// Tile sizes for this screen, set when the grid is installed.
+    /// Tile sizes for this screen, set when the grid is installed. The
+    /// grid flexes the width to fill its rows (`GridTileFit`).
     private(set) var tileStyle = GameTileStyle.desktop
     /// Which details show under each title. Changing it resizes the
     /// tiles and redraws the grid, keeping the selection.
@@ -27,6 +28,8 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     /// Queued and in-progress marks for the tiles; nil shows none.
     let scanProgress: LibraryScanProgress?
     private var scanProgressObserverToken: UUID?
+    let accessibility: AccessibilityReading
+    let notifications: NotificationCenter
 
     /// Notified when the selected game changes.
     var onSelectionChange: ((GameDefinition?) -> Void)?
@@ -38,12 +41,16 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         library: GameLibrary,
         favorites: FavoriteStore,
         artworkLoader: ArtworkImageLoader,
-        scanProgress: LibraryScanProgress? = nil
+        scanProgress: LibraryScanProgress? = nil,
+        accessibility: AccessibilityReading,
+        notifications: NotificationCenter
     ) {
         self.library = library
         self.favorites = favorites
         self.artworkLoader = artworkLoader
         self.scanProgress = scanProgress
+        self.accessibility = accessibility
+        self.notifications = notifications
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -73,7 +80,6 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
     ) {
         self.tileStyle = tileStyle
         let layout = NSCollectionViewFlowLayout()
-        layout.itemSize = tileStyle.itemSize(captions: tileCaptions)
         layout.sectionInset = sectionInset
         layout.minimumInteritemSpacing = interitemSpacing
         layout.minimumLineSpacing = lineSpacing
@@ -87,12 +93,30 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         scrollView.documentView = collectionView
         scrollView.hasVerticalScroller = true
         scrollView.translatesAutoresizingMaskIntoConstraints = false
+        applyTileLayout()
+        // The clip view's width is the room rows have, scroller excluded.
+        scrollView.contentView.postsFrameChangedNotifications = true
+        notifications.addObserver(
+            self,
+            selector: #selector(gridWidthChanged),
+            name: NSView.frameDidChangeNotification,
+            object: scrollView.contentView
+        )
     }
 
-    /// Resizes the grid's items for the current style and captions.
+    @objc private func gridWidthChanged() {
+        applyTileLayout()
+    }
+
+    /// Resizes the grid's items for the current style, captions and width.
     private func applyTileLayout() {
         guard let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
-        layout.itemSize = tileStyle.itemSize(captions: tileCaptions)
+        let clipWidth = collectionView.enclosingScrollView?.contentView.bounds.width ?? 0
+        let rowWidth = clipWidth - layout.sectionInset.left - layout.sectionInset.right
+        let fit = GridTileFit(idealWidth: tileStyle.width, spacing: layout.minimumInteritemSpacing)
+        let size = tileStyle.resized(toWidth: fit.tileWidth(forWidth: rowWidth)).itemSize(captions: tileCaptions)
+        guard size != layout.itemSize else { return }
+        layout.itemSize = size
         layout.invalidateLayout()
     }
 
@@ -128,7 +152,7 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
                 let id = visibleGames[indexPath.item].id
                 guard change.changedGameIDs.contains(id),
                       let cell = collectionView.item(at: indexPath) as? GameCellView else { continue }
-                cell.setWorkState(scanProgress.state(for: id), animated: true)
+                cell.setWorkState(scanProgress.state(for: id), animated: true, reducesMotion: accessibility.reducesMotion)
             }
         }
         scanSummaryDidChange(change.summary)
@@ -235,6 +259,12 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         }
     }
 
+    /// Shows the tiles' images from the loader's current folders.
+    func reloadArtwork() {
+        guard isViewLoaded else { return }
+        collectionView.reloadItems(at: collectionView.indexPathsForVisibleItems())
+    }
+
     // MARK: - Collection data source / delegate
 
     func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int {
@@ -250,7 +280,8 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
             loader: artworkLoader,
             style: tileStyle,
             captions: tileCaptions,
-            workState: scanProgress?.state(for: game.id)
+            workState: scanProgress?.state(for: game.id),
+            reducesMotion: accessibility.reducesMotion
         )
         cell.onDoubleClick = handlesMouseClicks ? { [weak self] in
             self?.launch(game)
@@ -262,7 +293,7 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         _ collectionView: NSCollectionView,
         shouldSelectItemsAt indexPaths: Set<IndexPath>
     ) -> Set<IndexPath> {
-        guard !handlesMouseClicks, let event = NSApp.currentEvent else { return indexPaths }
+        guard !handlesMouseClicks, let event = collectionView.window?.currentEvent else { return indexPaths }
         switch event.type {
         case .leftMouseDown, .leftMouseUp, .leftMouseDragged,
              .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:

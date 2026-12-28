@@ -5,6 +5,7 @@ import XCTest
 /// encode or `finalized` carry-through: the test enumerates every stored
 /// property by reflection, so a new one fails here until it is covered.
 final class AppConfigRoundTripTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     /// Properties that are deliberately not part of the plist.
     private let notPersisted: Set<String> = ["configDirectory"]
     /// Written only while the layered `mameMappings` is absent.
@@ -34,10 +35,8 @@ final class AppConfigRoundTripTests: XCTestCase {
             sindenBorder: SindenBorderConfig(enabled: false, borderThickness: 0.04, manualEnabled: true),
             gunMAME: nil,
             mameMappings: MAMEMappingConfig(
-                lightGun: MAMEDeviceAssignment(player1Index: 5, player2Index: 6),
-                gunSticks: MAMEDeviceAssignment(player1Index: 7, player2Index: 8)
+                lightGun: MAMEDeviceAssignment(player1Index: 5, player2Index: 6)
             ),
-            reaperBindings: ReaperBindingConfig(),
             mamePortOverrides: MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A OR GUNCODE_1_BUTTON1"]),
             gunCalibration: [1: GunCalibrationConfig(xMin: 10, xMax: 4000, yMin: 20, yMax: 3000, fitted: true)],
             paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")),
@@ -67,7 +66,7 @@ final class AppConfigRoundTripTests: XCTestCase {
         let expectedKeys = propertyNames(original).subtracting(notPersisted).subtracting(legacyOnly)
         XCTAssertEqual(Set(encoded.keys), expectedKeys, "every persisted property needs a coding key, an encode and a decode")
 
-        let decoded = try PropertyListDecoder().decode(AppConfig.self, from: PropertyListEncoder().encode(original))
+        let decoded = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: PropertyListEncoder().encode(original))
         XCTAssertEqual(try plist(decoded) as NSDictionary, encoded as NSDictionary)
     }
 
@@ -75,20 +74,20 @@ final class AppConfigRoundTripTests: XCTestCase {
         let original = populated(withLegacyGuns: true)
         let encoded = try plist(original)
         XCTAssertNotNil(encoded["gunMAME"])
-        let decoded = try PropertyListDecoder().decode(AppConfig.self, from: PropertyListEncoder().encode(original))
+        let decoded = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: PropertyListEncoder().encode(original))
         XCTAssertEqual(decoded.gunMAME, original.gunMAME)
     }
 
     func testLoadKeepsEveryFieldItDoesNotMigrate() throws {
-        let root = FileManager.default.temporaryDirectory
+        let root = fs.temporaryDirectory
             .appendingPathComponent("MamerRoundTrip-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        defer { try? fs.removeItem(at: root) }
         let bootstrap = AppPaths(supportDirectory: root.appendingPathComponent("Support"), cacheDirectory: root.appendingPathComponent("Cache"))
         var original = populated(withLegacyGuns: false)
         original.configDirectory = bootstrap.supportDirectory
-        try original.save()
+        try original.save(fs: fs)
 
-        let loaded = AppConfig.load(paths: bootstrap, detectEmulators: { _ in [] }, detectMAME: { _ in nil })
+        let loaded = AppConfig.load(fs: fs, paths: bootstrap, application: ConfigSurroundings.fixture.application, detectEmulators: { _ in [] })
 
         // The "mame" entry is migrated on load (artwork args added); every
         // other field must come through `finalized` untouched.

@@ -2,6 +2,7 @@ import XCTest
 @testable import mamer
 
 final class MAMEPortOverridesTests: XCTestCase {
+    private let fs = FakeFS(strict: true)
     // MARK: - Validation and normalization
 
     func testValidatedNormalizesCaseAndWhitespace() throws {
@@ -61,14 +62,14 @@ final class MAMEPortOverridesTests: XCTestCase {
 
     @MainActor
     func testGameMappingStorePersistsPorts() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
+        let directory = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? fs.removeItem(at: directory) }
         let paths = AppPaths(supportDirectory: directory, cacheDirectory: directory)
         var sf2 = MAMEGameMapping()
         sf2.ports = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A"])
-        MAMEGameMappingStore(paths: paths).set(sf2, for: "sf2")
+        MAMEGameMappingStore(paths: paths, fs: fs).set(sf2, for: "sf2")
 
-        XCTAssertEqual(MAMEGameMappingStore(paths: paths).mapping(for: "sf2"), sf2)
+        XCTAssertEqual(MAMEGameMappingStore(paths: paths, fs: fs).mapping(for: "sf2"), sf2)
     }
 
     // MARK: - AppConfig
@@ -85,15 +86,15 @@ final class MAMEPortOverridesTests: XCTestCase {
     ]
 
     func testAppConfigWithoutPortOverridesKeyDecodesEmpty() throws {
-        let config = try PropertyListDecoder().decode(AppConfig.self, from: plist(baseConfig))
+        let config = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: plist(baseConfig))
         XCTAssertTrue(config.mamePortOverrides.isEmpty)
     }
 
     func testAppConfigRoundTripsPortOverrides() throws {
-        var config = try PropertyListDecoder().decode(AppConfig.self, from: plist(baseConfig))
+        var config = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: plist(baseConfig))
         config.mamePortOverrides = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A"])
         let data = try PropertyListEncoder().encode(config)
-        let reloaded = try PropertyListDecoder().decode(AppConfig.self, from: data)
+        let reloaded = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: data)
         XCTAssertEqual(reloaded.mamePortOverrides, config.mamePortOverrides)
     }
 
@@ -101,13 +102,13 @@ final class MAMEPortOverridesTests: XCTestCase {
         var object = baseConfig
         object["mamePortOverrides"] = ["not", "a", "dictionary"]
         object["cabinetScreenIndex"] = 2
-        let config = try PropertyListDecoder().decode(AppConfig.self, from: plist(object))
+        let config = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: plist(object))
         XCTAssertTrue(config.mamePortOverrides.isEmpty)
         XCTAssertEqual(config.cabinetScreenIndex, 2, "one damaged key must not reset the rest")
     }
 
     func testPortOverrideChangeNeedsMAMERelaunchSettings() throws {
-        let previous = try PropertyListDecoder().decode(AppConfig.self, from: plist(baseConfig))
+        let previous = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: plist(baseConfig))
         var next = previous
         next.mamePortOverrides = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A"])
         XCTAssertTrue(AppConfigChanges.mameLaunchSettingsChanged(previous, next))
@@ -168,26 +169,26 @@ final class MAMEPortOverridesTests: XCTestCase {
     // MARK: - Preferences
 
     func testPreferencesBuilderStoresValidatedGlobalPorts() throws {
-        let saved = try PropertyListDecoder().decode(AppConfig.self, from: plist(baseConfig))
+        let saved = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: plist(baseConfig))
         var rows = MAMEPortOverrideRows()
         let index = rows.addRow()
         rows.setPort("p1_button1", at: index)
         rows.setSequence("keycode_a", at: index)
         var draft = draft(for: saved)
-        draft.controllers.mamePorts = rows
+        draft.features.mamePorts = rows
 
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: draft)
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: draft, directoryExists: { _ in true }).config
         XCTAssertEqual(built.mamePortOverrides.sequences, ["P1_BUTTON1": "KEYCODE_A"])
 
         rows.setSequence("", at: index)
-        draft.controllers.mamePorts = rows
-        XCTAssertThrowsError(try PreferencesConfigBuilder.build(saved: saved, draft: draft))
+        draft.features.mamePorts = rows
+        XCTAssertEqual(PreferencesConfigBuilder.build(saved: saved, draft: draft, directoryExists: { _ in true }).problems.count, 1)
     }
 
     func testPreferencesBuilderKeepsSavedPortsWithoutRows() throws {
-        var saved = try PropertyListDecoder().decode(AppConfig.self, from: plist(baseConfig))
+        var saved = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: plist(baseConfig))
         saved.mamePortOverrides = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A"])
-        let built = try PreferencesConfigBuilder.build(saved: saved, draft: draft(for: saved))
+        let built = PreferencesConfigBuilder.build(saved: saved, draft: draft(for: saved), directoryExists: { _ in true }).config
         XCTAssertEqual(built.mamePortOverrides, saved.mamePortOverrides)
     }
 
@@ -211,10 +212,6 @@ final class MAMEPortOverridesTests: XCTestCase {
                 gunCursorEnabled: config.gunCursorEnabled,
                 gameTileCaptions: config.gameTileCaptions,
                 mameMappings: MAMEMappingDraft(pairs: [:])
-            ),
-            controllers: ControllersDraft(
-                mameMappings: MAMEMappingDraft(pairs: [:]),
-                reaperBindings: config.reaperBindings
             )
         )
     }
@@ -225,13 +222,6 @@ final class MAMEPortOverridesTests: XCTestCase {
         XCTAssertEqual(
             GameInfoPortOverrides.summary(MAMEPortOverrides(["P2_BUTTON1": "KEYCODE_S", "P1_BUTTON1": "KEYCODE_A"])),
             "2 ports overridden: P1_BUTTON1, P2_BUTTON1"
-        )
-        var hotd = MAMEGameMapping()
-        hotd.lightGun = MAMEDeviceAssignment(player1Index: 3, player2Index: 4)
-        hotd.ports = MAMEPortOverrides(["P1_BUTTON1": "KEYCODE_A"])
-        XCTAssertEqual(
-            PerGameControlsSummary.lines(for: ["hotd": hotd, "empty": MAMEGameMapping()]),
-            ["hotd: \(ControllerKind.lightGun.label) devices 3 / 4; ports P1_BUTTON1"]
         )
     }
 }

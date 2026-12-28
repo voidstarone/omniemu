@@ -9,7 +9,7 @@ struct MamerService: Equatable, Sendable {
     let appKey: String
 
     /// Nil when the bundle does not name a service.
-    static func fromBundle(_ bundle: Bundle = .main) -> MamerService? {
+    static func fromBundle(_ bundle: Bundle) -> MamerService? {
         from(infoDictionary: bundle.infoDictionary ?? [:])
     }
 

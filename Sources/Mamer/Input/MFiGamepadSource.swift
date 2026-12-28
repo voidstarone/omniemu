@@ -19,6 +19,11 @@ final class MFiGamepadSource: GamepadSource {
     private var controllers: [GCController] = []
     private var previousButtons: [ObjectIdentifier: Set<Int>] = [:]
     private var observers: [NSObjectProtocol] = []
+    private let notifications: NotificationCenter
+
+    init(notifications: NotificationCenter) {
+        self.notifications = notifications
+    }
 
     var dpad: (x: Int, y: Int) {
         var x = 0
@@ -40,7 +45,7 @@ final class MFiGamepadSource: GamepadSource {
 
     func start() {
         guard observers.isEmpty else { return }
-        let center = NotificationCenter.default
+        let center = notifications
         let connect = center.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] note in
             let box = UncheckedSendable(value: note.object as? GCController)
             Task { @MainActor in self?.attach(box.value) }
@@ -62,7 +67,7 @@ final class MFiGamepadSource: GamepadSource {
             detach(controller)
         }
         for observer in observers {
-            NotificationCenter.default.removeObserver(observer)
+            notifications.removeObserver(observer)
         }
         observers.removeAll()
     }

@@ -4,7 +4,7 @@ import AppKit
 /// upward.
 @MainActor
 protocol MetadataSourcesTabViewDelegate: AnyObject {
-    func metadataSourcesTabMarkDirty()
+    func metadataSourcesTabChanged()
 }
 
 /// Metadata Sources tab: the artwork and info sources in priority order.
@@ -37,10 +37,10 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
 
     private static let platformColumns = 4
 
-    init(descriptors: [AgentDescriptor], accounts: MetadataAccounts) {
+    init(descriptors: [AgentDescriptor], accounts: MetadataAccounts, links: LinkOpening) {
         self.descriptors = descriptors
         self.accounts = accounts
-        accountView = MetadataAccountView(accounts: accounts)
+        accountView = MetadataAccountView(accounts: accounts, links: links)
         list = MetadataSourceList(descriptors: descriptors, settings: MetadataAgentSettings())
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
@@ -157,7 +157,7 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         guard let moved = list.move(row: table.selectedRow, by: offset) else { return }
         table.reloadData()
         table.selectRowIndexes(IndexSet(integer: moved), byExtendingSelection: false)
-        delegate?.metadataSourcesTabMarkDirty()
+        delegate?.metadataSourcesTabChanged()
     }
 
     @objc private func platformToggled(_ sender: NSButton) {
@@ -165,7 +165,7 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
         let row = table.selectedRow
         list.setPlatform(key, used: sender.state == .on, row: row)
         table.reloadData(forRowIndexes: IndexSet(integer: row), columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns))
-        delegate?.metadataSourcesTabMarkDirty()
+        delegate?.metadataSourcesTabChanged()
     }
 
     /// Updates the move buttons and rebuilds the platform checkboxes for
@@ -230,7 +230,7 @@ final class MetadataSourcesTabView: NSView, NSTableViewDataSource, NSTableViewDe
     func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
         guard tableColumn?.identifier == Column.enabled, let state = object as? Int else { return }
         list.setEnabled(state == NSControl.StateValue.on.rawValue, row: row)
-        delegate?.metadataSourcesTabMarkDirty()
+        delegate?.metadataSourcesTabChanged()
     }
 
     func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {

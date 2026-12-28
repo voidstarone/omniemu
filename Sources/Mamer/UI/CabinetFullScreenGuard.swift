@@ -16,8 +16,8 @@ final class CabinetFullScreenGuard {
     static let maxFailures = 2
 
     private weak var window: NSWindow?
-    private let isAppActive: @MainActor () -> Bool
-    private let activateApp: @MainActor () -> Void
+    private let app: AppActivating
+    private let notifications: NotificationCenter
     private var failures = 0
     private var watchdog: Timer?
     private var activationObserver: NSObjectProtocol?
@@ -25,15 +25,10 @@ final class CabinetFullScreenGuard {
     /// cabinet mode.
     var onGiveUp: (() -> Void)?
 
-    /// `isAppActive` and `activateApp` default to `NSApp`.
-    init(
-        window: NSWindow,
-        isAppActive: (@MainActor () -> Bool)? = nil,
-        activateApp: (@MainActor () -> Void)? = nil
-    ) {
+    init(window: NSWindow, app: AppActivating, notifications: NotificationCenter) {
         self.window = window
-        self.isAppActive = isAppActive ?? { NSApp.isActive }
-        self.activateApp = activateApp ?? { NSApp.activate(ignoringOtherApps: true) }
+        self.app = app
+        self.notifications = notifications
     }
 
     private var isFullScreen: Bool {
@@ -63,7 +58,7 @@ final class CabinetFullScreenGuard {
         watchdog?.invalidate()
         watchdog = nil
         if let activationObserver {
-            NotificationCenter.default.removeObserver(activationObserver)
+            notifications.removeObserver(activationObserver)
             self.activationObserver = nil
         }
         window?.alphaValue = 1
@@ -93,7 +88,7 @@ final class CabinetFullScreenGuard {
             window?.alphaValue = 1
             return
         }
-        guard isAppActive() else {
+        guard app.isActive else {
             // Ask once the app is frontmost; the watchdog still bounds
             // the wait.
             waitForActivation()
@@ -107,7 +102,7 @@ final class CabinetFullScreenGuard {
 
     private func waitForActivation() {
         guard activationObserver == nil else { return }
-        activationObserver = NotificationCenter.default.addObserver(
+        activationObserver = notifications.addObserver(
             forName: NSApplication.didBecomeActiveNotification,
             object: nil,
             queue: .main
@@ -115,7 +110,7 @@ final class CabinetFullScreenGuard {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 if let observer = self.activationObserver {
-                    NotificationCenter.default.removeObserver(observer)
+                    self.notifications.removeObserver(observer)
                     self.activationObserver = nil
                 }
                 self.request()
@@ -141,8 +136,8 @@ final class CabinetFullScreenGuard {
         watchdog = nil
         failures += 1
         if failures < Self.maxFailures {
-            if !isAppActive() {
-                activateApp()
+            if !app.isActive {
+                app.activate()
             }
             request()
         } else {

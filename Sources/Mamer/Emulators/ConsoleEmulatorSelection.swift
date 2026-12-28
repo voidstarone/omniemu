@@ -67,9 +67,7 @@ struct ConsoleEmulatorSelection: Sendable {
             }
             result.mediaDirectories = Self.unique(directories + config.mediaDirectories)
         }
-        let listed = platforms.filter {
-            lists(consoleKey: $0.key, emulatorID: config.id) && (backend.runsUnpicked($0.key) || picks[$0.key] == config.id)
-        }
+        let listed = platforms.filter { finds(consoleKey: $0.key, emulatorID: config.id, backend: backend) }
         result.artworkDirectories = Self.unique(config.artworkDirectories + listed.flatMap(\.artworkDirectories))
         return result
     }
@@ -82,6 +80,16 @@ struct ConsoleEmulatorSelection: Sendable {
     /// Whether the library lists `emulatorID`'s games for a console.
     func lists(consoleKey: String, emulatorID: String) -> Bool {
         picks[consoleKey].map { $0 == emulatorID } ?? true
+    }
+
+    /// The emulators whose scans find games for a console.
+    func emulatorIDs(findingGamesFor consoleKey: String) -> Set<String> {
+        Set(sources.filter { finds(consoleKey: consoleKey, emulatorID: $0.id, backend: $0.backend) }.map(\.id))
+    }
+
+    private func finds(consoleKey: String, emulatorID: String, backend: EmulatorBackend) -> Bool {
+        lists(consoleKey: consoleKey, emulatorID: emulatorID)
+            && (backend.runsUnpicked(consoleKey) || picks[consoleKey] == emulatorID)
     }
 
     /// The consoles picked for `emulatorID`, ordered by key.

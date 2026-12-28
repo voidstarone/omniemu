@@ -11,7 +11,7 @@ final class MAMEListXMLParserTests: XCTestCase {
         <mame>
         <machine name="zebra" sourcefile="a.cpp" cloneof="alpha" runnable="no">
           <description>Zebra</description><year>1990</year><manufacturer>Acme</manufacturer>
-          <input buttons="2"><control type="joy" ways="8" buttons="3"/><control type="lightgun"/></input>
+          <input players="4" buttons="2"><control type="joy" ways="8" buttons="3"/><control type="lightgun"/></input>
         </machine>
         <machine name="alpha" isbios="yes"><description>Alpha</description></machine>
         <machine name="dev" isdevice="yes"><description>Device</description></machine>
@@ -27,7 +27,9 @@ final class MAMEListXMLParserTests: XCTestCase {
         XCTAssertTrue(zebra.lightgun)
         XCTAssertEqual(zebra.controls, ["joy8way", "lightgun"])
         XCTAssertEqual(zebra.buttons, 3)
+        XCTAssertEqual(zebra.players, 4)
         XCTAssertTrue(list[0].isBios)
+        XCTAssertNil(list[0].players, "a machine without inputs has no count, not the previous machine's")
     }
 
     func testTruncatedDocumentIsNilNotPartial() {

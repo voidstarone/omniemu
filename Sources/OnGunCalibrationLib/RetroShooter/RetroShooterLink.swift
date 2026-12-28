@@ -1,5 +1,4 @@
 import Foundation
-import IOKit
 
 /// Sends crosshair-calibration commands to one gun.
 public protocol RetroShooterLink: AnyObject {
@@ -28,15 +27,6 @@ public final class RetroShooterLinkImpl: RetroShooterLink {
     public init(transport: RetroShooterUSBTransport, sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) {
         self.transport = transport
         self.sleep = sleep
-    }
-
-    /// Link to the connected gun with the given USB product ID.
-    public convenience init(productID: Int) throws {
-        let service = try RetroShooterUSBLocator.service(productID: productID)
-        // The transport takes its own reference through the plug-in
-        // interface; ours is only needed until it exists.
-        defer { IOObjectRelease(service) }
-        try self.init(transport: RetroShooterUSBTransportImpl(service: service))
     }
 
     public func clean() throws { try emit(RetroShooterSignalEncoder.clean) }

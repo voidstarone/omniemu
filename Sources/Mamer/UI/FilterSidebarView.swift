@@ -38,6 +38,13 @@ private final class FilterCheckboxRow: NSView {
         return NSSize(width: NSView.noIntrinsicMetric, height: contentHeight + 6)
     }
 
+    /// Shows `menu` for a right click anywhere on the row.
+    func setContextMenu(_ menu: NSMenu) {
+        for view in [self, button, countField] {
+            view.menu = menu
+        }
+    }
+
     func configure(title: String, checked: Bool, count: Int) {
         button.title = title
         button.state = checked ? .on : .off
@@ -47,8 +54,8 @@ private final class FilterCheckboxRow: NSView {
 }
 
 /// Desktop filter sidebar: search field, favorites toggle, then one stack of
-/// checkboxes per facet (console, genre, controller, decade). Options within
-/// a facet OR together; facets AND together. The view keeps the checked
+/// checkboxes per facet (console, genre, controller, players, decade). Options
+/// within a facet OR together; facets AND together. The view keeps the checked
 /// option ids across reloads and reports the composed `FilterState`.
 @MainActor
 final class FilterSidebarView: NSView {
@@ -64,6 +71,9 @@ final class FilterSidebarView: NSView {
     /// Called when the effective filter changes (search, favorites, or any
     /// checkbox).
     var onFilterChange: (() -> Void)?
+
+    /// Called with a console's key when its row's menu asks for a scan.
+    var onScanConsole: ((String) -> Void)?
 
     /// The complete filter the sidebar currently expresses: search text,
     /// favorites toggle and every facet's checked options.
@@ -181,10 +191,27 @@ final class FilterSidebarView: NSView {
                 row.button.identifier = NSUserInterfaceItemIdentifier(
                     FilterSidebarSelection.identifier(facet: facet.name, optionID: option.id)
                 )
+                if facet.name == .console {
+                    row.setContextMenu(scanMenu(for: option))
+                }
                 contentStack.addArrangedSubview(row)
                 row.widthAnchor.constraint(equalTo: contentStack.widthAnchor).isActive = true
             }
         }
+    }
+
+    private func scanMenu(for console: FilterFacet.Option) -> NSMenu {
+        let item = NSMenuItem(title: "Scan \(console.title) Games", action: #selector(scanConsole(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = console.id
+        let menu = NSMenu()
+        menu.addItem(item)
+        return menu
+    }
+
+    @objc private func scanConsole(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        onScanConsole?(key)
     }
 
     private func headerLabel(_ title: String) -> NSTextField {

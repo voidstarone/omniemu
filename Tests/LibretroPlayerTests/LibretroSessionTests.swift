@@ -5,26 +5,26 @@ final class LibretroSessionTests: XCTestCase {
     private var directory: URL!
 
     override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        directory = try scratchFolder()
     }
 
-    override func tearDownWithError() throws {
-        try FileManager.default.removeItem(at: directory)
+    /// Cores and unzip open the files themselves, so they are real ones.
+    private func makeSession(_ options: PlayerOptions) throws -> LibretroSession {
+        try LibretroSession(options: options, disk: RealDisk.files, unpacker: GameArchiveUnpackerImpl())
     }
 
     private var saveFile: URL { directory.appendingPathComponent("Saves/game.srm") }
 
     private func options(game contents: String = "GAME", core: URL? = nil) throws -> PlayerOptions {
         let game = directory.appendingPathComponent("game.fake")
-        try Data(contents.utf8).write(to: game)
+        try RealDisk.files.writeData(Data(contents.utf8), to: game, options: [])
         let products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
         let core = core ?? products.appendingPathComponent("libFakeLibretroCore.dylib")
         return try PlayerOptions(arguments: ["--core", core.path, "--game", game.path], support: directory)
     }
 
     func testRunsFramesWithVideoAudioInputAndOptions() throws {
-        let session = try LibretroSession(options: options())
+        let session = try makeSession(options())
         defer { try? session.close() }
         XCTAssertEqual(session.coreName, "Fake")
         XCTAssertEqual(session.framesPerSecond, 50)
@@ -44,58 +44,58 @@ final class LibretroSessionTests: XCTestCase {
 
     func testBatteryMemorySurvivesARestart() throws {
         let options = try options()
-        let first = try LibretroSession(options: options)
+        let first = try makeSession(options)
         for _ in 0 ..< 3 { _ = first.runFrame() }
         try first.close()
-        XCTAssertEqual(try Data(contentsOf: saveFile).first, 3)
+        XCTAssertEqual(try RealDisk.files.readData(from: saveFile).first, 3)
 
-        let second = try LibretroSession(options: options)
+        let second = try makeSession(options)
         _ = second.runFrame()
         try second.close()
-        XCTAssertEqual(try Data(contentsOf: saveFile).first, 4)
+        XCTAssertEqual(try RealDisk.files.readData(from: saveFile).first, 4)
     }
 
     func testUntouchedGameLeavesNoSave() throws {
-        try LibretroSession(options: options()).close()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: saveFile.path))
+        try makeSession(options()).close()
+        XCTAssertFalse(RealDisk.files.fileExists(atPath: saveFile.path))
     }
 
     func testSaveOfTheWrongSizeIsRefusedAndKept() throws {
         let options = try options()
-        try FileManager.default.createDirectory(
+        try RealDisk.files.createDirectory(
             at: saveFile.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try Data([1, 2, 3]).write(to: saveFile)
-        XCTAssertThrowsError(try LibretroSession(options: options)) {
+        try RealDisk.files.writeData(Data([1, 2, 3]), to: saveFile, options: [])
+        XCTAssertThrowsError(try makeSession(options)) {
             XCTAssertEqual($0 as? LibretroError, .saveSizeMismatch(file: self.saveFile.path, expected: 16, found: 3))
         }
-        XCTAssertEqual(try Data(contentsOf: saveFile), Data([1, 2, 3]))
+        XCTAssertEqual(try RealDisk.files.readData(from: saveFile), Data([1, 2, 3]))
     }
 
     func testShortSaveLoadsOnlyWhereTheCoreAnnouncesTooMuch() throws {
         var options = try options()
-        let first = try LibretroSession(options: options)
+        let first = try makeSession(options)
         for _ in 0 ..< 3 { _ = first.runFrame() }
         try first.close()
-        let full = try Data(contentsOf: saveFile)
-        try full.dropLast().write(to: saveFile)
-        XCTAssertThrowsError(try LibretroSession(options: options))
+        let full = try RealDisk.files.readData(from: saveFile)
+        try RealDisk.files.writeData(full.dropLast(), to: saveFile, options: [])
+        XCTAssertThrowsError(try makeSession(options))
 
         options.allowsShortSaves = true
-        let second = try LibretroSession(options: options)
+        let second = try makeSession(options)
         _ = second.runFrame()
         try second.close()
-        XCTAssertEqual(try Data(contentsOf: saveFile).first, 4)
+        XCTAssertEqual(try RealDisk.files.readData(from: saveFile).first, 4)
 
-        try (full + [0]).write(to: saveFile)
-        XCTAssertThrowsError(try LibretroSession(options: options), "a longer one would lose data")
+        try RealDisk.files.writeData((full + [0]), to: saveFile, options: [])
+        XCTAssertThrowsError(try makeSession(options), "a longer one would lose data")
     }
 
     func testGunAndDeviceReachTheCore() throws {
         var options = try options()
         options.devices = [1: 262]
-        let session = try LibretroSession(options: options)
+        let session = try makeSession(options)
         defer { try? session.close() }
         var gun = GunState(x: 1, y: -1)
         gun.trigger = true
@@ -107,7 +107,7 @@ final class LibretroSessionTests: XCTestCase {
     }
 
     func testStatesGoBackAndResetStartsOver() throws {
-        let session = try LibretroSession(options: options())
+        let session = try makeSession(options())
         for _ in 0 ..< 3 { _ = session.runFrame() }
         let state = try session.state()
         for _ in 0 ..< 5 { _ = session.runFrame() }
@@ -125,7 +125,7 @@ final class LibretroSessionTests: XCTestCase {
     func testCoreOptionsOverrideDefaults() throws {
         var options = try options()
         options.coreOptions = ["fake_speed": "fast"]
-        let session = try LibretroSession(options: options)
+        let session = try makeSession(options)
         defer { try? session.close() }
         _ = session.runFrame()
         XCTAssertEqual(session.frame.pixels[1], 0xFF00_0000)
@@ -133,8 +133,8 @@ final class LibretroSessionTests: XCTestCase {
 
     func testUnreadableGameIsReported() throws {
         let options = try options()
-        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: options.game.path)
-        XCTAssertThrowsError(try LibretroSession(options: options)) {
+        XCTAssertEqual(chmod(options.game.path, 0), 0)
+        XCTAssertThrowsError(try makeSession(options)) {
             guard case .cannotReadGame = $0 as? LibretroError else { return XCTFail("\($0)") }
         }
     }
@@ -142,9 +142,9 @@ final class LibretroSessionTests: XCTestCase {
     /// Zips `files` into game.zip and points the options at it.
     private func zipped(_ files: [String: String]) throws -> PlayerOptions {
         let folder = directory.appendingPathComponent("contents/sub", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try RealDisk.files.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, contents) in files {
-            try Data(contents.utf8).write(to: folder.appendingPathComponent(name))
+            try RealDisk.files.writeData(Data(contents.utf8), to: folder.appendingPathComponent(name), options: [])
         }
         let zip = Process()
         zip.executableURL = URL(fileURLWithPath: "/usr/bin/zip")
@@ -159,21 +159,21 @@ final class LibretroSessionTests: XCTestCase {
 
     func testRunsTheGameInsideAZipAndNamesTheSaveAfterTheZip() throws {
         // The core refuses "BAD", so the larger file must be the one picked.
-        let session = try LibretroSession(options: zipped([
+        let session = try makeSession(zipped([
             "notes.fake": "BAD", "Game [!] (é).FAKE": "GAME DATA", "long.txt": "something else entirely",
         ]))
         let unpacked = session.gameFile.url
-        XCTAssertTrue(FileManager.default.fileExists(atPath: unpacked.path))
+        XCTAssertTrue(RealDisk.files.fileExists(atPath: unpacked.path))
         _ = session.runFrame()
         try session.close()
-        XCTAssertEqual(try Data(contentsOf: saveFile).first, 1)
+        XCTAssertEqual(try RealDisk.files.readData(from: saveFile).first, 1)
         // The session is still alive, as it is when the player exits.
-        XCTAssertFalse(FileManager.default.fileExists(atPath: unpacked.deletingLastPathComponent().path))
+        XCTAssertFalse(RealDisk.files.fileExists(atPath: unpacked.deletingLastPathComponent().path))
         withExtendedLifetime(session) {}
     }
 
     func testZipWithoutAGameIsReported() throws {
-        XCTAssertThrowsError(try LibretroSession(options: zipped(["readme.txt": "hello"]))) {
+        XCTAssertThrowsError(try makeSession(zipped(["readme.txt": "hello"]))) {
             XCTAssertEqual($0 as? LibretroError, .noGameInArchive("game.zip"))
         }
     }
@@ -181,29 +181,29 @@ final class LibretroSessionTests: XCTestCase {
     func testDamagedZipIsReported() throws {
         var options = try options()
         options.game = directory.appendingPathComponent("game.zip")
-        try Data("not a zip".utf8).write(to: options.game)
-        XCTAssertThrowsError(try LibretroSession(options: options)) {
+        try RealDisk.files.writeData(Data("not a zip".utf8), to: options.game, options: [])
+        XCTAssertThrowsError(try makeSession(options)) {
             XCTAssertEqual($0 as? LibretroError, .damagedArchive("game.zip"))
         }
     }
 
     func testRejectedGameFreesTheCoreForAnother() throws {
-        XCTAssertThrowsError(try LibretroSession(options: options(game: "BAD"))) {
+        XCTAssertThrowsError(try makeSession(options(game: "BAD"))) {
             XCTAssertEqual($0 as? LibretroError, .gameRejected("game.fake"))
         }
-        try LibretroSession(options: options()).close()
+        try makeSession(options()).close()
     }
 
     func testOnlyOneSessionAtATime() throws {
-        let session = try LibretroSession(options: options())
+        let session = try makeSession(options())
         defer { try? session.close() }
-        XCTAssertThrowsError(try LibretroSession(options: options())) {
+        XCTAssertThrowsError(try makeSession(options())) {
             XCTAssertEqual($0 as? LibretroError, .anotherSessionRunning)
         }
     }
 
     func testCoreCanAskToQuit() throws {
-        let session = try LibretroSession(options: options(game: "END"))
+        let session = try makeSession(options(game: "END"))
         defer { try? session.close() }
         XCTAssertFalse(session.wantsToQuit)
         _ = session.runFrame()
@@ -212,7 +212,7 @@ final class LibretroSessionTests: XCTestCase {
 
     func testLibraryThatIsNoCoreIsReported() throws {
         let library = URL(fileURLWithPath: "/usr/lib/libz.1.dylib")
-        XCTAssertThrowsError(try LibretroSession(options: options(core: library))) {
+        XCTAssertThrowsError(try makeSession(options(core: library))) {
             XCTAssertEqual($0 as? LibretroError, .missingSymbol("retro_set_environment"))
         }
     }

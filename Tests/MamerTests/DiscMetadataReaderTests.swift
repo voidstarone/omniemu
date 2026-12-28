@@ -89,44 +89,44 @@ final class DiscMetadataReaderTests: XCTestCase {
 
     @MainActor
     private func write(_ data: Data, to url: URL) {
-        try! data.write(to: url)
+        try! RealDisk.files.writeData(data, to: url, options: [])
     }
 
     @MainActor
     func testReadsSerialFrom2048ByteSectorImage() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-2048.iso")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test-2048.iso")
+        defer { try? RealDisk.files.removeItem(at: url) }
         write(isoImage(stride: 2048), to: url)
 
-        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
     }
 
     @MainActor
     func testReadsSerialFrom2352ByteSectorImage() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-2352.iso")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test-2352.iso")
+        defer { try? RealDisk.files.removeItem(at: url) }
         write(isoImage(stride: 2352), to: url)
 
-        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
     }
 
     /// MODE2/2352 bin (Time Crisis 2): user data after a 24-byte header.
     @MainActor
     func testReadsSerialFromMode2RawSectorImage() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-mode2.bin")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test-mode2.bin")
+        defer { try? RealDisk.files.removeItem(at: url) }
         write(isoImage(stride: 2352, dataOffset: 24), to: url)
 
-        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
     }
 
     @MainActor
     func testGarbageFileYieldsNoSerial() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-garbage.iso")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try Data(repeating: 0x41, count: 100 * 2048).write(to: url)
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test-garbage.iso")
+        defer { try? RealDisk.files.removeItem(at: url) }
+        try RealDisk.files.writeData(Data(repeating: 0x41, count: 100 * 2048), to: url, options: [])
 
-        XCTAssertNil(DiscMetadataReader().serial(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
     }
 
     @MainActor
@@ -134,8 +134,8 @@ final class DiscMetadataReaderTests: XCTestCase {
         // Valid PVD and stride, but the root directory extent starts with a
         // record claiming length 10 (too short to hold the name-length byte
         // at offset 32). Must degrade to nil, not trap.
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-short-record.iso")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test-short-record.iso")
+        defer { try? RealDisk.files.removeItem(at: url) }
 
         func sector(_ lba: Int, _ fill: [UInt8]) -> Data {
             var data = [UInt8](repeating: 0, count: 2048)
@@ -163,38 +163,38 @@ final class DiscMetadataReaderTests: XCTestCase {
         }
         write(image, to: url)
 
-        XCTAssertNil(DiscMetadataReader().serial(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
     }
 
     @MainActor
     func testMissingFileYieldsNoSerial() {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-missing.iso")
-        XCTAssertNil(DiscMetadataReader().serial(in: url))
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test-missing.iso")
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
     }
 
     // MARK: - PBP titles
 
     @MainActor
     func testReadsPBPHeaderTitle() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test.pbp")
-        defer { try? FileManager.default.removeItem(at: url) }
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test.pbp")
+        defer { try? RealDisk.files.removeItem(at: url) }
 
         var bytes = [UInt8](repeating: 0, count: 0x30 + 128)
         bytes[0] = 0x00; bytes[1] = 0x50; bytes[2] = 0x42; bytes[3] = 0x50
         let title = Array("Final Fantasy VII".utf8)
         bytes.replaceSubrange(0x30 ..< 0x30 + title.count, with: title)
-        try Data(bytes).write(to: url)
+        try RealDisk.files.writeData(Data(bytes), to: url, options: [])
 
-        XCTAssertEqual(DiscMetadataReader().pbpTitle(in: url), "Final Fantasy VII")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).pbpTitle(in: url), "Final Fantasy VII")
     }
 
     @MainActor
     func testPBPTitleRequiresPBPExtension() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test.iso")
-        defer { try? FileManager.default.removeItem(at: url) }
-        try Data([0x00, 0x50, 0x42, 0x50]).write(to: url)
+        let url = RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test.iso")
+        defer { try? RealDisk.files.removeItem(at: url) }
+        try RealDisk.files.writeData(Data([0x00, 0x50, 0x42, 0x50]), to: url, options: [])
 
-        XCTAssertNil(DiscMetadataReader().pbpTitle(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).pbpTitle(in: url))
     }
 
     // MARK: - Dotted serial keys
@@ -264,7 +264,7 @@ final class DiscMetadataReaderTests: XCTestCase {
     }
 
     private func uniqueImageURL() -> URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("mamer-test-\(UUID().uuidString).iso")
+        RealDisk.files.temporaryDirectory.appendingPathComponent("mamer-test-\(UUID().uuidString).iso")
     }
 
     /// Regression: a zero length byte ended the scan, so every entry after
@@ -272,10 +272,10 @@ final class DiscMetadataReaderTests: XCTestCase {
     @MainActor
     func testFindsSystemCNFInSecondDirectorySector2048() throws {
         let url = uniqueImageURL()
-        defer { try? FileManager.default.removeItem(at: url) }
-        try multiSectorDirectoryImage(stride: 2048).write(to: url)
+        defer { try? RealDisk.files.removeItem(at: url) }
+        try RealDisk.files.writeData(multiSectorDirectoryImage(stride: 2048), to: url, options: [])
 
-        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
     }
 
     /// Raw 2352-byte sectors: the two directory sectors are not contiguous
@@ -283,10 +283,10 @@ final class DiscMetadataReaderTests: XCTestCase {
     @MainActor
     func testFindsSystemCNFInSecondDirectorySector2352() throws {
         let url = uniqueImageURL()
-        defer { try? FileManager.default.removeItem(at: url) }
-        try multiSectorDirectoryImage(stride: 2352).write(to: url)
+        defer { try? RealDisk.files.removeItem(at: url) }
+        try RealDisk.files.writeData(multiSectorDirectoryImage(stride: 2352), to: url, options: [])
 
-        XCTAssertEqual(DiscMetadataReader().serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
     }
 
     /// A directory whose size claims more sectors than the image holds must
@@ -294,9 +294,9 @@ final class DiscMetadataReaderTests: XCTestCase {
     @MainActor
     func testTruncatedMultiSectorDirectoryYieldsNoSerial() throws {
         let url = uniqueImageURL()
-        defer { try? FileManager.default.removeItem(at: url) }
-        try multiSectorDirectoryImage(stride: 2048).prefix(21 * 2048).write(to: url)
+        defer { try? RealDisk.files.removeItem(at: url) }
+        try RealDisk.files.writeData(multiSectorDirectoryImage(stride: 2048).prefix(21 * 2048), to: url, options: [])
 
-        XCTAssertNil(DiscMetadataReader().serial(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
     }
 }

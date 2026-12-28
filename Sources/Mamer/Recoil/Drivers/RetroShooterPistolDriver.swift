@@ -10,6 +10,12 @@ import Foundation
 /// The hub does not expose a stable VID/PID publicly, so detection is
 /// config-driven (pinned `driver` + serial path in the recoil config).
 final class RetroShooterPistolDriver: LightGunDriver {
+    private let makeSerial: () -> SerialPortWriting
+
+    init(makeSerial: @escaping () -> SerialPortWriting) {
+        self.makeSerial = makeSerial
+    }
+
     var typeID: String { "retroshooter-pistol" }
     var displayName: String { "Retro Shooter Pistol/MX24" }
     var baudRate: Int { 115200 }
@@ -19,12 +25,12 @@ final class RetroShooterPistolDriver: LightGunDriver {
     }
 
     func makeDevice(descriptor: GunDeviceDescriptor) -> LightGunDevice {
-        RetroShooterPistolDevice(descriptor: descriptor, baudRate: baudRate)
+        RetroShooterPistolDevice(descriptor: descriptor, baudRate: baudRate, serial: makeSerial())
     }
 }
 
 final class RetroShooterPistolDevice: SerialLightGunDevice, LightGunDevice {
-    init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting = POSIXSerialPort()) {
+    init(descriptor: GunDeviceDescriptor, baudRate: Int, serial: SerialPortWriting) {
         super.init(
             descriptor: descriptor,
             capabilities: [.recoil],

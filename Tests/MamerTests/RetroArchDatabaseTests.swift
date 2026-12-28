@@ -81,7 +81,7 @@ final class RetroArchDatabaseTests: XCTestCase {
         let rdbURL = URL(fileURLWithPath: "/Applications/RetroArch.app/Contents/Resources/database/rdb/Sony - PlayStation 2.rdb")
         try fs.writeData(Data(fixture.utf8), to: rdbURL, options: .atomic)
 
-        let store = RetroArchDatabaseStore(executable: executable, fs: fs)
+        let store = RetroArchDatabaseStore(executable: executable, fs: fs, home: fs.homeDirectory)
         let database = store.database(named: "Sony - PlayStation 2.lpl")
         XCTAssertEqual(
             database?.genre(forName: "Anything", romFileName: "Time Crisis II (USA).bin", crc32: nil),
@@ -92,14 +92,15 @@ final class RetroArchDatabaseTests: XCTestCase {
     @MainActor
     func testStoreReturnsNilWhenDatabaseMissing() {
         let fs = FakeFS()
-        let store = RetroArchDatabaseStore(executable: "/Applications/RetroArch.app/Contents/MacOS/RetroArch", fs: fs)
+        let store = RetroArchDatabaseStore(executable: "/Applications/RetroArch.app/Contents/MacOS/RetroArch", fs: fs, home: fs.homeDirectory)
         XCTAssertNil(store.database(named: "Sony - PlayStation 2.lpl"))
         XCTAssertNil(store.database(named: ""))
     }
 
     func testStandardDirectoriesCoverBundleLayouts() {
         let dirs = RetroArchDatabaseStore.standardDirectories(
-            executable: "/Applications/RetroArch.app/Contents/MacOS/RetroArch"
+            executable: "/Applications/RetroArch.app/Contents/MacOS/RetroArch",
+            home: FakeFS().homeDirectory
         )
         XCTAssertEqual(dirs[0].path, "/Applications/RetroArch.app/Contents/MacOS")
         XCTAssertEqual(dirs[1].path, "/Applications/RetroArch.app/Contents/Resources")

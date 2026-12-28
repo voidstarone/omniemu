@@ -57,6 +57,16 @@ final class PCSX2GunConfigTests: XCTestCase {
         XCTAssertTrue(PCSX2GunConfigWriter.gunConBody(slot: 2).contains("guncon2_Trigger = SDL-9/FaceSouth"))
     }
 
+    func testReboundTriggerAlsoCalibrates() {
+        var bindings = PCSX2GunConfigWriter.standardLayout.bindings
+        bindings["trigger"] = [.control(.east)]
+        bindings["button_b"] = []
+        let body = PCSX2GunConfigWriter.gunConBody(slot: 1, layout: GunLayout(bindings: bindings))
+        XCTAssertTrue(body.contains("guncon2_Trigger = SDL-8/FaceEast"))
+        XCTAssertTrue(body.contains("guncon2_Recalibrate = SDL-8/FaceEast"))
+        XCTAssertFalse(body.contains { $0.hasPrefix("guncon2_B ") })
+    }
+
     func testInstallSetsBothPortsAndRestoreBringsOriginalsBack() throws {
         fs.write(iniURL.path, original)
         let writer = makeWriter()

@@ -42,14 +42,53 @@ enum ConsoleCatalog {
         ("Atari - 5200", Console(key: "a5200", title: "Atari 5200")),
         ("Atari - 7800", Console(key: "a7800", title: "Atari 7800")),
         ("Atari - Lynx", Console(key: "lynx", title: "Atari Lynx")),
+        ("SNK - Neo Geo", Console(key: "neogeo", title: "Neo Geo")),
         ("SNK - Neo Geo Pocket", Console(key: "ngp", title: "Neo Geo Pocket")),
         ("SNK - Neo Geo Pocket Color", Console(key: "ngpc", title: "Neo Geo Pocket Color")),
         ("DOS", Console(key: "dos", title: "MS-DOS")),
     ]
 
-    /// Every console the catalog knows, in table order.
-    static var all: [Console] {
-        byLibretroName.map(\.1)
+    /// Every console the catalog knows, oldest first.
+    static let all: [Console] = oldestFirst(byLibretroName.map(\.1), key: \.key)
+
+    /// When each console first went on sale anywhere, oldest first; ones
+    /// of the same year are in the order they came out. Arcade games span
+    /// every year and lead, as arcades came before the home consoles.
+    static let releases: [(key: String, year: Int)] = [
+        ("arcade", 1971),
+        ("a2600", 1977),
+        ("dos", 1981),
+        ("a5200", 1982),
+        ("nes", 1983), ("sg1000", 1983),
+        ("sms", 1985),
+        ("a7800", 1986),
+        ("pce", 1987),
+        ("genesis", 1988), ("pcenginecd", 1988),
+        ("gb", 1989), ("lynx", 1989),
+        ("neogeo", 1990), ("gamegear", 1990), ("snes", 1990),
+        ("segacd", 1991),
+        ("saturn", 1994), ("psx", 1994),
+        ("n64", 1996),
+        ("gbc", 1998), ("ngp", 1998), ("dreamcast", 1998),
+        ("ngpc", 1999),
+        ("ps2", 2000),
+        ("gba", 2001), ("gamecube", 2001),
+        ("psp", 2004),
+        ("ps3", 2006), ("wii", 2006),
+    ]
+
+    private static let releaseRank = Dictionary(
+        releases.enumerated().map { ($0.element.key, $0.offset) },
+        uniquingKeysWith: { first, _ in first }
+    )
+
+    /// `items` ordered by when their console came out. Consoles the
+    /// catalog does not know keep their order, after the known ones.
+    static func oldestFirst<Item>(_ items: [Item], key: (Item) -> String) -> [Item] {
+        items.enumerated()
+            .map { (rank: releaseRank[key($0.element)] ?? releases.count, offset: $0.offset, item: $0.element) }
+            .sorted { ($0.rank, $0.offset) < ($1.rank, $1.offset) }
+            .map(\.item)
     }
 
     static func isKnown(_ key: String) -> Bool {
@@ -92,6 +131,7 @@ enum ConsoleCatalog {
         ("gamegear", "Sega - Game Gear"),
         ("saturn", "Sega - Saturn"),
         ("psx", "Sony - PlayStation"),
+        ("neogeo", "SNK - Neo Geo"),
         ("ngp", "SNK - Neo Geo Pocket"),
         ("ngpc", "SNK - Neo Geo Pocket Color"),
         ("a2600", "Atari - 2600"),

@@ -5,7 +5,9 @@ import AppKit
 /// so scrolling cannot spawn one unbounded load per visible cell.
 @MainActor
 final class ArtworkImageLoader {
-    private let resolver: ArtworkResolver
+    private var resolver: ArtworkResolver
+    /// Counts resolvers, so a load the old one started is not kept.
+    private var generation = 0
     private let limiter: ArtworkLoadLimiter
     private let cache = NSCache<NSString, NSImage>()
     private var inFlight: [String: Task<NSImage?, Never>] = [:]
@@ -15,14 +17,22 @@ final class ArtworkImageLoader {
         self.limiter = ArtworkLoadLimiter(limit: max(1, maxConcurrentLoads))
     }
 
-    /// Drops the decoded image of a game whose artwork changed on disk.
-    func forget(gameID: String) {
-        cache.removeObject(forKey: gameID as NSString)
+    /// Looks artwork up in other folders from now on.
+    func use(_ resolver: ArtworkResolver) {
+        self.resolver = resolver
+        generation += 1
+        cache.removeAllObjects()
+        inFlight = [:]
+    }
+
+    /// Drops what is remembered of a game whose artwork changed on disk.
+    func artworkChanged(emulatorID: String, shortName: String) {
+        resolver.invalidate(emulatorID: emulatorID, shortName: shortName)
+        cache.removeObject(forKey: "\(emulatorID):\(shortName)" as NSString)
     }
 
     func image(for game: GameDefinition) async -> NSImage? {
-        // Keyed by artwork identity, which `forget(gameID:)` callers build
-        // as emulator:shortName; a dragged-in copy shares its art.
+        // Keyed by artwork identity: a dragged-in copy shares its art.
         let key = "\(game.emulatorID):\(game.shortName)"
         if let cached = cache.object(forKey: key as NSString) {
             return cached
@@ -48,8 +58,10 @@ final class ArtworkImageLoader {
             return image
         }
         inFlight[key] = task
+        let started = generation
 
         let image = await task.value
+        guard started == generation else { return await self.image(for: game) }
         inFlight[key] = nil
         if let image {
             cache.setObject(image, forKey: key as NSString)

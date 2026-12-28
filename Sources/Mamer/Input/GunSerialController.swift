@@ -57,9 +57,9 @@ final class GunSerialController: @unchecked Sendable {
     /// True once the player window elapsed: guns now show fire lights.
     private var flashingMode = false
 
-    init(scanner: PortScanning = IOKitScannerImpl(),
+    init(scanner: PortScanning,
          playerForPID: @escaping (Int32) -> Int? = { _ in nil },
-         makeSerial: @escaping () -> SerialPortWriting = { POSIXSerialPort() },
+         makeSerial: @escaping () -> SerialPortWriting,
          queue: DispatchQueue = DispatchQueue(label: "mamer.gun"),
          playerWindow: TimeInterval = 30,
          log: @escaping (String) -> Void = { NSLog("%@", $0) }) {

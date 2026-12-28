@@ -94,7 +94,7 @@ struct ProcessRunnerImpl: ProcessRunner {
     /// How long a child gets to honour SIGTERM before it is killed.
     private let killGracePeriod: TimeInterval
 
-    init(fs: FileSystem = DefaultFileSystem(), drainGracePeriod: TimeInterval = 10, killGracePeriod: TimeInterval = 5) {
+    init(fs: FileSystem, drainGracePeriod: TimeInterval = 10, killGracePeriod: TimeInterval = 5) {
         self.fs = fs
         self.drainGracePeriod = drainGracePeriod
         self.killGracePeriod = killGracePeriod

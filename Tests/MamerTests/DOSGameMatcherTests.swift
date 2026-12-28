@@ -166,18 +166,18 @@ final class DOSCenterDatParserTests: XCTestCase {
     }
 
     func testStreamsAFileOnDiskAndRejectsOtherFormats() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try RealDisk.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? RealDisk.files.removeItem(at: folder) }
         let dat = folder.appendingPathComponent("tdc.dat")
-        try Data(Self.sample.utf8).write(to: dat)
+        try RealDisk.files.writeData(Data(Self.sample.utf8), to: dat, options: [])
 
         var titles: [String] = []
         try DOSCenterDatParser.parse(contentsOf: dat) { release, _ in titles.append(release.title) }
         XCTAssertEqual(titles, ["Abuse"])
 
         let other = folder.appendingPathComponent("other.dat")
-        try Data("clrmamepro (\n)\n".utf8).write(to: other)
+        try RealDisk.files.writeData(Data("clrmamepro (\n)\n".utf8), to: other, options: [])
         XCTAssertThrowsError(try DOSCenterDatParser.parse(contentsOf: other) { _, _ in })
     }
 }
@@ -229,20 +229,21 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
     private struct Extractor: ZipExtracting {
         let text: String
         func extract(member: String, from archive: URL, into directory: URL) async throws -> URL {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try RealDisk.files.createDirectory(at: directory, withIntermediateDirectories: true)
             let file = directory.appendingPathComponent(member)
-            try Data(text.utf8).write(to: file)
+            try RealDisk.files.writeData(Data(text.utf8), to: file, options: [])
             return file
         }
     }
 
     func testBuildsOnRefreshAndScansReadTheCache() async throws {
-        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: cache) }
+        let cache = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? RealDisk.files.removeItem(at: cache) }
         let database = DOSFingerprintDatabaseImpl(
             cacheDirectory: cache,
             downloader: Downloader(response: .ok(Data())),
-            extractor: Extractor(text: DOSCenterDatParserTests.sample)
+            extractor: Extractor(text: DOSCenterDatParserTests.sample),
+            fs: RealDisk.files
         )
 
         let before = await database.cachedIndex()
@@ -252,19 +253,21 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
         let reopened = DOSFingerprintDatabaseImpl(
             cacheDirectory: cache,
             downloader: Downloader(response: .failed("offline")),
-            extractor: Extractor(text: "")
+            extractor: Extractor(text: ""),
+            fs: RealDisk.files
         )
         let cached = await reopened.cachedIndex()
         XCTAssertEqual(cached?.releases.map(\.title), ["Abuse"])
     }
 
     func testAFailedDownloadLeavesNoIndex() async {
-        let cache = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: cache) }
+        let cache = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? RealDisk.files.removeItem(at: cache) }
         let database = DOSFingerprintDatabaseImpl(
             cacheDirectory: cache,
             downloader: Downloader(response: .failed("App Transport Security")),
-            extractor: Extractor(text: DOSCenterDatParserTests.sample)
+            extractor: Extractor(text: DOSCenterDatParserTests.sample),
+            fs: RealDisk.files
         )
         let index = await database.index()
         XCTAssertNil(index)
@@ -461,7 +464,7 @@ final class DOSGameEvidenceReaderTests: XCTestCase {
             ZipMember(path: ["__MACOSX", "GTA8", "._GTA.BAT"], size: 1, crc32: 1),
             ZipMember(path: ["GTA8", "GTA.BAT"], size: 4, crc32: 4),
             ZipMember(path: ["GTA8", "GTADOS", "DOS4GW.EXE"], size: 5, crc32: 5),
-        ]), fs: fs)
+        ]), attributes: DOSFileAttributesReaderImpl(files: fs), fs: fs)
 
         let evidence = reader.evidence(for: URL(fileURLWithPath: "/games/gta8.zip"), name: "gta8")
 
@@ -492,7 +495,7 @@ final class DOSGameEvidenceReaderTests: XCTestCase {
     }
 
     func testMissingMediaReadsNothing() {
-        let reader = DOSGameEvidenceReaderImpl(zipReader: StubZipReader(members: []), fs: FakeFS())
+        let reader = DOSGameEvidenceReaderImpl(zipReader: StubZipReader(members: []), attributes: StubDOSAttributes(), fs: FakeFS())
         XCTAssertNil(reader.evidence(for: URL(fileURLWithPath: "/games/gone.zip"), name: "gone"))
     }
 }
@@ -521,13 +524,15 @@ final class DOSBoxStagingIdentificationTests: XCTestCase {
     private func games(catalogs: DOSGameCatalogProviding, cache: DOSIdentificationCaching, attributes: DOSFileAttributesReading = StubDOSAttributes()) async -> [GameDefinition] {
         let provider = DOSBoxStagingProvider(
             config: EmulatorConfig(id: BackendID.dosboxStaging, displayName: "DOSBox Staging", executable: "/fake/dosbox"),
-            workspace: DOSGameWorkspaceImpl(directory: URL(fileURLWithPath: "/support/dos"), fs: FakeFS()),
+            workspace: DOSGameWorkspaceImpl(directory: URL(fileURLWithPath: "/support/dos"), fs: FakeFS(), extractor: UnreadableArchives()),
             catalogs: catalogs,
             identificationCache: cache,
             fs: FakeFS(),
             mediaScanner: StubScanner(),
             attributes: attributes,
-            evidenceReader: reader
+            evidenceReader: reader,
+            processLauncher: IdleProcess(),
+            inheritedEnvironment: [:]
         )
         return await withCheckedContinuation { continuation in
             provider.loadGames { continuation.resume(returning: $0) }
@@ -697,7 +702,7 @@ final class DOSSampleLibraryEvaluationTests: XCTestCase {
             throw XCTSkip("set TEST_RUNNER_DOS_EVAL_LIBRETRO_DAT (and _TDC_DAT) to evaluate the sample library")
         }
         let fixture = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "DOSSampleGames", withExtension: "json"))
-        let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: fixture))
+        let samples = try JSONDecoder().decode([Sample].self, from: RealDisk.files.readData(from: fixture))
         let libretro = DOSDatParser.parse(try String(contentsOfFile: libretroPath, encoding: .utf8))
         var fingerprints: DOSFingerprintIndex?
         if let tdcPath = environment["DOS_EVAL_TDC_DAT"] {
@@ -735,7 +740,10 @@ final class DOSSampleLibraryEvaluationTests: XCTestCase {
         if let directory = environment["DOS_EVAL_ARCHIVES"] {
             // The real archives (e.g. on a network share): reading their
             // directories is the scan's cost.
-            let reader = DOSGameEvidenceReaderImpl()
+            let reader = DOSGameEvidenceReaderImpl(
+                zipReader: ZipDirectoryReaderImpl(), attributes: DOSFileAttributesReaderImpl(files: RealDisk.files),
+                fs: RealDisk.files
+            )
             let scanStart = Date()
             var read = 0
             for sample in samples {

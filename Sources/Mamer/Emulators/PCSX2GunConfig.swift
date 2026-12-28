@@ -29,8 +29,8 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
     nonisolated static let ports = 1...2
 
     init(
-        iniURL: URL = PCSX2GunConfigWriter.defaultIniURL(),
-        fileSystem: FileSystem = DefaultFileSystem()
+        iniURL: URL,
+        fileSystem: FileSystem
     ) {
         self.iniURL = iniURL
         self.fileSystem = fileSystem
@@ -40,7 +40,7 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
     /// `~/Library/Application Support/PCSX2/inis/PCSX2.ini`, where PCSX2
     /// keeps its base settings on macOS (non-portable installs).
     nonisolated static func defaultIniURL(
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL
     ) -> URL {
         home
             .appendingPathComponent("Library/Application Support/PCSX2/inis/PCSX2.ini")
@@ -76,7 +76,8 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
 
     /// Writes the GunCon2 sections (idempotent). Run at startup and before
     /// each PCSX2 launch: PCSX2 rewrites its ini when settings change.
-    func install() {
+    /// - Parameter layouts: what the guns do, by slot; the usual where missing.
+    func install(layouts: [Int: GunLayout] = [:]) {
         guard let ini = readIniForInstall() else { return }
         do {
             // Back up only the user's originals: an existing backup means
@@ -93,7 +94,7 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
             }
             var text = ini
             for port in Self.ports {
-                text = INISectionEditor.replacingSection(Self.sectionName(port: port), body: Self.gunConBody(slot: port), in: text)
+                text = INISectionEditor.replacingSection(Self.sectionName(port: port), body: Self.gunConBody(slot: port, layout: layouts[port] ?? Self.standardLayout), in: text)
             }
             text = Self.hidingGunDevices(in: text)
             try fileSystem.writeData(Data(text.utf8), to: iniURL, options: .atomic)
@@ -133,13 +134,9 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
 
     /// One USB port as GunCon2 bound to a gun slot's pad. Keys are
     /// `guncon2_<binding>` (PCSX2 `USB::GetConfigSubKey`); bindings use
-    /// the pad's SDL gamepad layout from `GunGamepadMapping`:
-    /// FaceSouth = trigger (also Calibration Shot), FaceEast = side
-    /// button / pedal (B), FaceNorth = front barrel (Start) and FaceWest =
-    /// magazine button (shoots offscreen, which is how GunCon2 games
-    /// reload), the same on every emulator (user, 2026-12-26), Back = rear
-    /// barrel (A), Start = the 3/4 key (Select), LeftShoulder = d-pad
-    /// center press (C), d-pad = d-pad.
+    /// the pad's SDL gamepad layout from `GunGamepadMapping`. Which button
+    /// does what is the user's choice (`ConsoleGunCatalog` has the
+    /// defaults).
     ///
     /// Calibration Shot on the trigger: Time Crisis-style setup screens
     /// only accept PCSX2's emulated calibration (trigger held ~12 frames,
@@ -148,32 +145,24 @@ final class PCSX2GunConfigWriter: EmulatorGunConfigurator {
     /// the same, capping fire rate near 5/s and possibly reading as an
     /// offscreen shot in games that reload that way. Chosen for one-button
     /// simplicity (user decision 2026-12-09).
-    ///
-    /// Pedal on GunCon B: Time Crisis 2/3 take cover with B, and the RS3
-    /// Reaper's foot pedal sends the side button's signal (FaceEast), so
-    /// B there lets the pedal work as the cover pedal (user, 2026-12-10).
-    nonisolated static func gunConBody(slot: Int) -> [String] {
+    nonisolated static func gunConBody(slot: Int, layout: GunLayout = standardLayout) -> [String] {
         let device = "SDL-\(GunSDLIdentity.padPlayerIndex(slot: slot))"
-        let buttons = buttonBindings.map { (name: $0.name, input: $0.button.sdlGamepadName) }
+        let buttons = inputNames.flatMap { name, input in
+            layout.buttons(for: input).map { (name: name, input: $0.sdlGamepadName) }
+        }
         let aim = GunConBindings.aim.map { (name: $0.name, input: $0.sign + $0.axis.sdlGamepadName) }
         return ["Type = guncon2"] + (buttons + aim).map { "guncon2_\($0.name) = \(device)/\($0.input)" }
     }
 
-    /// GunCon2 buttons on a gun pad, in the order they are written (see
-    /// `gunConBody` for why each lands where it does).
-    nonisolated static let buttonBindings: [(name: String, button: GunPadButton)] = [
-        ("Trigger", .faceSouth),
-        ("Recalibrate", .faceSouth),
-        ("A", .back),
-        ("B", .faceEast),
-        ("ShootOffscreen", .faceWest),
-        ("Start", .faceNorth),
-        ("Select", .start),
-        ("C", .leftShoulder),
-        ("Up", .dpadUp),
-        ("Down", .dpadDown),
-        ("Left", .dpadLeft),
-        ("Right", .dpadRight),
+    nonisolated static let standardLayout = GunLayout.standard(ConsoleGunCatalog.gunCon2Key)
+
+    /// PCSX2's names for the GunCon2's inputs, in the order they are
+    /// written.
+    private nonisolated static let inputNames: [(name: String, input: String)] = [
+        ("Trigger", "trigger"), ("Recalibrate", "trigger"),
+        ("A", "button_a"), ("B", "button_b"), ("ShootOffscreen", "offscreen"),
+        ("Start", "button_start"), ("Select", "button_select"), ("C", "button_c"),
+        ("Up", "dpad_up"), ("Down", "dpad_down"), ("Left", "dpad_left"), ("Right", "dpad_right"),
     ]
 
     /// SDL hint hiding gun devices PCSX2 must never see: the physical guns

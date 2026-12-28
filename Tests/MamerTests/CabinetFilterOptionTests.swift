@@ -10,6 +10,7 @@ final class CabinetFilterOptionTests: XCTestCase {
             facet(.console, ["mame"]),
             facet(.genre, ["Fighting"]),
             facet(.controller, ["lightGun", "wheel"]),
+            facet(.players, ["two"]),
             facet(.decade, ["1980s"]),
         ])
     }
@@ -21,7 +22,7 @@ final class CabinetFilterOptionTests: XCTestCase {
     func testEveryFacetTogglesOnAndOffAndMirrorsIntoState() {
         var model = model()
         let cases: [(FilterFacet.Name, String)] = [
-            (.console, "mame"), (.genre, "Fighting"), (.controller, "wheel"), (.decade, "1980s"),
+            (.console, "mame"), (.genre, "Fighting"), (.controller, "wheel"), (.players, "two"), (.decade, "1980s"),
         ]
         for (facet, id) in cases {
             model.apply(.selectCategory(facet: facet))

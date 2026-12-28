@@ -49,11 +49,15 @@ public protocol SindenCommandPosting: Sendable {
     func post(_ command: SindenCommand)
 }
 
-public final class SindenNotificationPoster: SindenCommandPosting {
-    public init() {}
+public final class SindenNotificationPoster: SindenCommandPosting, @unchecked Sendable {
+    private let center: DistributedNotificationCenter
+
+    public init(center: DistributedNotificationCenter) {
+        self.center = center
+    }
 
     public func post(_ command: SindenCommand) {
-        DistributedNotificationCenter.default().postNotificationName(
+        center.postNotificationName(
             NSNotification.Name(command.notificationName),
             object: nil,
             userInfo: command.userInfo,
@@ -68,10 +72,13 @@ public protocol SindenCommandObserving {
 }
 
 public final class SindenNotificationObserver: SindenCommandObserving {
-    public init() {}
+    private let center: DistributedNotificationCenter
+
+    public init(center: DistributedNotificationCenter) {
+        self.center = center
+    }
 
     public func start(handler: @escaping @Sendable (SindenCommand) -> Void) {
-        let center = DistributedNotificationCenter.default()
         center.addObserver(
             forName: NSNotification.Name(SindenNotificationNames.show),
             object: nil,
@@ -91,6 +98,25 @@ public final class SindenNotificationObserver: SindenCommandObserving {
             object: nil,
             queue: .main
         ) { _ in handler(.quit) }
+    }
+}
+
+/// Told when a helper starts to listen for commands.
+public protocol SindenReadyObserving {
+    func start(handler: @escaping @Sendable () -> Void)
+}
+
+public final class SindenReadyObserverImpl: SindenReadyObserving {
+    private let center: DistributedNotificationCenter
+
+    public init(center: DistributedNotificationCenter) {
+        self.center = center
+    }
+
+    public func start(handler: @escaping @Sendable () -> Void) {
+        center.addObserver(
+            forName: NSNotification.Name(SindenNotificationNames.ready), object: nil, queue: .main
+        ) { _ in handler() }
     }
 }
 
@@ -125,17 +151,10 @@ public final class SindenHelperService {
     public init(
         display: SindenOverlayDisplaying,
         observer: SindenCommandObserving,
-        poster: SindenCommandPosting = SindenNotificationPoster(),
+        poster: SindenCommandPosting,
         currentParentPID: @escaping () -> Int32,
         exitProcess: @escaping (Int32) -> Void,
-        makeWindowFitter: @escaping (Int32, Double) -> SindenWindowFitting? = { pid, thickness in
-            SindenWindowFitter(
-                pid: pid,
-                thicknessFraction: thickness,
-                windowInfo: SindenWindowTools.windowInfo,
-                setWindowFrame: SindenWindowTools.setWindowFrame
-            )
-        }
+        makeWindowFitter: @escaping (Int32, Double) -> SindenWindowFitting?
     ) {
         self.display = display
         self.observer = observer

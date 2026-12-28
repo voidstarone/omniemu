@@ -1,5 +1,4 @@
 import Foundation
-import GunCalibrationLib
 
 /// Writes the MAME controller file that pins each player slot to a
 /// physical controller, layered per system, per game, per controller
@@ -7,7 +6,7 @@ import GunCalibrationLib
 ///
 /// - global: the `<system name="default">` section holds the global MAME
 ///   controls (the system-wide assignments from MAMEMappingConfig, the
-///   Reaper bindings, then the global port overrides) and applies to
+///   guns' layouts, then the global port overrides) and applies to
 ///   every game launched with the file;
 /// - per game: one `<system name="<rom>">` section per override in the
 ///   game mapping store (MAME layers named systems over default, port by
@@ -48,17 +47,17 @@ enum MAMECtrlrConfig {
         in mameDirectory: URL,
         system: MAMEMappingConfig = MAMEMappingConfig(),
         games: [String: MAMEGameMapping] = [:],
-        reaperBindings: ReaperBindingConfig = ReaperBindingConfig(),
+        guns: [Int: GunLayout] = [:],
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
         pads: MAMEPadPorts = .none,
-        fileSystem: FileSystem = DefaultFileSystem()
+        fileSystem: FileSystem
     ) -> URL? {
         let ctrlrDir = mameDirectory.appendingPathComponent("ctrlr", isDirectory: true)
         let url = ctrlrDir.appendingPathComponent("\(ctrlrName).cfg")
         let content = Self.contents(
             system: system,
             games: games,
-            reaperBindings: reaperBindings,
+            guns: guns,
             globalPorts: globalPorts,
             pads: pads
         )
@@ -90,7 +89,7 @@ enum MAMECtrlrConfig {
     private static let sectionKinds: [ControllerKind] = [.lightGun, .fightPad, .gamepad]
 
     /// Button count of the stick-style kinds (fight stick six, gamepad
-    /// eight); light guns build their ports from the Reaper controls.
+    /// eight); light guns build their ports from the guns' layouts.
     private static let stickButtons: [ControllerKind: ClosedRange<Int>] = [
         .fightPad: 1...6,
         .gamepad: 1...8,
@@ -103,14 +102,13 @@ enum MAMECtrlrConfig {
     static func contents(
         system: MAMEMappingConfig,
         games: [String: MAMEGameMapping],
-        reaperBindings: ReaperBindingConfig = ReaperBindingConfig(),
+        guns: [Int: GunLayout] = [:],
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
         pads: MAMEPadPorts = .none
     ) -> String {
         let defaultPorts = generatedPorts(
             assignments: sectionKinds.reduce(into: [:]) { $0[$1] = system.assignment(for: $1) },
-            gunSticks: system.gunSticks,
-            reaperBindings: reaperBindings
+            guns: guns
         )
         var sections: [String] = [systemSection(
             name: "default",
@@ -120,8 +118,7 @@ enum MAMECtrlrConfig {
         for (name, mapping) in games.sorted(by: { $0.key < $1.key }) where !mapping.isEmpty {
             let regenerated = generatedPorts(
                 assignments: sectionKinds.reduce(into: [:]) { $0[$1] = mapping.assignment(for: $1) },
-                gunSticks: system.gunSticks,
-                reaperBindings: reaperBindings
+                guns: guns
             )
             let withPads = layer(regenerated, with: pads, addingNewPorts: false)
             let withGlobal = layer(withPads, with: globalPorts, addingNewPorts: false)
@@ -134,11 +131,11 @@ enum MAMECtrlrConfig {
         <?xml version="1.0"?>
         <!-- Mamer-generated controller mapping. Light guns drive the
              light-gun ports through GUNCODE_<n> (one IOHID lightgun
-             device per gun); fight sticks and gamepads drive joystick
-             and button ports through JOYCODE_<n>.
+             device per gun) and JOYCODE_<n> (their other buttons); fight
+             sticks and gamepads drive joystick and button ports through
+             JOYCODE_<n>.
              The "default" system holds the global MAME controls from
-             Preferences > Controllers; named systems hold per-game
-             overrides (devices and ports) from the game's Get Info panel.
+             Preferences; named systems hold per-game overrides (devices and ports) from the game's Get Info panel.
              A port a game does not list keeps the default system's row.
              Edit this file only to inspect — Mamer rewrites it on the
              next launch. -->
@@ -176,21 +173,20 @@ enum MAMECtrlrConfig {
 
     /// The players' pads layered over generated rows. A port can be
     /// generated once per controller kind, and MAME keeps only the last
-    /// row it reads, so a pad's port becomes one row holding all of them.
+    /// row it reads, so each port becomes one row holding all of them.
     private static func layer(_ ports: [Port], with pads: MAMEPadPorts, addingNewPorts: Bool) -> [Port] {
         var layered: [Port] = []
         var done: Set<String> = []
         for port in ports where !done.contains(port.type) {
-            let others = ports.filter { $0.type == port.type }.reduce(MAMEInputAlternatives()) { all, port in
+            done.insert(port.type)
+            let same = ports.filter { $0.type == port.type }
+            let others = same.reduce(MAMEInputAlternatives()) { all, port in
                 let own = MAMEInputAlternatives(port.sequence)
                 return all.adding(port.isForAnyPad ? own.withoutJoysticks : own)
             }
-            if let sequence = pads.sequence(forPort: port.type, besides: others) {
-                done.insert(port.type)
-                layered.append(Port(type: port.type, sequence: sequence))
-            } else {
-                layered.append(port)
-            }
+            let sequence = pads.sequence(forPort: port.type, besides: others)
+                ?? same.reduce(MAMEInputAlternatives()) { $0.adding(MAMEInputAlternatives($1.sequence)) }.sequence
+            layered.append(Port(type: port.type, sequence: sequence))
         }
         guard addingNewPorts else { return layered }
         layered += pads.analogRows.map {
@@ -227,14 +223,13 @@ enum MAMECtrlrConfig {
     /// default system's bindings).
     private static func generatedPorts(
         assignments: [ControllerKind: MAMEDeviceAssignment],
-        gunSticks: MAMEDeviceAssignment?,
-        reaperBindings: ReaperBindingConfig
+        guns: [Int: GunLayout]
     ) -> [Port] {
         var ports: [Port] = []
         for kind in sectionKinds {
             guard let assignment = assignments[kind] else { continue }
             if kind == .lightGun {
-                ports += lightGunPorts(assignment: assignment, gunSticks: gunSticks, reaperBindings: reaperBindings)
+                ports += lightGunPorts(assignment: assignment, guns: guns)
             } else if let buttons = stickButtons[kind] {
                 ports += [1, 2].flatMap { stickPorts(assignment: assignment, player: $0, buttons: buttons) }.map {
                     Port(type: $0.type, sequence: $0.sequence, isForAnyPad: true)
@@ -246,135 +241,49 @@ enum MAMECtrlrConfig {
 
     // MARK: - Light guns
 
-    /// How one Reaper button control reaches MAME when the user has not
-    /// rebound it. Controls outside `gunButtonControls` (slide, d-pad,
-    /// stick) have no default port and no sequence of their own.
-    private struct GunButtonControl {
-        /// Catalog token (`GunTargetCatalog.mame`) the control drives.
-        let defaultPort: String?
-        /// Mouse button of the gun's GUNCODE device that fires it, for
-        /// controls that arrive as mouse buttons.
-        let mouseButton: UInt32?
-        /// Button of the gun's virtual stick (JOYCODE device) that fires
-        /// it, for key-based controls. The dext maps the front-barrel
-        /// key to B4 and the rear-barrel key to B5
-        /// (MamerGunRealDevice::decodeKeyboardReport).
-        let stickButton: Int?
+    /// Inputs of the arcade gun in the order they are written, with the
+    /// port each works for one player.
+    private static func gunPorts(player: Int) -> [(input: String, port: String)] {
+        [
+            ("trigger", "P\(player)_BUTTON1"), ("button_2", "P\(player)_BUTTON2"), ("button_3", "P\(player)_BUTTON3"),
+            ("button_start", "START\(player)"), ("button_coin", "COIN\(player)"),
+        ]
     }
-
-    /// Default routing per control id: trigger BUTTON1, side button and
-    /// foot pedal BUTTON2 (Time Crisis names BUTTON2 "Pedal"), magazine
-    /// BUTTON3, front barrel START (START1 on the P1 gun, START2 on the
-    /// P2 gun). The rear barrel defaults to no port.
-    private static let gunButtonControls: [String: GunButtonControl] = [
-        "trigger": GunButtonControl(defaultPort: "BUTTON1", mouseButton: 1, stickButton: nil),
-        "sideButton": GunButtonControl(defaultPort: "BUTTON2", mouseButton: 2, stickButton: nil),
-        "magazineButton": GunButtonControl(defaultPort: "BUTTON3", mouseButton: 3, stickButton: nil),
-        "reloadButton": GunButtonControl(defaultPort: "START", mouseButton: nil, stickButton: 4),
-        "auxHoldButton": GunButtonControl(defaultPort: nil, mouseButton: nil, stickButton: 5),
-    ]
-
-    /// The mouse buttons a captured raw input can name on a GUNCODE device.
-    private static let gunMouseButtons: ClosedRange<UInt32> = 1...3
-
-    /// Catalog tokens that keep one port name for both players
-    /// (`P<n>_<token>`).
-    private static let sharedPortTokens: Set<String> = ["BUTTON1", "BUTTON2", "BUTTON3", "SERVICE1", "TILT"]
-
-    /// Catalog tokens paired by player (`P<n>_<token><n>`): START becomes
-    /// P1_START1 / P2_START2, COIN becomes P1_COIN1 / P2_COIN2.
-    private static let numberedPortTokens: Set<String> = ["START", "COIN"]
 
     /// Light gun ports: each gun is a MAME lightgun device (registered
     /// by the IOHID provider from the MamerGunHID virtual mice), and the
     /// device index is the GUNCODE number. Aim axes are always bound.
-    /// Every button control adds a port row whose sequence is the
-    /// control's mouse button on the gun's GUNCODE device; key-based
-    /// controls (front barrel, rear barrel) sequence through the gun's
-    /// virtual stick (JOYCODE device) on the button the dext maps the
-    /// key to. The sticks must be pinned by the Detect flow first — nil
-    /// `gunSticks` skips every stick sequence.
-    private static func lightGunPorts(
-        assignment: MAMEDeviceAssignment,
-        gunSticks: MAMEDeviceAssignment?,
-        reaperBindings: ReaperBindingConfig
-    ) -> [Port] {
-        let guns = [
-            (player: 1, gunIndex: assignment.player1Index, stickIndex: gunSticks?.player1Index),
-            (player: 2, gunIndex: assignment.player2Index, stickIndex: gunSticks?.player2Index),
-        ]
-        var ports: [Port] = []
-        for gun in guns {
-            ports.append(port(type: "P\(gun.player)_LIGHTGUN_X", sequence: "GUNCODE_\(gun.gunIndex)_X"))
-            ports.append(port(type: "P\(gun.player)_LIGHTGUN_Y", sequence: "GUNCODE_\(gun.gunIndex)_Y"))
-            let sequences = buttonSequences(
-                gunIndex: gun.gunIndex,
-                stickIndex: gun.stickIndex,
-                reaperBindings: reaperBindings
-            )
-            for token in GunTargetCatalog.mame.map(\.token) {
-                guard let sequence = sequences[token],
-                      let portName = portName(forToken: token, player: gun.player) else { continue }
-                ports.append(port(type: portName, sequence: sequence))
+    private static func lightGunPorts(assignment: MAMEDeviceAssignment, guns: [Int: GunLayout]) -> [Port] {
+        [(1, assignment.player1Index), (2, assignment.player2Index)].flatMap { player, gunIndex -> [Port] in
+            let layout = guns[player] ?? .standard(ConsoleGunCatalog.arcadeKey)
+            let buttons = gunPorts(player: player).compactMap { input, port -> Port? in
+                let codes = layout.buttons(for: input).map { gunCode(for: $0, player: player, gunIndex: gunIndex) }
+                return codes.isEmpty ? nil : Port(type: port, sequence: codes.joined(separator: " OR "))
             }
+            return [
+                Port(type: "P\(player)_LIGHTGUN_X", sequence: "GUNCODE_\(gunIndex)_X"),
+                Port(type: "P\(player)_LIGHTGUN_Y", sequence: "GUNCODE_\(gunIndex)_Y"),
+            ] + buttons + usualStartAndCoin(player: player).filter { usual in buttons.contains { $0.type == usual.type } }
         }
-        return ports
     }
 
-    /// Catalog token to sequence for one gun. The effective target of a
-    /// control is the user's rebinding, else its default port; an
-    /// explicitly unbound control ("" token) is skipped. A port keeps the
-    /// first control's sequence.
-    private static func buttonSequences(
-        gunIndex: Int,
-        stickIndex: Int?,
-        reaperBindings: ReaperBindingConfig
-    ) -> [String: String] {
-        var sequenceByToken: [String: String] = [:]
-        for control in RS3ReaperProfile.controls {
-            let binding = reaperBindings.binding(for: control.id)
-            let routing = gunButtonControls[control.id]
-            let target = binding?.target(forBackend: BackendID.mame) ?? routing?.defaultPort
-            guard let target, !target.isEmpty, sequenceByToken[target] == nil else { continue }
-            guard let sequence = buttonSequence(
-                binding: binding,
-                routing: routing,
-                gunIndex: gunIndex,
-                stickIndex: stickIndex
-            ) else { continue }
-            sequenceByToken[target] = sequence
+    /// The gun's virtual mouse has three of its buttons, its virtual stick
+    /// all of them.
+    private static func gunCode(for button: GunPadButton, player: Int, gunIndex: Int) -> String {
+        switch button {
+        case .faceSouth: return "GUNCODE_\(gunIndex)_BUTTON1"
+        case .faceEast: return "GUNCODE_\(gunIndex)_BUTTON2"
+        case .faceWest: return "GUNCODE_\(gunIndex)_BUTTON3"
+        default: return MAMEPadCode.code(for: .control(button.control), joystick: MAMEGunJoysticks.stick(slot: player))
         }
-        return sequenceByToken
     }
 
-    /// The input sequence one control fires: a captured mouse button wins
-    /// (a button outside the gun's range binds nothing), then the
-    /// control's own mouse button, then its virtual-stick button.
-    private static func buttonSequence(
-        binding: ReaperControlBinding?,
-        routing: GunButtonControl?,
-        gunIndex: Int,
-        stickIndex: Int?
-    ) -> String? {
-        if let raw = binding?.rawInput, raw.kind == .button {
-            guard gunMouseButtons.contains(raw.usage) else { return nil }
-            return "GUNCODE_\(gunIndex)_BUTTON\(raw.usage)"
+    /// MAME's own inputs for ports nothing but the guns writes, which a row
+    /// would otherwise take away.
+    private static func usualStartAndCoin(player: Int) -> [Port] {
+        [("START\(player)", player, "START"), ("COIN\(player)", player + 4, "SELECT")].map { type, key, button in
+            Port(type: type, sequence: "KEYCODE_\(key) OR JOYCODE_\(player)_\(button)", isForAnyPad: true)
         }
-        if let mouseButton = routing?.mouseButton {
-            return "GUNCODE_\(gunIndex)_BUTTON\(mouseButton)"
-        }
-        if let stickButton = routing?.stickButton, let stickIndex {
-            return "JOYCODE_\(stickIndex)_BUTTON\(stickButton)"
-        }
-        return nil
-    }
-
-    /// MAME port name of a catalog token for one player; nil for tokens
-    /// the catalog does not know.
-    private static func portName(forToken token: String, player: Int) -> String? {
-        if sharedPortTokens.contains(token) { return "P\(player)_\(token)" }
-        if numberedPortTokens.contains(token) { return "P\(player)_\(token)\(player)" }
-        return nil
     }
 
     // MARK: - Fight sticks and gamepads

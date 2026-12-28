@@ -88,7 +88,7 @@ final class SuspendedGameStore {
     private let fs: FileSystem
     private var paths: [String: String]
 
-    init(paths: AppPaths = .defaultPaths(), fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fs: FileSystem) {
         file = JSONFileStore(
             fileURL: paths.supportDirectory.appendingPathComponent("suspended-games.json"),
             fs: fs,
@@ -119,19 +119,20 @@ protocol SavedStateFinding {
 }
 
 struct SavedStateFinderImpl: SavedStateFinding {
+    let files: FileDescribing
+
     func newestFile(in directory: URL, since date: Date, where matches: (String) -> Bool) -> URL? {
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey, .fileSizeKey]
-        let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys))
-        var newest: (url: URL, date: Date)?
-        while let url = files?.nextObject() as? URL {
-            guard matches(url.lastPathComponent),
-                  let values = try? url.resourceValues(forKeys: keys),
-                  values.isRegularFile == true, (values.fileSize ?? 0) > 0,
-                  let modified = values.contentModificationDate,
-                  // Some volumes store whole seconds only.
-                  modified.timeIntervalSince(date) > -1,
-                  modified > newest?.date ?? .distantPast else { continue }
-            newest = (url, modified)
+        var newest: FileDescription?
+        var pending = [directory]
+        while let folder = pending.popLast() {
+            for file in (try? files.describeContents(of: folder)) ?? [] {
+                if file.isDirectory { pending.append(file.url) }
+                guard file.isRegularFile, file.size > 0, matches(file.url.lastPathComponent),
+                      // Some volumes store whole seconds only.
+                      file.modified.timeIntervalSince(date) > -1,
+                      file.modified > newest?.modified ?? .distantPast else { continue }
+                newest = file
+            }
         }
         return newest?.url
     }

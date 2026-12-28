@@ -26,7 +26,7 @@ final class ManualMediaStore: ManualMediaSource, @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [ManualMedia]
 
-    init(paths: AppPaths = .defaultPaths(), fileURL: URL? = nil, fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fileURL: URL? = nil, fs: FileSystem) {
         file = JSONFileStore<[ManualMedia]>(
             fileURL: fileURL ?? paths.supportDirectory.appendingPathComponent("manual-games.json"),
             fs: fs,

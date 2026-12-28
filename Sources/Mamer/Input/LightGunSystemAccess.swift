@@ -60,10 +60,16 @@ final class SystemSettingsOpenerImpl: SystemSettingsOpening {
         string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
     )!
 
+    private let links: LinkOpening
+
+    init(links: LinkOpening) {
+        self.links = links
+    }
+
     func open(_ pane: SystemSettingsPane) {
         switch pane {
         case .inputMonitoring:
-            NSWorkspace.shared.open(Self.inputMonitoringURL)
+            links.open(Self.inputMonitoringURL)
         case .loginItemsAndExtensions:
             SMAppService.openSystemSettingsLoginItems()
         }

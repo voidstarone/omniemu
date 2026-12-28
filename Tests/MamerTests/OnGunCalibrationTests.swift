@@ -164,7 +164,7 @@ final class OnGunCalibrationRegistryTests: XCTestCase {
     }
 
     func testRetroShooterOnlyClaimsRetroShooterGuns() {
-        let registry = OnGunCalibrationRegistry.standard()
+        let registry = OnGunCalibrationRegistry(backends: [RetroShooterCalibrationBackend { _ in RecordingLink() }])
         XCTAssertEqual(registry.backend(vendorID: 0x0483, productID: 0x5750)?.name, "RetroShooter")
         XCTAssertEqual(registry.backend(vendorID: 0x0483, productID: 0x5751)?.name, "RetroShooter")
         XCTAssertNil(registry.backend(vendorID: 0x0483, productID: 0x6011)) // Mamer virtual stick

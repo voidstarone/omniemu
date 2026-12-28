@@ -23,10 +23,10 @@ enum LibraryFilter {
         return LibraryCounts(playable: playable, favorites: favorites, lightGuns: lightGuns)
     }
 
-    /// The four filter facet stacks (console, genre, controller, decade),
-    /// with per-option counts over the playable entries. BIOS sets are not
-    /// counted or offered. Configured consoles appear with a zero count
-    /// when no games scan for them yet.
+    /// The filter facet stacks (console, genre, controller, players,
+    /// decade), with per-option counts over the playable entries. BIOS sets are not
+    /// counted or offered. Consoles list oldest first; configured ones
+    /// appear with a zero count when no games scan for them yet.
     static func facets(
         for entries: [GameDefinition],
         configuredConsoles: [ConsoleCatalog.Console] = []
@@ -43,13 +43,12 @@ enum LibraryFilter {
                 consoleOrder.append(entry.consoleKey)
             }
         }
-        // Consoles that are set up but have no scanned games yet still list,
-        // after the consoles that have games.
+        // Consoles that are set up but have no scanned games yet still list.
         for console in configuredConsoles where consoleCounts[console.key] == nil {
             consoleTitles[console.key] = console.title
             consoleOrder.append(console.key)
         }
-        let consoleOptions = consoleOrder.map { key in
+        let consoleOptions = ConsoleCatalog.oldestFirst(consoleOrder, key: { $0 }).map { key in
             FilterFacet.Option(id: key, title: consoleTitles[key] ?? key, count: consoleCounts[key] ?? 0)
         }
 
@@ -68,6 +67,12 @@ enum LibraryFilter {
             controllerCounts[kind].map { FilterFacet.Option(id: kind.rawValue, title: kind.label, count: $0) }
         }
 
+        var playerCounts: [PlayerCount: Int] = [:]
+        for entry in playable { playerCounts[entry.playerCount, default: 0] += 1 }
+        let playerOptions = PlayerCount.allCases.compactMap { choice in
+            playerCounts[choice].map { FilterFacet.Option(id: choice.rawValue, title: choice.label, count: $0) }
+        }
+
         var decadeCounts: [String: Int] = [:]
         for entry in playable {
             if let decade = entry.decade { decadeCounts[decade, default: 0] += 1 }
@@ -79,6 +84,7 @@ enum LibraryFilter {
             FilterFacet(name: .console, title: "Console", options: consoleOptions),
             FilterFacet(name: .genre, title: "Genre", options: genreOptions),
             FilterFacet(name: .controller, title: "Controller", options: controllerOptions),
+            FilterFacet(name: .players, title: "Players", options: playerOptions),
             FilterFacet(name: .decade, title: "Decade", options: decadeOptions),
         ]
     }
@@ -115,6 +121,9 @@ enum LibraryFilter {
         }
         if !filter.controllers.isEmpty {
             result = result.filter { !$0.controllerKinds.isDisjoint(with: filter.controllers) }
+        }
+        if !filter.playerCounts.isEmpty {
+            result = result.filter { filter.playerCounts.contains($0.playerCount) }
         }
         if !filter.decades.isEmpty {
             result = result.filter { $0.decade.map(filter.decades.contains) ?? false }

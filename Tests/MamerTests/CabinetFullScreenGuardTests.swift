@@ -17,7 +17,7 @@ final class CabinetFullScreenGuardTests: XCTestCase {
 
     func testWindowStaysInvisibleWhileWaitingForActivation() {
         let window = makeWindow()
-        let guardian = CabinetFullScreenGuard(window: window, isAppActive: { false })
+        let guardian = CabinetFullScreenGuard(window: window, app: FakeApp(), notifications: NotificationCenter())
         guardian.enter()
         XCTAssertEqual(window.alphaValue, 0, "never shown outside full screen")
         XCTAssertFalse(window.styleMask.contains(.fullScreen), "no request while the app is inactive")
@@ -26,7 +26,7 @@ final class CabinetFullScreenGuardTests: XCTestCase {
 
     func testCancelMakesTheWindowOpaqueAgain() {
         let window = makeWindow()
-        let guardian = CabinetFullScreenGuard(window: window, isAppActive: { false })
+        let guardian = CabinetFullScreenGuard(window: window, app: FakeApp(), notifications: NotificationCenter())
         guardian.enter()
         guardian.cancel()
         XCTAssertEqual(window.alphaValue, 1)
@@ -34,7 +34,7 @@ final class CabinetFullScreenGuardTests: XCTestCase {
 
     func testTransitionStartShowsTheWindow() {
         let window = makeWindow()
-        let guardian = CabinetFullScreenGuard(window: window, isAppActive: { false })
+        let guardian = CabinetFullScreenGuard(window: window, app: FakeApp(), notifications: NotificationCenter())
         guardian.enter()
         guardian.windowWillEnterFullScreen()
         XCTAssertEqual(window.alphaValue, 1)
@@ -43,14 +43,14 @@ final class CabinetFullScreenGuardTests: XCTestCase {
 
     func testSecondFailureGivesUp() {
         let window = makeWindow()
-        var activations = 0
-        let guardian = CabinetFullScreenGuard(window: window, isAppActive: { false }, activateApp: { activations += 1 })
+        let app = FakeApp()
+        let guardian = CabinetFullScreenGuard(window: window, app: app, notifications: NotificationCenter())
         var gaveUp = 0
         guardian.onGiveUp = { gaveUp += 1 }
         guardian.enter()
         guardian.windowDidFailToEnterFullScreen()
         XCTAssertEqual(gaveUp, 0, "first failure retries")
-        XCTAssertEqual(activations, 1, "the retry activates the app first")
+        XCTAssertEqual(app.activations, 1, "the retry activates the app first")
         guardian.windowDidFailToEnterFullScreen()
         XCTAssertEqual(gaveUp, 1)
         XCTAssertEqual(window.alphaValue, 1)

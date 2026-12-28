@@ -6,19 +6,26 @@ import Foundation
 @MainActor
 final class SindenModeCoordinator {
     private let status: SindenStatusDisplay
+    private let makeOverlay: @MainActor (Double) -> SindenBorderShowing
     private let save: (AppConfig) throws -> Void
     /// The border helper; nil until the app has launched.
-    private var overlay: SindenHelperClient?
+    private var overlay: SindenBorderShowing?
 
-    init(status: SindenStatusDisplay, save: @escaping (AppConfig) throws -> Void = { try $0.save() }) {
+    /// `makeOverlay` creates the border helper client at a thickness.
+    init(
+        status: SindenStatusDisplay,
+        makeOverlay: @escaping @MainActor (Double) -> SindenBorderShowing,
+        save: @escaping (AppConfig) throws -> Void
+    ) {
         self.status = status
+        self.makeOverlay = makeOverlay
         self.save = save
     }
 
     /// Launch step: creates the border helper client at the configured
     /// thickness and shows the mode in the menu.
     func start(with config: AppConfig) {
-        overlay = SindenHelperClient(thicknessFraction: AppConfigChanges.sinden(config).borderThickness)
+        overlay = makeOverlay(AppConfigChanges.sinden(config).borderThickness)
         showStatus(for: config)
     }
 
@@ -66,7 +73,7 @@ final class SindenModeCoordinator {
 
     private func refreshOverlay(for config: AppConfig) {
         if SindenModeToggle.isEnabled(config.sindenBorder) {
-            overlay?.show()
+            overlay?.show(pid: nil)
         } else {
             overlay?.hide()
         }

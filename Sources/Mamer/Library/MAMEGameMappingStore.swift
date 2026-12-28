@@ -11,7 +11,7 @@ final class MAMEGameMappingStore {
     private var mappings: [String: MAMEGameMapping]
     private var observers = ObserverRegistry<Void>()
 
-    init(paths: AppPaths = .defaultPaths(), fileURL: URL? = nil, fs: FileSystem = DefaultFileSystem()) {
+    init(paths: AppPaths, fileURL: URL? = nil, fs: FileSystem) {
         let file = JSONFileStore<[String: MAMEGameMapping]>(
             fileURL: fileURL ?? paths.supportDirectory.appendingPathComponent("mame-game-mappings.json"),
             fs: fs,

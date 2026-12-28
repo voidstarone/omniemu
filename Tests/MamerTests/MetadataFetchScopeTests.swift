@@ -24,6 +24,13 @@ final class MetadataFetchScopeTests: XCTestCase {
         XCTAssertEqual(incomplete([bios]), [])
     }
 
+    func testGamesWithoutAPlayerCountAreFoundButNotBiosSets() {
+        let counted = GameDefinition.fixture(shortName: "counted").filling(from: GameMetadata(players: 2))
+        let games = [counted, .fixture(shortName: "uncounted"), .fixture(shortName: "neogeo", isBios: true)]
+
+        XCTAssertEqual(MetadataFetchScope.missingPlayerCount(games).map(\.shortName), ["uncounted"])
+    }
+
     func testSetNamesAndSerialsAreExactKeys() {
         XCTAssertTrue(MetadataFetchScope.hasExactKey(.fixture(shortName: "hotd", emulatorID: BackendID.mame)))
         XCTAssertTrue(MetadataFetchScope.hasExactKey(.fixture(shortName: "tc2", emulatorID: BackendID.pcsx2, serial: "SLUS-20219")))

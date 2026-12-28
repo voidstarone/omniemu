@@ -25,31 +25,18 @@ final class DuckStationProvider: EmulatorProvider {
 
     init(
         config: EmulatorConfig,
-        fs: FileSystem = DefaultFileSystem(),
-        mediaScanner: MediaScanning? = nil,
-        metadataReader: DiscMetadataReading? = nil,
-        gameDB: DuckStationGameDB? = nil,
-        gunConfigurator: EmulatorGunConfigurator? = nil,
-        padLayouts: PadLaunchLayouts? = nil,
-        resuming: GameResuming? = nil
+        fs: FileSystem,
+        mediaScanner: MediaScanning,
+        metadataReader: DiscMetadataReading,
+        gameDB: DuckStationGameDB,
+        gunConfigurator: EmulatorGunConfigurator,
+        resuming: GameResuming? = nil,
+        processLauncher: ProcessLaunching,
+        inheritedEnvironment: [String: String]
     ) {
         self.displayName = config.displayName
         self.mediaDirectories = config.mediaDirectories
         self.fs = fs
-        // Captured as a local: the closure outlives init and the remaining
-        // stored properties are not initialized yet. The default writes
-        // DuckStation's real per-game settings; tests inject their own.
-        let gameDB = gameDB ?? DuckStationGameDB(candidates: DuckStationGameDB.standardCandidates(executable: config.executable))
-        let configurator = gunConfigurator ?? DuckStationGunConfigWriter(fileSystem: fs, gunType: { serial in
-            DuckStationGunType(supportedControllers: gameDB.controllers(serial: serial))
-        }, pads: { game in
-            padLayouts?.players(for: game, emulator: .duckStation, executable: config.executable) ?? []
-        }, multitap: { game, players in
-            padLayouts?.multitap(
-                for: game, emulator: .duckStation, players: players,
-                isSupported: game.serial.flatMap { gameDB.supportsMultitap(serial: $0) }
-            ) ?? .usersOwn
-        })
         self.launcher = ProcessGameLauncher(
             executable: config.executable,
             label: "DuckStation",
@@ -61,12 +48,14 @@ final class DuckStationProvider: EmulatorProvider {
             prepareForLaunch: { game, lightGuns in
                 // DuckStation reads `<serial>.ini` from its gamesettings dir
                 // on boot; the file must exist before the process spawns.
-                configurator.prepareForLaunch(of: game, lightGuns: lightGuns)
+                gunConfigurator.prepareForLaunch(of: game, lightGuns: lightGuns)
             },
-            resuming: resuming
+            resuming: resuming,
+            processLauncher: processLauncher,
+            inheritedEnvironment: inheritedEnvironment
         )
-        self.mediaScanner = mediaScanner ?? MediaScannerImpl(fs: fs)
-        self.metadataReader = metadataReader ?? DiscMetadataReader()
+        self.mediaScanner = mediaScanner
+        self.metadataReader = metadataReader
         self.gameDB = gameDB
     }
 
@@ -123,7 +112,7 @@ final class DuckStationProvider: EmulatorProvider {
         // tag in the file name.
         let serial = disc.serial
             ?? gameDB.serial(title: DiscNaming.prettify(media.name), region: DiscNaming.region(in: media.name))
-        let facts = gameDB.facts(serial: serial, title: title)
+        let facts = gameDB.gameFacts(serial: serial, title: title)
         return GameDefinition(
             shortName: media.name,
             title: title,
@@ -139,7 +128,9 @@ final class DuckStationProvider: EmulatorProvider {
             // The resolved title, not the file name: a serial-named PBP
             // only carries its real name in the archive header.
             isLightGun: LightGunCatalog.isLightGun(consoleKey: Self.console.key, title: title),
-            genre: facts.genre
+            genre: facts.genre,
+            players: facts.players,
+            playerLimit: facts.playerLimit
         )
     }
 
@@ -169,13 +160,64 @@ extension EmulatorBackend {
         id: BackendID.duckStation,
         displayName: "DuckStation",
         makeProvider: { config, deps in
-            DuckStationProvider(
+            let files = deps.host.files
+            let gameDB = DuckStationGameDB.standard(executable: config.executable, files: files)
+            let padLayouts = deps.padLayouts
+            return DuckStationProvider(
                 config: config,
+                fs: files,
                 mediaScanner: deps.mediaScanner(for: BackendID.duckStation),
-                padLayouts: deps.padLayouts,
-                resuming: deps.resuming
+                metadataReader: DiscMetadataReader(files: deps.host.gameFiles.discs),
+                gameDB: gameDB,
+                gunConfigurator: DuckStationGunConfigWriter(
+                    settingsDirectory: DuckStationGunConfigWriter.defaultSettingsDirectory(home: files.homeDirectory),
+                    fileSystem: files,
+                    gunType: { DuckStationGunType(supportedControllers: gameDB.controllers(serial: $0)) },
+                    gunLayouts: { gun, game in
+                        padLayouts?.gunLayouts(of: gun.key, for: game) ?? GunLayout.standards(gun.key)
+                    },
+                    pads: { padLayouts?.players(for: $0, emulator: .duckStation, executable: config.executable) ?? [] },
+                    multitap: { game, players in
+                        padLayouts?.multitap(
+                            for: game, emulator: .duckStation, players: players,
+                            isSupported: game.serial.flatMap { gameDB.supportsMultitap(serial: $0) }
+                        ) ?? .usersOwn
+                    }
+                ),
+                resuming: deps.resuming,
+                processLauncher: deps.host.makeProcessLauncher(),
+                inheritedEnvironment: deps.host.environment
             )
         }, consoles: [DuckStationProvider.console],
-        imports: MediaImportRule(extensions: DuckStationProvider.discExtensions)
+        imports: MediaImportRule(extensions: DuckStationProvider.discExtensions),
+        gameFacts: { config, host in
+            let gameDB = DuckStationGameDB.standard(executable: config.executable, files: host.files)
+            return [DuckStationProvider.console.key: DuckStationGameFactsImpl(gameDB: gameDB)]
+        },
+        matchSource: { config, means in
+            DiscCatalogMatchSource(
+                displayName: "DuckStation game database",
+                consoleKey: DuckStationProvider.console.key,
+                catalog: DiscCatalog(load: DiscCatalog.loader(
+                    candidates: DuckStationGameDB.standardCandidates(
+                        executable: config.executable, home: means.fs.homeDirectory
+                    ).filter { $0.pathExtension == "yaml" },
+                    fs: means.fs,
+                    parse: DuckStationGameDB.catalogEntries
+                )),
+                missingHint: "gamedb.yaml not found in the DuckStation set in Preferences.",
+                covers: SerialCoverAgent()
+            )
+        },
+        detection: .app(
+            "DuckStation.app", binaries: ["DuckStation", "duckstation-qt", "duckstation-nogui"],
+            developerDirectory: "duckstation",
+            extraArgs: ["-fullscreen"],
+            gameFolders: EmulatorDetection.folders(in: "DuckStation/settings.ini") {
+                DuckStationGameListParser.directoryPaths($0)
+            }
+        ),
+        menuShortcut: .duckStation,
+        resumeState: .duckStation
     )
 }

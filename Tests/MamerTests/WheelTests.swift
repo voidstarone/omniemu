@@ -176,7 +176,7 @@ final class WheelLayoutTests: XCTestCase {
             XCTAssertEqual(Set(ControlList(inputs: ConsoleInputCatalog.inputs(forConsoleKey: key)).inputs.map(\.id)), expected, key)
         }
         // The arcade's go by port type.
-        let pads = MAMEPadPorts(players: [TestPads.driver(1, TestPads.dualSense, Wheel.arcade)], gunSticks: nil)
+        let pads = MAMEPadPorts(players: [TestPads.driver(1, TestPads.dualSense, Wheel.arcade)])
         XCTAssertEqual(pads.analogRows.map(\.port), [
             "P1_PADDLE", "P1_DIAL", "P1_POSITIONAL", "P1_AD_STICK_X", "P1_PEDAL", "P1_PEDAL2", "P1_PEDAL3",
         ])
@@ -256,7 +256,7 @@ final class WheelLayoutTests: XCTestCase {
         defaults.removePersistentDomain(forName: "WheelTests")
         let pane = ControlsPaneController(
             subjects: [.init(scope: .console(key: key), title: "T", playerCount: 2, listPads: { [] }, takes: { _, _ in true })],
-            store: store, monitor: monitor, defaults: defaults
+            store: store, services: .fake(monitor: monitor, defaults: defaults)
         )
         _ = pane.view
         return pane
@@ -480,7 +480,7 @@ final class WheelConfigTests: XCTestCase {
 
     private func mame(_ players: [PlayerPad], ports: MAMEPortOverrides = MAMEPortOverrides()) -> String {
         MAMECtrlrConfig.contents(
-            system: MAMEMappingConfig(), games: [:], globalPorts: ports, pads: MAMEPadPorts(players: players, gunSticks: nil)
+            system: MAMEMappingConfig(), games: [:], globalPorts: ports, pads: MAMEPadPorts(players: players)
         )
     }
 
@@ -494,7 +494,7 @@ final class WheelConfigTests: XCTestCase {
         XCTAssertEqual(rows("P1_PEDAL2", of: text), ["JOYCODE_1_SLIDER1_NEG"])
         XCTAssertEqual(rows("P1_BUTTON7", of: text), ["JOYCODE_1_ZAXIS_NEG_SWITCH"])
         XCTAssertNotNil(try? XMLDocument(xmlString: text))
-        XCTAssertEqual(MAMEPadPorts(players: [TestPads.driver(1, TestPads.dualSense, Wheel.arcade)], gunSticks: nil).launchArguments, [])
+        XCTAssertEqual(MAMEPadPorts(players: [TestPads.driver(1, TestPads.dualSense, Wheel.arcade)]).launchArguments, [])
     }
 
     func testMAMEWheelTakesButtonsAndTheOtherWayRound() {
@@ -519,7 +519,7 @@ final class WheelConfigTests: XCTestCase {
         XCTAssertTrue(rows("P1_BUTTON1", of: text)[0].hasPrefix("JOYCODE_1_BUTTON1"))
         XCTAssertTrue(text.contains("<mapdevice device=\"\(TestPads.g29.guid)\" controller=\"JOYCODE_1\" />"))
         XCTAssertEqual(
-            MAMEPadPorts(players: [player], gunSticks: nil).launchArguments,
+            MAMEPadPorts(players: [player]).launchArguments,
             ["-joystick_deadzone", "0", "-joystick_saturation", "1"]
         )
         XCTAssertEqual(MAMEPadCode.code(for: .joystick(.button(40)), joystick: 1), "JOYCODE_1_ADDSW9")

@@ -21,6 +21,7 @@ final class FilterSidebarSelectionTests: XCTestCase {
         selection.setChecked(true, optionID: "arcade", in: .console)
         selection.setChecked(true, optionID: "Shooter", in: .genre)
         selection.setChecked(true, optionID: ControllerKind.lightGun.rawValue, in: .controller)
+        selection.setChecked(true, optionID: "two", in: .players)
         selection.setChecked(true, optionID: "1990s", in: .decade)
 
         let filter = selection.filter(favoritesOnly: true, search: "cop")
@@ -30,6 +31,7 @@ final class FilterSidebarSelectionTests: XCTestCase {
         XCTAssertEqual(filter.consoles, ["arcade"])
         XCTAssertEqual(filter.genres, ["Shooter"])
         XCTAssertEqual(filter.controllers, [.lightGun])
+        XCTAssertEqual(filter.playerCounts, [.two])
         XCTAssertEqual(filter.decades, ["1990s"])
     }
 
