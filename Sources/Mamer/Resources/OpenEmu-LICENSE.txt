@@ -1,7 +1,9 @@
 Mamer's controls pane (ControlsPaneController, ControllerStageView,
 ControlsListView, PadPressReader, PadLayoutEditor) reproduces the layout and
-behaviour of OpenEmu's Controls preferences and is derived in part from its
-source code, https://github.com/OpenEmu/OpenEmu, under this licence:
+behaviour of OpenEmu's Controls preferences, and its setup assistant
+(SetupAssistantWindowController and the views beside it) those of OpenEmu's.
+Both are derived in part from its source code,
+https://github.com/OpenEmu/OpenEmu, under this licence:
 
 Copyright (c) 2021, OpenEmu Team
 

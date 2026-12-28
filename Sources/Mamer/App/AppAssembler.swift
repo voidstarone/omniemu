@@ -32,9 +32,9 @@ protocol AppAssembling {
     func makeLocalGames() -> LocalGameStoring & LocalGameDisposing
     func makeSinden(status: SindenStatusDisplay) -> SindenModeCoordinator
     func makeRecoil(status: RecoilStatusDisplay, onSessionChanged: @escaping @MainActor (Bool) -> Void) -> RecoilCoordinator
-    func makeSetupWizard(
+    func makeSetupAssistant(
         config: AppConfig, onComplete: @escaping @MainActor (AppConfig) -> Void
-    ) -> SetupWizardWindowController
+    ) -> SetupAssistantWindowController
     func makeLaunchServices(
         config: AppConfig, sinden: SindenModeCoordinator, localGames: LocalGameStoring, hooks: LaunchServicesFactory.Hooks
     ) -> LaunchServices
@@ -60,6 +60,7 @@ final class AppAssemblerImpl: AppAssembling {
     let emulatorInstallers: EmulatorInstallerCatalog
 
     private let host: HostServices
+    private var coreStores: [URL: LibretroCoreStore] = [:]
     private let watchdog: GunWatchdogService = GunWatchdogServiceImpl(
         daemon: LaunchDaemonRegistrationImpl(plistName: GunWatchdogServiceImpl.plistName)
     )
@@ -155,21 +156,38 @@ final class AppAssemblerImpl: AppAssembling {
             controlChoices: controlChoices,
             cabinetMemory: cabinetMemory,
             localGames: localGames,
+            libretroCores: libretroCores(for: config),
             hooks: hooks
         ).make()
     }
 
+    /// One store per folder, so the library knows of the downloads setup
+    /// left running.
+    private func libretroCores(for config: AppConfig) -> LibretroCoreStore {
+        let folders = LibretroPlayerFolders(paths: config.paths)
+        if let store = coreStores[folders.root] { return store }
+        let store = LibretroCoreStoreImpl(
+            folders: folders, files: host.files, downloader: host.network, extractor: host.zips
+        )
+        coreStores[folders.root] = store
+        return store
+    }
+
     // MARK: - Windows
 
-    func makeSetupWizard(
+    func makeSetupAssistant(
         config: AppConfig, onComplete: @escaping @MainActor (AppConfig) -> Void
-    ) -> SetupWizardWindowController {
-        SetupWizardWindowController(
+    ) -> SetupAssistantWindowController {
+        SetupAssistantWindowController(
             config: config,
             fs: host.files,
-            home: home,
-            application: application,
-            installers: emulatorInstallers,
+            choices: SetupChoices(
+                detect: { [host, home, application] in
+                    EmulatorDetector.detect(fs: host.files, home: home, application: application)
+                },
+                installers: emulatorInstallers,
+                cores: libretroCores(for: config)
+            ),
             lightGuns: LightGunSetupController(
                 detector: ConnectedGunDetectorImpl(),
                 inputMonitoring: InputMonitoringPermissionImpl(),
@@ -177,6 +195,7 @@ final class AppAssemblerImpl: AppAssembling {
                 watchdog: watchdog,
                 settings: SystemSettingsOpenerImpl(links: host.desktop.links)
             ),
+            motion: .standard(isReduced: host.desktop.accessibility.reducesMotion),
             onComplete: onComplete
         )
     }

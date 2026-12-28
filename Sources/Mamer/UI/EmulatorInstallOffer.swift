@@ -1,6 +1,6 @@
 import Foundation
 
-/// What Settings and the setup wizard say about an emulator Mamer can set
+/// What Settings and the setup assistant say about an emulator Mamer can set
 /// up itself. AppKit-free, so the wording is unit tested without a window.
 struct EmulatorInstallOffer: Equatable {
     let text: String

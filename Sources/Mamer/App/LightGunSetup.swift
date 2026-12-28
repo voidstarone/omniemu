@@ -89,9 +89,6 @@ struct LightGunSetupStatus: Equatable {
     /// A connected gun makes setup mandatory.
     var enabled: Bool { gunConnected || userEnabled }
 
-    /// Light gun setup is optional only while no gun is plugged in.
-    var canSkip: Bool { !gunConnected }
-
     /// With a gun plugged in, setup must have nothing left waiting on the
     /// user or macOS. A failed step does not hold the user back: they
     /// could never leave otherwise.

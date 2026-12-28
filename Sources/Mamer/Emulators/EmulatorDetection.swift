@@ -48,7 +48,7 @@ struct EmulatorDetection: Sendable {
     /// Describes an executable the user points at, for an emulator that can
     /// be installed anywhere; nil when only `find` can tell.
     var installation: (@Sendable (_ executable: String) -> Installation)?
-    /// What the setup wizard says when it is not found.
+    /// What the setup assistant says when it is not found.
     var missingStatus = EmulatorDetection.usualMissingStatus
 
     /// An app in the Applications folders, or its bare build output below

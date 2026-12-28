@@ -1,7 +1,7 @@
 import XCTest
 @testable import mamer
 
-final class SetupWizardTests: XCTestCase {
+final class SetupAssistantTests: XCTestCase {
     private func emulator(_ id: String) -> EmulatorConfig {
         EmulatorConfig(id: id, displayName: id.uppercased(), executable: "/usr/bin/false")
     }
@@ -102,23 +102,51 @@ final class SetupWizardTests: XCTestCase {
         XCTAssertEqual(choices.disabledIDs, [])
     }
 
-    // MARK: - Finishing
+    // MARK: - Moving through the screens
+
+    @MainActor
+    private func makeAssistant(
+        fs: FileSystem = FakeFS(),
+        outcome: SetupOutcome,
+        harness: LightGunSetupHarness = LightGunSetupHarness(),
+        intro: TimeInterval? = nil
+    ) -> SetupAssistantWindowController {
+        SetupAssistantWindowController(
+            config: baseConfig(),
+            fs: fs,
+            choices: SetupChoices(detect: { [] }, installers: EmulatorInstallerCatalog(all: []), cores: FakeSetupCores()),
+            lightGuns: harness.controller,
+            motion: SetupAssistantWindowController.Motion(intro: intro, isReduced: true),
+            presentSaveFailure: { outcome.reported = $0 },
+            onComplete: { outcome.completed = $0 }
+        )
+    }
+
+    @MainActor
+    private func goToTheEnd(_ assistant: SetupAssistantWindowController) {
+        while assistant.step != .ready { assistant.goForward() }
+    }
+
+    @MainActor
+    func testScreensFollowEachOtherAndGoBack() {
+        let assistant = makeAssistant(outcome: SetupOutcome(), intro: 60)
+        var steps = [assistant.step]
+        while assistant.step != .ready {
+            assistant.goForward()
+            steps.append(assistant.step)
+        }
+        XCTAssertEqual(steps, [.intro, .welcome, .emulators, .lightGuns, .ready])
+
+        for _ in 0 ..< 5 { assistant.goBack() }
+        XCTAssertEqual(assistant.step, .welcome, "the intro plays once")
+    }
 
     @MainActor
     func testFailedSaveReportsTheErrorAndDoesNotComplete() {
-        let outcome = WizardOutcome()
-        let wizard = SetupWizardWindowController(
-            config: baseConfig(),
-            fs: WriteFailingFS(),
-            home: FakeFS().homeDirectory,
-            application: ConfigSurroundings.fixture.application,
-            installers: EmulatorInstallerCatalog(all: []),
-            presentSaveFailure: { outcome.reported = $0 },
-            lightGuns: LightGunSetupHarness().controller,
-            onComplete: { outcome.completed = $0 }
-        )
-
-        wizard.finish()
+        let outcome = SetupOutcome()
+        let assistant = makeAssistant(fs: WriteFailingFS(), outcome: outcome)
+        goToTheEnd(assistant)
+        assistant.goForward()
 
         XCTAssertNotNil(outcome.reported, "the user must be told the setup was not saved")
         XCTAssertNil(outcome.completed, "an unsaved setup must not be treated as finished")
@@ -126,70 +154,46 @@ final class SetupWizardTests: XCTestCase {
 
     @MainActor
     func testSuccessfulSaveCompletesWithSetupMarkedDone() {
-        let outcome = WizardOutcome()
-        let wizard = SetupWizardWindowController(
-            config: baseConfig(),
-            fs: FakeFS(),
-            home: FakeFS().homeDirectory,
-            application: ConfigSurroundings.fixture.application,
-            installers: EmulatorInstallerCatalog(all: []),
-            presentSaveFailure: { outcome.reported = $0 },
-            lightGuns: LightGunSetupHarness().controller,
-            onComplete: { outcome.completed = $0 }
-        )
-
-        wizard.finish()
+        let outcome = SetupOutcome()
+        let assistant = makeAssistant(outcome: outcome)
+        goToTheEnd(assistant)
+        XCTAssertNil(outcome.completed)
+        assistant.goForward()
 
         XCTAssertNil(outcome.reported)
         XCTAssertEqual(outcome.completed?.setupCompleted, true)
+        XCTAssertEqual(outcome.completed?.gunDaemonEnabled, false, "no gun, and light guns were left off")
     }
 
     @MainActor
-    func testConnectedGunBlocksSkipAndFinishUntilSetUp() {
-        let outcome = WizardOutcome()
+    func testConnectedGunHoldsTheUserUntilItIsSetUp() {
+        let outcome = SetupOutcome()
         let harness = LightGunSetupHarness()
         harness.detector.connected = true
         harness.driver.stateAfterStart = .needsApproval
-        let wizard = SetupWizardWindowController(
-            config: baseConfig(),
-            fs: FakeFS(),
-            home: FakeFS().homeDirectory,
-            application: ConfigSurroundings.fixture.application,
-            installers: EmulatorInstallerCatalog(all: []),
-            presentSaveFailure: { outcome.reported = $0 },
-            lightGuns: harness.controller,
-            onComplete: { outcome.completed = $0 }
-        )
-        harness.controller.refresh()
-
-        wizard.skipLightGuns()
-        wizard.finish()
-        XCTAssertNil(outcome.completed, "a connected gun must be set up before leaving")
+        let assistant = makeAssistant(outcome: outcome, harness: harness)
+        for _ in 0 ..< 5 { assistant.goForward() }
+        XCTAssertEqual(assistant.step, .lightGuns, "a connected gun must be set up before leaving")
 
         harness.driver.state = .activated
         harness.controller.refresh()
-        wizard.finish()
+        goToTheEnd(assistant)
+        assistant.goForward()
         XCTAssertEqual(outcome.completed?.gunDaemonEnabled, true)
     }
 
     @MainActor
-    func testSkippingLightGunsWithoutAGunLeavesThemOff() {
-        let outcome = WizardOutcome()
-        let wizard = SetupWizardWindowController(
-            config: baseConfig(),
-            fs: FakeFS(),
-            home: FakeFS().homeDirectory,
-            application: ConfigSurroundings.fixture.application,
-            installers: EmulatorInstallerCatalog(all: []),
-            presentSaveFailure: { outcome.reported = $0 },
-            lightGuns: LightGunSetupHarness().controller,
-            onComplete: { outcome.completed = $0 }
-        )
+    func testAGunPluggedInOnTheLastScreenIsSetUpFirst() {
+        let outcome = SetupOutcome()
+        let harness = LightGunSetupHarness()
+        harness.driver.stateAfterStart = .needsApproval
+        let assistant = makeAssistant(outcome: outcome, harness: harness)
+        goToTheEnd(assistant)
+        harness.detector.connected = true
+        assistant.goForward()
 
-        wizard.skipLightGuns()
-
-        XCTAssertEqual(outcome.completed?.setupCompleted, true)
-        XCTAssertEqual(outcome.completed?.gunDaemonEnabled, false)
+        XCTAssertNil(outcome.completed)
+        XCTAssertEqual(assistant.step, .lightGuns)
     }
 
     func testApplyTurnsLightGunsOnOnlyWhenSetUp() {
@@ -199,7 +203,7 @@ final class SetupWizardTests: XCTestCase {
 
     // MARK: - Legacy config decoding
 
-    /// Configs written before the wizard existed have no setupCompleted key
+    /// Configs written before setup existed have no setupCompleted key
     /// and must be treated as already set up.
     func testLegacyConfigWithoutSetupCompletedDecodesAsComplete() throws {
         let json = """
@@ -238,9 +242,9 @@ final class SetupWizardTests: XCTestCase {
     }
 }
 
-/// What the wizard reported back when Finish ran.
+/// What the assistant reported back when Go ran.
 @MainActor
-private final class WizardOutcome {
+private final class SetupOutcome {
     var completed: AppConfig?
     var reported: Error?
 }

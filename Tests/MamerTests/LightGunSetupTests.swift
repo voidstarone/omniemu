@@ -21,9 +21,8 @@ final class LightGunSetupTests: XCTestCase {
 
     // MARK: - LightGunSetupStatus
 
-    func testWithoutAGunSetupIsSkippableAndListsNothing() {
+    func testWithoutAGunSetupCanBeLeftAndListsNothing() {
         let status = status()
-        XCTAssertTrue(status.canSkip)
         XCTAssertTrue(status.canFinish)
         XCTAssertFalse(status.enabled)
         XCTAssertEqual(status.items, [])
@@ -32,7 +31,6 @@ final class LightGunSetupTests: XCTestCase {
     func testAConnectedGunMakesSetupMandatory() {
         let status = status(gunConnected: true, driver: .needsApproval)
         XCTAssertTrue(status.enabled, "a plugged-in gun turns light guns on")
-        XCTAssertFalse(status.canSkip)
         XCTAssertFalse(status.canFinish, "the driver still needs approval")
     }
 

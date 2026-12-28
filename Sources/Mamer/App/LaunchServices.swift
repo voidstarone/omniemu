@@ -86,6 +86,7 @@ struct LaunchServicesFactory {
     let cabinetMemory: CabinetModeMemory
     /// Outlives these services: its copies are kept until Mamer quits.
     let localGames: LocalGameStoring
+    let libretroCores: LibretroCoreStore
     let hooks: Hooks
 
     func make() -> LaunchServices {
@@ -103,9 +104,7 @@ struct LaunchServicesFactory {
             padLayouts: PadLaunchLayoutsImpl(store: stores.padLayouts, finder: padFinder),
             resuming: suspension.games,
             mameScripting: suspension.mame,
-            libretroCores: LibretroCoreStoreImpl(
-                folders: folders, files: files, downloader: host.network, extractor: host.zips
-            )
+            libretroCores: libretroCores
         )
         let library = makeLibrary(stores, sources: librarySources.make(for: config))
         let scanProgress = makeScanProgress(observing: library)

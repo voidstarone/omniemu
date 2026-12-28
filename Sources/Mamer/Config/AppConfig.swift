@@ -235,7 +235,7 @@ struct AppConfig: Codable, Sendable {
     /// Emulator id by console key, for platforms the user picked one for;
     /// the others run in the emulator that needs no picking.
     var consoleEmulators: [String: String] = [:]
-    /// True once the first-launch setup wizard finished. Defaults true so
+    /// True once the first-launch setup assistant finished. Defaults true so
     /// configs written before the wizard existed are treated as set up.
     var setupCompleted: Bool = true
     var cabinetScreenIndex: Int

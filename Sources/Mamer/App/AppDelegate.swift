@@ -2,7 +2,7 @@ import AppKit
 import GunCalibrationLib
 
 /// Thin adapter between AppKit and the app: loads the config, runs the
-/// first-run wizard, has `AppAssembling` build the services and windows, and
+/// first-run setup assistant, has `AppAssembling` build the services and windows, and
 /// forwards menu, Preferences and termination events to the
 /// coordinators that own them.
 @MainActor
@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var config: AppConfig?
     /// Nil until setup is complete and the app has launched.
     private var services: LaunchServices?
-    private var setupWizard: SetupWizardWindowController?
+    private var setupAssistant: SetupAssistantWindowController?
     private var preferencesController: PreferencesWindowController?
     private var replacesPreferencesOnClose = false
 
@@ -62,23 +62,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if config.setupCompleted {
             finishLaunching()
         } else {
-            showSetupWizard()
+            showSetupAssistant()
         }
     }
 
-    /// First run: the wizard explains the prerequisites (emulators, BIOS
-    /// files and game folders must already be installed), detects what is on
-    /// the machine, sets up light guns, and saves the user's choices back to the config before
-    /// the main window appears.
-    private func showSetupWizard() {
+    /// First run: the assistant has the user choose emulators and cores and
+    /// set up light guns, and saves that to the config before the main
+    /// window appears.
+    private func showSetupAssistant() {
         guard let config else { return }
-        let wizard = assembler.makeSetupWizard(config: config) { [weak self] updated in
+        let assistant = assembler.makeSetupAssistant(config: config) { [weak self] updated in
             guard let self else { return }
             self.config = updated
             self.finishLaunching()
         }
-        setupWizard = wizard
-        wizard.showWindow(nil)
+        setupAssistant = assistant
+        assistant.showWindow(nil)
         assembler.app.activate()
     }
 
@@ -89,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Runs games with the copy Mamer set up. During setup there is nothing
-    /// to do: the wizard finds the copy like any other.
+    /// to do: the assistant finds the copy like any other.
     private func emulatorInstalled(_ installer: EmulatorInstaller) {
         // An edit in progress would be lost when Preferences shows the change.
         preferencesController?.finishTextEditing()
