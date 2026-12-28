@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let config = assembler.loadConfig()
         self.config = config
         assembler.aimCorrectionSync.sync(config.gunCalibration)
+        followEmulatorInstallers()
 
         if config.setupCompleted {
             finishLaunching()
@@ -79,6 +80,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupWizard = wizard
         wizard.showWindow(nil)
         assembler.app.activate()
+    }
+
+    private func followEmulatorInstallers() {
+        for installer in assembler.emulatorInstallers.all {
+            installer.onInstalled = { [weak self, unowned installer] in self?.emulatorInstalled(installer) }
+        }
+    }
+
+    /// Runs games with the copy Mamer set up. During setup there is nothing
+    /// to do: the wizard finds the copy like any other.
+    private func emulatorInstalled(_ installer: EmulatorInstaller) {
+        // An edit in progress would be lost when Preferences shows the change.
+        preferencesController?.finishTextEditing()
+        guard var updated = config, updated.setupCompleted, let installed = assembler.config(for: installer) else { return }
+        updated.use(installed)
+        do {
+            try assembler.save(updated)
+        } catch {
+            NSLog("Mamer: cannot save that %@ was set up: %@", installed.displayName, error.localizedDescription)
+        }
+        apply(updated)
+        preferencesController?.emulatorsChangedElsewhere(updated)
     }
 
     private func finishLaunching() {

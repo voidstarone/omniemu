@@ -13,6 +13,7 @@ final class SetupWizardWindowController: NSWindowController {
     private let home: URL
     /// The running Mamer.app, which some emulators ship inside.
     private let application: URL
+    private let installers: EmulatorInstallerCatalog
     private let onComplete: @MainActor (AppConfig) -> Void
     /// Tells the user the setup could not be saved; injectable so tests do
     /// not block on a modal alert.
@@ -54,6 +55,7 @@ final class SetupWizardWindowController: NSWindowController {
         fs: FileSystem,
         home: URL,
         application: URL,
+        installers: EmulatorInstallerCatalog,
         presentSaveFailure: @escaping @MainActor (Error) -> Void = SetupWizardWindowController.presentSaveFailureAlert,
         lightGuns: LightGunSetupController,
         onComplete: @escaping @MainActor (AppConfig) -> Void
@@ -62,12 +64,13 @@ final class SetupWizardWindowController: NSWindowController {
         self.fs = fs
         self.home = home
         self.application = application
+        self.installers = installers
         self.presentSaveFailure = presentSaveFailure
         self.lightGuns = lightGuns
         self.onComplete = onComplete
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 660, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 660, height: 600),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -79,6 +82,7 @@ final class SetupWizardWindowController: NSWindowController {
         welcomePage = buildWelcome()
         buildContent()
         rebuildEmulatorsPage()
+        installers.all.forEach { $0.addObserver { [weak self] in self?.rebuildEmulatorsPage() } }
         wireLightGunsPage()
         show(.welcome)
         window.center()
@@ -154,11 +158,12 @@ final class SetupWizardWindowController: NSWindowController {
 
         let body = NSTextField(wrappingLabelWithString: """
         Mamer is a launcher for emulators you already have installed.
-        It does not include emulators, game files, or BIOS files.
+        It does not include game files or BIOS files. MAME is the one
+        emulator Mamer can download and set up for you.
 
         Before you continue, make sure:
 
-        • Your emulators are installed and run games on their own
+        • Your other emulators are installed and run games on their own
         • Each emulator is set up with the BIOS files it needs
         • Your game folders are organized somewhere on this Mac
           (or an attached drive)
@@ -222,7 +227,7 @@ final class SetupWizardWindowController: NSWindowController {
                     status = "Found, but no game folders configured"
                 }
             } else {
-                status = backend.detection?.missingStatus ?? EmulatorDetection.usualMissingStatus
+                status = installStatus(of: backend) ?? backend.detection?.missingStatus ?? EmulatorDetection.usualMissingStatus
             }
             return Row(
                 backend: backend,
@@ -230,6 +235,15 @@ final class SetupWizardWindowController: NSWindowController {
                 selected: config != nil && !previouslyUnchecked.contains(backend.id),
                 status: status
             )
+        }
+    }
+
+    /// What setting up Mamer's own copy came to; nil when it was not tried.
+    private func installStatus(of backend: EmulatorBackend) -> String? {
+        guard let installer = installers.installer(for: backend.id) else { return nil }
+        switch installer.state {
+        case .missing, .installed: return nil
+        case .installing, .failed: return EmulatorInstallOffer(installer, executableInUse: nil).text
         }
     }
 
@@ -309,6 +323,8 @@ final class SetupWizardWindowController: NSWindowController {
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         if let config = row.config {
             status.toolTip = config.executable
+        } else {
+            status.toolTip = row.status
         }
 
         let trailing: NSView
@@ -316,7 +332,7 @@ final class SetupWizardWindowController: NSWindowController {
             let button = NSButton(title: "Choose…", target: self, action: #selector(chooseTapped(_:)))
             button.bezelStyle = .rounded
             button.identifier = NSUserInterfaceItemIdentifier(row.id)
-            trailing = button
+            trailing = NSStackView(views: [installButton(for: row), button].compactMap { $0 })
         } else {
             trailing = NSView()
         }
@@ -334,6 +350,18 @@ final class SetupWizardWindowController: NSWindowController {
             stack.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -8),
         ])
         return box
+    }
+
+    /// Nil when Mamer cannot set the emulator up.
+    private func installButton(for row: Row) -> NSButton? {
+        guard let installer = installers.installer(for: row.id) else { return nil }
+        let offer = EmulatorInstallOffer(installer, executableInUse: nil)
+        guard let title = offer.button else { return nil }
+        let button = NSButton(title: title, target: self, action: #selector(installTapped(_:)))
+        button.bezelStyle = .rounded
+        button.identifier = NSUserInterfaceItemIdentifier(row.id)
+        button.toolTip = offer.text
+        return button
     }
 
     // MARK: - Light guns page
@@ -383,6 +411,10 @@ final class SetupWizardWindowController: NSWindowController {
         if let index = rows.firstIndex(where: { $0.id == id }) {
             rows[index].selected = selected && rows[index].config != nil
         }
+    }
+
+    @objc private func installTapped(_ sender: NSButton) {
+        sender.identifier.flatMap { installers.installer(for: $0.rawValue) }?.install()
     }
 
     @objc private func chooseTapped(_ sender: NSButton) {

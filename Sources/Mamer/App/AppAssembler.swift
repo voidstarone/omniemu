@@ -16,9 +16,14 @@ protocol AppAssembling {
     /// Docked controllers the cabinet's control selector and the Cabinet
     /// settings tab offer.
     var controlChoices: ControlChoiceCatalog { get }
+    /// The emulators Mamer can set up itself.
+    var emulatorInstallers: EmulatorInstallerCatalog { get }
 
     /// The saved config, or a fresh one from what is on this Mac.
     func loadConfig() -> AppConfig
+    func save(_ config: AppConfig) throws
+    /// The config entry a copy Mamer set up starts with.
+    func config(for installer: EmulatorInstaller) -> EmulatorConfig?
     /// Executables of the emulators that can run now, by backend id.
     func executables(of config: AppConfig) -> [String: URL]
     /// Tells the gun watchdog whether the gun cursor tool may run.
@@ -52,6 +57,7 @@ final class AppAssemblerImpl: AppAssembling {
     let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
     let calibrationHelper: GunCalibrationCommandPosting
     let controlChoices = ControlChoiceCatalog.standard
+    let emulatorInstallers: EmulatorInstallerCatalog
 
     private let host: HostServices
     private let watchdog: GunWatchdogService = GunWatchdogServiceImpl(
@@ -60,6 +66,7 @@ final class AppAssemblerImpl: AppAssembling {
 
     init(host: HostServices) {
         self.host = host
+        emulatorInstallers = host.emulatorInstallers()
         cabinetMemory = CabinetModeMemoryImpl(defaults: host.desktop.defaults)
         calibrationHelper = GunCalibrationNotificationPoster(center: host.desktop.helperSignals)
     }
@@ -78,6 +85,16 @@ final class AppAssemblerImpl: AppAssembling {
             application: application,
             detectEmulators: { [home, application] in EmulatorDetector.detect(fs: $0, home: home, application: application) }
         )
+    }
+
+    func save(_ config: AppConfig) throws {
+        try config.save(fs: host.files)
+    }
+
+    func config(for installer: EmulatorInstaller) -> EmulatorConfig? {
+        EmulatorBackend.backend(id: installer.backendID).flatMap {
+            EmulatorDetector.config(for: $0, executable: installer.executable)
+        }
     }
 
     func executables(of config: AppConfig) -> [String: URL] {
@@ -152,6 +169,7 @@ final class AppAssemblerImpl: AppAssembling {
             fs: host.files,
             home: home,
             application: application,
+            installers: emulatorInstallers,
             lightGuns: LightGunSetupController(
                 detector: ConnectedGunDetectorImpl(),
                 inputMonitoring: InputMonitoringPermissionImpl(),
@@ -169,7 +187,7 @@ final class AppAssemblerImpl: AppAssembling {
         onApply: @escaping @MainActor (AppConfig) -> Void,
         onSyncMedia: @escaping @MainActor () -> Void
     ) -> PreferencesWindowController {
-        PreferencesWindowController(
+        let preferences = PreferencesWindowController(
             config: config,
             controlChoices: controlChoices,
             metadataSources: MetadataAgentCatalog.standard(http: host.network, sources: .unavailable).descriptors,
@@ -187,6 +205,8 @@ final class AppAssemblerImpl: AppAssembling {
             onApply: onApply,
             onSyncMedia: onSyncMedia
         )
+        preferences.emulatorInstallers = emulatorInstallers
+        return preferences
     }
 
     /// Sign-in for Preferences opened before the library services exist.

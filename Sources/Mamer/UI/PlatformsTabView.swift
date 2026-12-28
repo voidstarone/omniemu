@@ -42,6 +42,11 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         didSet { emulatorView.bios = bios }
     }
 
+    /// Sets up emulators Mamer can have a copy of its own of.
+    var installers: EmulatorInstallerCatalog? {
+        didSet { emulatorView.installers = installers }
+    }
+
     private let platformTitle = NSTextField(labelWithString: "")
     let scanButton = NSButton()
     let scanStatus = NSTextField(labelWithString: "")

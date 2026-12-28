@@ -336,7 +336,8 @@ extension EmulatorBackend {
     )
 
     /// Any "mame*.app" in the Applications folders, then a Homebrew
-    /// install: no version or install layout is hard-coded.
+    /// install, then the copy Mamer set up itself: no version or install
+    /// layout is hard-coded.
     private static func mameCandidates(in place: EmulatorDetection.Place) -> [URL] {
         let bundled = place.applicationRoots.flatMap { root -> [URL] in
             guard let contents = try? place.fs.contentsOfDirectory(
@@ -353,6 +354,7 @@ extension EmulatorBackend {
                 .map { $0.appendingPathComponent("Contents/MacOS/mame") }
         }
         return bundled + ["/opt/homebrew/bin/mame", "/usr/local/bin/mame"].map { URL(fileURLWithPath: $0) }
+            + [place.supportFolder(OwnMAMEFolder.path).appendingPathComponent(OwnMAMEFolder.executableName)]
     }
 
     /// The roms folder beside the binary is the default media source.

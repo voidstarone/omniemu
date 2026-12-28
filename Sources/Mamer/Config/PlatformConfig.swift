@@ -108,6 +108,18 @@ extension AppConfig {
         consoleEmulators = adoption.picks
     }
 
+    /// Runs `installed` from now on. An emulator already set up keeps its
+    /// name, folders and arguments; only the program changes.
+    mutating func use(_ installed: EmulatorConfig) {
+        disabledEmulatorIDs.removeAll { $0 == installed.id }
+        if let index = emulators.firstIndex(where: { $0.id == installed.id }) {
+            emulators[index].executable = installed.executable
+        } else {
+            emulators.append(installed)
+            adoptFolders { $0.id == installed.id }
+        }
+    }
+
     /// Which of the configured emulators runs which platform.
     var emulatorSelection: ConsoleEmulatorSelection {
         ConsoleEmulatorSelection(picks: consoleEmulators, emulators: emulators, platforms: platforms)

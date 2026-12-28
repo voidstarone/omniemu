@@ -131,6 +131,25 @@ struct HostServices {
         PadListerEnvironment(inherited: environment, wiiRemotes: devices.wiiRemotes)
     }
 
+    /// Sets up the emulators Mamer can have a copy of its own of.
+    func emulatorInstallers() -> EmulatorInstallerCatalog {
+        EmulatorInstallerCatalog(all: [
+            EmulatorInstallerImpl(
+                backendID: BackendID.mame,
+                setup: MAMESetup(
+                    mame: .current, files: files, downloader: network,
+                    archives: DittoArchiveExtractor(files: files),
+                    diskImages: DiskImageReaderImpl(runner: processes, files: files),
+                    libraryPaths: LibraryPathRewriterImpl(files: files, runner: processes),
+                    runner: processes
+                ),
+                folder: files.applicationSupportDirectory.appendingPathComponent(OwnMAMEFolder.path, isDirectory: true),
+                executableName: OwnMAMEFolder.executableName,
+                files: files
+            ),
+        ])
+    }
+
     /// The folder with the helper tools that ship beside Mamer.
     var helpers: URL? { bundle.executableURL?.deletingLastPathComponent() }
 }

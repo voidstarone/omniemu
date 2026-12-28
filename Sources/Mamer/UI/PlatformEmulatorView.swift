@@ -27,6 +27,15 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
     /// Presents the open panel for BIOS files.
     var chooseBIOS: ((_ message: String) -> [URL])?
 
+    /// Sets up emulators Mamer can have a copy of its own of.
+    var installers: EmulatorInstallerCatalog? {
+        didSet {
+            installers?.all.forEach { $0.addObserver { [weak self] in self?.reloadInstallOffer() } }
+            reloadInstallOffer()
+        }
+    }
+
+    let installView = EmulatorInstallView()
     let playerGuide = PlatformPlayerGuideView()
     let emulatorPopUp = NSPopUpButton()
     let ownFolders: FolderListSection
@@ -66,6 +75,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         PrefsLayout.configureButton(removeButton, title: "Remove Emulator", target: self, action: #selector(removeEmulator(_:)))
         removeButton.toolTip = "Removes this emulator from Mamer. The app itself stays installed."
         playerGuide.onAction = { [weak self] in self?.perform($0) }
+        installView.onInstall = { [weak self] in self?.currentInstaller?.install() }
         layOut()
     }
 
@@ -92,6 +102,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         PrefsLayout.addFullWidth(sharedHint, to: settings)
         PrefsLayout.addFullWidth(row("Name", .displayName), to: settings)
         PrefsLayout.addFullWidth(executableRow, to: settings)
+        PrefsLayout.addFullWidth(installView, to: settings)
         PrefsLayout.addFullWidth(row("Extra args", .extraArgs), to: settings)
         PrefsLayout.addFullWidth(row("Light gun args", .lightgunArgs), to: settings)
         PrefsLayout.addFullWidth(ownFolders, to: settings)
@@ -118,6 +129,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         reloadPopUp()
         explanation.stringValue = draft.emulatorExplanation
         reloadGuide()
+        reloadInstallOffer()
         let emulator = draft.currentEmulator
         settings.isHidden = emulator == nil
         guard let emulator else { return }
@@ -138,6 +150,16 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         if let own { ownFolders.describe(title: own.title, hint: own.hint) }
         ownFolders.reload()
         ownArtwork.reload()
+    }
+
+    private var currentInstaller: EmulatorInstaller? {
+        draft.currentEmulator.flatMap { installers?.installer(for: $0.id) }
+    }
+
+    private func reloadInstallOffer() {
+        installView.show(currentInstaller.map {
+            EmulatorInstallOffer($0, executableInUse: draft.currentEmulator?.executable)
+        })
     }
 
     func reloadGuide() {

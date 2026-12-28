@@ -112,6 +112,7 @@ final class SetupWizardTests: XCTestCase {
             fs: WriteFailingFS(),
             home: FakeFS().homeDirectory,
             application: ConfigSurroundings.fixture.application,
+            installers: EmulatorInstallerCatalog(all: []),
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }
@@ -131,6 +132,7 @@ final class SetupWizardTests: XCTestCase {
             fs: FakeFS(),
             home: FakeFS().homeDirectory,
             application: ConfigSurroundings.fixture.application,
+            installers: EmulatorInstallerCatalog(all: []),
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }
@@ -153,6 +155,7 @@ final class SetupWizardTests: XCTestCase {
             fs: FakeFS(),
             home: FakeFS().homeDirectory,
             application: ConfigSurroundings.fixture.application,
+            installers: EmulatorInstallerCatalog(all: []),
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: harness.controller,
             onComplete: { outcome.completed = $0 }
@@ -177,6 +180,7 @@ final class SetupWizardTests: XCTestCase {
             fs: FakeFS(),
             home: FakeFS().homeDirectory,
             application: ConfigSurroundings.fixture.application,
+            installers: EmulatorInstallerCatalog(all: []),
             presentSaveFailure: { outcome.reported = $0 },
             lightGuns: LightGunSetupHarness().controller,
             onComplete: { outcome.completed = $0 }

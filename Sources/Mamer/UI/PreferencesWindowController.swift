@@ -41,6 +41,10 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     var platformBIOS: PlatformBIOSInstalling? {
         didSet { platformsTab.bios = platformBIOS }
     }
+    /// Sets up emulators Mamer can have a copy of its own of.
+    var emulatorInstallers: EmulatorInstallerCatalog? {
+        didSet { platformsTab.installers = emulatorInstallers }
+    }
     private var controlsPane: ControlsPaneController?
     private let controlsItem = NSTabViewItem(identifier: "controls")
     /// Opens Mamer's aim-calibration overlay; wired by the app delegate.
@@ -120,6 +124,13 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     func configChangedElsewhere(_ config: AppConfig) {
         currentConfig = config
         featuresTab.load(config: config)
+    }
+
+    /// An emulator was set up, which may have been asked for here.
+    func emulatorsChangedElsewhere(_ config: AppConfig) {
+        currentConfig = config
+        platformsTab.load(config: config)
+        showStatus(problems: executableIssues())
     }
 
     // MARK: - Layout
@@ -316,7 +327,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
     /// Text counts once its field is left; closing the window or leaving it
     /// for another one leaves the field too.
-    private func finishTextEditing() {
+    func finishTextEditing() {
         guard let window, let editor = window.firstResponder as? NSText, editor.isFieldEditor else { return }
         (editor.delegate as? NSTableView)?.commitCellEdit()
         window.makeFirstResponder(nil)
