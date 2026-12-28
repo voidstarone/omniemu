@@ -64,6 +64,25 @@ final class FilterSidebarView: NSView {
     private let scrollView = NSScrollView()
     private let contentStack = NSStackView()
     private var sections: [FilterFacet] = []
+    private var belowFavorites: NSLayoutConstraint?
+    private var belowSearch: NSLayoutConstraint?
+
+    /// Filters left out. A filter that is hidden no longer applies; the
+    /// owner reloads the games.
+    var hiddenFilters: Set<SidebarFilter> = [] {
+        didSet {
+            guard hiddenFilters != oldValue else { return }
+            let hidesFavorites = hiddenFilters.contains(.favorites)
+            if hidesFavorites { favoritesCheckbox.state = .off }
+            favoritesCheckbox.isHidden = hidesFavorites
+            belowFavorites?.isActive = false
+            belowSearch?.isActive = false
+            (hidesFavorites ? belowSearch : belowFavorites)?.isActive = true
+            selection.clear(hiddenFacets)
+            reload(facets: sections)
+        }
+    }
+    private var hiddenFacets: Set<FilterFacet.Name> { Set(hiddenFilters.compactMap(\.facet)) }
 
     /// Checked option ids per facet, preserved across reloads.
     private var selection = FilterSidebarSelection()
@@ -130,6 +149,9 @@ final class FilterSidebarView: NSView {
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         document.addSubview(contentStack)
 
+        let belowFavorites = scrollView.topAnchor.constraint(equalTo: favoritesCheckbox.bottomAnchor, constant: 6)
+        self.belowFavorites = belowFavorites
+        belowSearch = scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10)
         NSLayoutConstraint.activate([
             searchField.topAnchor.constraint(equalTo: topAnchor, constant: 12),
             searchField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
@@ -138,7 +160,7 @@ final class FilterSidebarView: NSView {
             favoritesCheckbox.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10),
             favoritesCheckbox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
 
-            scrollView.topAnchor.constraint(equalTo: favoritesCheckbox.bottomAnchor, constant: 6),
+            belowFavorites,
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -164,6 +186,7 @@ final class FilterSidebarView: NSView {
     /// that is still offered checked.
     func reload(facets: [FilterFacet]) {
         sections = facets
+        let facets = facets.filter { !hiddenFacets.contains($0.name) }
         selection.retainOffered(in: facets)
 
         for view in contentStack.arrangedSubviews {

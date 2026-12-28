@@ -8,7 +8,7 @@ protocol FeaturesTabViewDelegate: AnyObject {
     func featuresTabRejectedCalibration(message: String)
 }
 
-/// Features tab: recoil, Sinden border, artwork downloads, grid captions
+/// Features tab: recoil, Sinden border, artwork downloads
 /// and the cabinet screen index. Owns its controls; the window controller reads the values
 /// back when building the saved config.
 @MainActor
@@ -21,9 +21,6 @@ final class FeaturesTabView: NSView {
     private let sindenEnabledButton = NSButton()
     private let sindenThicknessField = NSTextField()
     private let downloadArtworkButton = NSButton()
-    private let consoleNamesPopUp = NSPopUpButton()
-    private let showConsoleButton = NSButton()
-    private let showYearButton = NSButton()
     private let pinCursorButton = NSButton()
     private let gunDaemonButton = NSButton()
     private let gunCursorButton = NSButton()
@@ -42,8 +39,7 @@ final class FeaturesTabView: NSView {
     /// at the screen edges and stores the bounds MAME maps to the screen).
     var onCalibrateMAMEAim: (() -> Void)?
 
-    /// - Parameter macRegion: whose console names the Mac's own region means.
-    init(macRegion: ConsoleNameRegion) {
+    init() {
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
         PrefsLayout.configureField(recoilHostField, placeholder: "127.0.0.1", delegate: self)
@@ -58,9 +54,6 @@ final class FeaturesTabView: NSView {
         configureCheckbox(sindenEnabledButton, title: String(localized: "Enable Sinden border"))
         configureCheckbox(downloadArtworkButton, title: String(localized: "Also download missing artwork and metadata for older games"))
         downloadArtworkButton.toolTip = String(localized: "New games are always matched and get their artwork when a scan finds them. This asks again about the others after every scan.")
-        configureConsoleNames(macRegion: macRegion)
-        configureCheckbox(showConsoleButton, title: String(localized: "Show console under game titles"))
-        configureCheckbox(showYearButton, title: String(localized: "Show year under game titles"))
         configureCheckbox(pinCursorButton, title: String(localized: "Pin system cursor when guns move"))
         configureCheckbox(gunDaemonButton, title: String(localized: "Gun daemon (virtual HID devices)"))
         configureCheckbox(gunCursorButton, title: String(localized: "Gun controls system cursor"))
@@ -150,9 +143,6 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(librarySeparator, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Library")), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Console names"), controls: [consoleNamesPopUp]), to: stack)
-        PrefsLayout.addFullWidth(showConsoleButton, to: stack)
-        PrefsLayout.addFullWidth(showYearButton, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Cabinet screen"), controls: [cabinetScreenField]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "System cursor")), to: stack)
         PrefsLayout.addFullWidth(pinCursorButton, to: stack)
@@ -188,27 +178,6 @@ final class FeaturesTabView: NSView {
         fatalError("init(coder:) not supported")
     }
 
-    /// The Mac's region first, then every market with names of its own.
-    private func configureConsoleNames(macRegion: ConsoleNameRegion) {
-        let choices: [(String, ConsoleNameRegion?)] = [(String(localized: "Same as this Mac (\(macRegion.title))"), nil)]
-            + ConsoleNameRegion.allCases.map { ($0.title, $0) }
-        for (title, region) in choices {
-            // Added to the menu directly, which allows two alike.
-            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-            item.representedObject = region
-            consoleNamesPopUp.menu?.addItem(item)
-        }
-        consoleNamesPopUp.menu?.insertItem(.separator(), at: 1)
-        consoleNamesPopUp.target = self
-        consoleNamesPopUp.action = #selector(consoleNamesPicked(_:))
-        consoleNamesPopUp.toolTip = String(localized: "Some consoles were sold under other names elsewhere: the Genesis is the Mega Drive in Europe and Japan, and the NES is the Famicom in Japan.")
-        consoleNamesPopUp.setAccessibilityLabel(String(localized: "Console names"))
-    }
-
-    @objc private func consoleNamesPicked(_ sender: NSPopUpButton) {
-        delegate?.featuresTabChanged()
-    }
-
     private func configureCheckbox(_ button: NSButton, title: String) {
         button.setButtonType(.switch)
         button.title = title
@@ -231,12 +200,6 @@ final class FeaturesTabView: NSView {
         sindenThicknessField.stringValue = String(sinden.borderThickness)
 
         downloadArtworkButton.state = config.downloadArtwork ? .on : .off
-        let names = consoleNamesPopUp.itemArray.firstIndex {
-            !$0.isSeparatorItem && $0.representedObject as? ConsoleNameRegion == config.consoleNameRegion
-        }
-        consoleNamesPopUp.selectItem(at: names ?? 0)
-        showConsoleButton.state = config.gameTileCaptions.showConsole ? .on : .off
-        showYearButton.state = config.gameTileCaptions.showYear ? .on : .off
         pinCursorButton.state = config.pinSystemCursor ? .on : .off
         gunDaemonButton.state = config.gunDaemonEnabled ? .on : .off
         gunCursorButton.state = config.gunCursorEnabled ? .on : .off
@@ -265,11 +228,6 @@ final class FeaturesTabView: NSView {
             pinSystemCursor: pinCursorButton.state == .on,
             gunDaemonEnabled: gunDaemonButton.state == .on,
             gunCursorEnabled: gunCursorButton.state == .on,
-            gameTileCaptions: GameTileCaptions(
-                showConsole: showConsoleButton.state == .on,
-                showYear: showYearButton.state == .on
-            ),
-            consoleNameRegion: consoleNamesPopUp.selectedItem?.representedObject as? ConsoleNameRegion,
             mameMappings: MAMEMappingDraft(pairs: [
                 .fightPad: MAMEMappingDraft.Pair(
                     player1: fightP1JoyField.stringValue,

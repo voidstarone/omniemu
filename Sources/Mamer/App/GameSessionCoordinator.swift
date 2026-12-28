@@ -12,6 +12,7 @@ final class GameSessionCoordinator {
     private let overlay: GameOverlayCoordinator
     private let mainWindowController: MainWindowController
     private let cabinetController: CabinetWindowController
+    private let history: PlayRecording
     private var copySheet: LocalCopySheet?
     private let app: AppActivating
 
@@ -23,6 +24,7 @@ final class GameSessionCoordinator {
         overlay: GameOverlayCoordinator,
         mainWindowController: MainWindowController,
         cabinetController: CabinetWindowController,
+        history: PlayRecording,
         app: AppActivating
     ) {
         self.app = app
@@ -33,6 +35,7 @@ final class GameSessionCoordinator {
         self.overlay = overlay
         self.mainWindowController = mainWindowController
         self.cabinetController = cabinetController
+        self.history = history
     }
 
     func attach(to launchService: GameLaunchService) {
@@ -100,6 +103,7 @@ final class GameSessionCoordinator {
     }
 
     private func gameDidLaunch(_ game: GameDefinition, pid: Int32) {
+        history.recordPlay(of: game.id)
         sinden.gameDidLaunch(game, pid: pid, config: currentConfig())
         overlay.gameDidLaunch(game, pid: pid)
     }

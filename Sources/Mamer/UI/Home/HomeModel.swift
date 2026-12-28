@@ -1,0 +1,191 @@
+import AppKit
+import Observation
+import SwiftUI
+
+/// What Home asks of the library around it.
+@MainActor
+protocol HomeActions: AnyObject {
+    func play(_ game: GameDefinition)
+    func toggleFavorite(of game: GameDefinition)
+    func showInfo(for game: GameDefinition)
+    func canReveal(_ game: GameDefinition) -> Bool
+    func reveal(_ game: GameDefinition)
+}
+
+/// State of the Home view: its shelves, and the page of the game that was
+/// clicked. The cover leaves its shelf, flies to the page and back again.
+/// The grid shows pages the same way, without the shelves.
+@MainActor
+@Observable
+final class HomeModel {
+    struct Page: Identifiable, Equatable {
+        /// Where the cover is.
+        enum Stage {
+            /// Still, or again, on the shelf.
+            case arriving, leaving
+            case shown
+            /// Enlarged over the page.
+            case zoomed
+        }
+
+        let id = UUID()
+        let gameID: String
+        /// The tile it was opened from: a game can be on two shelves.
+        let tileID: String
+        /// The tile's cover, in the coordinates of the view.
+        let source: CGRect
+        let cover: NSImage?
+        var stage: Stage = .arriving
+        /// The cover has landed. Until then clicks are not meant for the page:
+        /// the second of a double click would launch the game.
+        var hasLanded = false
+    }
+
+    private(set) var shelves: [HomeShelf] = []
+    private(set) var page: Page? {
+        didSet {
+            if (oldValue == nil) != (page == nil) { onPagePresenceChange?() }
+        }
+    }
+    private(set) var showsShelves = true
+    /// A double-click launches a game instead of a click opening its page.
+    var launchesDirectly = false
+    /// Enlarged covers are boxes that can be turned round.
+    var showsBoxesIn3D = true
+    /// Goes up when covers should be looked up again.
+    private(set) var artworkRevision = 0
+    private(set) var lastPlayed: [String: Date] = [:]
+
+    @ObservationIgnored let artwork: ArtworkImageLoader
+    @ObservationIgnored let pictures: GamePictureLibrary
+    @ObservationIgnored private let boxScans: BoxScanFinding
+    @ObservationIgnored weak var actions: HomeActions?
+    /// Called when a page opens or starts to close.
+    @ObservationIgnored var onPageChange: (() -> Void)?
+    /// Called when a page comes on screen or has left it.
+    @ObservationIgnored var onPagePresenceChange: (() -> Void)?
+    @ObservationIgnored private let history: PlayHistoryReading
+    @ObservationIgnored private let info: (GameDefinition) -> GameMetadata
+    @ObservationIgnored private let hasSavedPlace: (GameDefinition) -> Bool
+    @ObservationIgnored private let accessibility: AccessibilityReading
+    private var games: [String: GameDefinition] = [:]
+    @ObservationIgnored private var order: [GameDefinition] = []
+
+    init(
+        artwork: ArtworkImageLoader,
+        pictures: GamePictureLibrary,
+        boxScans: BoxScanFinding,
+        history: PlayHistoryReading,
+        info: @escaping (GameDefinition) -> GameMetadata,
+        hasSavedPlace: @escaping (GameDefinition) -> Bool,
+        accessibility: AccessibilityReading
+    ) {
+        self.artwork = artwork
+        self.pictures = pictures
+        self.boxScans = boxScans
+        self.history = history
+        self.info = info
+        self.hasSavedPlace = hasSavedPlace
+        self.accessibility = accessibility
+    }
+
+    /// The game whose page is open.
+    var openGame: GameDefinition? {
+        page.flatMap { $0.stage == .leaving ? nil : games[$0.gameID] }
+    }
+
+    func game(on page: Page) -> GameDefinition? { games[page.gameID] }
+
+    func summary(of game: GameDefinition) -> String? { info(game).summary }
+
+    func continuesSavedPlace(_ game: GameDefinition) -> Bool { hasSavedPlace(game) }
+
+    /// Arcade games never came in a box.
+    func showsBox(for game: GameDefinition) -> Bool { showsBoxesIn3D && game.consoleKey != "arcade" }
+
+    func boxScans(for game: GameDefinition) async -> BoxScans? { await boxScans.boxScans(for: game) }
+
+    // MARK: - Content
+
+    /// A page stays open while its game is still among them.
+    func show(_ games: [GameDefinition], withShelves showsShelves: Bool = true) {
+        self.showsShelves = showsShelves
+        order = games
+        self.games = Dictionary(games.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        arrange()
+        if let page, self.games[page.gameID] == nil { removePage() }
+    }
+
+    func historyChanged() { arrange() }
+
+    func reloadArtwork() { artworkRevision += 1 }
+
+    private func arrange() {
+        lastPlayed = history.lastPlayed
+        // Hidden shelves would load pictures for nobody.
+        shelves = showsShelves ? HomeShelf.shelves(for: order, lastPlayed: lastPlayed) : []
+    }
+
+    // MARK: - Pages
+
+    func open(_ game: GameDefinition, tileID: String, source: CGRect, cover: NSImage?) {
+        guard openGame == nil else { return }
+        page = Page(gameID: game.id, tileID: tileID, source: source, cover: cover)
+        onPageChange?()
+    }
+
+    /// The page is on screen, with its cover still on the shelf.
+    func pageAppeared() {
+        guard let page, page.stage == .arriving else { return }
+        move(to: .shown) { [weak self] in
+            guard self?.page?.id == page.id else { return }
+            self?.page?.hasLanded = true
+        }
+    }
+
+    func toggleZoom() {
+        switch page?.stage {
+        case .shown: move(to: .zoomed)
+        case .zoomed: move(to: .shown)
+        case .arriving, .leaving, nil: break
+        }
+    }
+
+    /// One step back: from the enlarged cover to the page, from the page to
+    /// the shelves. False when already there.
+    @discardableResult
+    func goBack() -> Bool {
+        guard let page, page.stage != .leaving else { return false }
+        if page.stage == .zoomed {
+            move(to: .shown)
+            return true
+        }
+        move(to: .leaving) { [weak self] in
+            // Another page may have opened meanwhile.
+            guard self?.page?.id == page.id else { return }
+            self?.page = nil
+        }
+        onPageChange?()
+        return true
+    }
+
+    /// Back to the shelves without the flight.
+    func removePage() {
+        guard page != nil else { return }
+        page = nil
+        onPageChange?()
+    }
+
+    private func move(to stage: Page.Stage, then completion: @escaping () -> Void = {}) {
+        guard !accessibility.reducesMotion else {
+            page?.stage = stage
+            completion()
+            return
+        }
+        withAnimation(.spring(duration: 0.45, bounce: 0.12)) {
+            page?.stage = stage
+        } completion: {
+            completion()
+        }
+    }
+}

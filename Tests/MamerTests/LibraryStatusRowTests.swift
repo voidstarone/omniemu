@@ -4,20 +4,6 @@ import XCTest
 /// The scan bar shares the status row with the title and the game count.
 @MainActor
 final class LibraryStatusRowTests: XCTestCase {
-    private final class NoMetadataEditing: GameMetadataEditing {
-        func artworkSources(for game: GameDefinition) -> [AgentDescriptor] { [] }
-        func fetchedInfo(for game: GameDefinition) -> GameMetadata { GameMetadata() }
-        func artworkOptions(for game: GameDefinition) -> AsyncStream<ArtworkOption> { AsyncStream { $0.finish() } }
-        func hasCustomArtwork(for game: GameDefinition) -> Bool { false }
-        func setCustomArtwork(_ image: Data, for game: GameDefinition) throws {}
-        func setCustomArtwork(from file: URL, for game: GameDefinition) throws {}
-        func removeCustomArtwork(for game: GameDefinition) {}
-        func refreshMetadata(for game: GameDefinition) {}
-        func searchMatches(_ text: String, for game: GameDefinition) -> AsyncStream<MatchSearchBatch> {
-            AsyncStream { $0.finish() }
-        }
-    }
-
     private struct NoRevealing: FileRevealing {
         func canReveal(_ url: URL) -> Bool { false }
         func reveal(_ url: URL) {}
@@ -75,6 +61,7 @@ final class LibraryStatusRowTests: XCTestCase {
             artworkLoader: ArtworkImageLoader(resolver: ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)),
             metadataEditor: NoMetadataEditing(), gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
             systemMappings: MAMEMappingConfig(), fileRevealer: NoFileRevealer(), isRemoteGame: { _ in false },
+            home: .fixture(paths: paths, fs: fs), viewModeMemory: FixedViewMode(.grid),
             accessibility: FakeAccessibility(), links: RecordingLinks(), notifications: NotificationCenter()
         )
         defer { controller.tearDown() }
@@ -118,6 +105,7 @@ final class LibraryStatusRowTests: XCTestCase {
             artworkLoader: ArtworkImageLoader(resolver: ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)),
             metadataEditor: NoMetadataEditing(), gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
             systemMappings: MAMEMappingConfig(), fileRevealer: NoFileRevealer(), isRemoteGame: { _ in false }, scanProgress: progress,
+            home: .fixture(paths: paths, fs: fs), viewModeMemory: FixedViewMode(.grid),
             accessibility: FakeAccessibility(), links: RecordingLinks(), notifications: NotificationCenter()
         )
         defer { controller.tearDown() }

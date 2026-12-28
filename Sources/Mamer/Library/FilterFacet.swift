@@ -7,6 +7,16 @@ import Foundation
 struct FilterFacet: Equatable, Sendable {
     enum Name: String, Equatable, Sendable, CaseIterable {
         case console, genre, controller, players, decade
+
+        var title: String {
+            switch self {
+            case .console: String(localized: "Console")
+            case .genre: String(localized: "Genre")
+            case .controller: String(localized: "Controller")
+            case .players: String(localized: "Players")
+            case .decade: String(localized: "Decade")
+            }
+        }
     }
 
     struct Option: Equatable, Sendable, Identifiable {

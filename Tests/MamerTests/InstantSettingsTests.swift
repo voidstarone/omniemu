@@ -51,8 +51,8 @@ final class InstantSettingsTests: XCTestCase {
         return try XCTUnwrap(item.view)
     }
 
-    private func checkbox(_ title: String) throws -> NSButton {
-        try XCTUnwrap(views(NSButton.self, in: tab("Features")).first { $0.title == title })
+    private func checkbox(_ title: String, in name: String = "Appearance") throws -> NSButton {
+        try XCTUnwrap(views(NSButton.self, in: tab(name)).first { $0.title == title })
     }
 
     private func field(placeholder: String) throws -> NSTextField {
@@ -76,8 +76,25 @@ final class InstantSettingsTests: XCTestCase {
         XCTAssertEqual(saved.gameTileCaptions, applied[0].gameTileCaptions)
     }
 
+    func testLaunchingDirectlyIsOffUntilChosen() throws {
+        let box = try checkbox("Launch games directly with a double-click")
+        XCTAssertEqual(box.state, .off)
+        box.performClick(nil)
+        XCTAssertEqual(applied.last?.launchesGamesDirectly, true)
+    }
+
+    func testUncheckedFiltersAreHiddenAtOnce() throws {
+        let decade = try checkbox("Decade")
+        XCTAssertEqual(decade.state, .on)
+        decade.performClick(nil)
+        try checkbox("Favorites").performClick(nil)
+        try checkbox("Show enlarged covers as 3D boxes").performClick(nil)
+        XCTAssertEqual(applied.last?.showsBoxesIn3D, false)
+        XCTAssertEqual(applied.last?.hiddenSidebarFilterIDs, ["favorites", "decade"])
+    }
+
     func testConsoleNamesOfAnotherRegionApplyAtOnce() throws {
-        let popup = try XCTUnwrap(views(NSPopUpButton.self, in: tab("Features")).first {
+        let popup = try XCTUnwrap(views(NSPopUpButton.self, in: tab("Appearance")).first {
             $0.itemTitles.contains("Japan") && $0.itemTitles.contains("Europe and Australia")
         })
         popup.selectItem(withTitle: "Japan")
@@ -114,7 +131,7 @@ final class InstantSettingsTests: XCTestCase {
         controller.window?.makeFirstResponder(nil)
         XCTAssertEqual(applied.count, 0)
 
-        try checkbox("Pin system cursor when guns move").performClick(nil)
+        try checkbox("Pin system cursor when guns move", in: "Features").performClick(nil)
         XCTAssertEqual(applied.count, 1)
         XCTAssertEqual(applied[0].recoil?.port, RecoilConfig().port)
     }

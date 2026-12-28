@@ -67,15 +67,25 @@ struct FeaturesDraft: Equatable {
     var pinSystemCursor: Bool
     var gunDaemonEnabled: Bool
     var gunCursorEnabled: Bool
-    /// Console and year lines under grid titles.
-    var gameTileCaptions: GameTileCaptions
-    /// Whose console names to show; nil follows the Mac's region.
-    var consoleNameRegion: ConsoleNameRegion?
     /// Fight stick and gamepad joystick entries.
     var mameMappings: MAMEMappingDraft
     /// Global MAME port override rows as edited, validated on save; nil
     /// keeps the saved overrides.
     var mamePorts: MAMEPortOverrideRows? = nil
+}
+
+/// What the Appearance tab edits.
+struct AppearanceDraft: Equatable {
+    /// Console and year lines under grid titles.
+    var gameTileCaptions: GameTileCaptions
+    /// A double-click launches a game instead of a click opening its page.
+    var launchesGamesDirectly: Bool
+    /// The enlarged cover is a box that can be turned round.
+    var showsBoxesIn3D: Bool
+    /// `SidebarFilter` ids unchecked in the tab.
+    var hiddenSidebarFilterIDs: [String]
+    /// Whose console names to show; nil follows the Mac's region.
+    var consoleNameRegion: ConsoleNameRegion?
 }
 
 /// What the Cabinet tab edits.

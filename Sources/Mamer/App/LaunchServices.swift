@@ -127,7 +127,7 @@ struct LaunchServicesFactory {
         ).make(config: config)
         // Artwork first: the stores' changes make the screens look for it.
         library.dataCarriers = [
-            metadata, stores.favorites, stores.infoOverrides, stores.fetchedMetadata, stores.padLayouts,
+            metadata, stores.favorites, stores.playHistory, stores.infoOverrides, stores.fetchedMetadata, stores.padLayouts,
         ]
         let launchService = GameLaunchService(
             library: library,
@@ -157,6 +157,7 @@ struct LaunchServicesFactory {
             stores: stores,
             metadata: metadata,
             launchService: launchService,
+            suspendedGames: suspension.store,
             scanProgress: scanProgress
         )
         let mainWindowController = makeMainWindow(libraryController)
@@ -200,6 +201,7 @@ struct LaunchServicesFactory {
             overlay: gameOverlay,
             mainWindowController: mainWindowController,
             cabinetController: cabinetController,
+            history: stores.playHistory,
             app: desktop.app
         )
         gameSession.attach(to: launchService)
@@ -252,6 +254,8 @@ struct LaunchServicesFactory {
 
     private struct Stores {
         let favorites: FavoriteStore
+        /// Written when a game starts, read by the Home view.
+        let playHistory: PlayHistoryStore
         let infoOverrides: GameInfoOverridesStore
         /// Agent results; read by the library, written by the fetchers.
         let fetchedMetadata: FetchedMetadataStore
@@ -273,6 +277,7 @@ struct LaunchServicesFactory {
         let gameMappings = MAMEGameMappingStore(paths: config.paths, fs: files)
         return Stores(
             favorites: favorites,
+            playHistory: PlayHistoryStore(paths: config.paths, fs: files, now: { Date() }),
             infoOverrides: infoOverrides,
             fetchedMetadata: FetchedMetadataStore(paths: config.paths, fs: files),
             gameMappings: gameMappings,
@@ -284,6 +289,7 @@ struct LaunchServicesFactory {
     /// Saving a game's place on the way out, and continuing from it.
     private struct Suspension {
         let games: GameSuspensionImpl
+        let store: SuspendedGameStore
         let mame: MAMESuspendBackendImpl
     }
 
@@ -310,8 +316,10 @@ struct LaunchServicesFactory {
         backends[BackendID.libretro] = LibretroSuspendBackendImpl(
             folders: LibretroPlayerFolders(paths: config.paths), sender: PlayerCommandSenderImpl(center: host.desktop.helperSignals), finder: finder
         )
+        let store = SuspendedGameStore(paths: config.paths, fs: files)
         return Suspension(
-            games: GameSuspensionImpl(backends: backends, store: SuspendedGameStore(paths: config.paths, fs: files)),
+            games: GameSuspensionImpl(backends: backends, store: store),
+            store: store,
             mame: mame
         )
     }
@@ -416,6 +424,7 @@ struct LaunchServicesFactory {
         stores: Stores,
         metadata: MetadataServices,
         launchService: GameLaunchService,
+        suspendedGames: SuspendedGameStore,
         scanProgress: LibraryScanProgress
     ) -> LibraryViewController {
         let libraryController = LibraryViewController(
@@ -430,10 +439,15 @@ struct LaunchServicesFactory {
             fileRevealer: desktop.fileRevealer(files),
             isRemoteGame: { [files] in VolumeInspector.isNetwork(GameFileSet.file(opening: $0, on: files)) },
             scanProgress: scanProgress,
+            home: makeHome(metadata: metadata, history: stores.playHistory, suspendedGames: suspendedGames),
+            viewModeMemory: LibraryViewModeMemoryImpl(defaults: desktop.defaults),
             accessibility: desktop.accessibility,
             links: desktop.links,
             notifications: desktop.notifications
         )
+        libraryController.launchesGamesDirectly = config.launchesGamesDirectly
+        libraryController.showsBoxesIn3D = config.showsBoxesIn3D
+        libraryController.hiddenFilters = SidebarFilter.set(ids: config.hiddenSidebarFilterIDs)
         libraryController.tileCaptions = config.gameTileCaptions
         libraryController.copiesRemoteGames = { [currentConfig = hooks.currentConfig] in
             currentConfig()?.copiesRemoteGames(ofConsole: $0) ?? false
@@ -444,6 +458,21 @@ struct LaunchServicesFactory {
         let toggleCabinet = hooks.toggleCabinet
         libraryController.onCabinetToggle = { toggleCabinet() }
         return libraryController
+    }
+
+    private func makeHome(
+        metadata: MetadataServices, history: PlayHistoryReading, suspendedGames: SuspendedGameStore
+    ) -> HomeViewController {
+        let model = HomeModel(
+            artwork: metadata.loader,
+            pictures: GamePictureLibrary(finder: metadata, paths: config.paths, fs: files),
+            boxScans: metadata,
+            history: history,
+            info: { [weak metadata] in metadata?.fetchedInfo(for: $0) ?? GameMetadata() },
+            hasSavedPlace: { suspendedGames.state(for: $0.id) != nil },
+            accessibility: desktop.accessibility
+        )
+        return HomeViewController(model: model, history: history)
     }
 
     private func makeMainWindow(_ libraryController: LibraryViewController) -> MainWindowController {

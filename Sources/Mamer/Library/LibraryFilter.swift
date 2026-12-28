@@ -81,11 +81,11 @@ enum LibraryFilter {
             .sorted { $0.id < $1.id }
 
         return [
-            FilterFacet(name: .console, title: String(localized: "Console"), options: consoleOptions),
-            FilterFacet(name: .genre, title: String(localized: "Genre"), options: genreOptions),
-            FilterFacet(name: .controller, title: String(localized: "Controller"), options: controllerOptions),
-            FilterFacet(name: .players, title: String(localized: "Players"), options: playerOptions),
-            FilterFacet(name: .decade, title: String(localized: "Decade"), options: decadeOptions),
+            FilterFacet(name: .console, title: FilterFacet.Name.console.title, options: consoleOptions),
+            FilterFacet(name: .genre, title: FilterFacet.Name.genre.title, options: genreOptions),
+            FilterFacet(name: .controller, title: FilterFacet.Name.controller.title, options: controllerOptions),
+            FilterFacet(name: .players, title: FilterFacet.Name.players.title, options: playerOptions),
+            FilterFacet(name: .decade, title: FilterFacet.Name.decade.title, options: decadeOptions),
         ]
     }
 

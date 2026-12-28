@@ -10,6 +10,8 @@ enum PreferencesConfigBuilder {
         var emulators: [EmulatorConfig]
         var directories: DirectoriesDraft
         var features: FeaturesDraft
+        /// Nil keeps the saved appearance.
+        var appearance: AppearanceDraft?
         var cabinet = CabinetDraft()
         var metadataSources = MetadataAgentSettings()
         /// Emulator id by console key; nil leaves the saved picks.
@@ -84,8 +86,13 @@ enum PreferencesConfigBuilder {
         config.pinSystemCursor = features.pinSystemCursor
         config.gunDaemonEnabled = features.gunDaemonEnabled
         config.gunCursorEnabled = features.gunCursorEnabled
-        config.gameTileCaptions = features.gameTileCaptions
-        config.consoleNameRegion = features.consoleNameRegion
+        if let appearance = draft.appearance {
+            config.gameTileCaptions = appearance.gameTileCaptions
+            config.launchesGamesDirectly = appearance.launchesGamesDirectly
+            config.showsBoxesIn3D = appearance.showsBoxesIn3D
+            config.hiddenSidebarFilterIDs = appearance.hiddenSidebarFilterIDs
+            config.consoleNameRegion = appearance.consoleNameRegion
+        }
         config.hiddenControlChoiceIDs = draft.cabinet.hiddenControlChoiceIDs
         config.metadataAgents = draft.metadataSources
         config.consoleEmulators = draft.consoleEmulators ?? saved.consoleEmulators

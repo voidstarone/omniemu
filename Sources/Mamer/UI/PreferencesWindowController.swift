@@ -1,11 +1,11 @@
 import AppKit
 
-/// Programmatic AppKit preferences window. Coordinates the three tab views,
+/// Programmatic AppKit preferences window. Coordinates the tab views,
 /// applies every edit as it is made, and stays out of per-tab UI: each
 /// tab owns its controls and reports edits upward, so this controller only
 /// changes when window policy changes.
 @MainActor
-final class PreferencesWindowController: NSWindowController, PlatformsTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate {
+final class PreferencesWindowController: NSWindowController, PlatformsTabViewDelegate, DirectoriesTabViewDelegate, FeaturesTabViewDelegate, AppearanceTabViewDelegate, CabinetTabViewDelegate, MetadataSourcesTabViewDelegate {
     private let onApply: @MainActor (AppConfig) -> Void
     private let onSyncMedia: @MainActor () -> Void
     private let fs: FileSystem
@@ -15,7 +15,8 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
     private let platformsTab: PlatformsTabView
     private let directoriesTab = DirectoriesTabView()
-    private let featuresTab: FeaturesTabView
+    private let featuresTab = FeaturesTabView()
+    private let appearanceTab: AppearanceTabView
     private let consoleNaming: ConsoleNaming
     private let cabinetTab: CabinetTabView
     private let metadataSourcesTab: MetadataSourcesTabView
@@ -79,7 +80,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         self.currentConfig = config
         self.consoleNaming = consoleNaming
         let consoleNames = consoleNaming.names(for: config)
-        self.featuresTab = FeaturesTabView(macRegion: consoleNaming.macRegion)
+        self.appearanceTab = AppearanceTabView(macRegion: consoleNaming.macRegion)
         self.platformsTab = PlatformsTabView(application: application, consoleNames: consoleNames)
         self.cabinetTab = CabinetTabView(catalog: controlChoices)
         self.metadataSourcesTab = MetadataSourcesTabView(
@@ -130,6 +131,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     func configChangedElsewhere(_ config: AppConfig) {
         currentConfig = config
         featuresTab.load(config: config)
+        appearanceTab.load(config: config)
     }
 
     /// An emulator was set up, which may have been asked for here.
@@ -147,6 +149,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         platformsTab.delegate = self
         directoriesTab.delegate = self
         featuresTab.delegate = self
+        appearanceTab.delegate = self
         cabinetTab.delegate = self
         metadataSourcesTab.delegate = self
         featuresTab.onCalibrateGuns = { [weak self] screenIndex in
@@ -171,6 +174,11 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         platformsItem.label = String(localized: "Platforms")
         platformsItem.view = platformsTab
         tabView.addTabViewItem(platformsItem)
+
+        let appearanceItem = NSTabViewItem(identifier: "appearance")
+        appearanceItem.label = String(localized: "Appearance")
+        appearanceItem.view = VerticalScrollContainer(content: appearanceTab)
+        tabView.addTabViewItem(appearanceItem)
 
         let directoriesItem = NSTabViewItem(identifier: "directories")
         directoriesItem.label = String(localized: "Directories")
@@ -279,6 +287,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         platformsTab.load(config: currentConfig)
         directoriesTab.load(paths: currentConfig.paths)
         featuresTab.load(config: currentConfig)
+        appearanceTab.load(config: currentConfig)
         cabinetTab.load(config: currentConfig)
         metadataSourcesTab.load(config: currentConfig)
         showStatus(problems: [])
@@ -322,6 +331,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             emulators: platformsTab.draft.emulators,
             directories: directoriesTab.draft,
             features: featuresTab.draft,
+            appearance: appearanceTab.draft,
             cabinet: cabinetTab.draft,
             metadataSources: metadataSourcesTab.draft,
             consoleEmulators: platformsTab.draft.picks
@@ -363,6 +373,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     func platformsTabChanged() { applyEdits() }
     func directoriesTabChanged() { applyEdits() }
     func featuresTabChanged() { applyEdits() }
+    func appearanceTabChanged() { applyEdits() }
     func cabinetTabChanged() { applyEdits() }
     func metadataSourcesTabChanged() { applyEdits() }
     func directoriesTabSyncMedia() { onSyncMedia() }

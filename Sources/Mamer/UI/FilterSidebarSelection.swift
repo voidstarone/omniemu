@@ -16,6 +16,11 @@ struct FilterSidebarSelection: Equatable {
         }
     }
 
+    /// Unchecks everything in `facets`.
+    mutating func clear(_ facets: Set<FilterFacet.Name>) {
+        facets.forEach { checked[$0] = nil }
+    }
+
     func isChecked(_ optionID: String, in facet: FilterFacet.Name) -> Bool {
         checked[facet]?.contains(optionID) == true
     }

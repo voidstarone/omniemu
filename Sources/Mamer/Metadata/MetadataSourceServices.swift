@@ -6,6 +6,7 @@ import Foundation
 struct MetadataSourceServices: Sendable {
     let gameTDB: GameTDBLookup
     let launchBox: LaunchBoxLookup
+    let boxScans: BoxScanLookup
     let igdb: IGDBQuerying
     let credentials: CredentialStore
 
@@ -17,9 +18,11 @@ struct MetadataSourceServices: Sendable {
         extractor: ZipExtracting,
         fs: FileSystem
     ) -> MetadataSourceServices {
-        MetadataSourceServices(
+        let launchBox = LaunchBoxDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs)
+        return MetadataSourceServices(
             gameTDB: GameTDBDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs),
-            launchBox: LaunchBoxDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs),
+            launchBox: launchBox,
+            boxScans: launchBox,
             igdb: service.map { IGDBProxyClient(service: $0, http: network) } ?? NoIGDBClient(),
             credentials: credentials
         )
@@ -30,12 +33,15 @@ struct MetadataSourceServices: Sendable {
     static let unavailable = MetadataSourceServices(
         gameTDB: NoGameTDBLookup(),
         launchBox: NoLaunchBoxLookup(),
+        boxScans: NoLaunchBoxLookup(),
         igdb: NoIGDBClient(),
         credentials: NoCredentialStore()
     )
 }
 
-struct NoLaunchBoxLookup: LaunchBoxLookup {
+struct NoLaunchBoxLookup: LaunchBoxLookup, BoxScanLookup {
+    func boxScans(consoleKey: String, titles: [String]) async -> AgentLookup<[BoxScanFiles]> { .notFound }
+
     func metadata(consoleKey: String, titles: [String]) async -> AgentLookup<GameMetadata> {
         .failed("no LaunchBox database configured")
     }

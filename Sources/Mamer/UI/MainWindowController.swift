@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 final class MainWindowController: NSWindowController {
     var onCabinetToggle: (() -> Void)?
+    private let toolbar: LibraryToolbar
 
     init(libraryVC: LibraryViewController) {
         let window = MainWindow(
@@ -18,6 +19,9 @@ final class MainWindowController: NSWindowController {
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.center()
         window.contentViewController = libraryVC
+        toolbar = LibraryToolbar(library: libraryVC)
+        window.toolbar = toolbar.toolbar
+        window.toolbarStyle = .unified
         super.init(window: window)
         window.onEnterFullScreen = { [weak self] in
             self?.onCabinetToggle?()

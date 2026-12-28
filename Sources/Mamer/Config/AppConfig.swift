@@ -262,6 +262,14 @@ struct AppConfig: Codable, Sendable {
     var hiddenControlChoiceIDs: [String] = []
     /// Details shown under each title in the desktop and cabinet grids.
     var gameTileCaptions = GameTileCaptions()
+    /// A double-click in the library launches a game; otherwise a click opens
+    /// its page.
+    var launchesGamesDirectly = false
+    /// The enlarged cover is a box that can be turned round.
+    var showsBoxesIn3D = true
+    /// `SidebarFilter` ids the library does not offer. Hidden rather than
+    /// shown ids are stored so filters added in later builds appear.
+    var hiddenSidebarFilterIDs: [String] = []
     /// Whose names consoles go by; nil follows the region the Mac is set to.
     var consoleNameRegion: ConsoleNameRegion?
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
@@ -693,6 +701,9 @@ extension AppConfig {
         case gunCursorEnabled
         case hiddenControlChoiceIDs
         case gameTileCaptions
+        case launchesGamesDirectly
+        case showsBoxesIn3D
+        case hiddenSidebarFilterIDs
         case consoleNameRegion
         case thumbnailSystems
         case metadataAgents
@@ -728,6 +739,9 @@ extension AppConfig {
         gunCursorEnabled = container.decodeLenient(Bool.self, forKey: .gunCursorEnabled) ?? false
         hiddenControlChoiceIDs = container.decodeLenient([String].self, forKey: .hiddenControlChoiceIDs) ?? []
         gameTileCaptions = container.decodeLenient(GameTileCaptions.self, forKey: .gameTileCaptions) ?? GameTileCaptions()
+        launchesGamesDirectly = container.decodeLenient(Bool.self, forKey: .launchesGamesDirectly) ?? false
+        showsBoxesIn3D = container.decodeLenient(Bool.self, forKey: .showsBoxesIn3D) ?? true
+        hiddenSidebarFilterIDs = container.decodeLenient([String].self, forKey: .hiddenSidebarFilterIDs) ?? []
         consoleNameRegion = container.decodeLenient(ConsoleNameRegion.self, forKey: .consoleNameRegion)
         thumbnailSystems = container.decodeLenient([String: String].self, forKey: .thumbnailSystems) ?? [:]
         metadataAgents = container.decodeLenient(MetadataAgentSettings.self, forKey: .metadataAgents) ?? MetadataAgentSettings()
@@ -762,6 +776,9 @@ extension AppConfig {
         try container.encode(gunCursorEnabled, forKey: .gunCursorEnabled)
         try container.encode(hiddenControlChoiceIDs, forKey: .hiddenControlChoiceIDs)
         try container.encode(gameTileCaptions, forKey: .gameTileCaptions)
+        try container.encode(launchesGamesDirectly, forKey: .launchesGamesDirectly)
+        try container.encode(showsBoxesIn3D, forKey: .showsBoxesIn3D)
+        try container.encode(hiddenSidebarFilterIDs, forKey: .hiddenSidebarFilterIDs)
         try container.encodeIfPresent(consoleNameRegion, forKey: .consoleNameRegion)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
         try container.encode(metadataAgents, forKey: .metadataAgents)

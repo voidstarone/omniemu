@@ -3,7 +3,8 @@ import Foundation
 /// LaunchBox Games Database: genre, publisher, year, players and an
 /// overview for console and arcade games, matched by title.
 struct LaunchBoxAgent: InfoAgent {
-    let id = "launchbox"
+    static let agentID = "launchbox"
+    let id = LaunchBoxAgent.agentID
     let displayName = "LaunchBox Games Database"
     let database: LaunchBoxLookup
 

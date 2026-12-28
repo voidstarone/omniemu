@@ -47,6 +47,7 @@ struct MetadataServicesFactory {
         let settings = config.metadataAgents
         fetchedMetadata.setAgentPriority(catalog.enabledIDs(settings))
         let artworkAgents = catalog.artworkAgents(settings)
+        let launchBox = catalog.infoAgents(settings).first { $0.id == LaunchBoxAgent.agentID }
         return MetadataServices.Lookup(
             artworkAgents: artworkAgents,
             resolver: resolver,
@@ -69,6 +70,11 @@ struct MetadataServicesFactory {
             customArtwork: ArtworkFileStore(directory: config.paths.customArtworkDirectory, fs: fs),
             downloadedArtwork: ArtworkFileStore(directory: config.paths.downloadedArtworkDirectory, fs: fs),
             gallery: ArtworkGallery(agents: artworkAgents, http: http, includedArt: catalog.includedArtworkAgents),
+            boxScans: BoxScanFinder(
+                lookup: sources.boxScans,
+                store: BoxScanStore(directory: config.paths.boxScanDirectory, http: http, fs: fs),
+                covers: { launchBox?.supports($0) == true }
+            ),
             matchSearch: matchSearch,
             autoMatcher: AutoMatcher(
                 catalog: matchSearch,

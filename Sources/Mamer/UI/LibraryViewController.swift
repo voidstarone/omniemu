@@ -39,10 +39,49 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// Token for the artwork notification this class registers; removed in
     /// `tearDown()`.
     private var artworkObserver: (any NSObjectProtocol)?
+    private let home: HomeViewController
+    private let viewModeMemory: LibraryViewModeMemory
+    private(set) var viewMode: LibraryViewMode
+    /// Called when the view changes or Back becomes possible or impossible.
+    var onNavigationChange: (() -> Void)?
+
+    /// A double-click launches a game instead of a click opening its page.
+    var launchesGamesDirectly: Bool {
+        get { home.model.launchesDirectly }
+        set { home.model.launchesDirectly = newValue }
+    }
+
+    /// Enlarged covers are boxes that can be turned round.
+    var showsBoxesIn3D: Bool {
+        get { home.model.showsBoxesIn3D }
+        set { home.model.showsBoxesIn3D = newValue }
+    }
+    /// Filters the sidebar leaves out.
+    var hiddenFilters: Set<SidebarFilter> {
+        get { sidebar.hiddenFilters }
+        set {
+            guard newValue != sidebar.hiddenFilters else { return }
+            sidebar.hiddenFilters = newValue
+            if isViewLoaded { applyFilter() }
+        }
+    }
+    /// The sidebar and what stands or falls with it.
+    private var sidebarViews: [NSView] = []
+    private var sidebarLeading: NSLayoutConstraint?
+    private static let sidebarWidth: CGFloat = 250
+
+    /// The game whose page is open, or else the one selected in the grid.
+    override var selectedGame: GameDefinition? {
+        home.model.openGame ?? (viewMode == .grid ? super.selectedGame : nil)
+    }
 
     /// Opens (or refocuses) the Get Info panel for the selected game.
     @objc func showGameInfo(_ sender: Any?) {
         guard let game = selectedGame else { return }
+        showInfo(for: game)
+    }
+
+    func showInfo(for game: GameDefinition) {
         if infoPanel == nil {
             infoPanel = GameInfoPanelController(
                 overrides: library.infoOverrides,
@@ -77,12 +116,17 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         fileRevealer: FileRevealing,
         isRemoteGame: @escaping (URL) -> Bool,
         scanProgress: LibraryScanProgress? = nil,
+        home: HomeViewController,
+        viewModeMemory: LibraryViewModeMemory,
         accessibility: AccessibilityReading,
         links: LinkOpening,
         notifications: NotificationCenter
     ) {
         scanBar = LibraryScanProgressBar(accessibility: accessibility)
         self.links = links
+        self.home = home
+        self.viewModeMemory = viewModeMemory
+        viewMode = viewModeMemory.mode
         self.metadataEditor = metadataEditor
         self.fileRevealer = fileRevealer
         self.isRemoteGame = isRemoteGame
@@ -98,6 +142,12 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             library: library, favorites: favorites, artworkLoader: artworkLoader, scanProgress: scanProgress,
             accessibility: accessibility, notifications: notifications
         )
+        home.model.actions = self
+        home.model.onPageChange = { [weak self] in
+            self?.selectionDidChange()
+            self?.onNavigationChange?()
+        }
+        home.model.onPagePresenceChange = { [weak self] in self?.pagePresenceChanged() }
         artworkObserver = notifications.addObserver(
             forName: .artworkDownloaded,
             object: nil,
@@ -119,6 +169,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             notifications.removeObserver(artworkObserver)
             self.artworkObserver = nil
         }
+        home.tearDown()
         super.tearDown()
     }
 
@@ -142,7 +193,11 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
 
         // Sidebar.
         sidebar.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.onFilterChange = { [weak self] in self?.applyFilter() }
+        sidebar.onFilterChange = { [weak self] in
+            // The choice is about the shelves, not the open page.
+            self?.home.model.removePage()
+            self?.applyFilter()
+        }
         sidebar.onScanConsole = { [weak self] key in self?.library.scan(consoleKey: key) }
         root.addSubview(sidebar)
 
@@ -185,6 +240,10 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         collectionView.menu = contextMenu
         root.addSubview(scrollView)
 
+        addChild(home)
+        home.view.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(home.view)
+
         // Overlay for empty/scanning state.
         overlayLabel.font = .systemFont(ofSize: 16, weight: .medium)
         overlayLabel.textColor = .secondaryLabelColor
@@ -203,13 +262,16 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         cabinetButton.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(cabinetButton)
 
+        sidebarViews = [sidebar, divider, cabinetButton]
+        let sidebarLeading = sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor)
+        self.sidebarLeading = sidebarLeading
         NSLayoutConstraint.activate([
-            sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            sidebarLeading,
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 250),
+            sidebar.widthAnchor.constraint(equalToConstant: Self.sidebarWidth),
 
-            cabinetButton.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
+            cabinetButton.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 12),
             cabinetButton.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
             cabinetButton.trailingAnchor.constraint(lessThanOrEqualTo: sidebar.trailingAnchor, constant: -12),
 
@@ -232,16 +294,24 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             scrollView.topAnchor.constraint(equalTo: root.topAnchor),
             scrollView.bottomAnchor.constraint(equalTo: statusBar.topAnchor),
 
+            home.view.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor),
+            home.view.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor),
+            home.view.topAnchor.constraint(equalTo: scrollView.topAnchor),
+            home.view.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor),
+
             overlayLabel.centerXAnchor.constraint(equalTo: scrollView.centerXAnchor),
             overlayLabel.centerYAnchor.constraint(equalTo: scrollView.centerYAnchor),
         ])
 
+        showCurrentView()
+        placeSidebar()
         bindToLibrary()
     }
 
     /// Reload only the cell whose artwork arrived; a full reloadData per
     /// downloaded image made the grid flash and drop selection.
     private func artworkArrived(emulator: String, name: String) {
+        home.model.reloadArtwork()
         guard let index = visibleGames.firstIndex(where: { $0.emulatorID == emulator && $0.shortName == name }) else {
             return
         }
@@ -281,11 +351,13 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     func applyFilter() {
         let previous = selectedGame
         setVisibleGames(library.filtered(sidebar.currentFilter), restoringSelectionOf: previous)
+        updateHome()
         countLabel.stringValue = LibraryStatusLine.countText(visibleGames: visibleGames.count)
         // Reloading can change or drop the selection without a delegate
         // callback; go through the one selection hook so the status bar
         // and `onSelectionChange` stay in step.
         selectionDidChange()
+        onNavigationChange?()
     }
 
     /// Renders the status bar, then lets the base class notify
@@ -298,6 +370,89 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// Pure rendering of the status bar for the current selection.
     private func renderStatus() {
         statusLabel.stringValue = LibraryStatusLine.text(selected: selectedGame)
+    }
+
+    // MARK: - Views
+
+    /// The shelves are built for Home only; pages open from either view.
+    private func updateHome() {
+        home.model.show(visibleGames, withShelves: viewMode == .home)
+    }
+
+    /// Over the grid, the Home view is there for the page alone.
+    private func pagePresenceChanged() {
+        guard isViewLoaded, viewMode == .grid else { return }
+        let hasPage = home.model.page != nil
+        let window = view.window
+        // Only the page's own focus is handed back: a search that closes the
+        // page keeps the keyboard.
+        let returnsFocus = !hasPage && window?.firstResponder === home.view
+        showCurrentView()
+        if hasPage {
+            window?.makeFirstResponder(home.view)
+        } else if returnsFocus {
+            window?.makeFirstResponder(collectionView)
+        }
+    }
+
+    override func gameClicked(_ game: GameDefinition, on cell: GameCellView) {
+        guard !launchesGamesDirectly else { return }
+        openPage(of: game, from: cell)
+    }
+
+    override func gameDoubleClicked(_ game: GameDefinition) {
+        guard launchesGamesDirectly else { return }
+        super.gameDoubleClicked(game)
+    }
+
+    private func openPage(of game: GameDefinition, from cell: GameCellView) {
+        var source = cell.artworkFrame(in: home.view)
+        // SwiftUI measures from the top.
+        source.origin.y = home.view.bounds.height - source.maxY
+        home.model.open(game, tileID: "grid/\(game.id)", source: source, cover: cell.artwork)
+    }
+
+    @objc func showGamePage(_ sender: Any?) {
+        guard let indexPath = collectionView.selectionIndexPaths.first, indexPath.item < visibleGames.count,
+              let cell = collectionView.item(at: indexPath) as? GameCellView else { return }
+        openPage(of: visibleGames[indexPath.item], from: cell)
+    }
+
+    private func showCurrentView() {
+        scrollView.isHidden = viewMode != .grid
+        scrollView.setAccessibilityHidden(home.model.page != nil)
+        home.view.isHidden = viewMode != .home && home.model.page == nil
+    }
+
+    private var currentKeyView: NSView {
+        switch viewMode {
+        case .grid: collectionView
+        case .home: home.view
+        }
+    }
+
+    @objc func changeViewMode(_ sender: NSMenuItem) {
+        guard let mode = sender.representedObject as? LibraryViewMode else { return }
+        show(mode)
+    }
+
+    /// Hidden, it lies beyond the window's edge and the games take its room.
+    private func placeSidebar() {
+        sidebarLeading?.constant = showsFilters ? 0 : -Self.sidebarWidth
+        sidebarViews.forEach { $0.isHidden = !showsFilters }
+    }
+
+    @objc func toggleFilters(_ sender: Any?) {
+        toggleFilters()
+    }
+
+    @objc func goBack(_ sender: Any?) {
+        goBack()
+    }
+
+    override func reloadArtwork() {
+        super.reloadArtwork()
+        home.model.reloadArtwork()
     }
 
     // MARK: - Actions
@@ -344,6 +499,14 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(changeViewMode(_:)):
+            menuItem.state = menuItem.representedObject as? LibraryViewMode == viewMode ? .on : .off
+            return true
+        case #selector(toggleFilters(_:)):
+            menuItem.title = LibraryFiltersText.toggleTitle(showsFilters: showsFilters)
+            return true
+        case #selector(goBack(_:)):
+            return canGoBack
         case #selector(removeFromLibrary(_:)):
             return selectedGame?.isManual == true
         case #selector(showInFinder(_:)):
@@ -369,6 +532,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         }
         let game = visibleGames[indexPath.item]
         let items: [NSMenuItem?] = [
+            contextItem(String(localized: "Show Game Page"), #selector(showGamePage(_:))),
             contextItem(String(localized: "Launch Game"), #selector(launchSelectedGame(_:))),
             contextItem(game.isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Add to Favorites"), #selector(toggleFavorite(_:))),
             nil,
@@ -490,6 +654,63 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
 
     /// Library > Search: puts the keyboard in the sidebar's search field.
     @objc func focusSearch(_ sender: Any?) {
+        if !showsFilters { toggleFilters() }
         sidebar.focusSearch()
+    }
+}
+
+extension LibraryViewController: LibraryNavigating {
+    var canGoBack: Bool { home.model.openGame != nil }
+    var showsFilters: Bool { viewModeMemory.showsFilters }
+    var isFiltering: Bool { sidebar.currentFilter != .all }
+
+    /// The filters go on applying while they are hidden.
+    func toggleFilters() {
+        viewModeMemory.showsFilters.toggle()
+        if !showsFilters, let focused = view.window?.firstResponder as? NSView, focused.isDescendant(of: sidebar) {
+            view.window?.makeFirstResponder(currentKeyView)
+        }
+        placeSidebar()
+        onNavigationChange?()
+    }
+
+    func goBack() {
+        home.model.goBack()
+    }
+
+    /// The open page closes; its game is selected in the grid.
+    func show(_ mode: LibraryViewMode) {
+        guard mode != viewMode else { return }
+        let game = selectedGame
+        viewMode = mode
+        viewModeMemory.mode = mode
+        home.model.removePage()
+        showCurrentView()
+        setVisibleGames(visibleGames, restoringSelectionOf: game)
+        updateHome()
+        if mode == .grid {
+            collectionView.scrollToItems(at: collectionView.selectionIndexPaths, scrollPosition: .centeredVertically)
+        }
+        view.window?.makeFirstResponder(currentKeyView)
+        selectionDidChange()
+        onNavigationChange?()
+    }
+}
+
+extension LibraryViewController: HomeActions {
+    func play(_ game: GameDefinition) {
+        launch(game)
+    }
+
+    func toggleFavorite(of game: GameDefinition) {
+        favorites.toggle(game.id)
+    }
+
+    func canReveal(_ game: GameDefinition) -> Bool {
+        fileRevealer.canReveal(game.mediaURL)
+    }
+
+    func reveal(_ game: GameDefinition) {
+        fileRevealer.reveal(game.mediaURL)
     }
 }

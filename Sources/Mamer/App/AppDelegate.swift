@@ -258,6 +258,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferencesController?.currentConfig = newConfig
         services?.cabinetController.gunCalibration = newConfig.gunCalibration
         services?.cabinetController.setControlChoices(assembler.controlChoices.visible(hiding: newConfig.hiddenControlChoiceIDs))
+        services?.libraryController.launchesGamesDirectly = newConfig.launchesGamesDirectly
+        services?.libraryController.showsBoxesIn3D = newConfig.showsBoxesIn3D
+        services?.libraryController.hiddenFilters = SidebarFilter.set(ids: newConfig.hiddenSidebarFilterIDs)
         services?.libraryController.tileCaptions = newConfig.gameTileCaptions
         services?.cabinetController.setTileCaptions(newConfig.gameTileCaptions)
         assembler.aimCorrectionSync.sync(newConfig.gunCalibration)

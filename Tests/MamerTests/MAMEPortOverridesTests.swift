@@ -210,7 +210,6 @@ final class MAMEPortOverridesTests: XCTestCase {
                 pinSystemCursor: config.pinSystemCursor,
                 gunDaemonEnabled: config.gunDaemonEnabled,
                 gunCursorEnabled: config.gunCursorEnabled,
-                gameTileCaptions: config.gameTileCaptions,
                 mameMappings: MAMEMappingDraft(pairs: [:])
             )
         )

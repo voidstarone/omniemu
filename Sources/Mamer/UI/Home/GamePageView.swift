@@ -1,0 +1,281 @@
+import SwiftUI
+
+/// One game's page: its cover on the left; a picture of it behind the title,
+/// the actions, the facts and the screenshots on the right.
+struct GamePageView: View {
+    private static let screenLimit = 12
+
+    let model: HomeModel
+    let page: HomeModel.Page
+    let game: GameDefinition
+    let layout: GamePageLayout
+
+    @State private var cover: NSImage?
+    @State private var backdrop: NSImage?
+    @State private var screens: [NSImage] = []
+    @State private var box = BoxPictures()
+    @State private var hasBoxScans = false
+
+    /// The page fades while its cover flies.
+    private var isPresent: Bool { page.stage == .shown || page.stage == .zoomed }
+    private var isZoomed: Bool { page.stage == .zoomed }
+    private var currentCover: NSImage? { cover ?? page.cover }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .topLeading) {
+                HomeView.background
+                backdropView
+                details
+            }
+            .blur(radius: isZoomed ? 28 : 0)
+            .overlay(Color.black.opacity(isZoomed ? 0.35 : 0))
+            .opacity(isPresent ? 1 : 0)
+            .allowsHitTesting(!isZoomed)
+            .contentShape(Rectangle())
+            .onTapGesture { if isZoomed { model.toggleZoom() } }
+            if model.showsBox(for: game) {
+                FlyingBoxView(
+                    pictures: boxPictures, title: game.displayTitle, rect: coverRect, isZoomed: isZoomed, onClick: model.toggleZoom
+                )
+            } else {
+                FlyingCoverView(
+                    image: currentCover, title: game.displayTitle, rect: coverRect, isZoomed: isZoomed, onClick: model.toggleZoom
+                )
+            }
+        }
+        .frame(width: layout.size.width, height: layout.size.height)
+        .onAppear { model.pageAppeared() }
+        .task(id: model.artworkRevision) { cover = await model.artwork.image(for: game) }
+        .task { await loadPictures() }
+        .task(id: isZoomed) { await loadBoxScans() }
+        .onChange(of: currentCover, initial: true) { box.edge = BoxPictures.edge(of: currentCover) }
+    }
+
+    private var boxPictures: BoxPictures {
+        var pictures = box
+        pictures.front = currentCover
+        return pictures
+    }
+
+    /// Only for a box somebody looks at.
+    private func loadBoxScans() async {
+        guard isZoomed, !hasBoxScans, model.showsBox(for: game), let scans = await model.boxScans(for: game) else { return }
+        hasBoxScans = true
+        withAnimation(.easeOut(duration: 0.25)) {
+            box.back = scans.back.flatMap(NSImage.init(data:))
+            box.spine = scans.spine.flatMap(NSImage.init(data:))
+        }
+    }
+
+    private var coverRect: CGRect {
+        let aspect = GamePageLayout.aspect(of: currentCover?.size)
+        return switch page.stage {
+        case .arriving, .leaving: page.source
+        case .shown: layout.coverRect(aspect: aspect)
+        case .zoomed: layout.zoomedCoverRect(aspect: aspect)
+        }
+    }
+
+    private func loadPictures() async {
+        backdrop = await model.pictures.backdrop(for: game)
+        for await option in model.pictures.screens(for: game) {
+            guard let image = NSImage(data: option.data) else { continue }
+            withAnimation(.easeOut(duration: 0.2)) { screens.append(image) }
+            if screens.count == Self.screenLimit { break }
+        }
+    }
+
+    /// Sharp at the top, softer behind the text, gone below it.
+    private var backdropView: some View {
+        ZStack {
+            GameBackdropView(picture: backdrop, cover: currentCover)
+            GameBackdropView(picture: backdrop, cover: currentCover)
+                .blur(radius: 18)
+                .mask(LinearGradient(
+                    stops: [.init(color: .clear, location: 0.25), .init(color: .black, location: 0.6)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+        }
+        .frame(width: layout.size.width, height: layout.backdropHeight)
+        .clipped()
+        .overlay(Color.black.opacity(0.18))
+        .mask(LinearGradient(
+            stops: [.init(color: .black, location: 0.35), .init(color: .clear, location: 1)],
+            startPoint: .top, endPoint: .bottom
+        ))
+        .animation(.easeOut(duration: 0.3), value: backdrop)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: - Details
+
+    private var details: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(game.displayTitle)
+                    .font(.system(size: 30, weight: .bold))
+                    .shadow(color: .black.opacity(0.6), radius: 6)
+                    .textSelection(.enabled)
+                    .accessibilityAddTraits(.isHeader)
+                GamePageButtons(model: model, game: game)
+                facts
+                if let summary = model.summary(of: game) {
+                    Text(summary)
+                        .font(.system(size: 12.5))
+                        .lineSpacing(3)
+                        .foregroundStyle(.white.opacity(0.85))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: 720, alignment: .leading)
+                }
+                if !screens.isEmpty { screenshots }
+            }
+            .padding(.top, layout.detailsTop)
+            .padding(.bottom, GamePageLayout.margin)
+            .padding(.trailing, GamePageLayout.margin)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.leading, layout.detailsLeading)
+    }
+
+    private var facts: some View {
+        let columns = GamePageFacts.columns(for: game)
+        return HStack(alignment: .top, spacing: 24) {
+            ForEach(columns.indices, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(columns[index], id: \.self) { Text($0).lineLimit(1) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .font(.system(size: 12.5, weight: .medium))
+        .frame(maxWidth: 720)
+    }
+
+    private var screenshots: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HomeSectionHeader(title: String(localized: "Screenshots"), count: screens.count)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(screens.indices, id: \.self) { index in
+                        Image(nsImage: screens[index])
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 130)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .accessibilityLabel(String(localized: "Screenshot"))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The lines under the buttons. Pure, so the rules are testable.
+enum GamePageFacts {
+    /// What the game is on the left, how it runs here on the right.
+    static func columns(for game: GameDefinition) -> [[String]] {
+        [
+            [game.year, game.publisher, game.genre],
+            [
+                game.consoleTitle,
+                EmulatorBackend.backend(id: game.emulatorID)?.displayName ?? game.emulatorID,
+                game.serial,
+                game.players.map { String(localized: "\($0) players") },
+            ],
+        ].map { $0.compactMap { $0 }.filter { !$0.isEmpty } }
+    }
+}
+
+private struct GamePageButtons: View {
+    let model: HomeModel
+    let game: GameDefinition
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Button { model.actions?.play(game) } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "gamecontroller.fill")
+                    Text(model.continuesSavedPlace(game) ? String(localized: "Continue") : String(localized: "Play"))
+                    Text(game.consoleTitle).fontWeight(.regular).opacity(0.55).lineLimit(1)
+                }
+            }
+            .buttonStyle(CapsuleButtonStyle(isProminent: true))
+            HStack(spacing: 8) {
+                Button { model.actions?.toggleFavorite(of: game) } label: {
+                    Label(String(localized: "Favorite"), systemImage: game.isFavorite ? "star.fill" : "star")
+                }
+                .accessibilityAddTraits(game.isFavorite ? .isSelected : [])
+                Button { model.actions?.showInfo(for: game) } label: {
+                    Label(String(localized: "Get Info"), systemImage: "info.circle")
+                }
+                Button { model.actions?.reveal(game) } label: {
+                    Label(String(localized: "Show in Finder"), systemImage: "folder")
+                }
+                // The longest title, and the first to be cut in a small window.
+                .labelStyle(.iconOnly)
+                .help(String(localized: "Show in Finder"))
+                .frame(width: 64)
+                .disabled(model.actions?.canReveal(game) != true)
+            }
+            .buttonStyle(CapsuleButtonStyle(isProminent: false))
+        }
+        .frame(maxWidth: 560)
+    }
+}
+
+/// Fills its share of the row: white for the main action, glassy for others.
+private struct CapsuleButtonStyle: ButtonStyle {
+    let isProminent: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .lineLimit(1)
+            .foregroundStyle(isProminent ? .black : .white)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: isProminent ? 34 : 30)
+            .background(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.14)), in: Capsule())
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.7 : isEnabled ? 1 : 0.4)
+    }
+}
+
+/// The cover, on its way or in place. Enlarged, it tilts with a drag.
+private struct FlyingCoverView: View {
+    private static let maximumTilt: Double = 40
+
+    let image: NSImage?
+    let title: String
+    let rect: CGRect
+    let isZoomed: Bool
+    let onClick: () -> Void
+
+    @State private var tilt = CGSize.zero
+
+    var body: some View {
+        GameCoverView(image: image, title: title, cornerRadius: 6)
+            .frame(width: rect.width, height: rect.height)
+            .rotation3DEffect(.degrees(Self.angle(tilt.width)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .rotation3DEffect(.degrees(-Self.angle(tilt.height)), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+            .shadow(color: .black.opacity(0.6), radius: 18, y: 8)
+            .onTapGesture(perform: onClick)
+            .gesture(tilting, isEnabled: isZoomed)
+            .accessibilityElement()
+            .accessibilityLabel(String(localized: "Enlarge Cover"))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onClick() }
+            .position(x: rect.midX, y: rect.midY)
+    }
+
+    private var tilting: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { tilt = $0.translation }
+            .onEnded { _ in withAnimation(.spring(duration: 0.5, bounce: 0.3)) { tilt = .zero } }
+    }
+
+    private static func angle(_ distance: CGFloat) -> Double {
+        min(max(Double(distance) / 5, -maximumTilt), maximumTilt)
+    }
+}

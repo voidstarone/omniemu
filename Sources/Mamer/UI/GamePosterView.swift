@@ -34,6 +34,9 @@ final class GamePosterView: NSView {
         didSet { needsLayout = true }
     }
 
+    /// Where the artwork is drawn.
+    var artworkFrame: NSRect { imageLayer.frame }
+
     var workState: GameWorkState? { workOverlay.state }
 
     /// Marks the artwork as waiting for or going through metadata work;

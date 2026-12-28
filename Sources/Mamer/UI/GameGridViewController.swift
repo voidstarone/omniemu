@@ -207,9 +207,16 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         launch(game)
     }
 
+    /// Override to do more than select the game.
+    func gameClicked(_ game: GameDefinition, on cell: GameCellView) {}
+
+    func gameDoubleClicked(_ game: GameDefinition) {
+        launch(game)
+    }
+
     /// The one launch path (menu/Return, cabinet select, double click):
     /// unavailable games explain themselves instead of launching.
-    private func launch(_ game: GameDefinition) {
+    func launch(_ game: GameDefinition) {
         guard game.available else {
             presentVolumeUnavailable(game)
             return
@@ -283,8 +290,12 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
             workState: scanProgress?.state(for: game.id),
             reducesMotion: accessibility.reducesMotion
         )
+        cell.onClick = handlesMouseClicks ? { [weak self, weak cell] in
+            guard let cell else { return }
+            self?.gameClicked(game, on: cell)
+        } : nil
         cell.onDoubleClick = handlesMouseClicks ? { [weak self] in
-            self?.launch(game)
+            self?.gameDoubleClicked(game)
         } : nil
         return cell
     }

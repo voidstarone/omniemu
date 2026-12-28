@@ -56,6 +56,7 @@ final class MetadataServices: GameMetadataEditing {
         let customArtwork: ArtworkFileStore
         let downloadedArtwork: ArtworkFileStore
         let gallery: ArtworkGallery
+        let boxScans: BoxScanFinder
         let matchSearch: MatchSearchCatalog
         let autoMatcher: AutoMatcher
     }
@@ -287,6 +288,18 @@ final class MetadataServices: GameMetadataEditing {
     private func artworkChanged(for game: GameDefinition) {
         lookup.resolver.invalidate(emulatorID: game.emulatorID, shortName: game.shortName)
         changes.artworkChanged(emulatorID: game.emulatorID, shortName: game.shortName)
+    }
+}
+
+extension MetadataServices: GamePictureFinding {
+    func screens(for game: GameDefinition) -> AsyncStream<ArtworkOption> {
+        lookup.gallery.options(for: artworkRequest(for: game), kinds: [.background, .snap, .title])
+    }
+}
+
+extension MetadataServices: BoxScanFinding {
+    func boxScans(for game: GameDefinition) async -> BoxScans? {
+        await lookup.boxScans.scans(for: AgentQuery(game: game, matchName: infoOverrides.overrides(for: game.id).matchName))
     }
 }
 

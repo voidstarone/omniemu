@@ -23,7 +23,9 @@ final class GameCellView: NSCollectionViewItem {
     private var loadGeneration = 0
     private var gameID: String?
     private var artworkLoadTask: Task<Void, Never>?
-    /// Fired on double click; the library controller launches the game.
+    /// Fired on every click, the first of a double click included.
+    var onClick: (() -> Void)?
+    /// Fired on double click.
     var onDoubleClick: (() -> Void)?
 
     override func loadView() {
@@ -46,6 +48,9 @@ final class GameCellView: NSCollectionViewItem {
         doubleClick.numberOfClicksRequired = 2
         doubleClick.delaysPrimaryMouseButtonEvents = false
         root.addGestureRecognizer(doubleClick)
+        let click = NSClickGestureRecognizer(target: self, action: #selector(clicked(_:)))
+        click.delaysPrimaryMouseButtonEvents = false
+        root.addGestureRecognizer(click)
         // One VoiceOver element per tile: the title, with the scan state
         // as its value while the game has work outstanding.
         root.setAccessibilityElement(true)
@@ -160,6 +165,16 @@ final class GameCellView: NSCollectionViewItem {
     /// resize with the grid without being configured again.
     private func posterHeightConstraint(for style: GameTileStyle) -> NSLayoutConstraint {
         posterView.heightAnchor.constraint(equalTo: posterView.widthAnchor, multiplier: style.artHeight / style.width)
+    }
+
+    /// The artwork as shown, and where it is in `view`'s coordinates.
+    var artwork: NSImage? { posterView.image }
+    func artworkFrame(in view: NSView) -> NSRect {
+        posterView.convert(posterView.artworkFrame, to: view)
+    }
+
+    @objc private func clicked(_ sender: NSClickGestureRecognizer) {
+        onClick?()
     }
 
     @objc private func doubleClicked(_ sender: NSClickGestureRecognizer) {

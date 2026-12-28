@@ -36,14 +36,14 @@ struct ArtworkGallery: Sendable {
 
     /// Yields the images as they are found, highest-priority source
     /// first; identical images are offered once. Ending the iteration
-    /// stops the search.
-    func options(for request: ArtworkRequest) -> AsyncStream<ArtworkOption> {
+    /// stops the search. `kinds` limits what is looked for; nil is everything.
+    func options(for request: ArtworkRequest, kinds: Set<ArtworkKind>? = nil) -> AsyncStream<ArtworkOption> {
         AsyncStream { continuation in
             let search = Task {
                 let query = AgentQuery(game: request.game, matchName: request.matchName)
                 var seen = Set<Data>()
                 for agent in searchOrder where agent.supports(request.game) {
-                    for candidate in agent.artworkCandidates(for: query) {
+                    for candidate in agent.artworkCandidates(for: query) where kinds?.contains(candidate.kind) ?? true {
                         guard !Task.isCancelled else { break }
                         guard case .ok(let data) = await http.get(candidate.url),
                               ImageFormat.detect(data) != nil,

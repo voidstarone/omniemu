@@ -41,6 +41,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let mainMenu = NSMenu()
         mainMenu.addItem(submenuItem(makeAppMenu(actions)))
         mainMenu.addItem(submenuItem(Self.makeEditMenu()))
+        mainMenu.addItem(submenuItem(Self.makeViewMenu()))
         mainMenu.addItem(submenuItem(makeLibraryMenu(actions)))
         mainMenu.addItem(submenuItem(makeGameMenu(actions)))
         let windowMenu = makeWindowMenu()
@@ -97,6 +98,23 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         editMenu.addItem(withTitle: String(localized: "Delete"), action: #selector(NSText.delete(_:)), keyEquivalent: "")
         editMenu.addItem(withTitle: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         return editMenu
+    }
+
+    /// The library window's views, answered by the `LibraryViewController`
+    /// in front.
+    static func makeViewMenu() -> NSMenu {
+        let viewMenu = NSMenu(title: String(localized: "View menu", defaultValue: "View"))
+        for (index, mode) in LibraryViewMode.allCases.enumerated() {
+            let item = NSMenuItem(title: mode.title, action: #selector(LibraryViewController.changeViewMode(_:)), keyEquivalent: "\(index + 1)")
+            item.representedObject = mode
+            viewMenu.addItem(item)
+        }
+        viewMenu.addItem(.separator())
+        let filtersItem = NSMenuItem(title: LibraryFiltersText.toggleTitle(showsFilters: true), action: #selector(LibraryViewController.toggleFilters(_:)), keyEquivalent: "s")
+        filtersItem.keyEquivalentModifierMask = [.command, .control]
+        viewMenu.addItem(filtersItem)
+        viewMenu.addItem(withTitle: String(localized: "Back"), action: #selector(LibraryViewController.goBack(_:)), keyEquivalent: "[")
+        return viewMenu
     }
 
     /// Game items go up the responder chain to the focused

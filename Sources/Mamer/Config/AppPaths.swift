@@ -30,6 +30,16 @@ struct AppPaths: Codable, Sendable, Equatable {
         cacheDirectory.appendingPathComponent("agent-metadata.json")
     }
 
+    /// Pictures shown behind games in the Home view. Regenerable.
+    var backdropDirectory: URL {
+        cacheDirectory.appendingPathComponent("backdrops", isDirectory: true)
+    }
+
+    /// Backs and spines of game boxes. Regenerable.
+    var boxScanDirectory: URL {
+        cacheDirectory.appendingPathComponent("box-scans", isDirectory: true)
+    }
+
     /// The game library repository: what the last scan found, so launch
     /// paints the library without walking any media directory.
     var libraryDatabase: URL {

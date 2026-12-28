@@ -123,14 +123,24 @@ final class MetadataSourcesTests: XCTestCase {
                 <AlternateName>Time Crisis 2</AlternateName>
                 <DatabaseID>11</DatabaseID>
               </GameAlternateName>
+              <GameImage><DatabaseID>11</DatabaseID><FileName>jp-back.jpg</FileName><Type>Box - Back</Type><Region>Japan</Region></GameImage>
+              <GameImage><DatabaseID>11</DatabaseID><FileName>us-back.jpg</FileName><Type>Box - Back</Type><Region>North America</Region></GameImage>
+              <GameImage><DatabaseID>11</DatabaseID><FileName>us-front.jpg</FileName><Type>Box - Front</Type><Region>North America</Region></GameImage>
+              <GameImage><DatabaseID>11</DatabaseID><FileName>us-spine.jpg</FileName><Type>Box - Spine</Type><Region>North America</Region></GameImage>
+              <GameImage><DatabaseID>1</DatabaseID><FileName>halo.jpg</FileName><Type>Box - Back</Type></GameImage>
             </LaunchBox>
             """
         let entries = try LaunchBoxXMLParser.parse(data: Data(xml.utf8))
         let expected = GameMetadata(
             year: "2001", publisher: "Namco Hometek", genre: "Action, Shooter", summary: "Light gun shooter.", players: 2
         )
-        XCTAssertEqual(entries[LaunchBoxXMLParser.key(consoleKey: "ps2", title: "Time Crisis II (USA)")], expected)
-        XCTAssertEqual(entries[LaunchBoxXMLParser.key(consoleKey: "ps2", title: "Time Crisis 2")], expected)
+        XCTAssertEqual(entries[LaunchBoxXMLParser.key(consoleKey: "ps2", title: "Time Crisis II (USA)")]?.metadata, expected)
+        XCTAssertEqual(entries[LaunchBoxXMLParser.key(consoleKey: "ps2", title: "Time Crisis 2")]?.metadata, expected)
+        XCTAssertEqual(
+            entries[LaunchBoxXMLParser.key(consoleKey: "ps2", title: "Time Crisis 2")]?.boxes,
+            [BoxScanFiles(region: "North America", back: "us-back.jpg", spine: "us-spine.jpg")],
+            "back and spine of one release"
+        )
         XCTAssertEqual(entries.count, 1, "Xbox is not a platform Mamer covers; II and 2 share a key")
         XCTAssertEqual(GameGenre.bucket(for: expected.genre), "Shooter")
     }
