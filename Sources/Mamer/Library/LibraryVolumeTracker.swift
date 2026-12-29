@@ -119,7 +119,7 @@ final class LibraryVolumeTracker {
                     if entry.isBios { bios += 1 } else { games += 1 }
                 }
                 return LibraryVolume(
-                    name: URL(fileURLWithPath: root).lastPathComponent,
+                    name: (root as NSString).lastPathComponent,
                     rootPath: root,
                     uuid: nil,
                     isNetwork: false,
@@ -236,9 +236,11 @@ final class LibraryVolumeTracker {
     }
 
     /// "/Volumes/<name>/..." -> "/Volumes/<name>"; nil for local paths.
+    /// Splits the text only: `URL(fileURLWithPath:)` asks the disk whether
+    /// the path is a directory, which hangs on a share that stopped answering.
     nonisolated static func volumeRoot(_ path: String) -> String? {
         let expanded = (path as NSString).expandingTildeInPath
-        let components = URL(fileURLWithPath: expanded).pathComponents
+        let components = (expanded as NSString).pathComponents
         guard components.count >= 3, components[1] == "Volumes", !components[2].isEmpty else { return nil }
         return "/" + components[1] + "/" + components[2]
     }

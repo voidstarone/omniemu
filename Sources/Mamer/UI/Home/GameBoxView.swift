@@ -131,18 +131,43 @@ struct TurnedBoxView: View, @MainActor Animatable {
 
     var body: some View {
         let size = CGSize(width: max(width, 1), height: max(height, 1))
-        let box = BoxGeometry(size: size, depth: size.height * depthRatio, yaw: yaw * .pi / 180, pitch: pitch * .pi / 180)
+        let box = BoxGeometry(
+            size: size, depth: size.height * depthRatio, yaw: yaw * .pi / 180, pitch: pitch * .pi / 180,
+            cornerRadius: packaging.cornerRadius * packaging.unit(height: size.height)
+        )
         ZStack {
+            ForEach(box.visibleCornerStrips) { strip in
+                BlurayCaseEdge(part: .corner, size: strip.size)
+                    .frame(width: strip.size.width, height: strip.size.height)
+                    .overlay(shade(strip.brightness))
+                    .projectionEffect(ProjectionTransform(strip.transform))
+                    .frame(width: size.width, height: size.height)
+            }
             ForEach(box.visibleFaces, id: \.self) { face in
                 let own = box.size(of: face)
                 content(of: face, size: own)
                     .frame(width: own.width, height: own.height)
-                    .overlay(Color.black.opacity((1 - box.brightness(of: face)) * 0.45))
-                    .clipped()
+                    .overlay(shade(box.brightness(of: face)))
+                    .mask(straightPart(of: face, cornerRadius: box.cornerRadius))
                     .projectionEffect(ProjectionTransform(box.transform(of: face)))
             }
         }
         .frame(width: size.width, height: size.height)
+    }
+
+    /// Milky plastic passes light on: its sides are darker by less.
+    private func shade(_ brightness: CGFloat) -> Color {
+        .black.opacity((1 - brightness) * (packaging.plastic == .frosted ? 0.24 : 0.45))
+    }
+
+    /// Sides end where the corners' bends begin.
+    private func straightPart(of face: BoxGeometry.Face, cornerRadius: CGFloat) -> some View {
+        let edges: Edge.Set = switch face {
+        case .front, .back: []
+        case .spine, .right: .vertical
+        case .top, .bottom: .horizontal
+        }
+        return Rectangle().padding(edges, cornerRadius)
     }
 
     @ViewBuilder

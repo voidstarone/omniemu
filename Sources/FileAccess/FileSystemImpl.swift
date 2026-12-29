@@ -128,7 +128,16 @@ public struct FileSystemImpl: HostFileSystem {
     public var cachesDirectory: URL { manager.urls(for: .cachesDirectory, in: .userDomainMask)[0] }
 
     public func mountedVolumeRoots() -> Set<String> {
-        Set(volumeURLs(including: nil).map(\.path))
+        // From the kernel's list: `mountedVolumeURLs` asks every volume, and
+        // a network share that stopped answering never replies.
+        var list: UnsafeMutablePointer<statfs>?
+        let count = getmntinfo_r_np(&list, MNT_NOWAIT)
+        guard count > 0, let list else { return [] }
+        defer { free(list) }
+        return Set(UnsafeBufferPointer(start: list, count: Int(count)).compactMap { volume in
+            guard volume.f_flags & UInt32(MNT_DONTBROWSE) == 0 else { return nil }
+            return withUnsafeBytes(of: volume.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        })
     }
 
     public func mountedVolumes() -> [MountedVolume] {

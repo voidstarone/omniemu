@@ -109,7 +109,7 @@ final class EmulatorInstallerImpl: EmulatorInstaller {
 
     private func runSetup() async {
         do {
-            try await setup.run(into: folder) { step in
+            try await setup.run(into: folder) { [weak self] step in
                 Task { @MainActor [weak self] in self?.report(step) }
             }
             NSLog("Mamer: set up %@ in %@", release.name, folder.path)

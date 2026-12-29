@@ -42,7 +42,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         mainMenu.addItem(submenuItem(makeAppMenu(actions)))
         mainMenu.addItem(submenuItem(Self.makeEditMenu()))
         mainMenu.addItem(submenuItem(Self.makeViewMenu()))
-        mainMenu.addItem(submenuItem(makeLibraryMenu(actions)))
+        mainMenu.addItem(submenuItem(Self.makeLibraryMenu(actions)))
         mainMenu.addItem(submenuItem(makeGameMenu(actions)))
         let windowMenu = makeWindowMenu()
         mainMenu.addItem(submenuItem(windowMenu))
@@ -101,7 +101,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
     }
 
     /// The library window's views, answered by the `LibraryViewController`
-    /// in front.
+    /// in front, and cabinet mode, by the `MainWindowController`.
     static func makeViewMenu() -> NSMenu {
         let viewMenu = NSMenu(title: String(localized: "View menu", defaultValue: "View"))
         for (index, mode) in LibraryViewMode.allCases.enumerated() {
@@ -113,15 +113,21 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let filtersItem = NSMenuItem(title: LibraryFiltersText.toggleTitle(showsFilters: true), action: #selector(LibraryViewController.toggleFilters(_:)), keyEquivalent: "s")
         filtersItem.keyEquivalentModifierMask = [.command, .control]
         viewMenu.addItem(filtersItem)
-        viewMenu.addItem(withTitle: String(localized: "Back"), action: #selector(LibraryViewController.goBack(_:)), keyEquivalent: "[")
+        viewMenu.addItem(.separator())
+        let cabinetItem = NSMenuItem(title: String(localized: "Enter Cabinet Mode"), action: #selector(MainWindowController.toggleCabinet(_:)), keyEquivalent: "F")
+        cabinetItem.keyEquivalentModifierMask = [.command, .shift]
+        viewMenu.addItem(cabinetItem)
         return viewMenu
     }
 
     /// Game items go up the responder chain to the focused
     /// `LibraryViewController`; Search to whichever library screen is in
     /// front (`LibrarySearchFocusing`); Rescan to the app target.
-    private func makeLibraryMenu(_ actions: Actions) -> NSMenu {
+    static func makeLibraryMenu(_ actions: Actions) -> NSMenu {
         let libraryMenu = NSMenu(title: String(localized: "Library"))
+        // Command-Left Arrow and a swipe do the same: see `BackGesture`.
+        libraryMenu.addItem(withTitle: String(localized: "Back"), action: #selector(LibraryViewController.goBack(_:)), keyEquivalent: "[")
+        libraryMenu.addItem(.separator())
         libraryMenu.addItem(withTitle: String(localized: "Launch Game"), action: #selector(LibraryViewController.launchSelectedGame(_:)), keyEquivalent: "\r")
         libraryMenu.addItem(withTitle: String(localized: "Toggle Favorite"), action: #selector(LibraryViewController.toggleFavorite(_:)), keyEquivalent: "d")
         libraryMenu.addItem(withTitle: String(localized: "Get Info"), action: #selector(LibraryViewController.showGameInfo(_:)), keyEquivalent: "i")
@@ -138,7 +144,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         // Holding Shift swaps in the alternate: an alternate item must
         // share the key equivalent and add a modifier, so the base item
         // cannot itself use Shift (and Command-M is Minimize).
-        let fetchItem = NSMenuItem(title: Self.fetchMetadataTitle(selected: nil), action: actions.fetchMetadata, keyEquivalent: "m")
+        let fetchItem = NSMenuItem(title: fetchMetadataTitle(selected: nil), action: actions.fetchMetadata, keyEquivalent: "m")
         fetchItem.keyEquivalentModifierMask = [.command, .control]
         fetchItem.target = actions.target
         libraryMenu.addItem(fetchItem)
@@ -159,10 +165,6 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
 
     private func makeGameMenu(_ actions: Actions) -> NSMenu {
         let gameMenu = NSMenu(title: String(localized: "Game"))
-        let cabinetItem = NSMenuItem(title: String(localized: "Enter Cabinet Mode"), action: #selector(MainWindowController.toggleCabinet(_:)), keyEquivalent: "F")
-        cabinetItem.keyEquivalentModifierMask = [.command, .shift]
-        gameMenu.addItem(cabinetItem)
-        gameMenu.addItem(.separator())
         gameMenu.addItem(makeRecoilStatusItem())
         gameMenu.addItem(makeSindenStatusItem(actions))
         return gameMenu

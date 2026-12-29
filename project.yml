@@ -310,6 +310,9 @@ targets:
         PRODUCT_MODULE_NAME: LibretroPlayerLib
         SWIFT_INSTALL_OBJC_HEADER: NO
         SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/CLibretro"
+        # On the command line, not in gl_target.c: the OpenGL headers come in as
+        # a module, which does not see a source file's own macros.
+        GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) GL_SILENCE_DEPRECATION"
 
   # Vulkan for the RPCS3 core; see Vendor/MoltenVK/README.md.
   MoltenVKFramework:

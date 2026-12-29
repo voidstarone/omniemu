@@ -365,8 +365,11 @@ struct LaunchServicesFactory {
     private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
         let currentConfig = hooks.currentConfig
         return LibraryVolumePrompt(
-            library: library, disk: files, classifier: { VolumeInspector.classify($0) },
-            makeTracker: { [files, paths = config.paths] in LibraryVolumeTracker(paths: paths, fs: files) }
+            library: library,
+            survey: LibraryVolumeSurvey(
+                disk: files, classifier: { VolumeInspector.classify($0) },
+                makeTracker: { [files, paths = config.paths] in LibraryVolumeTracker(paths: paths, fs: files) }
+            )
         ) {
             currentConfig()?.emulatorsWithPlatformFolders ?? []
         }
@@ -466,6 +469,7 @@ struct LaunchServicesFactory {
         let model = HomeModel(
             artwork: metadata.loader,
             pictures: GamePictureLibrary(finder: metadata, paths: config.paths, fs: files),
+            boxStills: BoxStillsImpl(),
             boxScans: metadata,
             history: history,
             info: { [weak metadata] in metadata?.fetchedInfo(for: $0) ?? GameMetadata() },

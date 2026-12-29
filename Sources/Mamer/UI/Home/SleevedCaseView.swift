@@ -25,7 +25,6 @@ private struct SleeveShade: View {
 /// the spine's, and the bend towards the spine.
 struct KeepCaseDetails: View {
     let plastic: GamePackaging.Plastic
-    let headline: GamePackaging.Headline?
     let rect: CGRect
     let size: CGSize
     let unit: CGFloat
@@ -42,8 +41,7 @@ struct KeepCaseDetails: View {
             bend
             SleeveShade(rect: rect, reach: unit * 0.009, hinge: hinge)
             openingLip
-            if rect.minY > lipHeight { brow }
-            lip(height: min(rect.minY, lipHeight), isTop: true)
+            lip(height: rect.minY, isTop: true)
             lip(height: size.height - rect.maxY, isTop: false).offset(y: rect.maxY)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -64,46 +62,6 @@ struct KeepCaseDetails: View {
         )
         .frame(width: width, height: rect.height)
         .offset(x: hinge ? 0 : size.width - width, y: rect.minY)
-    }
-
-    private var lipHeight: CGFloat { unit * 0.022 }
-
-    /// The bare plastic between the lip and a sleeve that ends below it.
-    private var brow: some View {
-        let height = rect.minY - lipHeight
-        return ZStack {
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0.3), location: 0),
-                    .init(color: .white.opacity(0.16), location: 0.12),
-                    .init(color: .white.opacity(0.03), location: 0.6),
-                    .init(color: .black.opacity(0.22), location: 0.94),
-                    .init(color: .white.opacity(0.5), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-            if let headline {
-                HStack(spacing: 0) {
-                    raised(headline.left, size: height * 0.62, weight: .bold)
-                    Spacer(minLength: 0)
-                    raised(headline.right, size: height * 0.36, weight: .semibold)
-                }
-                .padding(.leading, unit * 0.05)
-                .padding(.trailing, unit * 0.045)
-            }
-        }
-        .frame(width: size.width, height: height)
-        .offset(y: lipHeight)
-    }
-
-    /// Letters of the same plastic: bright on top, with a shadow below.
-    private func raised(_ text: String, size: CGFloat, weight: Font.Weight) -> some View {
-        Text(verbatim: text)
-            .font(.system(size: size, weight: weight).width(.expanded))
-            .foregroundStyle(.white.opacity(0.78))
-            .shadow(color: .black.opacity(0.55), radius: size * 0.03, x: 0, y: size * 0.05)
-            .lineLimit(1)
-            .fixedSize()
     }
 
     /// Lit on its outer edge, with the narrow gaps the mould leaves.

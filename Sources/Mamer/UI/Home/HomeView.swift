@@ -99,12 +99,24 @@ private struct HomeTileView: View {
         var value = CGRect.zero
     }
 
+    /// What the picture on the shelf depends on.
+    private struct Look: Hashable {
+        let gameID: String
+        let title: String
+        let artworkRevision: Int
+        let showsBox: Bool
+        let scale: CGFloat
+    }
+
     let model: HomeModel
     let game: GameDefinition
     let tileID: String
     let style: HomeShelf.Style
 
+    @Environment(\.displayScale) private var displayScale
     @State private var cover: NSImage?
+    /// The box is drawn once; only its picture scrolls.
+    @State private var still: BoxStill?
     @State private var coverFrame = CoverFrame()
     @State private var isHovered = false
 
@@ -126,25 +138,52 @@ private struct HomeTileView: View {
         .opacity(game.available ? 1 : 0.35)
         .contextMenu { GameActionsMenu(actions: model.actions, game: game, openPage: open) }
         .accessibilityLabel(game.displayTitle)
-        .task(id: "\(game.id)#\(model.artworkRevision)") {
-            cover = await model.artwork.image(for: game)
+        .task(id: look) { await loadStill() }
+    }
+
+    private var look: Look {
+        Look(
+            gameID: game.id, title: game.displayTitle, artworkRevision: model.artworkRevision,
+            showsBox: model.showsBoxesIn3D, scale: displayScale
+        )
+    }
+
+    private var coverHeight: CGFloat {
+        switch style {
+        case .covers: 170
+        case .recent: 52
         }
+    }
+
+    private func loadStill() async {
+        let cover = await model.artwork.image(for: game)
+        guard !Task.isCancelled else { return }
+        let still = await model.boxStills.still(for: BoxStillRequest(
+            cover: cover, packaging: model.packaging(for: game, cover: cover), title: game.displayTitle,
+            size: boxSize(around: cover), cornerRadius: coverHeight > 100 ? 5 : 3, scale: displayScale
+        ))
+        guard !Task.isCancelled else { return }
+        // Together: the tile is as wide as the cover makes it.
+        self.cover = cover
+        self.still = still
+    }
+
+    private func boxSize(around cover: NSImage?) -> CGSize {
+        let aspect = model.packaging(for: game, cover: cover).aspect(aroundCover: GamePageLayout.aspect(of: cover?.size))
+        return CGSize(width: coverHeight * aspect, height: coverHeight)
     }
 
     @ViewBuilder private var tile: some View {
         switch style {
         case .covers:
-            HomeCoverTile(game: game, cover: coverView(height: 170))
+            HomeCoverTile(game: game, cover: coverView)
         case .recent:
-            HomeRecentCard(model: model, game: game, fallback: cover, cover: coverView(height: 52))
+            HomeRecentCard(model: model, game: game, fallback: cover, cover: coverView)
         }
     }
 
-    private func coverView(height: CGFloat) -> some View {
-        let packaging = model.packaging(for: game, cover: cover)
-        return PackagedCoverView(packaging: packaging, image: cover, title: game.displayTitle, cornerRadius: height > 100 ? 5 : 3)
-            .frame(width: height * packaging.aspect(aroundCover: GamePageLayout.aspect(of: cover?.size)), height: height)
-            .shadow(color: .black.opacity(0.5), radius: 5, y: 2)
+    private var coverView: some View {
+        BoxStillView(still: still, size: boxSize(around: cover))
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HomeView.space)) } action: { coverFrame.value = $0 }
             // Off the shelf while it is on its page.
             .opacity(model.page?.tileID == tileID ? 0 : 1)

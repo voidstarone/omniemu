@@ -70,8 +70,8 @@ final class ArtworkImageLoader {
     }
 }
 
-/// Caps concurrent artwork reads/decodes for `ArtworkImageLoader`.
-private actor ArtworkLoadLimiter {
+/// Caps concurrent artwork reads/decodes.
+actor ArtworkLoadLimiter {
     private let limit: Int
     private var active = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []

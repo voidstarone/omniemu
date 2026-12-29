@@ -62,6 +62,7 @@ final class HomeModel {
 
     @ObservationIgnored let artwork: ArtworkImageLoader
     @ObservationIgnored let pictures: GamePictureLibrary
+    @ObservationIgnored let boxStills: BoxStills
     @ObservationIgnored private let boxScans: BoxScanFinding
     @ObservationIgnored weak var actions: HomeActions?
     /// Called when a page opens or starts to close.
@@ -78,6 +79,7 @@ final class HomeModel {
     init(
         artwork: ArtworkImageLoader,
         pictures: GamePictureLibrary,
+        boxStills: BoxStills,
         boxScans: BoxScanFinding,
         history: PlayHistoryReading,
         info: @escaping (GameDefinition) -> GameMetadata,
@@ -86,6 +88,7 @@ final class HomeModel {
     ) {
         self.artwork = artwork
         self.pictures = pictures
+        self.boxStills = boxStills
         self.boxScans = boxScans
         self.history = history
         self.info = info

@@ -49,15 +49,13 @@ final class LibraryViewModeMemoryImpl: LibraryViewModeMemory {
 
 /// What the toolbar needs of the library.
 @MainActor
-protocol LibraryNavigating: AnyObject {
+protocol LibraryNavigating: BackNavigating {
     var viewMode: LibraryViewMode { get }
-    var canGoBack: Bool { get }
     var showsFilters: Bool { get }
     /// A filter or search narrows the library, seen or not.
     var isFiltering: Bool { get }
     /// Called when any of the above may have changed.
     var onNavigationChange: (() -> Void)? { get set }
     func show(_ mode: LibraryViewMode)
-    func goBack()
     func toggleFilters()
 }

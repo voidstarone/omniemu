@@ -113,12 +113,10 @@ enum RPCS3GamesYMLParser {
             guard let colon = line.firstIndex(of: ":") else { continue }
             let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             guard !value.isEmpty, value.hasPrefix("/") else { continue }
-            let url = URL(fileURLWithPath: value)
-            if url.pathExtension.isEmpty {
-                paths.append(url.deletingLastPathComponent().path)
-            } else {
-                paths.append(url.deletingLastPathComponent().deletingLastPathComponent().path)
-            }
+            // As text: a file URL would ask the game's drive about it.
+            let path = value as NSString
+            let parent = path.deletingLastPathComponent
+            paths.append(path.pathExtension.isEmpty ? parent : (parent as NSString).deletingLastPathComponent)
         }
         return paths
     }

@@ -64,7 +64,6 @@ struct NoCalibrationHelper: GunCalibrationHelperLaunching {
 }
 
 struct NoFileRevealer: FileRevealing {
-    func canReveal(_ url: URL) -> Bool { false }
     func reveal(_ url: URL) {}
 }
 

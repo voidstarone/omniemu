@@ -1,4 +1,3 @@
-#define GL_SILENCE_DEPRECATION
 #include "gl_target.h"
 
 #include <OpenGL/CGLIOSurface.h>

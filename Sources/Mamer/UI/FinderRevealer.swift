@@ -4,9 +4,7 @@ import AppKit
 /// context menu.
 @MainActor
 protocol FileRevealing {
-    /// Whether `url`, or a folder above it, can be shown. False when its
-    /// volume is not connected.
-    func canReveal(_ url: URL) -> Bool
+    /// Returns at once; the Finder comes up when the file's volume answers.
     func reveal(_ url: URL)
 }
 
@@ -39,16 +37,12 @@ struct WorkspaceFileRevealerImpl: FileRevealing {
         self.workspace = workspace
     }
 
-    func canReveal(_ url: URL) -> Bool {
-        target(for: url) != nil
-    }
-
     func reveal(_ url: URL) {
-        guard let target = target(for: url) else { return }
-        workspace.activateFileViewerSelecting([target])
-    }
-
-    private func target(for url: URL) -> URL? {
-        FinderRevealTarget.url(for: url) { fs.fileExists(atPath: $0) }
+        BackgroundDiskWork.run { [fs] in
+            FinderRevealTarget.url(for: url) { fs.fileExists(atPath: $0) }
+        } then: { [workspace] target in
+            guard let target else { return }
+            workspace.activateFileViewerSelecting([target])
+        }
     }
 }

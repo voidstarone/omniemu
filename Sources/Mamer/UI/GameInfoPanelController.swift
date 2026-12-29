@@ -39,7 +39,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private(set) var copyRow: NSGridRow?
     /// What the game's platform does unless the box says otherwise.
     private let copiesRemoteGames: (_ consoleKey: String) -> Bool
-    private let isRemote: (URL) -> Bool
+    private let isRemote: @Sendable (URL) -> Bool
     private let links: LinkOpening
     /// The custom title; its placeholder is the game's own title.
     private let customTitleField = NSTextField()
@@ -97,7 +97,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         globalPortsProvider: @escaping () -> MAMEPortOverrides = { MAMEPortOverrides() },
         padLayouts: PadLayoutPresenter? = nil,
         copiesRemoteGames: @escaping (_ consoleKey: String) -> Bool = { _ in false },
-        isRemote: @escaping (URL) -> Bool,
+        isRemote: @escaping @Sendable (URL) -> Bool,
         links: LinkOpening
     ) {
         self.links = links
@@ -188,7 +188,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         let url = loadedFileURL
         fileLabel.stringValue = url?.lastPathComponent ?? ""
         fileLabel.toolTip = url?.path
-        showInFinderButton.isEnabled = url.map(fileRevealer.canReveal) ?? false
+        showInFinderButton.isEnabled = url != nil && game?.available == true
         populateCopying(url)
     }
 
@@ -196,7 +196,13 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         guard let game else { return }
         let own = overrides.overrides(for: game.id).copiesToLocal
         copyCheckbox.state = own ?? copiesRemoteGames(game.consoleKey) ? .on : .off
-        copyRow?.isHidden = !(url.map(isRemote) ?? false)
+        copyRow?.isHidden = true
+        guard let url else { return }
+        BackgroundDiskWork.run { [isRemote] in isRemote(url) } then: { [weak self] isRemote in
+            // Another game or disc may have been chosen meanwhile.
+            guard let self, self.loadedFileURL == url else { return }
+            self.copyRow?.isHidden = !isRemote
+        }
     }
 
     private func populateYearGenre(_ game: GameDefinition, override: GameInfoOverrides) {

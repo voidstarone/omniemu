@@ -39,11 +39,12 @@ extension HomeModel {
     /// Without motion, so every step is over at once.
     static func fixture(
         paths: AppPaths = .fixture, fs: FakeFS = FakeFS(), history: PlayHistoryReading? = nil,
-        finder: GamePictureFinding = FakePictureFinder(), boxScans: BoxScanFinding = NoBoxScans()
+        finder: GamePictureFinding = FakePictureFinder(), boxStills: BoxStills? = nil, boxScans: BoxScanFinding = NoBoxScans()
     ) -> HomeModel {
         HomeModel(
             artwork: ArtworkImageLoader(resolver: ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)),
             pictures: GamePictureLibrary(finder: finder, paths: paths, fs: fs),
+            boxStills: boxStills ?? BoxStillsImpl(),
             boxScans: boxScans,
             history: history ?? PlayHistoryStore(paths: paths, fs: fs, now: { Date(timeIntervalSince1970: 0) }),
             info: { _ in GameMetadata() },

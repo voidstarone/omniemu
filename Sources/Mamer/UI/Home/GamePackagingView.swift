@@ -50,7 +50,12 @@ struct PackagingSide<Picture: View>: View {
                     .offset(x: rect.minX, y: rect.minY)
                 switch packaging.kind {
                 case .jewelCase: JewelCaseDetails(packaging: packaging, rect: rect, size: size, unit: unit, hinge: hinge)
-                case .keepCase: KeepCaseDetails(plastic: packaging.plastic, headline: hinge ? packaging.headline : nil, rect: rect, size: size, unit: unit, hinge: hinge)
+                case .keepCase: KeepCaseDetails(plastic: packaging.plastic, rect: rect, size: size, unit: unit, hinge: hinge)
+                case .blurayCase:
+                    BlurayCaseDetails(
+                        embossing: hinge ? packaging.embossing : nil, rect: rect, size: size, unit: unit,
+                        cornerRadius: packaging.cornerRadius * unit, hinge: hinge
+                    )
                 case .clamshell: ClamshellDetails(plastic: packaging.plastic, rect: rect, size: size, unit: unit, hinge: hinge)
                 case .carton: CartonWear(unit: unit)
                 case .bare: EmptyView()
@@ -69,6 +74,7 @@ struct PackagingSide<Picture: View>: View {
         case .jewelCase: (0.008, 0.008)
         // Square where the sleeve goes round the spine.
         case .keepCase: (0, 0.014)
+        case .blurayCase: (packaging.cornerRadius, packaging.cornerRadius)
         case .clamshell: (0, 0.026)
         }
         let (left, right) = hinge ? (atSpine * unit, atOpening * unit) : (atOpening * unit, atSpine * unit)
@@ -83,7 +89,7 @@ struct PackagingSide<Picture: View>: View {
         switch packaging.kind {
         case .bare, .carton: 0.05
         case .jewelCase: 0.17
-        case .keepCase, .clamshell: 0.1
+        case .keepCase, .blurayCase, .clamshell: 0.1
         }
     }
 
@@ -124,6 +130,7 @@ struct PlasticFill: View {
         switch plastic {
         case .black: [Color(white: 0.25), Color(white: 0.13), Color(white: 0.09)]
         case .white: [Color(white: 0.97), Color(white: 0.88), Color(white: 0.8)]
+        case .frosted: [Color(red: 0.886, green: 0.886, blue: 0.894), Color(red: 0.875, green: 0.875, blue: 0.885), Color(red: 0.86, green: 0.86, blue: 0.872)]
         // What is behind it shows.
         case .clear: [
             Color(red: 0.8, green: 0.85, blue: 0.88).opacity(0.4), Color(red: 0.7, green: 0.76, blue: 0.8).opacity(0.3),
@@ -283,6 +290,8 @@ struct PackagingEdge: View {
                 Rectangle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
             case .keepCase:
                 KeepCaseEdge(plastic: packaging.plastic, isUpright: isUpright, size: size)
+            case .blurayCase:
+                BlurayCaseEdge(part: isUpright ? .opening : .end, size: size)
             case .clamshell:
                 ClamshellEdge(plastic: packaging.plastic, isUpright: isUpright, size: size)
             case .jewelCase:
@@ -335,7 +344,9 @@ struct PackagingSpine: View {
 
     var body: some View {
         ZStack {
-            if packaging.kind.isSleeved {
+            if packaging.kind == .blurayCase {
+                BlurayCaseEdge(part: .spine, size: size)
+            } else if packaging.kind.isSleeved {
                 PlasticFill(plastic: packaging.plastic)
             } else {
                 PackagingEdge(packaging: packaging, color: color, size: size)
@@ -346,6 +357,8 @@ struct PackagingSpine: View {
                 .overlay { if !packaging.kind.isSleeved { Rectangle().strokeBorder(.black.opacity(0.4), lineWidth: 0.5) } }
                 .position(x: rect.midX, y: rect.midY)
             LinearGradient(stops: roundness, startPoint: .leading, endPoint: .trailing)
+                .frame(height: packaging.kind == .blurayCase ? rect.height : nil)
+                .position(x: rect.midX, y: packaging.kind == .blurayCase ? rect.midY : size.height / 2)
         }
     }
 
@@ -366,7 +379,7 @@ struct PackagingSpine: View {
             ]
         }
         // The same sleeve goes on over the front: no line between them.
-        if packaging.kind == .keepCase {
+        if packaging.kind == .keepCase || packaging.kind == .blurayCase {
             return [
                 .init(color: .black.opacity(0.4), location: 0),
                 .init(color: .white.opacity(0.03), location: 0.22),
@@ -389,7 +402,7 @@ struct PackagingSpine: View {
         case .bare, .carton: whole
         case .jewelCase: whole.insetBy(dx: size.width * 0.16, dy: size.height * 0.02)
         // As high as on the front, where the sleeve goes on.
-        case .keepCase, .clamshell:
+        case .keepCase, .blurayCase, .clamshell:
             packaging.pictureRect(
                 margins: GamePackaging.Margins(top: packaging.front.top, bottom: packaging.front.bottom), in: size
             )

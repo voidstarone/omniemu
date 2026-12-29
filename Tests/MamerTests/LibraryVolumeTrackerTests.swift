@@ -1,3 +1,4 @@
+import FileAccess
 import XCTest
 @testable import mamer
 
@@ -224,6 +225,22 @@ final class LibraryVolumeTrackerTests: XCTestCase {
         )
     }
 
+    func testVolumeRootIsReadFromTheTextAlone() {
+        XCTAssertEqual(LibraryVolumeTracker.volumeRoot("/Volumes/gone/a//b.zip"), "/Volumes/gone")
+        XCTAssertEqual(LibraryVolumeTracker.volumeRoot("/Volumes/gone/"), "/Volumes/gone")
+    }
+
+    /// Asking a share about its files can take forever.
+    func testVolumesAreAskedAwayFromTheMainThread() async {
+        let threads = AskedThreads()
+        let survey = LibraryVolumeSurvey(
+            disk: EmptyDisk(), classifier: { _ in threads.note(); return nil },
+            makeTracker: { threads.note(); return LibraryVolumeTracker(paths: .fixture, fs: EmptyDisk()) }
+        )
+        await survey.refresh(from: [.fixture(shortName: "a", mediaPath: "/Volumes/media/a.zip")], referencedRoots: ["/Volumes/media"])
+        XCTAssertEqual(threads.wereMain, [false, false])
+    }
+
     func testRefreshPrunesUnreferencedAndKeepsDisconnected() throws {
         let fs = FakeFS()
         fs.addDir("/tmp/support")
@@ -310,4 +327,24 @@ final class LibraryVolumeTrackerTests: XCTestCase {
         XCTAssertTrue(VolumeInspector.shouldTrack(isInternal: nil, isLocal: false), "SMB shares")
         XCTAssertFalse(VolumeInspector.shouldTrack(isInternal: nil, isLocal: true))
     }
+}
+
+private final class AskedThreads: @unchecked Sendable {
+    private let lock = NSLock()
+    private var answers: [Bool] = []
+    var wereMain: [Bool] { lock.withLock { answers } }
+    func note() { lock.withLock { answers.append(Thread.isMainThread) } }
+}
+
+/// An empty disk with nothing mounted.
+private struct EmptyDisk: FileSystem, VolumeListing {
+    func fileExists(atPath path: String, isDirectory: UnsafeMutablePointer<ObjCBool>?) -> Bool { false }
+    func isExecutableFile(atPath path: String) -> Bool { false }
+    func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options: FileManager.DirectoryEnumerationOptions) throws -> [URL] { [] }
+    func readData(from url: URL) throws -> Data { throw CocoaError(.fileNoSuchFile) }
+    func createDirectory(at url: URL, withIntermediateDirectories createIntermediates: Bool) throws {}
+    func removeItem(at url: URL) throws {}
+    func writeData(_ data: Data, to url: URL, options: Data.WritingOptions) throws {}
+    func mountedVolumeRoots() -> Set<String> { [] }
+    func mountedVolumes() -> [MountedVolume] { [] }
 }

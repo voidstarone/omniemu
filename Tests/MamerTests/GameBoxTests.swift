@@ -47,6 +47,22 @@ final class BoxGeometryTests: XCTestCase {
         XCTAssertEqual(box(pitch: -30).visibleFaces, [.front, .top])
     }
 
+    func testRoundCornersBendBetweenTheSidesInView() {
+        XCTAssertEqual(box(yaw: 28).visibleCornerStrips.count, 0, "square")
+        var round = box(yaw: 28)
+        round.cornerRadius = 10
+        let strips = round.visibleCornerStrips
+        XCTAssertFalse(strips.isEmpty)
+        // Those next to the spine, on the left; none on the far side.
+        for strip in strips {
+            let t = strip.transform
+            let (x, y) = (strip.size.width / 2, strip.size.height / 2)
+            let w = x * t.m14 + y * t.m24 + t.m44
+            XCTAssertLessThan((x * t.m11 + y * t.m21 + t.m41) / w - x, 0)
+        }
+        XCTAssertTrue(BoxGeometry(size: CGSize(width: 200, height: 300), depth: 30, yaw: 0, pitch: 0, cornerRadius: 10).visibleCornerStrips.isEmpty)
+    }
+
     func testDepthAndSidewaysBacksComeFromTheScans() {
         XCTAssertEqual(BoxGeometry.depthRatio(spine: CGSize(width: 150, height: 1500)), 0.1, accuracy: 0.001)
         XCTAssertEqual(BoxGeometry.depthRatio(spine: CGSize(width: 900, height: 900)), 0.35, accuracy: 0.001)
@@ -81,7 +97,7 @@ final class GamePackagingTests: XCTestCase {
         XCTAssertEqual(packaging.aspect(aroundCover: 129.0 / 149), 135.0 / 171, accuracy: 0.01)
         let cover = packaging.pictureRect(margins: packaging.front, in: CGSize(width: 135, height: 171))
         XCTAssertEqual(cover.height, 149, accuracy: 1)
-        XCTAssertGreaterThan(cover.minY, 15, "room for the logos")
+        XCTAssertGreaterThan(cover.minY, 13, "room for the raised marks")
     }
 
     func testASleeveGoesRoundTheSpineWithoutAGap() {

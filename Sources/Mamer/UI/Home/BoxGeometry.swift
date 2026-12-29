@@ -10,12 +10,23 @@ struct BoxGeometry: Equatable {
         case right, top, bottom
     }
 
+    /// A narrow piece of a corner's bend, right behind the front's outline.
+    struct CornerStrip: Identifiable {
+        let id: Int
+        /// The box's depth by a part of the bend.
+        let size: CGSize
+        let transform: CATransform3D
+        let brightness: CGFloat
+    }
+
     var size: CGSize
     var depth: CGFloat
     /// Radians; positive brings the spine into view.
     var yaw: CGFloat
     /// Radians; positive brings the bottom into view.
     var pitch: CGFloat
+    /// Of the front's four corners. The sides end where the bends begin.
+    var cornerRadius: CGFloat = 0
 
     /// A disc case, for boxes without a scan of the spine.
     static let usualDepth: CGFloat = 0.1
@@ -43,29 +54,62 @@ struct BoxGeometry: Equatable {
 
     /// Never both of two opposite faces, so the visible ones cannot overlap.
     var visibleFaces: [Face] {
-        Face.allCases.filter { face in
-            let placed = CATransform3DConcat(placement(of: face), turn)
-            // The face's middle, and the way it looks.
-            let middle = (x: placed.m41, y: placed.m42, z: placed.m43)
-            let normal = (x: placed.m31, y: placed.m32, z: placed.m33)
-            return normal.z * (eyeDistance - middle.z) - normal.x * middle.x - normal.y * middle.y > 0.001
+        Face.allCases.filter { isVisible(placement(of: $0)) }
+    }
+
+    private func isVisible(_ placement: CATransform3D) -> Bool {
+        let placed = CATransform3DConcat(placement, turn)
+        // The middle, and the way it looks.
+        let middle = (x: placed.m41, y: placed.m42, z: placed.m43)
+        let normal = (x: placed.m31, y: placed.m32, z: placed.m33)
+        return normal.z * (eyeDistance - middle.z) - normal.x * middle.x - normal.y * middle.y > 0.001
+    }
+
+    /// The bends between the sides that are in view.
+    var visibleCornerStrips: [CornerStrip] {
+        guard cornerRadius > 0 else { return [] }
+        let perCorner = 6
+        let step = CGFloat.pi / 2 / CGFloat(perCorner)
+        // A little longer than the bend, so that no gaps show between them.
+        let strip = CGSize(width: depth, height: 2 * cornerRadius * tan(step / 2) + 0.6)
+        return (0 ..< 4 * perCorner).compactMap { index in
+            // Clockwise from the right, as seen from the front.
+            let angle = (CGFloat(index) + 0.5) * step
+            let placement = [
+                CATransform3DMakeTranslation(0, 0, cornerRadius * cos(step / 2)),
+                CATransform3DMakeRotation(.pi / 2, 0, 1, 0),
+                CATransform3DMakeRotation(angle, 0, 0, 1),
+                CATransform3DMakeTranslation(
+                    (size.width / 2 - cornerRadius) * (cos(angle) > 0 ? 1 : -1),
+                    (size.height / 2 - cornerRadius) * (sin(angle) > 0 ? 1 : -1), 0
+                ),
+            ].reduce(CATransform3DIdentity, CATransform3DConcat)
+            guard isVisible(placement) else { return nil }
+            return CornerStrip(id: index, size: strip, transform: transform(of: strip, at: placement), brightness: brightness(placement))
         }
     }
 
     /// 1 when a face looks at the viewer, 0 edge on.
     func brightness(of face: Face) -> CGFloat {
-        max(CATransform3DConcat(placement(of: face), turn).m33, 0)
+        brightness(placement(of: face))
+    }
+
+    private func brightness(_ placement: CATransform3D) -> CGFloat {
+        max(CATransform3DConcat(placement, turn).m33, 0)
     }
 
     /// Takes a face lying flat in the middle of `size` to where it is seen,
     /// in coordinates starting at the face's own corner.
     func transform(of face: Face) -> CATransform3D {
-        let own = size(of: face)
+        transform(of: size(of: face), at: placement(of: face))
+    }
+
+    private func transform(of own: CGSize, at placement: CATransform3D) -> CATransform3D {
         var perspective = CATransform3DIdentity
         perspective.m34 = -1 / eyeDistance
         return [
             CATransform3DMakeTranslation(-own.width / 2, -own.height / 2, 0),
-            placement(of: face),
+            placement,
             turn,
             perspective,
             CATransform3DMakeTranslation(own.width / 2, own.height / 2, 0),

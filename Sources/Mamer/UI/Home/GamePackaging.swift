@@ -2,8 +2,8 @@ import CoreGraphics
 
 /// What a game was sold in, measured off the real thing. Pure. Lengths are
 /// fractions of the height of the printed cover, unless they say otherwise.
-struct GamePackaging: Equatable {
-    enum Kind: Equatable {
+struct GamePackaging: Hashable {
+    enum Kind: Hashable {
         /// Only the picture.
         case bare
         /// Printed card.
@@ -12,29 +12,36 @@ struct GamePackaging: Equatable {
         case jewelCase
         /// A DVD case: a sleeve around a moulded shell.
         case keepCase
+        /// Like a DVD case but lower, pale, and rounded at every corner.
+        case blurayCase
         /// Thick and soft like the case of a video tape: a sleeve in a pocket of
         /// film around it.
         case clamshell
 
         /// Its sleeve goes round the spine from the front to the back.
-        var isSleeved: Bool { self == .keepCase || self == .clamshell }
+        var isSleeved: Bool { self == .keepCase || self == .blurayCase || self == .clamshell }
     }
 
-    enum Plastic: Equatable {
+    enum Plastic: Hashable {
         case black, white, clear
+        /// Clear, but milky: pale whatever is behind it.
+        case frosted
     }
 
     /// What shows of the packaging around a picture.
-    struct Margins: Equatable {
+    struct Margins: Hashable {
         var top: CGFloat = 0
         var left: CGFloat = 0
         var bottom: CGFloat = 0
         var right: CGFloat = 0
     }
 
-    struct Headline: Equatable {
-        var left: String
-        var right: String
+    /// Raised out of the plastic above a sleeve that ends below the top.
+    struct Embossing: Hashable {
+        /// On the left, under the mark of the disc.
+        var format: String
+        /// On the right.
+        var console: String
     }
 
     var kind: Kind
@@ -46,8 +53,9 @@ struct GamePackaging: Equatable {
     var depth: CGFloat?
     /// Pressed into the hinge.
     var hingeText: String?
-    /// Raised out of the plastic above a sleeve that ends below the top.
-    var headline: Headline?
+    var embossing: Embossing?
+    /// Of the whole, seen from the front, where all four corners are round.
+    var cornerRadius: CGFloat = 0
     /// Width per height of the covers that belong in it. One of another
     /// shape is not from such a case: a longbox, or a screenshot standing in.
     var coverAspects: ClosedRange<CGFloat> = 0 ... .infinity
@@ -85,12 +93,12 @@ struct GamePackaging: Equatable {
     }
 
     /// PlayStation 3 games came in a Blu-ray case: 135 by 171 mm, 14 deep,
-    /// around a sleeve of only 149, with the logos on the plastic above it.
+    /// around a sleeve of only 149, with raised marks above it.
     static let blurayCase = GamePackaging(
-        kind: .keepCase, plastic: .clear,
-        front: Margins(top: 0.115, left: 0, bottom: 0.03, right: 0.034),
-        back: Margins(top: 0.115, left: 0.034, bottom: 0.03, right: 0),
-        depth: 0.082, headline: Headline(left: "PS3", right: "Blu-ray Disc"), coverAspects: 0.68 ... 0.95
+        kind: .blurayCase, plastic: .frosted,
+        front: Margins(top: 0.106, left: 0, bottom: 0.036, right: 0.032),
+        back: Margins(top: 0.106, left: 0.032, bottom: 0.036, right: 0),
+        depth: 0.082, embossing: Embossing(format: "Blu-ray Disc", console: "PLAYSTATION 3"), cornerRadius: 0.035, coverAspects: 0.68 ... 0.95
     )
 
     /// About 187 by 26 mm, the depth as the scans of the spines have it.

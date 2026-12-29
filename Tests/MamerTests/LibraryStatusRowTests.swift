@@ -5,7 +5,6 @@ import XCTest
 @MainActor
 final class LibraryStatusRowTests: XCTestCase {
     private struct NoRevealing: FileRevealing {
-        func canReveal(_ url: URL) -> Bool { false }
         func reveal(_ url: URL) {}
     }
 
@@ -18,7 +17,7 @@ final class LibraryStatusRowTests: XCTestCase {
         )
     }
 
-    func testGetInfoCopiesAsThePlatformUntilToldOtherwise() {
+    func testGetInfoCopiesAsThePlatformUntilToldOtherwise() async throws {
         let fs = FakeFS()
         let directory = URL(fileURLWithPath: "/mamer-tests", isDirectory: true)
         let paths = AppPaths(supportDirectory: directory, cacheDirectory: directory)
@@ -36,7 +35,8 @@ final class LibraryStatusRowTests: XCTestCase {
         var own: Bool? { overrides.overrides(for: game.id).copiesToLocal }
 
         panel.present(game: game)
-        XCTAssertEqual(panel.copyRow?.isHidden, false)
+        for _ in 0 ..< 200 where panel.copyRow?.isHidden != false { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(panel.copyRow?.isHidden, false, "once the drive has answered")
         XCTAssertEqual(panel.copyCheckbox.state, .on)
         panel.copyCheckbox.performClick(nil)
         XCTAssertEqual(own, false)

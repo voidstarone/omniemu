@@ -35,7 +35,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     /// Shows game files in the Finder (context menu, Library menu, Get Info).
     private let fileRevealer: FileRevealing
     /// Whether a game's file is on a network share.
-    private let isRemoteGame: (URL) -> Bool
+    private let isRemoteGame: @Sendable (URL) -> Bool
     /// Token for the artwork notification this class registers; removed in
     /// `tearDown()`.
     private var artworkObserver: (any NSObjectProtocol)?
@@ -114,7 +114,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         globalPorts: MAMEPortOverrides = MAMEPortOverrides(),
         padLayouts: PadLayoutPresenter? = nil,
         fileRevealer: FileRevealing,
-        isRemoteGame: @escaping (URL) -> Bool,
+        isRemoteGame: @escaping @Sendable (URL) -> Bool,
         scanProgress: LibraryScanProgress? = nil,
         home: HomeViewController,
         viewModeMemory: LibraryViewModeMemory,
@@ -512,7 +512,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         case #selector(removeFromLibrary(_:)):
             return selectedGame?.isManual == true
         case #selector(showInFinder(_:)):
-            return selectedGame.map { fileRevealer.canReveal($0.mediaURL) } ?? false
+            return selectedGame?.available == true
         default:
             return true
         }
@@ -709,7 +709,7 @@ extension LibraryViewController: HomeActions {
     }
 
     func canReveal(_ game: GameDefinition) -> Bool {
-        fileRevealer.canReveal(game.mediaURL)
+        game.available
     }
 
     func reveal(_ game: GameDefinition) {

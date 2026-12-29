@@ -19,6 +19,7 @@ final class MainWindowController: NSWindowController {
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.center()
         window.contentViewController = libraryVC
+        window.backNavigation = libraryVC
         toolbar = LibraryToolbar(library: libraryVC)
         window.toolbar = toolbar.toolbar
         window.toolbarStyle = .unified
@@ -43,6 +44,28 @@ final class MainWindowController: NSWindowController {
 @MainActor
 final class MainWindow: NSWindow {
     var onEnterFullScreen: (() -> Void)?
+    weak var backNavigation: BackNavigating?
+    private var backGesture = BackGesture()
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let backNavigation, backNavigation.canGoBack, attachedSheet == nil,
+           BackGesture.isBackKey(event, firstResponder: firstResponder) {
+            backNavigation.goBack()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// Swipes are caught here because the page's scroll views keep them.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .scrollWheel, let backNavigation, backNavigation.canGoBack, attachedSheet == nil,
+           backGesture.track(event, over: contentView?.superview?.hitTest(event.locationInWindow), goBack: { [weak backNavigation] in
+               backNavigation?.goBack()
+           }) {
+            return
+        }
+        super.sendEvent(event)
+    }
 
     override func toggleFullScreen(_ sender: Any?) {
         guard !styleMask.contains(.fullScreen), let onEnterFullScreen else {
