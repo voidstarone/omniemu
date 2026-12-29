@@ -24,6 +24,8 @@ xcodebuild -project "$ROOT/Mamer.xcodeproj" -scheme Mamer \
     -allowProvisioningUpdates \
     build
 
+"$ROOT/Scripts/check-bundle.sh" "$PRODUCTS/Mamer.app"
+
 rm -rf "$APP"
 mkdir -p "$DIST_DIR"
 cp -R "$PRODUCTS/Mamer.app" "$APP"

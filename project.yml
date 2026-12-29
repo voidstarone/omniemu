@@ -69,6 +69,11 @@ targets:
           mkdir -p "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons"
           cp "$SRCROOT/Sources/MamerGunWatchdog/com.tlee.Mamer.gunwatchdog.plist" \
             "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons/"
+      # Last, when everything else is in the app.
+      - name: Check that no core, keys, firmware or games are in the app
+        basedOnDependencyAnalysis: false
+        script: |
+          "$SRCROOT/Scripts/check-bundle.sh" "$TARGET_BUILD_DIR/$WRAPPER_NAME"
     settings:
       base:
         PRODUCT_NAME: Mamer

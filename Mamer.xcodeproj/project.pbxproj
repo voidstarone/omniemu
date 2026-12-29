@@ -3680,6 +3680,7 @@
 				4F734E08A3FD5F6D0A113922 /* Embed Dependencies */,
 				90995CC534882B48DBD64510 /* Embed Dependencies */,
 				54EA64EFE26D840FC96D7196 /* Embed gun watchdog launchd plist */,
+				C8C2E494D41DB03958CEDB51 /* Check that no core, keys, firmware or games are in the app */,
 			);
 			buildRules = (
 			);
@@ -4212,6 +4213,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "mkdir -p \"$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons\"\ncp \"$SRCROOT/Sources/MamerGunWatchdog/com.tlee.Mamer.gunwatchdog.plist\" \\\n  \"$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons/\"\n";
+		};
+		C8C2E494D41DB03958CEDB51 /* Check that no core, keys, firmware or games are in the app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check that no core, keys, firmware or games are in the app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/check-bundle.sh\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
