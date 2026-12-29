@@ -103,7 +103,7 @@ struct PlatformPlayerGuide: Equatable {
     private static func need(_ bios: PlatformBIOS, platform: String) -> String {
         bios.isFreeFromMaker
             ? String(localized: "\(platform) games need the BIOS, the console's own software. Its maker offers it as a free download. Get it there: copies on other sites may be altered.")
-            : String(localized: "\(platform) games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it. You may find copies online, but sharing them is usually not allowed, and they may be altered or the wrong version. Please do it the right way and copy it from a console you own.")
+            : String(localized: "\(platform) games need the BIOS, the console's own software. It is copyrighted, so OmniEmu cannot download it. You may find copies online, but sharing them is usually not allowed, and they may be altered or the wrong version. Please do it the right way and copy it from a console you own.")
     }
 
     private static func well(_ bios: PlatformBIOS) -> Well {
@@ -121,7 +121,7 @@ struct PlatformPlayerGuide: Equatable {
         }
         let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
         return bios.acceptsAnyVersion
-            ? String(localized: "Any version works, such as \(list(bios.files)); the file is \(size). Mamer checks its contents, so any name will do.")
+            ? String(localized: "Any version works, such as \(list(bios.files)); the file is \(size). OmniEmu checks its contents, so any name will do.")
             : String(localized: "One of these is enough to start, \(size) each: \(list(bios.files)). Your file may have another name; Mamer checks its contents.")
     }
 
