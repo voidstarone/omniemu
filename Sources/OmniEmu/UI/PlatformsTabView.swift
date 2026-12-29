@@ -274,7 +274,17 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         if let wantsCore = choice.wantsCore { draft.pickBuiltInPlayer(wantsCore) }
         reloadAll()
         delegate?.platformsTabChanged()
-        if choice.wantsCore == true, let key = draft.selectedPlatform?.key { cores?.install(consoleKey: key) }
+        guard choice.wantsCore == true, let key = draft.selectedKey else { return }
+        cores?.install(consoleKey: key)
+        askForBIOS(of: key)
+    }
+
+    /// Shows where to drag a BIOS that is still missing, after a look for
+    /// one the user has already.
+    private func askForBIOS(of consoleKey: String) {
+        guard let bios, bios.bios(for: consoleKey)?.isReady == false else { return }
+        detailTabs.selectTabViewItem(withIdentifier: "emulator")
+        bios.searchOnce(consoleKey: consoleKey, gameFolders: draft.gameDirectories)
     }
 
     @objc private func removePlatform(_ sender: NSButton) {

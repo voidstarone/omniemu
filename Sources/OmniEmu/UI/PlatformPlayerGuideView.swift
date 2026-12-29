@@ -7,9 +7,12 @@ final class PlatformPlayerGuideView: NSStackView {
     private static let markerSize: CGFloat = 18
 
     var onAction: ((PlatformPlayerGuide.Action) -> Void)?
+    /// Gets the files dragged to a step's well.
+    var onDrop: (([URL]) -> Void)?
 
     private(set) var guide: PlatformPlayerGuide?
     private(set) var buttons: [NSButton] = []
+    private(set) var well: BIOSDropWellView?
     private var actions: [PlatformPlayerGuide.Action] = []
     private var stepViews: [NSView] = []
 
@@ -34,6 +37,7 @@ final class PlatformPlayerGuideView: NSStackView {
         isHidden = guide == nil
         stepViews.forEach { $0.removeFromSuperview() }
         buttons = []
+        well = nil
         actions = []
         stepViews = (guide?.steps ?? []).enumerated().map { stepView($1, number: $0 + 1) }
         stepViews.forEach { PrefsLayout.addFullWidth($0, to: self) }
@@ -79,6 +83,11 @@ final class PlatformPlayerGuideView: NSStackView {
         PrefsLayout.addFullWidth(PrefsLayout.hintLabel(step.text), to: column)
         if let credit = step.credit {
             PrefsLayout.addFullWidth(PrefsLayout.linkLabel(credit), to: column)
+        }
+        if let step = step.well {
+            let view = BIOSDropWellView(step) { [weak self] in self?.onDrop?($0) }
+            PrefsLayout.addFullWidth(view, to: column)
+            well = view
         }
         guard !step.buttons.isEmpty else { return column }
         column.addArrangedSubview(PrefsLayout.buttonRow(step.buttons.map { button in

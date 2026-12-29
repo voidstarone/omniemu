@@ -558,6 +558,7 @@
 		95D38DA4199A4CBEED20868A /* GridTileFitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F85A1D280574C2C4F3AF46B1 /* GridTileFitTests.swift */; };
 		95F590B4125CFE535DE85B9B /* ConsoleReleaseOrderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEFD83D9667A55F23775E31 /* ConsoleReleaseOrderTests.swift */; };
 		96591AB8DAE6B2F02A8CDE8B /* SetupChoicesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA89C74AB990EB20565D7FE0 /* SetupChoicesTests.swift */; };
+		9669D5FC776605EB2CEEE519 /* BIOSDropWellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA93CC72E9750A280217B7EF /* BIOSDropWellView.swift */; };
 		967996DD83ACD95CDC930953 /* ObserverRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF738BF0C12C0B21FA00F6D4 /* ObserverRegistryTests.swift */; };
 		967BC1DD3F443DCDA4C89067 /* PlatformPlayerGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02F3EEDE4EDDBB5CF6542FD1 /* PlatformPlayerGuideView.swift */; };
 		974970D21E39E914F888B4F0 /* pad_gba.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 5D8A0E8E52E31C0EB999EEF0 /* pad_gba.usdz */; };
@@ -1374,10 +1375,12 @@
 		387A0F6AD9A61184FBF6EFB5 /* Embed Dependencies */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = Contents/Helpers;
-			dstSubfolderSpec = 1;
+			dstPath = "";
+			dstSubfolderSpec = 6;
 			files = (
-				60222EAE66B8F1A609DEE9E0 /* OmniEmuPlayer.app in Embed Dependencies */,
+				F61D2FA952040765C0EBFB42 /* sinden-helper in Embed Dependencies */,
+				FCDFB2310863D9D28E7AA999 /* gun-calibrator in Embed Dependencies */,
+				234E15C1101DEC847E89F8DB /* pad-lister in Embed Dependencies */,
 			);
 			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1396,12 +1399,10 @@
 		7F0BBC8A0B6E0371BD1D733B /* Embed Dependencies */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 6;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
 			files = (
-				F61D2FA952040765C0EBFB42 /* sinden-helper in Embed Dependencies */,
-				FCDFB2310863D9D28E7AA999 /* gun-calibrator in Embed Dependencies */,
-				234E15C1101DEC847E89F8DB /* pad-lister in Embed Dependencies */,
+				60222EAE66B8F1A609DEE9E0 /* OmniEmuPlayer.app in Embed Dependencies */,
 			);
 			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2120,6 +2121,7 @@
 		B8F60845B1CF3448E91F1D51 /* PlayerCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerCommand.swift; sourceTree = "<group>"; };
 		B8F7313FCB5FD95C52CB7385 /* PlayerPartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerPartsTests.swift; sourceTree = "<group>"; };
 		BA7D18BBEB999B6CDD0BF959 /* HeldKeyboards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeldKeyboards.swift; sourceTree = "<group>"; };
+		BA93CC72E9750A280217B7EF /* BIOSDropWellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BIOSDropWellView.swift; sourceTree = "<group>"; };
 		BB5B430FA01EAF68FC4E6EB5 /* ControllerModelDescriptor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerModelDescriptor.swift; sourceTree = "<group>"; };
 		BB6A3BC4EB4B2A2480B0CC57 /* ParamSFOBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParamSFOBuilder.swift; sourceTree = "<group>"; };
 		BBC1608A11E1739CEC8EAF89 /* AxisPoller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AxisPoller.swift; sourceTree = "<group>"; };
@@ -3245,6 +3247,7 @@
 				44B8BD0CFC26D37D573D6418 /* AppearanceTabView.swift */,
 				A10E1D84BB03292B5F423425 /* ArtworkImageLoader.swift */,
 				ADB12100982523E7867C28DC /* BackGesture.swift */,
+				BA93CC72E9750A280217B7EF /* BIOSDropWellView.swift */,
 				254ADE8CC13BFBC8A52CF108 /* BuiltInSoftware.swift */,
 				557B8D3BB2327F4477D74208 /* CabinetBezelView.swift */,
 				6637F86D0FAF9655F5AB5CBF /* CabinetFilterViewModel.swift */,
@@ -4021,6 +4024,7 @@
 				7F0BBC8A0B6E0371BD1D733B /* Embed Dependencies */,
 				387A0F6AD9A61184FBF6EFB5 /* Embed Dependencies */,
 				4FD66E1D90A01E03672BFB4C /* Embed gun watchdog launchd plist */,
+				460A8EFF8FCEB501B30E0ADB /* Check that no core, keys, firmware or games are in the app */,
 			);
 			buildRules = (
 			);
@@ -4589,6 +4593,25 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		460A8EFF8FCEB501B30E0ADB /* Check that no core, keys, firmware or games are in the app */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Check that no core, keys, firmware or games are in the app";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/check-bundle.sh\" \"$TARGET_BUILD_DIR/$WRAPPER_NAME\"\n";
+		};
 		4FD66E1D90A01E03672BFB4C /* Embed gun watchdog launchd plist */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -4894,6 +4917,7 @@
 				3CD3780C307D174113127ECE /* AxisFilter.swift in Sources */,
 				ADC4D0CD31FB6B6CACE0B991 /* AxisNormalizer.swift in Sources */,
 				2E48E94AFE813C8CEB0743CC /* AxisPoller.swift in Sources */,
+				9669D5FC776605EB2CEEE519 /* BIOSDropWellView.swift in Sources */,
 				A30EFABA9CE91F6D10749B94 /* BackGesture.swift in Sources */,
 				44DBB6D1BDAD3A62FF0E40BC /* BackendID.swift in Sources */,
 				A990CB027593C4C531D36798 /* BackgroundDiskWork.swift in Sources */,

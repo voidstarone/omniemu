@@ -22,6 +22,10 @@ struct PlatformBIOS: Equatable {
     let note: String?
     /// What to provide, where the files' names would not tell.
     var hint: String?
+    /// Address of a page on how to get the files.
+    var guide: String?
+    /// The console's maker lets everyone download the files.
+    var isFreeFromMaker = false
 }
 
 /// Finds and takes in the BIOS files the built-in player needs.
@@ -74,7 +78,9 @@ final class PlatformBIOSInstallerImpl: PlatformBIOSInstalling {
             isReady: firmware.isReady(system),
             isSearching: searching.contains(consoleKey),
             note: notes[consoleKey],
-            hint: system.firmwareHint
+            hint: system.firmwareHint,
+            guide: system.firmwareGuide,
+            isFreeFromMaker: system.isFirmwareFreeFromMaker
         )
     }
 

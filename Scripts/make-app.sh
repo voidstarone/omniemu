@@ -24,6 +24,8 @@ xcodebuild -project "$ROOT/OmniEmu.xcodeproj" -scheme OmniEmu \
     -allowProvisioningUpdates \
     build
 
+"$ROOT/Scripts/check-bundle.sh" "$PRODUCTS/OmniEmu.app"
+
 rm -rf "$APP"
 mkdir -p "$DIST_DIR"
 cp -R "$PRODUCTS/OmniEmu.app" "$APP"

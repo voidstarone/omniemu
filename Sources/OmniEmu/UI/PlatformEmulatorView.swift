@@ -72,6 +72,10 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         PrefsLayout.configureButton(browseButton, title: String(localized: "Browse…"), target: self, action: #selector(browseExecutable(_:)))
         PrefsLayout.configureButton(removeButton, title: String(localized: "Remove Emulator"), target: self, action: #selector(removeEmulator(_:)))
         removeButton.toolTip = String(localized: "Removes this emulator from OmniEmu. The app itself stays installed.")
+        playerGuide.onDrop = { [weak self] files in
+            guard let self, let key = self.draft.selectedKey else { return }
+            bios?.add(files, consoleKey: key)
+        }
         playerGuide.onAction = { [weak self] in self?.perform($0) }
         installView.onInstall = { [weak self] in self?.currentInstaller?.install() }
         layOut()

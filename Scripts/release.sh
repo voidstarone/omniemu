@@ -35,5 +35,10 @@ xcodebuild -project "$ROOT/OmniEmu.xcodeproj" -scheme OmniEmu \
     OMNIEMU_UPDATE_FEED="$FEED" \
     archive -quiet
 
+if ! "$ROOT/Scripts/check-bundle.sh" "$ARCHIVE"; then
+    echo "error: do not release $ARCHIVE" >&2
+    exit 1
+fi
+
 echo "Archived: $ARCHIVE"
 echo "Next, in the website's folder: scripts/stage-release.sh, then ./deploy.sh"
