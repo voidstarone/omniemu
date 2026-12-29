@@ -63,6 +63,9 @@ final class GamePackagingTests: XCTestCase {
         XCTAssertEqual(GamePackaging.of(consoleKey: "psx", coverAspect: 1), .jewelCase(hingeText: "PlayStation"))
         XCTAssertEqual(GamePackaging.of(consoleKey: "ps2", coverAspect: 0.7), .keepCase(.black))
         XCTAssertEqual(GamePackaging.of(consoleKey: "wii", coverAspect: 0.7), .keepCase(.white))
+        XCTAssertEqual(GamePackaging.of(consoleKey: "ps3", coverAspect: 0.866), .blurayCase)
+        XCTAssertEqual(GamePackaging.of(consoleKey: "genesis", coverAspect: 0.72), .clamshell)
+        XCTAssertEqual(GamePackaging.of(consoleKey: "sms", coverAspect: 0.72), .clamshell)
         XCTAssertEqual(GamePackaging.of(consoleKey: "nes", coverAspect: 0.7), .carton)
         XCTAssertEqual(GamePackaging.of(consoleKey: "arcade", coverAspect: 0.7), .bare)
     }
@@ -70,6 +73,23 @@ final class GamePackagingTests: XCTestCase {
     func testAPictureOfAnotherShapeGetsNoCase() {
         XCTAssertEqual(GamePackaging.of(consoleKey: "psx", coverAspect: 0.5), .carton, "a longbox")
         XCTAssertEqual(GamePackaging.of(consoleKey: "ps2", coverAspect: 1.33), .carton, "a screenshot")
+        XCTAssertEqual(GamePackaging.of(consoleKey: "genesis", coverAspect: 1.33), .carton, "a screenshot")
+    }
+
+    func testAPlayStation3CaseHasTheShapeOfABluRayCase() {
+        let packaging = GamePackaging.blurayCase
+        XCTAssertEqual(packaging.aspect(aroundCover: 129.0 / 149), 135.0 / 171, accuracy: 0.01)
+        let cover = packaging.pictureRect(margins: packaging.front, in: CGSize(width: 135, height: 171))
+        XCTAssertEqual(cover.height, 149, accuracy: 1)
+        XCTAssertGreaterThan(cover.minY, 15, "room for the logos")
+    }
+
+    func testASleeveGoesRoundTheSpineWithoutAGap() {
+        for packaging in [GamePackaging.keepCase(.black), .blurayCase, .clamshell] {
+            XCTAssertEqual(packaging.front.left, 0)
+            XCTAssertEqual(packaging.back.right, 0, "seen from behind")
+            XCTAssertEqual(packaging.back.left, packaging.front.right)
+        }
     }
 
     func testTheCaseGoesAroundTheCoverWithoutMovingIt() {

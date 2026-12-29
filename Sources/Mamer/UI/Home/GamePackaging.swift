@@ -12,6 +12,12 @@ struct GamePackaging: Equatable {
         case jewelCase
         /// A DVD case: a sleeve around a moulded shell.
         case keepCase
+        /// Thick and soft like the case of a video tape: a sleeve in a pocket of
+        /// film around it.
+        case clamshell
+
+        /// Its sleeve goes round the spine from the front to the back.
+        var isSleeved: Bool { self == .keepCase || self == .clamshell }
     }
 
     enum Plastic: Equatable {
@@ -26,6 +32,11 @@ struct GamePackaging: Equatable {
         var right: CGFloat = 0
     }
 
+    struct Headline: Equatable {
+        var left: String
+        var right: String
+    }
+
     var kind: Kind
     var plastic = Plastic.black
     var front = Margins()
@@ -35,9 +46,19 @@ struct GamePackaging: Equatable {
     var depth: CGFloat?
     /// Pressed into the hinge.
     var hingeText: String?
+    /// Raised out of the plastic above a sleeve that ends below the top.
+    var headline: Headline?
+    /// Width per height of the covers that belong in it. One of another
+    /// shape is not from such a case: a longbox, or a screenshot standing in.
+    var coverAspects: ClosedRange<CGFloat> = 0 ... .infinity
 
     /// Degrees a box is turned by to show its spine.
     static let restingYaw: Double = 28
+
+    /// How much of a DVD case's height its opening is set back for.
+    static let thumbRecess: CGFloat = 0.38
+
+    private static let sleeveAspects: ClosedRange<CGFloat> = 0.55 ... 0.82
 
     static let bare = GamePackaging(kind: .bare)
     static let carton = GamePackaging(kind: .carton)
@@ -48,38 +69,52 @@ struct GamePackaging: Equatable {
             kind: .jewelCase,
             front: Margins(top: 0.021, left: 0.135, bottom: 0.021, right: 0.028),
             back: Margins(top: 0.021, left: 0.028, bottom: 0.021, right: 0.028),
-            depth: 0.08, hingeText: hingeText
+            depth: 0.08, hingeText: hingeText, coverAspects: 0.88 ... 1.12
         )
     }
 
-    /// 135 by 190 mm, around a sleeve of 183.
-    static func keepCase(_ plastic: Plastic, depth: CGFloat? = 0.079) -> GamePackaging {
+    /// 135 by 190 mm. The sleeve of 183 goes round the spine without a gap,
+    /// so the shell shows on the other three sides only.
+    static func keepCase(_ plastic: Plastic) -> GamePackaging {
         GamePackaging(
             kind: .keepCase, plastic: plastic,
-            front: Margins(top: 0.019, left: 0.008, bottom: 0.019, right: 0.022),
-            back: Margins(top: 0.019, left: 0.022, bottom: 0.019, right: 0.008),
-            depth: depth
+            front: Margins(top: 0.019, left: 0, bottom: 0.019, right: 0.016),
+            back: Margins(top: 0.019, left: 0.016, bottom: 0.019, right: 0),
+            depth: 0.079, coverAspects: sleeveAspects
         )
     }
 
-    /// - Parameter coverAspect: width per height of the cover. One of another
-    ///   shape is not from such a case: a longbox, or a screenshot standing in.
+    /// PlayStation 3 games came in a Blu-ray case: 135 by 171 mm, 14 deep,
+    /// around a sleeve of only 149, with the logos on the plastic above it.
+    static let blurayCase = GamePackaging(
+        kind: .keepCase, plastic: .clear,
+        front: Margins(top: 0.115, left: 0, bottom: 0.03, right: 0.034),
+        back: Margins(top: 0.115, left: 0.034, bottom: 0.03, right: 0),
+        depth: 0.082, headline: Headline(left: "PS3", right: "Blu-ray Disc"), coverAspects: 0.68 ... 0.95
+    )
+
+    /// About 187 by 26 mm, the depth as the scans of the spines have it.
+    static let clamshell = GamePackaging(
+        kind: .clamshell,
+        front: Margins(top: 0.024, left: 0, bottom: 0.024, right: 0.03),
+        back: Margins(top: 0.024, left: 0.03, bottom: 0.024, right: 0),
+        depth: 0.138, coverAspects: sleeveAspects
+    )
+
+    /// - Parameter coverAspect: width per height of the cover.
     static func of(consoleKey: String, coverAspect: CGFloat) -> GamePackaging {
         let usual: GamePackaging = switch consoleKey {
         case "arcade": .bare
         case "psx": .jewelCase(hingeText: "PlayStation")
         case "segacd", "saturn", "dreamcast", "pcenginecd": .jewelCase()
         case "ps2", "gamecube": .keepCase(.black)
-        case "genesis", "sms": .keepCase(.black, depth: nil)
+        case "genesis", "sms": .clamshell
         case "wii": .keepCase(.white)
-        case "ps3", "psp": .keepCase(.clear)
+        case "ps3": .blurayCase
+        case "psp": .keepCase(.clear)
         default: .carton
         }
-        return switch usual.kind {
-        case .jewelCase where !(0.88 ... 1.12).contains(coverAspect): .carton
-        case .keepCase where !(0.55 ... 0.82).contains(coverAspect): .carton
-        default: usual
-        }
+        return usual.coverAspects.contains(coverAspect) ? usual : .carton
     }
 
     /// Width per height of the whole, around a cover of the aspect.

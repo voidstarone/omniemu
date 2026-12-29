@@ -41,7 +41,7 @@ struct PackagingSide<Picture: View>: View {
             let size = geometry.size
             let unit = packaging.unit(height: size.height)
             let rect = packaging.pictureRect(margins: margins, in: size)
-            let shape = RoundedRectangle(cornerRadius: unit * radius, style: .continuous)
+            let shape = outline(unit: unit)
             ZStack(alignment: .topLeading) {
                 if packaging.kind != .carton { PlasticFill(plastic: packaging.plastic) }
                 picture
@@ -50,36 +50,53 @@ struct PackagingSide<Picture: View>: View {
                     .offset(x: rect.minX, y: rect.minY)
                 switch packaging.kind {
                 case .jewelCase: JewelCaseDetails(packaging: packaging, rect: rect, size: size, unit: unit, hinge: hinge)
-                case .keepCase: KeepCaseDetails(plastic: packaging.plastic, rect: rect, size: size, unit: unit, hinge: hinge)
+                case .keepCase: KeepCaseDetails(plastic: packaging.plastic, headline: hinge ? packaging.headline : nil, rect: rect, size: size, unit: unit, hinge: hinge)
+                case .clamshell: ClamshellDetails(plastic: packaging.plastic, rect: rect, size: size, unit: unit, hinge: hinge)
                 case .carton: CartonWear(unit: unit)
                 case .bare: EmptyView()
                 }
-                Reflection(strength: packaging.kind == .carton ? 0.05 : 0.17, light: light)
-                rim(shape, unit: unit)
+                Reflection(strength: gloss, light: light)
+                if !packaging.kind.isSleeved { rim(shape, unit: unit) }
             }
             .frame(width: size.width, height: size.height)
             .clipShape(shape)
         }
     }
 
-    private var radius: CGFloat {
+    private func outline(unit: CGFloat) -> UnevenRoundedRectangle {
+        let (atSpine, atOpening): (CGFloat, CGFloat) = switch packaging.kind {
+        case .bare, .carton: (0.002, 0.002)
+        case .jewelCase: (0.008, 0.008)
+        // Square where the sleeve goes round the spine.
+        case .keepCase: (0, 0.014)
+        case .clamshell: (0, 0.026)
+        }
+        let (left, right) = hinge ? (atSpine * unit, atOpening * unit) : (atOpening * unit, atSpine * unit)
+        return UnevenRoundedRectangle(
+            topLeadingRadius: left, bottomLeadingRadius: left, bottomTrailingRadius: right, topTrailingRadius: right,
+            style: .continuous
+        )
+    }
+
+    /// Hard plastic shines, the soft film over a sleeve less so.
+    private var gloss: Double {
         switch packaging.kind {
-        case .bare, .carton: 0.002
-        case .jewelCase: 0.008
-        case .keepCase: 0.018
+        case .bare, .carton: 0.05
+        case .jewelCase: 0.17
+        case .keepCase, .clamshell: 0.1
         }
     }
 
     /// Paper lies a little below the plastic around it.
     @ViewBuilder private func pictureEdge(unit: CGFloat) -> some View {
-        if packaging.kind != .carton {
+        if packaging.kind == .jewelCase {
             Rectangle().strokeBorder(.black.opacity(0.55), lineWidth: unit * 0.004)
             Rectangle().inset(by: -unit * 0.003).strokeBorder(.white.opacity(0.16), lineWidth: unit * 0.003)
         }
     }
 
     /// The edge catches the light at the top left and loses it below.
-    private func rim(_ shape: RoundedRectangle, unit: CGFloat) -> some View {
+    private func rim(_ shape: UnevenRoundedRectangle, unit: CGFloat) -> some View {
         shape.strokeBorder(
             LinearGradient(
                 stops: packaging.kind == .carton
@@ -95,16 +112,23 @@ struct PackagingSide<Picture: View>: View {
 /// Moulded plastic, lit from above.
 struct PlasticFill: View {
     let plastic: GamePackaging.Plastic
+    /// Faces the light: as bright all over as others are at their top.
+    var isRaised = false
 
     var body: some View {
-        LinearGradient(colors: Self.colors(plastic), startPoint: .top, endPoint: .bottom)
+        let colors = Self.colors(plastic)
+        LinearGradient(colors: isRaised ? [colors[0], colors[0]] : colors, startPoint: .top, endPoint: .bottom)
     }
 
     static func colors(_ plastic: GamePackaging.Plastic) -> [Color] {
         switch plastic {
         case .black: [Color(white: 0.25), Color(white: 0.13), Color(white: 0.09)]
         case .white: [Color(white: 0.97), Color(white: 0.88), Color(white: 0.8)]
-        case .clear: [Color(red: 0.66, green: 0.71, blue: 0.75), Color(red: 0.45, green: 0.5, blue: 0.55), Color(red: 0.36, green: 0.4, blue: 0.45)]
+        // What is behind it shows.
+        case .clear: [
+            Color(red: 0.8, green: 0.85, blue: 0.88).opacity(0.4), Color(red: 0.7, green: 0.76, blue: 0.8).opacity(0.3),
+            Color(red: 0.62, green: 0.68, blue: 0.73).opacity(0.34),
+        ]
         }
     }
 }
@@ -228,70 +252,6 @@ private struct JewelCaseDetails: View {
     }
 }
 
-private struct KeepCaseDetails: View {
-    let plastic: GamePackaging.Plastic
-    let rect: CGRect
-    let size: CGSize
-    let unit: CGFloat
-    let hinge: Bool
-
-    private var isLight: Bool { plastic != .black }
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            foldShade
-            lips
-            thumbNotch
-        }
-        .frame(width: size.width, height: size.height, alignment: .topLeading)
-    }
-
-    /// The shell bends into the spine under the sleeve.
-    private var foldShade: some View {
-        let width = unit * 0.05
-        return LinearGradient(
-            stops: [
-                .init(color: .black.opacity(0.45), location: 0),
-                .init(color: .white.opacity(0.22), location: 0.22),
-                .init(color: .clear, location: 0.5),
-                .init(color: .black.opacity(0.28), location: 0.8),
-                .init(color: .white.opacity(0.1), location: 0.88),
-                .init(color: .clear, location: 1),
-            ],
-            startPoint: hinge ? .leading : .trailing, endPoint: hinge ? .trailing : .leading
-        )
-        .frame(width: width, height: size.height)
-        .offset(x: hinge ? 0 : size.width - width)
-    }
-
-    /// The moulded ledge above and below the sleeve, with its small gaps.
-    private var lips: some View {
-        ForEach([true, false], id: \.self) { isTop in
-            let y = isTop ? rect.minY * 0.55 : size.height - rect.minY * 0.55
-            Rectangle().fill(.white.opacity(isLight ? 0.6 : 0.2))
-                .frame(width: size.width, height: unit * 0.003)
-                .position(x: size.width / 2, y: y)
-            ForEach([0.08, 0.36, 0.64, 0.92], id: \.self) { along in
-                Rectangle().fill(.black.opacity(isLight ? 0.25 : 0.7))
-                    .frame(width: unit * 0.006, height: rect.minY * 0.8)
-                    .position(x: size.width * along, y: y)
-            }
-        }
-    }
-
-    /// Where a thumb opens it.
-    private var thumbNotch: some View {
-        let edge = max(rect.minX, size.width - rect.maxX)
-        return Capsule()
-            .fill(LinearGradient(
-                colors: [.black.opacity(isLight ? 0.25 : 0.65), .white.opacity(isLight ? 0.5 : 0.18)],
-                startPoint: .leading, endPoint: .trailing
-            ))
-            .frame(width: edge * 0.5, height: unit * 0.16)
-            .position(x: hinge ? size.width - edge * 0.45 : edge * 0.45, y: size.height / 2)
-    }
-}
-
 /// Card goes pale along its folds and dull towards them.
 private struct CartonWear: View {
     let unit: CGFloat
@@ -321,7 +281,11 @@ struct PackagingEdge: View {
                 color
                 LinearGradient(colors: [.white.opacity(0.14), .clear, .black.opacity(0.25)], startPoint: start, endPoint: end)
                 Rectangle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
-            case .jewelCase, .keepCase:
+            case .keepCase:
+                KeepCaseEdge(plastic: packaging.plastic, isUpright: isUpright, size: size)
+            case .clamshell:
+                ClamshellEdge(plastic: packaging.plastic, isUpright: isUpright, size: size)
+            case .jewelCase:
                 PlasticFill(plastic: packaging.plastic)
                 // Two halves meet at a seam; clear lids show the dark tray.
                 LinearGradient(stops: seam, startPoint: start, endPoint: end)
@@ -332,7 +296,7 @@ struct PackagingEdge: View {
     }
 
     private var seam: [Gradient.Stop] {
-        let line = packaging.kind == .jewelCase ? 0.3 : 0.5
+        let line = 0.3
         return [
             .init(color: .white.opacity(0.35), location: 0),
             .init(color: .white.opacity(0.06), location: 0.1),
@@ -370,30 +334,65 @@ struct PackagingSpine: View {
     let size: CGSize
 
     var body: some View {
-        let inset = inset
         ZStack {
-            PackagingEdge(packaging: packaging, color: color, size: size)
+            if packaging.kind.isSleeved {
+                PlasticFill(plastic: packaging.plastic)
+            } else {
+                PackagingEdge(packaging: packaging, color: color, size: size)
+            }
+            let rect = labelRect
             label
-                .frame(width: size.width - 2 * inset.width, height: size.height - 2 * inset.height)
-                .overlay(Rectangle().strokeBorder(.black.opacity(0.4), lineWidth: 0.5))
-            // Round, or behind plastic: bright along the middle.
-            LinearGradient(
-                stops: [
-                    .init(color: .black.opacity(0.4), location: 0),
-                    .init(color: .white.opacity(packaging.kind == .carton ? 0.04 : 0.2), location: 0.3),
-                    .init(color: .clear, location: 0.6),
-                    .init(color: .black.opacity(0.35), location: 1),
-                ],
-                startPoint: .leading, endPoint: .trailing
-            )
+                .frame(width: rect.width, height: rect.height)
+                .overlay { if !packaging.kind.isSleeved { Rectangle().strokeBorder(.black.opacity(0.4), lineWidth: 0.5) } }
+                .position(x: rect.midX, y: rect.midY)
+            LinearGradient(stops: roundness, startPoint: .leading, endPoint: .trailing)
         }
     }
 
-    private var inset: CGSize {
-        switch packaging.kind {
-        case .bare, .carton: .zero
-        case .jewelCase: CGSize(width: size.width * 0.16, height: size.height * 0.02)
-        case .keepCase: CGSize(width: 0, height: size.height * 0.018)
+    /// Round, or behind plastic: bright along the middle.
+    private var roundness: [Gradient.Stop] {
+        // The spine of a clamshell is flat, between the folds it opens at.
+        if packaging.kind == .clamshell {
+            return [
+                .init(color: .black.opacity(0.45), location: 0),
+                .init(color: .white.opacity(0.12), location: 0.06),
+                .init(color: .black.opacity(0.2), location: 0.1),
+                .init(color: .white.opacity(0.05), location: 0.16),
+                .init(color: .white.opacity(0.1), location: 0.5),
+                .init(color: .clear, location: 0.86),
+                .init(color: .black.opacity(0.3), location: 0.91),
+                .init(color: .white.opacity(0.22), location: 0.96),
+                .init(color: .white.opacity(0.08), location: 1),
+            ]
+        }
+        // The same sleeve goes on over the front: no line between them.
+        if packaging.kind == .keepCase {
+            return [
+                .init(color: .black.opacity(0.4), location: 0),
+                .init(color: .white.opacity(0.03), location: 0.22),
+                .init(color: .white.opacity(0.16), location: 0.45),
+                .init(color: .white.opacity(0.03), location: 0.75),
+                .init(color: .white.opacity(0.1), location: 1),
+            ]
+        }
+        return [
+            .init(color: .black.opacity(0.4), location: 0),
+            .init(color: .white.opacity(packaging.kind == .carton ? 0.04 : 0.2), location: 0.3),
+            .init(color: .clear, location: 0.6),
+            .init(color: .black.opacity(0.35), location: 1),
+        ]
+    }
+
+    private var labelRect: CGRect {
+        let whole = CGRect(origin: .zero, size: size)
+        return switch packaging.kind {
+        case .bare, .carton: whole
+        case .jewelCase: whole.insetBy(dx: size.width * 0.16, dy: size.height * 0.02)
+        // As high as on the front, where the sleeve goes on.
+        case .keepCase, .clamshell:
+            packaging.pictureRect(
+                margins: GamePackaging.Margins(top: packaging.front.top, bottom: packaging.front.bottom), in: size
+            )
         }
     }
 
@@ -407,7 +406,7 @@ struct PackagingSpine: View {
                     .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.3)
-                    .frame(width: size.height * 0.85, height: size.width)
+                    .frame(width: labelRect.height * 0.85, height: size.width)
                     .rotationEffect(.degrees(90))
                     .fixedSize()
             }
