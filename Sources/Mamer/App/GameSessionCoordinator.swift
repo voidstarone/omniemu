@@ -93,7 +93,10 @@ final class GameSessionCoordinator {
         switch context {
         case .desktop:
             if copySheet == nil {
-                copySheet = LocalCopySheet(title: game.displayTitle, on: mainWindowController.window, onCancel: cancel)
+                copySheet = LocalCopySheet(
+                    heading: String(localized: "Copying \(game.displayTitle) to this Mac…"),
+                    on: mainWindowController.window, onCancel: cancel
+                )
             }
             copySheet?.show(progress)
         case .cabinet:

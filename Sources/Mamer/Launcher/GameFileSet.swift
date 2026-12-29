@@ -110,6 +110,30 @@ struct GameFileSet: Equatable, Sendable {
         return (files, directories.filter { !$0.isEmpty })
     }
 
+    /// Copies the files into `target`, which is made. `renaming` gives a
+    /// file another path there. Returns the copies; stops where it fails.
+    @discardableResult
+    func copy(
+        to target: URL, on disk: GameCopyingDisk, renaming: (String) -> String = { $0 }, progress: (LocalCopyProgress) -> Void
+    ) throws -> [File] {
+        let paths = files.map { renaming($0.path) }
+        for path in Set([""] + directories.map(renaming) + paths.map { ($0 as NSString).deletingLastPathComponent }) {
+            try disk.createDirectory(at: target.appendingPathComponent(path, isDirectory: true), withIntermediateDirectories: true)
+        }
+        var copied: Int64 = 0
+        return try zip(files, paths).map { file, path in
+            let copy = target.appendingPathComponent(path, isDirectory: false)
+            try disk.copyContents(of: folder.appendingPathComponent(file.path, isDirectory: false), to: copy) {
+                copied += Int64($0)
+                progress(LocalCopyProgress(copied: copied, total: size))
+            }
+            try disk.setModificationDate(file.modified, of: copy)
+            let written = try Self.describe(path, in: target, on: disk)
+            guard written.size == file.size else { throw CocoaError(.fileReadCorruptFile) }
+            return written
+        }
+    }
+
     /// Follows cue sheets, GDI files and playlists to what they name.
     private mutating func addReferences(of path: String, on disk: FileReading & FileDescribing) throws {
         let url = folder.appendingPathComponent(path)

@@ -218,6 +218,11 @@ extension EmulatorBackend {
             }
         ),
         menuShortcut: .duckStation,
-        resumeState: .duckStation
+        resumeState: .duckStation,
+        biosFolder: EmulatorBIOSFolder(
+            consoleKey: DuckStationProvider.console.key, settings: "DuckStation/settings.ini", section: "BIOS",
+            key: "SearchDirectory", root: "DuckStation", sizes: 512 << 10 ... 512 << 10,
+            markers: ["Sony Computer Entertainment Inc.", "System ROM Version"]
+        )
     )
 }

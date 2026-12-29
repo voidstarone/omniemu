@@ -28,6 +28,14 @@ struct MediaImportRule: Sendable {
         return extensions.contains(ext) ? .add : nil
     }
 
+    func merging(_ other: MediaImportRule) -> MediaImportRule {
+        MediaImportRule(
+            extensions: extensions.union(other.extensions),
+            folders: folders || other.folders,
+            installExtensions: installExtensions.union(other.installExtensions)
+        )
+    }
+
     func accepts(_ url: URL, isDirectory: Bool) -> Bool {
         action(for: url, isDirectory: isDirectory) != nil
     }

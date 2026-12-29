@@ -37,7 +37,7 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         configPathSummaryLabel.isSelectable = true
         configPathSummaryLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        let note = NSTextField(wrappingLabelWithString: String(localized: "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Changing a directory switches to what the new one holds; nothing is moved or deleted."))
+        let note = NSTextField(wrappingLabelWithString: String(localized: "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Each console has a folder of its own there: games you drag in go to its games folder, BIOS files to its support folder. Changing a directory switches to what the new one holds; nothing is moved or deleted."))
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false

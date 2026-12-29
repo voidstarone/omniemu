@@ -1,6 +1,6 @@
 import AppKit
 
-/// Shows a game being copied to this Mac, with a way out.
+/// Shows files being copied, with a way out.
 @MainActor
 final class LocalCopySheet: NSObject {
     private let panel = NSPanel(
@@ -11,14 +11,16 @@ final class LocalCopySheet: NSObject {
     private weak var parent: NSWindow?
     private let onCancel: () -> Void
 
-    init(title: String, on parent: NSWindow?, onCancel: @escaping () -> Void) {
+    init(heading text: String, on parent: NSWindow?, onCancel: @escaping () -> Void) {
         self.parent = parent
         self.onCancel = onCancel
         super.init()
-        let heading = NSTextField(labelWithString: String(localized: "Copying \(title) to this Mac…"))
+        let heading = NSTextField(labelWithString: text)
         heading.lineBreakMode = .byTruncatingTail
         heading.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        bar.isIndeterminate = false
+        // Until the first piece is copied.
+        bar.isIndeterminate = true
+        bar.startAnimation(nil)
         bar.maxValue = 1
         bar.setAccessibilityLabel(String(localized: "Copy progress"))
         let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancelled))
@@ -37,6 +39,7 @@ final class LocalCopySheet: NSObject {
     }
 
     func show(_ progress: LocalCopyProgress) {
+        bar.isIndeterminate = false
         bar.doubleValue = progress.fraction
         func text(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
         status.stringValue = String(localized: "\(text(progress.copied)) of \(text(progress.total))")

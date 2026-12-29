@@ -210,9 +210,7 @@ final class LibretroLauncher: LaunchReadinessChecking {
                 let gun = Self.gun(for: game, lightGuns: lightGuns)
                 let entry = Self.entryFile(of: game, system: system, fs: fs)
                 let devices = system.devices.merging(Self.devices(system: system, game: game, controllers: controllers)) { _, own in own }
-                return config.extraArgs
-                    + (lightGuns ? config.lightgunExtraArgs : [])
-                    + ["--core", core.path, "--game", entry.path]
+                return ["--core", core.path, "--game", entry.path]
                     + ["--saves", folders.saves(for: game).path, "--states", folders.states(for: game).path]
                     + ["--system", folders.system.path, "--console", game.consoleKey]
                     // The file a folder is opened by does not name the game.
@@ -302,7 +300,10 @@ extension EmulatorBackend {
                 cores: deps.libretroCores ?? LibretroCoreStoreImpl(
                     folders: folders, files: host.files, downloader: host.network, extractor: host.zips
                 ),
-                firmware: LibretroFirmwareStoreImpl(directory: folders.system, files: host.files),
+                firmware: ConsoleFirmwareStoreImpl(
+                    player: LibretroFirmwareStoreImpl(directory: folders.system, files: host.files),
+                    support: ConsoleSupportStoreImpl(storage: ConsoleStorage(paths: deps.paths), files: host.files)
+                ),
                 fs: host.files,
                 mediaScanner: mediaScanner,
                 pickedConsoles: deps.pickedConsoles,
@@ -332,12 +333,14 @@ extension EmulatorBackend {
         bundledExecutable: "Contents/Helpers/MamerPlayer.app/Contents/MacOS/MamerPlayer",
         imports: MediaImportRule(extensions: LibretroProvider.gameExtensions),
         optionalConsoles: LibretroSystem.optional.map {
-            EmulatorBackend.OptionalConsole(console: $0.console, importExtensions: $0.extensions)
+            EmulatorBackend.OptionalConsole(
+                console: $0.console,
+                imports: MediaImportRule(extensions: $0.extensions, folders: !$0.entryFiles.isEmpty)
+            )
         },
-        ownFolders: OwnFolders(
-            title: String(localized: "Folders with games for several platforms"),
-            hint: String(localized: "The player tells the platform from the file type, and for disc images from the name of the folder they are in.")
-        ),
+        // The player tells the platform from the file type, and for disc
+        // images from the name of the folder they are in.
+        ownFolders: .kept,
         // Disc images look alike; the platform's folder settles it.
         folderGroups: FolderGroups(group: { $0 }, consoleKey: { ConsoleCatalog.isKnown($0) ? $0 : nil }),
         gameFacts: { _, host in

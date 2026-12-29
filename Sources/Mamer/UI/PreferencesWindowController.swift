@@ -408,6 +408,15 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         return panel.runModal() == .OK ? panel.urls : []
     }
 
+    func platformsTabConfirmEmptied(platform: String, defaultFolder: String) -> EmptiedFoldersChoice {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "\(platform) has no game folders")
+        alert.informativeText = String(localized: "When you drag in a \(platform) game, Mamer will use the default folder:\n\(defaultFolder)\n\nNo files were deleted.")
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Choose Folder…"))
+        return alert.runModal() == .alertSecondButtonReturn ? .chooseFolder : .leaveEmpty
+    }
+
     func platformsTabChooseDirectories(message: String, startingAt path: String?) -> [URL] {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false

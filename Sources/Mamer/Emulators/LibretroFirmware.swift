@@ -19,10 +19,13 @@ struct LibretroFirmware: Equatable, Sendable {
     let size: Int?
     /// The region whose games it runs; nil for every region.
     let region: String?
+    /// The same for telling whether it fits a game; empty for every region.
+    let regions: Set<GameRegion>
     private let contents: Contents
 
-    init(fileName: String, md5: String, size: Int = 512 * 1024, region: String? = nil) {
+    init(fileName: String, md5: String, size: Int = 512 * 1024, region: String? = nil, regions: Set<GameRegion> = []) {
         self.region = region
+        self.regions = regions
         self.fileName = fileName
         self.size = size
         contents = .md5(md5)
@@ -32,6 +35,7 @@ struct LibretroFirmware: Equatable, Sendable {
     /// many BIOS versions to list. Taken only when no listed one is found.
     init(fileName: String, containing marker: String, size: Int) {
         region = nil
+        regions = []
         self.fileName = fileName
         self.size = size
         contents = .marker(marker)
@@ -43,6 +47,7 @@ struct LibretroFirmware: Equatable, Sendable {
         self.fileName = fileName
         size = nil
         region = nil
+        regions = []
         contents = .archive(member: member)
     }
 
@@ -52,6 +57,7 @@ struct LibretroFirmware: Equatable, Sendable {
         self.fileName = fileName
         size = nil
         region = nil
+        regions = []
         contents = .header(header)
     }
 
@@ -60,6 +66,7 @@ struct LibretroFirmware: Equatable, Sendable {
         fileName = folderName
         size = nil
         region = nil
+        regions = []
         contents = .folder(member: member)
     }
 
@@ -80,6 +87,11 @@ struct LibretroFirmware: Equatable, Sendable {
         return isPicked
             ? file.pathExtension.lowercased() == (fileName as NSString).pathExtension.lowercased()
             : file.lastPathComponent.lowercased() == (fileName as NSString).lastPathComponent.lowercased()
+    }
+
+    /// Whether it runs games of `region`; nil when that is not known.
+    func fits(_ region: GameRegion?) -> Bool {
+        region.map { regions.isEmpty || regions.contains($0) } ?? true
     }
 
     var isFallback: Bool {
@@ -107,6 +119,11 @@ struct LibretroFirmware: Equatable, Sendable {
 protocol LibretroFirmwareStore: Sendable {
     /// One of the versions is there.
     func isReady(_ system: LibretroSystem) -> Bool
+    /// One of the versions that are there runs games of `region`.
+    func isReady(_ system: LibretroSystem, for region: GameRegion?) -> Bool
+    /// The BIOS files among `picked` files and folders, with what they are.
+    /// Blocks on disk I/O.
+    func recognized(in picked: [URL], for system: LibretroSystem) -> [RecognizedFirmware]
     /// Copies the files `system` still lacks from the media directories, or
     /// from a "bios" folder in or beside one. Blocks on disk I/O.
     func collect(for system: LibretroSystem, near directories: [URL])
@@ -115,6 +132,13 @@ protocol LibretroFirmwareStore: Sendable {
     /// Copies the BIOS files among `picked` files and folders; false when
     /// there is none. Blocks on disk I/O.
     func add(_ picked: [URL], for system: LibretroSystem) -> Bool
+}
+
+/// A BIOS file of the user's.
+struct RecognizedFirmware: Equatable, Sendable {
+    /// The file, or the folder for one that is a folder.
+    let url: URL
+    let firmware: LibretroFirmware
 }
 
 struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
@@ -136,14 +160,33 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
         system.firmware.filter(isInstalled)
     }
 
+    func isReady(_ system: LibretroSystem, for region: GameRegion?) -> Bool {
+        system.firmware.isEmpty || installed(for: system).contains { $0.fits(region) }
+    }
+
     func add(_ picked: [URL], for system: LibretroSystem) -> Bool {
-        let places = picked.flatMap { [$0, $0.appendingPathComponent("bios", isDirectory: true)] }
-        copy(for: system, from: places)
+        copy(for: system, from: Self.places(of: picked))
         // One that was there already counts too.
-        guard isReady(system) else { return false }
-        return system.firmware.contains { folder($0, in: places) != nil } || places.flatMap { candidates(at: $0, for: system.firmware) }.contains { file in
-            (try? files.readData(from: file)).map { data in system.firmware.contains { $0.matches(data) } } ?? false
+        return isReady(system) && !recognized(in: picked, for: system).isEmpty
+    }
+
+    func recognized(in picked: [URL], for system: LibretroSystem) -> [RecognizedFirmware] {
+        let places = Self.places(of: picked)
+        let folders = system.firmware.compactMap { firmware in
+            folder(firmware, in: places).map { RecognizedFirmware(url: $0, firmware: firmware) }
         }
+        let single = places.flatMap { candidates(at: $0, for: system.firmware) }.compactMap { file in
+            (try? files.readData(from: file)).flatMap { data in
+                // The listed versions come before "any other".
+                (system.firmware.first { !$0.isFallback && $0.matches(data) } ?? system.firmware.first { $0.matches(data) })
+                    .map { RecognizedFirmware(url: file, firmware: $0) }
+            }
+        }
+        return folders + single
+    }
+
+    private static func places(of picked: [URL]) -> [URL] {
+        picked.flatMap { [$0, $0.appendingPathComponent("bios", isDirectory: true)] }
     }
 
     /// `places` are files, or folders to look for files in.

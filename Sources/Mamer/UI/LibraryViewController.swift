@@ -13,6 +13,9 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     private let scanBar: LibraryScanProgressBar
     private let links: LinkOpening
 
+    /// Takes files dragged in from the Finder; nil takes none.
+    var dropImporter: DropImporting?
+
     /// Called when the cabinet toggle button is pressed.
     var onCabinetToggle: (() -> Void)?
 
@@ -180,12 +183,13 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     override func loadView() {
         // Files and folders dragged from the Finder become games.
         let root = FileDropView()
-        root.canAccept = { [weak self] urls in
-            guard let self else { return false }
-            return urls.contains { !self.library.emulators(accepting: $0).isEmpty }
-        }
+        // What they are takes reading them, which waits until after the
+        // drop: they may be on a slow drive.
+        root.canAccept = { [weak self] urls in self?.dropImporter != nil && !urls.isEmpty }
         root.onDrop = { [weak self] urls in
-            self?.importDropped(urls) ?? false
+            guard let importer = self?.dropImporter, !urls.isEmpty else { return false }
+            importer.importDropped(urls)
+            return true
         }
         root.wantsLayer = true
         root.layer?.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1).cgColor
@@ -554,29 +558,17 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
 
     // MARK: - Dropped files
 
-    /// Adds dropped files as games. Files more than one emulator runs ask
-    /// which one, once per kind of file; files none runs are reported.
-    /// The asking happens after the drop returns, so the Finder drag is
-    /// not held open by a modal alert.
-    private func importDropped(_ urls: [URL]) -> Bool {
-        let plan = ManualImportPlan(urls: urls) { [library] in library.emulators(accepting: $0) }
-        guard !plan.isEmpty else { return false }
-        DispatchQueue.main.async { [weak self] in
-            self?.carryOut(plan)
+    /// Installs dropped packages. Ones more than one emulator installs ask
+    /// which; ones none does are reported.
+    func installPackages(_ urls: [URL]) {
+        let plan = ManualImportPlan(urls: urls) { [library] url in
+            library.emulators(accepting: url).filter { $0.action == .install }
         }
-        return true
-    }
-
-    private func carryOut(_ plan: ManualImportPlan) {
         for batch in plan.batches {
             guard let emulatorID = batch.needsChoice ? chooseEmulator(for: batch) : batch.emulators.first?.id else {
                 continue
             }
-            if batch.installs {
-                install(batch.urls, emulatorID: emulatorID)
-            } else {
-                library.addManualMedia(batch.urls, emulatorID: emulatorID)
-            }
+            install(batch.urls, emulatorID: emulatorID)
         }
         if !plan.unsupported.isEmpty {
             let alert = NSAlert()

@@ -93,17 +93,17 @@ struct LibretroSystem: Equatable, Sendable {
             $0.devices = [0: 517, 1: 517]
             $0.options = ["beetle_psx_hw_analog_toggle": "enabled"]
             $0.firmware = [
-                LibretroFirmware(fileName: "scph5500.bin", md5: "8dd7d5296a650fac7319bce665a6a53c", region: String(localized: "Japan")),
-                LibretroFirmware(fileName: "scph5501.bin", md5: "490f666e1afb15b7362b406ed1cea246", region: String(localized: "USA")),
-                LibretroFirmware(fileName: "scph5502.bin", md5: "32736f17079d0b2b7024407c39bd3050", region: String(localized: "Europe")),
+                LibretroFirmware(fileName: "scph5500.bin", md5: "8dd7d5296a650fac7319bce665a6a53c", region: String(localized: "Japan"), regions: [.japan]),
+                LibretroFirmware(fileName: "scph5501.bin", md5: "490f666e1afb15b7362b406ed1cea246", region: String(localized: "USA"), regions: [.usa]),
+                LibretroFirmware(fileName: "scph5502.bin", md5: "32736f17079d0b2b7024407c39bd3050", region: String(localized: "Europe"), regions: [.europe]),
             ]
             $0.firmwareFolders = ["~/Library/Application Support/DuckStation/bios"]
         },
         make("saturn", LibretroCoreID(name: "mednafen_saturn", displayName: "Beetle Saturn"), ["cue", "chd"]) {
             $0.folderNames = ["saturn", "segasaturn"]
             $0.firmware = [
-                LibretroFirmware(fileName: "sega_101.bin", md5: "85ec9ca47d8f6807718151cbcca8b964", region: String(localized: "Japan")),
-                LibretroFirmware(fileName: "mpr-17933.bin", md5: "3240872c70984b6cbfda1586cab68dbe", region: String(localized: "USA and Europe")),
+                LibretroFirmware(fileName: "sega_101.bin", md5: "85ec9ca47d8f6807718151cbcca8b964", region: String(localized: "Japan"), regions: [.japan]),
+                LibretroFirmware(fileName: "mpr-17933.bin", md5: "3240872c70984b6cbfda1586cab68dbe", region: String(localized: "USA and Europe"), regions: [.usa, .europe]),
             ]
         },
         make("dreamcast", LibretroCoreID(name: "flycast", displayName: "Flycast"), ["gdi", "cdi", "chd"]) {
@@ -189,11 +189,11 @@ struct LibretroSystem: Equatable, Sendable {
             // The console's own memory holds only a few games' saves.
             $0.options = ["genesis_plus_gx_system_bram": "per game", "genesis_plus_gx_cart_bram": "per game"]
             $0.firmware = [
-                ("bios_CD_U.bin", "2efd74e3232ff260e371b99f84024f7f", "USA"),
-                ("bios_CD_U.bin", "854b9150240a198070150e4566ae1290", "USA"),
-                ("bios_CD_E.bin", "e66fa1dc5820d254611fdcdba0662372", "Europe"),
-                ("bios_CD_J.bin", "278a9397d192149e84e820ac621a8edd", "Japan"),
-            ].map { LibretroFirmware(fileName: $0.0, md5: $0.1, size: 128 * 1024, region: $0.2) }
+                ("bios_CD_U.bin", "2efd74e3232ff260e371b99f84024f7f", "USA", GameRegion.usa),
+                ("bios_CD_U.bin", "854b9150240a198070150e4566ae1290", "USA", .usa),
+                ("bios_CD_E.bin", "e66fa1dc5820d254611fdcdba0662372", "Europe", .europe),
+                ("bios_CD_J.bin", "278a9397d192149e84e820ac621a8edd", "Japan", .japan),
+            ].map { LibretroFirmware(fileName: $0.0, md5: $0.1, size: 128 * 1024, region: $0.2, regions: [$0.3]) }
         },
     ].compactMap { $0 }
 
@@ -234,7 +234,7 @@ protocol LibretroGameIdentifying: Sendable {
 /// Without either they list when one console reads them, or when Nintendo's
 /// disc header tells which.
 struct LibretroGameIdentifierImpl: LibretroGameIdentifying {
-    private static let shared: Set<String> = ["cue", "chd", "iso", "pbp", "cso", "gcm", "rvz", "gcz", "ciso", "wbfs", "wia", "wad"]
+    static let shared: Set<String> = ["cue", "chd", "iso", "pbp", "cso", "gcm", "rvz", "gcz", "ciso", "wbfs", "wia", "wad"]
 
     let zipReader: ZipDirectoryReading
     let discReader: NintendoDiscReading

@@ -48,6 +48,13 @@ public protocol FileTransferring: Sendable {
     func setModificationDate(_ date: Date, of url: URL) throws
 }
 
+/// Reads a piece of a file, so that telling what a large one is does not
+/// take reading it whole.
+public protocol FilePartReading: Sendable {
+    /// Fewer bytes than `count` where the file ends.
+    func readPart(of url: URL, at offset: UInt64, count: Int) throws -> Data
+}
+
 public protocol SymbolicLinking: Sendable {
     func createSymbolicLink(at url: URL, withDestinationURL destinationURL: URL) throws
 }
@@ -81,5 +88,5 @@ public protocol UserFolderLocating: Sendable {
 }
 
 /// Everything at once, for composition roots to hand out in parts.
-public typealias HostFileSystem = FileSystem & FileDescribing & FileRelocating & FileTransferring
+public typealias HostFileSystem = FileSystem & FileDescribing & FileRelocating & FileTransferring & FilePartReading
     & SymbolicLinking & TemporaryDirectoryProviding & VolumeListing & UserFolderLocating

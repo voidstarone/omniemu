@@ -60,6 +60,8 @@ final class PlatformsDraft {
     /// now are kept: their emulator may come back.
     private(set) var picks: [String: String] = [:]
     private(set) var selectedKey: String?
+    /// Where each platform's default game folder is.
+    private(set) var storage: ConsoleStorage?
     /// What the consoles are called; the platforms are listed by name.
     var consoleNames: ConsoleNames {
         didSet { platforms = sorted(platforms) }
@@ -79,7 +81,10 @@ final class PlatformsDraft {
         case folders
     }
 
-    func load(platforms: [PlatformConfig], emulators: [EmulatorConfig], picks: [String: String]) {
+    func load(
+        platforms: [PlatformConfig], emulators: [EmulatorConfig], picks: [String: String], storage: ConsoleStorage? = nil
+    ) {
+        self.storage = storage
         self.platforms = sorted(platforms)
         self.emulators = emulators
         self.picks = picks
@@ -142,20 +147,30 @@ final class PlatformsDraft {
         switch column {
         case .platform: return title(of: platform)
         case .emulator: return emulator(running: platform.key)?.displayName ?? String(localized: "None")
-        case .folders: return String(platform.gameDirectories.count)
+        case .folders: return String(platform.gameFolders(in: storage).count)
         }
     }
 
     // MARK: - Folders of the selected platform
 
+    /// With the default folder, while the platform has it.
     var gameDirectories: [String] {
-        get { selectedPlatform?.gameDirectories ?? [] }
-        set { selectedIndex.map { platforms[$0].gameDirectories = newValue } }
+        get { selectedPlatform?.gameFolders(in: storage) ?? [] }
+        set { selectedIndex.map { platforms[$0].setGameFolders(newValue, in: storage) } }
     }
 
-    var artworkDirectories: [String] {
-        get { selectedPlatform?.artworkDirectories ?? [] }
-        set { selectedIndex.map { platforms[$0].artworkDirectories = newValue } }
+    /// The default game folder of the selected platform, listed or not.
+    var defaultGameDirectory: String? {
+        selectedKey.flatMap { storage?.games(of: $0).path }
+    }
+
+    /// Whether the default folder was removed and can be put back.
+    var canRestoreDefaultFolder: Bool {
+        defaultGameDirectory != nil && selectedPlatform?.usesDefaultFolder == false
+    }
+
+    func restoreDefaultFolder() {
+        selectedIndex.map { platforms[$0].usesDefaultFolder = true }
     }
 
     var copiesRemoteGames: Bool {
@@ -245,11 +260,6 @@ final class PlatformsDraft {
                 }
             }
         }
-    }
-
-    var ownArtworkDirectories: [String] {
-        get { currentEmulator?.artworkDirectories ?? [] }
-        set { updateCurrentEmulator { $0.artworkDirectories = newValue } }
     }
 
     /// What the choice of emulator means for the selected platform's games.

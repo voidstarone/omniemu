@@ -9,6 +9,7 @@ protocol PlatformsTabViewDelegate: AnyObject {
     func platformsTabChooseDirectories(message: String, startingAt path: String?) -> [URL]
     /// Files, or folders with files.
     func platformsTabChooseBIOS(message: String) -> [URL]
+    func platformsTabConfirmEmptied(platform: String, defaultFolder: String) -> EmptiedFoldersChoice
 }
 
 /// Platforms tab: the platforms on the left; for the selected one, a Games
@@ -80,14 +81,16 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// Shows a config's platforms (window show), keeping the
     /// selected one when it is still there.
     func load(config: AppConfig) {
-        draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators)
+        draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators, storage: config.storage)
         reloadAll()
     }
 
     /// Takes over the edits as they were stored (paths expanded) without
     /// disturbing what is on screen.
     func stored(config: AppConfig) {
-        draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators)
+        let movedStorage = config.storage != draft.storage
+        draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators, storage: config.storage)
+        if movedStorage { gamesView.reloadFolders() }
         reloadScan()
     }
 
@@ -120,8 +123,11 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         let chooseDirectories: (String, String?) -> [URL] = { [weak self] message, path in
             self?.delegate?.platformsTabChooseDirectories(message: message, startingAt: path) ?? []
         }
-        for section in [gamesView.games, gamesView.artwork, emulatorView.ownFolders, emulatorView.ownArtwork] {
+        for section in [gamesView.games, emulatorView.ownFolders] {
             section.chooseDirectories = chooseDirectories
+        }
+        gamesView.confirmEmptied = { [weak self] platform, folder in
+            self?.delegate?.platformsTabConfirmEmptied(platform: platform, defaultFolder: folder) ?? .leaveEmpty
         }
         emulatorView.chooseBIOS = { [weak self] message in
             self?.delegate?.platformsTabChooseBIOS(message: message) ?? []

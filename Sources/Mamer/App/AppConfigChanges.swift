@@ -26,7 +26,9 @@ enum AppConfigChanges {
     /// The platforms without what only matters when a game starts.
     private static func folders(_ config: AppConfig) -> [PlatformConfig] {
         config.platforms.map {
-            PlatformConfig(key: $0.key, gameDirectories: $0.gameDirectories, artworkDirectories: $0.artworkDirectories)
+            var platform = $0
+            platform.copiesRemoteGames = false
+            return platform
         }
     }
 
@@ -41,6 +43,7 @@ enum AppConfigChanges {
         return !emulatorConfigsMatch(scanned(previous), scanned(next))
             || previous.platforms.map(\.key) != next.platforms.map(\.key)
             || previous.platforms.map(\.gameDirectories) != next.platforms.map(\.gameDirectories)
+            || previous.platforms.map(\.usesDefaultFolder) != next.platforms.map(\.usesDefaultFolder)
             || previous.consoleEmulators != next.consoleEmulators
     }
 

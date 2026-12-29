@@ -39,7 +39,6 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
     let playerGuide = PlatformPlayerGuideView()
     let emulatorPopUp = NSPopUpButton()
     let ownFolders: FolderListSection
-    let ownArtwork: FolderListSection
 
     private let draft: PlatformsDraft
     private let explanation = PrefsLayout.hintLabel("")
@@ -49,6 +48,10 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
     private let browseButton = NSButton()
     let bundledHint = PrefsLayout.hintLabel(String(localized: "Included with Mamer; there is nothing to install or locate."))
     private(set) lazy var executableRow = row(String(localized: "Executable"), .executable, browseButton)
+    private(set) lazy var argumentRows = [
+        row(String(localized: "Extra args"), .extraArgs),
+        row(String(localized: "Light gun args"), .lightgunArgs),
+    ]
     private let removeButton = NSButton()
     private let fields: [EmulatorDetailField: NSTextField] = Dictionary(
         uniqueKeysWithValues: EmulatorDetailField.allCases.map { ($0, NSTextField()) }
@@ -61,11 +64,6 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
             title: "", height: 72,
             paths: { draft.ownDirectories },
             store: { draft.ownDirectories = $0; onEdit() }
-        )
-        ownArtwork = FolderListSection(
-            title: String(localized: "Artwork folders for those games"), height: 54,
-            paths: { draft.ownArtworkDirectories },
-            store: { draft.ownArtworkDirectories = $0; onEdit() }
         )
         super.init(frame: .zero)
         emulatorPopUp.target = self
@@ -103,10 +101,8 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         PrefsLayout.addFullWidth(row(String(localized: "Name"), .displayName), to: settings)
         PrefsLayout.addFullWidth(executableRow, to: settings)
         PrefsLayout.addFullWidth(installView, to: settings)
-        PrefsLayout.addFullWidth(row(String(localized: "Extra args"), .extraArgs), to: settings)
-        PrefsLayout.addFullWidth(row(String(localized: "Light gun args"), .lightgunArgs), to: settings)
+        argumentRows.forEach { PrefsLayout.addFullWidth($0, to: settings) }
         PrefsLayout.addFullWidth(ownFolders, to: settings)
-        PrefsLayout.addFullWidth(ownArtwork, to: settings)
         settings.addArrangedSubview(removeButton)
 
         let stack = PrefsLayout.column(spacing: 12)
@@ -144,12 +140,15 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         let isBundled = draft.currentBackend?.bundledExecutable != nil
         executableRow.isHidden = isBundled
         bundledHint.isHidden = !isBundled
-        let own = draft.currentBackend?.ownFolders
-        ownFolders.isHidden = own == nil
-        ownArtwork.isHidden = own == nil
-        if let own { ownFolders.describe(title: own.title, hint: own.hint) }
+        let takesArguments = draft.currentBackend?.takesExtraArguments ?? true
+        argumentRows.forEach { $0.isHidden = !takesArguments }
+        if case .listed(let title, let hint) = draft.currentBackend?.ownFolders {
+            ownFolders.describe(title: title, hint: hint)
+            ownFolders.isHidden = false
+        } else {
+            ownFolders.isHidden = true
+        }
         ownFolders.reload()
-        ownArtwork.reload()
     }
 
     private var currentInstaller: EmulatorInstaller? {
@@ -176,7 +175,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         ))
         // The BIOS is the step after the core; often it is here already.
         if core.state == .installed, let bios, !bios.isReady {
-            self.bios?.searchOnce(consoleKey: platform.key, gameFolders: platform.gameDirectories)
+            self.bios?.searchOnce(consoleKey: platform.key, gameFolders: draft.gameDirectories)
         }
     }
 
@@ -219,7 +218,7 @@ final class PlatformEmulatorView: NSView, NSTextFieldDelegate {
         case .downloadCore:
             cores?.install(consoleKey: platform.key)
         case .searchBIOS:
-            bios?.search(consoleKey: platform.key, gameFolders: platform.gameDirectories)
+            bios?.search(consoleKey: platform.key, gameFolders: draft.gameDirectories)
         case .chooseBIOS:
             let message = String(localized: "Choose your \(draft.title(of: platform)) BIOS file, or the folder it is in")
             bios?.add(chooseBIOS?(message) ?? [], consoleKey: platform.key)

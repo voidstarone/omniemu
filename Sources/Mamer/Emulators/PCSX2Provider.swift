@@ -242,6 +242,10 @@ extension EmulatorBackend {
             gameFolders: EmulatorDetection.folders(in: "PCSX2/inis/PCSX2.ini") { PCSX2RecentIsoParser.directoryPaths($0) }
         ),
         menuShortcut: .pcsx2,
-        resumeState: .pcsx2
+        resumeState: .pcsx2,
+        biosFolder: EmulatorBIOSFolder(
+            consoleKey: PCSX2Provider.console.key, settings: "PCSX2/inis/PCSX2.ini", section: "Folders", key: "Bios",
+            root: "PCSX2", sizes: 4 << 20 ... 8 << 20, markers: ["ROMVER"]
+        )
     )
 }

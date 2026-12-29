@@ -110,6 +110,15 @@ public struct FileSystemImpl: HostFileSystem {
         }) {}
     }
 
+    // MARK: - FilePartReading
+
+    public func readPart(of url: URL, at offset: UInt64, count: Int) throws -> Data {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: offset)
+        return try handle.read(upToCount: count) ?? Data()
+    }
+
     public func setModificationDate(_ date: Date, of url: URL) throws {
         try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
     }

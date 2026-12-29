@@ -70,6 +70,8 @@ struct LaunchServicesFactory {
     struct Hooks {
         /// The current config (Preferences can replace it after launch).
         let currentConfig: @MainActor () -> AppConfig?
+        /// Saves a config the library changed and takes it over.
+        let changeConfig: @MainActor (AppConfig) -> Void
         /// Cabinet toggle from the library window and its toolbar.
         let toggleCabinet: @MainActor () -> Void
         /// Cabinet-mode Sinden toggle; returns the new state.
@@ -161,6 +163,7 @@ struct LaunchServicesFactory {
             scanProgress: scanProgress
         )
         let mainWindowController = makeMainWindow(libraryController)
+        libraryController.dropImporter = makeDropImporter(library: library, controller: libraryController, window: mainWindowController)
         let cabinetController = makeCabinet(
             library: library,
             favorites: stores.favorites,
@@ -477,6 +480,52 @@ struct LaunchServicesFactory {
             accessibility: desktop.accessibility
         )
         return HomeViewController(model: model, history: history)
+    }
+
+    private func makeDropImporter(
+        library: GameLibrary, controller: LibraryViewController, window: MainWindowController
+    ) -> DropImporting {
+        let files = files
+        let storage = config.storage
+        let playerFolder = LibretroPlayerFolders(paths: config.paths).system
+        let support = ConsoleSupportStoreImpl(storage: storage, files: files)
+        let player = LibretroFirmwareStoreImpl(directory: playerFolder, files: files)
+        let sets = ArcadeSetNamesImpl(
+            cacheDirectory: config.paths.cacheDirectory,
+            neoGeoTable: host.bundle.url(forResource: "neogeo-sets", withExtension: "tsv"), files: files
+        )
+        var bios: [String: BIOSProviding] = [
+            BackendID.libretro: PlayerBIOSProviderImpl(firmware: ConsoleFirmwareStoreImpl(player: player, support: support)),
+            BackendID.mame: MAMEBIOSProviderImpl(
+                support: support, recognizer: player, isNeoGeoSet: { sets.isNeoGeoSet($0) }, files: files
+            ),
+        ]
+        for backend in EmulatorBackend.all {
+            guard let place = backend.biosFolder else { continue }
+            bios[backend.id] = EmulatorBIOSProviderImpl(
+                place: place, applicationSupport: files.applicationSupportDirectory, support: support, recognizer: player,
+                playerFolder: playerFolder, files: files
+            )
+        }
+        let isRemote: @Sendable (URL) -> Bool = { VolumeInspector.isNetwork($0) }
+        let coordinator = GameImportCoordinator(
+            services: GameImportCoordinator.Services(
+                analyzer: DropAnalyzerImpl(
+                    detector: GameDetectorChainImpl.standard(readers: host.gameFiles, files: files, arcadeSets: sets),
+                    firmware: player, sets: sets, files: files
+                ),
+                importer: GameImporterImpl(disk: files, freeSpace: LocalGameStoreImpl.availableSpace, isRemote: isRemote),
+                destinations: ImportDestinationFinderImpl(files: files, isRemote: isRemote),
+                bios: ConsoleBIOSManagerImpl(providers: bios),
+                support: support
+            ),
+            prompts: GameImportPromptsImpl(window: { [weak window] in window?.window }),
+            library: library,
+            currentConfig: hooks.currentConfig,
+            applyConfig: hooks.changeConfig
+        )
+        coordinator.onPackages = { [weak controller] in controller?.installPackages($0) }
+        return coordinator
     }
 
     private func makeMainWindow(_ libraryController: LibraryViewController) -> MainWindowController {

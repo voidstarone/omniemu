@@ -23,9 +23,9 @@ final class PlatformsTabTests: XCTestCase {
 
     private let platforms = [
         PlatformConfig(key: "wii"),
-        PlatformConfig(key: "psx", gameDirectories: ["/a", "/b"], artworkDirectories: ["/art"]),
+        PlatformConfig(key: "psx", gameDirectories: ["/a", "/b"], usesDefaultFolder: false, artworkDirectories: ["/art"]),
         PlatformConfig(key: "gamecube"),
-        PlatformConfig(key: "n64", gameDirectories: ["/n64"]),
+        PlatformConfig(key: "n64", gameDirectories: ["/n64"], usesDefaultFolder: false),
     ]
 
     private func draft(selecting key: String = "psx") -> PlatformsDraft {
@@ -38,6 +38,13 @@ final class PlatformsTabTests: XCTestCase {
     private final class Delegate: PlatformsTabViewDelegate {
         var edits = 0
         var folders: [String] = []
+        /// What to answer to having removed the last folder, and the notices.
+        var emptiedChoice = EmptiedFoldersChoice.leaveEmpty
+        var emptied: [String] = []
+        func platformsTabConfirmEmptied(platform: String, defaultFolder: String) -> EmptiedFoldersChoice {
+            emptied.append("\(platform): \(defaultFolder)")
+            return emptiedChoice
+        }
         func platformsTabChanged() { edits += 1 }
         func platformsTabChooseExecutable(initialPath: String) -> String? { "/chosen" }
         func platformsTabChooseBIOS(message: String) -> [URL] { [URL(fileURLWithPath: "/bios.bin")] }
@@ -312,6 +319,53 @@ final class PlatformsTabTests: XCTestCase {
         games.removeButton.performClick(nil)
         XCTAssertEqual(tab.draft.gameDirectories, ["/b", "/c"])
         XCTAssertEqual(delegate.edits, 4)
+    }
+
+    private static let defaultFolder = "/fake/support/PlayStation/games"
+
+    func testRemovingTheLastFolderTellsWhereGamesGo() {
+        let (tab, delegate, _) = makeTab()
+        let games = tab.gamesView.games
+        for _ in 0 ..< 2 {
+            games.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+            games.removeButton.performClick(nil)
+        }
+        XCTAssertEqual(delegate.emptied, ["PlayStation: \(Self.defaultFolder)"], "only for the last one")
+        XCTAssertEqual(tab.draft.gameDirectories, [], "the notice adds nothing")
+        XCTAssertEqual(tab.draft.selectedPlatform?.usesDefaultFolder, false)
+    }
+
+    func testAnotherFolderCanBeChosenInsteadOfTheLast() {
+        let (tab, delegate, _) = makeTab(selecting: "n64")
+        delegate.emptiedChoice = .chooseFolder
+        delegate.folders = ["/other"]
+        tab.gamesView.games.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+        tab.gamesView.games.removeButton.performClick(nil)
+        XCTAssertEqual(tab.draft.gameDirectories, ["/other"])
+    }
+
+    func testTheDefaultFolderIsListedAndCanBeRemovedAndRestored() {
+        let (tab, _, _) = makeTab()
+        XCTAssertFalse(tab.gamesView.restoreButton.isHidden)
+        tab.gamesView.restoreButton.performClick(nil)
+        XCTAssertEqual(tab.draft.gameDirectories, ["/a", "/b", Self.defaultFolder])
+        XCTAssertEqual(tab.draft.selectedPlatform?.gameDirectories, ["/a", "/b"], "not kept as a path")
+        XCTAssertTrue(tab.gamesView.restoreButton.isHidden)
+
+        tab.gamesView.games.table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        tab.gamesView.games.removeButton.performClick(nil)
+        XCTAssertEqual(tab.draft.gameDirectories, ["/a", "/b"])
+        XCTAssertEqual(tab.draft.selectedPlatform?.usesDefaultFolder, false)
+    }
+
+    func testTheBuiltInPlayerTakesNoArguments() {
+        let (tab, _, _) = makeTab()
+        XCTAssertTrue(tab.emulatorView.argumentRows.allSatisfy { !$0.isHidden })
+        let popUp = tab.emulatorView.emulatorPopUp
+        popUp.selectItem(at: popUp.indexOfItem(withRepresentedObject: BackendID.libretro))
+        _ = popUp.target?.perform(popUp.action, with: popUp)
+        XCTAssertTrue(tab.emulatorView.argumentRows.allSatisfy(\.isHidden))
+        XCTAssertTrue(tab.emulatorView.ownFolders.isHidden, "no folders for several platforms any more")
     }
 
     func testAnUnfinishedEditStaysWithItsPlatform() throws {

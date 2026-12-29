@@ -254,6 +254,12 @@ final class FakeFS: HostFileSystem, @unchecked Sendable {
         }
     }
 
+    // MARK: - FilePartReading
+
+    func readPart(of url: URL, at offset: UInt64, count: Int) throws -> Data {
+        Data(try readData(from: url).dropFirst(Int(offset)).prefix(count))
+    }
+
     func setModificationDate(_ date: Date, of url: URL) throws {
         try lock.withLock {
             guard holds(url.path) else { throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: url.path]) }

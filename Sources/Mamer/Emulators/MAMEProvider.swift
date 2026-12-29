@@ -17,6 +17,7 @@ final class MAMEProvider: EmulatorProvider {
 
     init(
         config: EmulatorConfig,
+        storage: ConsoleStorage? = nil,
         recoilOutput: Bool,
         fs: MAMELauncher.Disk,
         mediaScanner: MediaScanning,
@@ -40,6 +41,7 @@ final class MAMEProvider: EmulatorProvider {
         self.catver = catver
         let plan = MAMELaunchPlan.assemble(
             config: config,
+            storage: storage,
             recoilOutput: recoilOutput,
             mameMappings: mameMappings,
             gameMappings: gameMappings,
@@ -53,6 +55,7 @@ final class MAMEProvider: EmulatorProvider {
             extraArgs: plan.extraArgs,
             lightgunExtraArgs: config.lightgunExtraArgs,
             romPath: plan.romPath,
+            storage: storage,
             prepareForLaunch: plan.prepareAssets,
             ctrlrApplicable: plan.ctrlrApplicable,
             padArguments: plan.padArguments,
@@ -89,6 +92,7 @@ final class MAMEProvider: EmulatorProvider {
         @MainActor
         static func assemble(
             config: EmulatorConfig,
+            storage: ConsoleStorage?,
             recoilOutput: Bool,
             mameMappings: MAMEMappingConfig?,
             gameMappings: MAMEGameMappingStore,
@@ -103,6 +107,7 @@ final class MAMEProvider: EmulatorProvider {
             let romPath = config.mediaDirectories
                 .filter { $0.group == nil }
                 .map { (($0.path as NSString).expandingTildeInPath) }
+                .filter { $0 != storage?.games(of: MAMELauncher.arcadeConsoleKey).path }
             // Recoil feedback reads MAME's output network server; enable it
             // when the recoil system is on. Respect a user-supplied
             // -output value.
@@ -289,6 +294,7 @@ extension EmulatorBackend {
             let versionResolver = MAMEVersionResolver(runner: deps.host.processes)
             return MAMEProvider(
                 config: config,
+                storage: ConsoleStorage(paths: deps.paths),
                 recoilOutput: deps.recoilOutput,
                 fs: deps.host.files,
                 mediaScanner: deps.mediaScanner(for: BackendID.mame),
@@ -317,7 +323,7 @@ extension EmulatorBackend {
         // the provider scans.
         optionalConsoles: ConsoleCatalog.all
             .filter { ConsoleCatalog.mameSoftwareList(forConsoleKey: $0.key) != nil && !discConsoleKeys.contains($0.key) }
-            .map { OptionalConsole(console: $0, importExtensions: ["zip"]) },
+            .map { OptionalConsole(console: $0, imports: MediaImportRule(extensions: ["zip"])) },
         runsUncataloguedConsoles: true,
         folderGroups: FolderGroups(
             group: { $0 == arcade.key ? nil : ConsoleCatalog.mameSoftwareList(forConsoleKey: $0) ?? $0 },

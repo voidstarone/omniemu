@@ -41,6 +41,8 @@ private final class RecordingProcess: ProcessLaunching {
 private struct FakeFirmware: LibretroFirmwareStore {
     var ready = true
     func isReady(_ system: LibretroSystem) -> Bool { ready }
+    func isReady(_ system: LibretroSystem, for region: GameRegion?) -> Bool { ready }
+    func recognized(in picked: [URL], for system: LibretroSystem) -> [RecognizedFirmware] { [] }
     func collect(for system: LibretroSystem, near directories: [URL]) {}
     func installed(for system: LibretroSystem) -> [LibretroFirmware] { ready ? system.firmware : [] }
     func add(_ picked: [URL], for system: LibretroSystem) -> Bool { ready }
@@ -166,7 +168,8 @@ final class LibretroProviderTests: XCTestCase {
         scanners: [String: ConsoleGameScanning] = [:],
         controllers: ControllerChoosing? = nil,
         gameFacts: [String: GameFactsSource] = [:],
-        fs realFiles: FileSystem? = nil
+        fs realFiles: FileSystem? = nil,
+        extraArgs: [String] = []
     ) -> LibretroProvider {
         let fs = FakeFS()
         for file in files.map({ $0.hasPrefix("/") ? $0 : "/games/\($0)" }) {
@@ -178,7 +181,9 @@ final class LibretroProviderTests: XCTestCase {
                 id: BackendID.libretro,
                 displayName: "Built-in Player",
                 executable: "/fake/MamerPlayer",
-                mediaDirectories: folders + [MediaDirectoryConfig(path: "/games")]
+                mediaDirectories: folders + [MediaDirectoryConfig(path: "/games")],
+                extraArgs: extraArgs,
+                lightgunExtraArgs: extraArgs
             ),
             folders: LibretroPlayerFolders(paths: paths),
             cores: cores,
@@ -463,6 +468,18 @@ final class LibretroProviderTests: XCTestCase {
             "--system", "/support/Player/System",
             "--console", "nes",
         ])
+    }
+
+    func testStoredExtraArgumentsAreNotPassed() {
+        cores.installed = ["nestopia"]
+        for lightGuns in [false, true] {
+            XCTAssertTrue(provider(extraArgs: ["-fullscreen"]).launcher.launch(nesGame, lightGuns: lightGuns))
+            XCTAssertEqual(process.arguments?.contains("-fullscreen"), false)
+        }
+        XCTAssertEqual(
+            EmulatorBackend.all.filter { !$0.takesExtraArguments }.map(\.id), [BackendID.libretro],
+            "every installed emulator keeps them, MAME included"
+        )
     }
 
     private func gunArguments(console: String, title: String, isLightGun: Bool = true) -> [String] {
