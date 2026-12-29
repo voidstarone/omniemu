@@ -229,6 +229,21 @@ final class PlatformsDraft {
         ))
     }
 
+    /// Has the built-in player run the selected platform, or leaves it to the
+    /// installed emulator that would without the player. With no such
+    /// emulator nothing changes.
+    func pickBuiltInPlayer(_ isWanted: Bool) {
+        guard let key = selectedKey else { return }
+        let builtIn = EmulatorBackend.all.filter { $0.precedence == .builtIn }
+        guard !isWanted else {
+            if let player = builtIn.first(where: { $0.canRun(key) }) { pickEmulator(player.id) }
+            return
+        }
+        let installed = emulators.filter { emulator in !builtIn.contains { $0.id == emulator.id } }
+        let other = ConsoleEmulatorSelection(picks: [:], emulators: installed).defaultEmulatorID(for: key)
+        if let other { pickEmulator(other) }
+    }
+
     /// Changes the selected platform's emulator, for every platform it runs.
     func updateCurrentEmulator(_ change: (inout EmulatorConfig) -> Void) {
         guard let id = currentEmulator?.id, let index = emulators.firstIndex(where: { $0.id == id }) else { return }

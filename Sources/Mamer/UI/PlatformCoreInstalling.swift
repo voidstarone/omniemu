@@ -19,6 +19,8 @@ struct PlatformCore: Equatable {
 protocol PlatformCoreInstalling: AnyObject {
     /// Nil when the built-in player cannot run the platform.
     func core(for consoleKey: String) -> PlatformCore?
+    /// The core's name alone, which needs no look at the disk.
+    func coreName(for consoleKey: String) -> String?
     func install(consoleKey: String)
     /// Runs `handler` whenever a download starts or ends.
     func observeCores(_ handler: @escaping @MainActor () -> Void)
@@ -35,6 +37,10 @@ final class PlatformCoreInstallerImpl: PlatformCoreInstalling {
     func core(for consoleKey: String) -> PlatformCore? {
         guard let system = LibretroSystem.system(forConsoleKey: consoleKey) else { return nil }
         return PlatformCore(name: system.core.displayName, credit: system.core.credit, state: state(of: system.core))
+    }
+
+    func coreName(for consoleKey: String) -> String? {
+        LibretroSystem.system(forConsoleKey: consoleKey)?.core.displayName
     }
 
     private func state(of core: LibretroCoreID) -> PlatformCore.State {

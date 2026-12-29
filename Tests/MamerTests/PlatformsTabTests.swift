@@ -124,6 +124,7 @@ final class PlatformsTabTests: XCTestCase {
         func core(for consoleKey: String) -> PlatformCore? {
             consoleKey == "wii" ? nil : PlatformCore(name: "Beetle", credit: LibretroCoreID.beetlePSX.credit, state: state)
         }
+        func coreName(for consoleKey: String) -> String? { core(for: consoleKey)?.name }
         func install(consoleKey: String) {
             installs.append(consoleKey)
             state = .downloading
@@ -305,6 +306,57 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertNotNil(draft.selectedPlatform)
         draft.addPlatform("C64")
         XCTAssertEqual(draft.selectedPlatform, PlatformConfig(key: "c64"))
+    }
+
+    private func sheet(selecting key: String?) throws -> AddPlatformSheet {
+        let consoles = ["snes", "a5200"].map(ConsoleCatalog.console(forKey:))
+        let sheet = AddPlatformSheet(consoles: consoles) { $0 == "snes" ? "Snes9x" : nil }
+        let item = try XCTUnwrap(sheet.popUp.itemArray.last { $0.representedObject as? String == key })
+        sheet.popUp.select(item)
+        sheet.popUp.sendAction(sheet.popUp.action, to: sheet.popUp.target)
+        return sheet
+    }
+
+    func testAddingOffersTheCoreTickedWhereThereIsOne() throws {
+        let snes = try sheet(selecting: "snes")
+        XCTAssertFalse(snes.coreCheckbox.isHidden)
+        XCTAssertEqual(snes.choice, AddPlatformSheet.Choice(name: "snes", wantsCore: true))
+        snes.coreCheckbox.performClick(nil)
+        XCTAssertEqual(snes.choice.wantsCore, false)
+
+        let without = try sheet(selecting: "a5200")
+        XCTAssertTrue(without.coreCheckbox.isHidden)
+        XCTAssertNil(without.choice.wantsCore)
+
+        let list = try sheet(selecting: nil)
+        list.listField.stringValue = "c64"
+        XCTAssertTrue(list.coreCheckbox.isHidden)
+        XCTAssertFalse(list.listField.isHidden)
+        XCTAssertEqual(list.choice, AddPlatformSheet.Choice(name: "c64", wantsCore: nil))
+    }
+
+    func testAddingWithTheCoreDownloadsItAndPicksThePlayer() {
+        let (tab, delegate, _) = makeTab()
+        let cores = Cores()
+        tab.cores = cores
+        tab.add(AddPlatformSheet.Choice(name: "snes", wantsCore: true))
+        XCTAssertEqual(tab.draft.selectedKey, "snes")
+        XCTAssertEqual(tab.draft.picks["snes"], BackendID.libretro)
+        XCTAssertEqual(cores.installs, ["snes"])
+        XCTAssertEqual(delegate.edits, 1)
+    }
+
+    func testAddingWithoutTheCoreLeavesThePlatformToAnInstalledEmulator() {
+        let (tab, _, _) = makeTab()
+        let cores = Cores()
+        tab.cores = cores
+        for (key, runner) in [("psx", BackendID.duckStation), ("snes", nil)] {
+            tab.draft.select(row: tab.draft.platforms.firstIndex { $0.key == key } ?? -1)
+            tab.draft.removeSelectedPlatform()
+            tab.add(AddPlatformSheet.Choice(name: key, wantsCore: false))
+            XCTAssertEqual(tab.draft.picks[key], runner)
+        }
+        XCTAssertEqual(cores.installs, [])
     }
 
     func testFolderEditingRules() {

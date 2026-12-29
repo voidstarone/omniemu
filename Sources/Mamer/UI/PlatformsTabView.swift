@@ -263,11 +263,18 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     @objc private func addPlatform(_ sender: NSButton) {
         commitDetailEdits()
         // The pop-up holds its target weakly: the sheet must outlive the dialog.
-        let sheet = AddPlatformSheet()
-        guard let name = withExtendedLifetime(sheet, { sheet.runModal(consoles: draft.addableConsoles) }),
-              draft.addPlatform(name) else { return }
+        let sheet = AddPlatformSheet(consoles: draft.addableConsoles) { [cores] in cores?.coreName(for: $0) }
+        guard let choice = withExtendedLifetime(sheet, { sheet.runModal() }) else { return }
+        add(choice)
+    }
+
+    /// The core downloads once the platform is stored.
+    func add(_ choice: AddPlatformSheet.Choice) {
+        guard draft.addPlatform(choice.name) else { return }
+        if let wantsCore = choice.wantsCore { draft.pickBuiltInPlayer(wantsCore) }
         reloadAll()
         delegate?.platformsTabChanged()
+        if choice.wantsCore == true, let key = draft.selectedPlatform?.key { cores?.install(consoleKey: key) }
     }
 
     @objc private func removePlatform(_ sender: NSButton) {
