@@ -22,5 +22,10 @@ struct BuiltInSoftware: Equatable {
             purpose: String(localized: "The model for Mamer's Controls settings and setup assistant"),
             credit: SoftwareCredit(authors: ["OpenEmu Team"], license: "BSD-3-Clause", website: "https://openemu.org")
         ),
+        BuiltInSoftware(
+            name: "Sparkle",
+            purpose: String(localized: "Installs new versions of Mamer"),
+            credit: SoftwareCredit(authors: ["Sparkle Project"], license: "MIT", website: "https://sparkle-project.org")
+        ),
     ]
 }

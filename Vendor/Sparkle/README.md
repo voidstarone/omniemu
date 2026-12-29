@@ -1,0 +1,21 @@
+# Sparkle
+
+Finds, checks and installs new versions of Mamer.
+
+`Sparkle.framework`, `bin/generate_appcast` and `bin/generate_keys` come
+unchanged from the official 2.11.1 release
+(https://github.com/sparkle-project/Sparkle/releases). To update, replace all
+of them with those of a newer release.
+
+Only builds made by `Scripts/release.sh` know where updates are, so a build
+from Xcode or `Scripts/make-app.sh` never replaces itself.
+
+## The signing key
+
+Mamer installs only updates signed with one private key. It is in the login
+keychain of the Mac that makes releases, under the account `com.tlee.Mamer`;
+`SUPublicEDKey` in `Sources/Mamer/Info.plist` is its public half. Keep a copy
+somewhere safe. To write it to a file, and to read it in on another Mac:
+
+    bin/generate_keys --account com.tlee.Mamer -x mamer-update-key
+    bin/generate_keys --account com.tlee.Mamer -f mamer-update-key

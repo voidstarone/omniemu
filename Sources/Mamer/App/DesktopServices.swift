@@ -9,6 +9,8 @@ struct DesktopServices {
     let app: AppActivating
     let aboutPanel: AboutPanelPresenting
     let appearance: AppearanceSwitching
+    /// Nil for a build that does not update itself.
+    let updates: (UpdateChecking & UpdatePreferences)?
     let accessibility: AccessibilityReading
     let links: LinkOpening
     let frontmostApp: FrontmostAppObserver
@@ -30,6 +32,7 @@ struct DesktopServices {
             app: AppActivatorImpl(app: app),
             aboutPanel: AboutPanelPresenterImpl(app: app),
             appearance: AppearanceSwitcherImpl(target: app),
+            updates: SparkleUpdaterImpl(infoDictionary: Bundle.main.infoDictionary ?? [:], courtesy: UpdateCourtesy()),
             accessibility: AccessibilityReaderImpl(workspace: workspace),
             links: LinkOpenerImpl(workspace: workspace),
             frontmostApp: WorkspaceFrontmostAppObserverImpl(workspace: workspace),

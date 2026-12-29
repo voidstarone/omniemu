@@ -7,6 +7,7 @@ import XCTest
 final class InstantSettingsTests: XCTestCase {
     private let fs = FakeFS(strict: true)
     private var directory: URL!
+    private let updates = FakeUpdates()
     private var applied: [AppConfig] = []
     private var controller: PreferencesWindowController!
 
@@ -27,7 +28,7 @@ final class InstantSettingsTests: XCTestCase {
             gunCalibration: GunCalibrationClient(
                 poster: SilentCalibration(), launcher: NoCalibrationHelper(), closings: SilentCalibration(), app: FakeApp()
             ),
-            application: ConfigSurroundings.fixture.application, fs: fs, links: RecordingLinks(), app: FakeApp(),
+            application: ConfigSurroundings.fixture.application, fs: fs, links: RecordingLinks(), app: FakeApp(), updates: updates,
             onApply: { [unowned self] in applied.append($0) }, onSyncMedia: {}
         )
     }

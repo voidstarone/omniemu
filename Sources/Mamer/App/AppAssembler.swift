@@ -10,6 +10,8 @@ protocol AppAssembling {
     var app: AppActivating { get }
     var aboutPanel: AboutPanelPresenting { get }
     var appearance: AppearanceSwitching { get }
+    /// Nil for a build that does not update itself.
+    var updates: (UpdateChecking & UpdatePreferences)? { get }
     var cabinetMemory: CabinetModeMemory { get }
     var gameFoldersNotice: NoGameFoldersNotice { get }
     var aimCorrectionSync: GunAimCorrectionSyncing { get }
@@ -84,6 +86,7 @@ final class AppAssemblerImpl: AppAssembling {
     var app: AppActivating { host.desktop.app }
     var aboutPanel: AboutPanelPresenting { host.desktop.aboutPanel }
     var appearance: AppearanceSwitching { host.desktop.appearance }
+    var updates: (UpdateChecking & UpdatePreferences)? { host.desktop.updates }
     private var home: URL { host.files.homeDirectory }
     /// The running Mamer.app.
     private var application: URL { host.bundle.bundleURL }
@@ -238,6 +241,7 @@ final class AppAssemblerImpl: AppAssembling {
             fs: host.files,
             links: host.desktop.links,
             app: host.desktop.app,
+            updates: updates,
             onApply: onApply,
             onSyncMedia: onSyncMedia
         )

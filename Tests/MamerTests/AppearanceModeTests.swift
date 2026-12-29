@@ -104,6 +104,7 @@ private final class AppearanceOnlyAssembler: AppAssembling {
     var appearance: AppearanceSwitching { recorder }
     let app: AppActivating = FakeApp()
     let aboutPanel: AboutPanelPresenting = FakeAboutPanel()
+    let updates: (UpdateChecking & UpdatePreferences)? = nil
     var cabinetMemory: CabinetModeMemory { unneeded() }
     var gameFoldersNotice: NoGameFoldersNotice { unneeded() }
     let aimCorrectionSync: GunAimCorrectionSyncing = NoAimCorrection()

@@ -10,6 +10,8 @@
 		0005FC3C8918CACCDDD9237B /* MamerGunHIDRoot.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 6B08A283F01267D86A2CF97D /* MamerGunHIDRoot.cpp */; };
 		0019FDD590F582702F5F5DF2 /* RetroArchDatabase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1282CF2B0A9527CC81AD505D /* RetroArchDatabase.swift */; };
 		003654288322E561C7FFDD59 /* GameMediaArtworkAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D645620D9540563B634D6A73 /* GameMediaArtworkAgent.swift */; };
+		00759101EE2C01D88F2B52B9 /* UpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 698E032F579DC58519A4CFD9 /* UpdateTests.swift */; };
+		0106B58C49DFB16D5E20901E /* gun-calibrator in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 8F162E1B617B7E3BAD825436 /* gun-calibrator */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		011D59C416FAA75BD542E114 /* FakeFS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335DC9A47C14DCB7393E170C /* FakeFS.swift */; };
 		0131012D021762EE490C5379 /* gun_justifier_psx.usdz in Resources */ = {isa = PBXBuildFile; fileRef = E1AF58257893CD8B49BAE279 /* gun_justifier_psx.usdz */; };
 		0143A82BB058C98FCD8083E2 /* CabinetFullScreenGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A026BC7C77BEDA3CD9CAE81 /* CabinetFullScreenGuardTests.swift */; };
@@ -22,6 +24,7 @@
 		03DE40FF39AA9EDB5C30FF15 /* FilterPageScrollCoalescerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2EFCA9345C2367C2D8C111B /* FilterPageScrollCoalescerTests.swift */; };
 		04527405A785AA5B31E68878 /* EmulatorKeyStroke.swift in Sources */ = {isa = PBXBuildFile; fileRef = B764BF46BCFD16F91DD204A1 /* EmulatorKeyStroke.swift */; };
 		0577C70DDFF3FF3BBAD635F7 /* DOSBoxCommandLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EF66B19880D3841FCDE867F /* DOSBoxCommandLine.swift */; };
+		057F9987582CCD08D2B59E48 /* Sparkle-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 25569E44F7A55A03F7B67933 /* Sparkle-LICENSE.txt */; };
 		05A5C64E093BD8559D9066A6 /* SindenBorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C02BE5659549AA504391F4C /* SindenBorderTests.swift */; };
 		05CF3D3C840517417BB6383B /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 14127D6C01597E8AA1679D08 /* IOKit.framework */; };
 		05D4D081EC90469BA6CAD6D6 /* GamePackagingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04098BBB5F26C7ECA8C9F6F4 /* GamePackagingView.swift */; };
@@ -128,6 +131,7 @@
 		1FBE53DCE05DDC0E12B5FCCB /* PS3PackageReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77260626A6A6891C6EDE8248 /* PS3PackageReader.swift */; };
 		1FD31B4F2153B1DD06221D99 /* RS3Command.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08182D9C20F29FA45E402103 /* RS3Command.swift */; };
 		2067F0FCC2C809D76C603737 /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 7287EA22DE9DFD338ADE8862 /* libsqlite3.tbd */; };
+		2076FD851664C3EAACFDAE5D /* Sparkle.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D97BE8ED49C10612646301CE /* Sparkle.framework */; };
 		20AD153E1D7A6ABBB71722E5 /* GameProcessPausing.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDBE49EF4CD8F25E5F8B638D /* GameProcessPausing.swift */; };
 		20AE1AF22FA805142079C088 /* GameLibraryAvailabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBAD699E2425568C585237D8 /* GameLibraryAvailabilityTests.swift */; };
 		20D677C307796EE42DC9B6CB /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1863F9C4EC1CD15F3BAD8FDF /* Localizable.xcstrings */; };
@@ -170,9 +174,11 @@
 		2F2B7B0D1E6F24176F42C0B7 /* SindenOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0E52F2DCEF973676BF0A87F /* SindenOverlay.swift */; };
 		2F4C7E6F28271A3A06F6B7CE /* PadLayoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81CFCBAF2802B999A506588A /* PadLayoutStore.swift */; };
 		2F8B80A7FAEFE8E614EFB8F1 /* GameImportCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA267A032CA0B75E1B15661E /* GameImportCoordinator.swift */; };
+		2F9C048741789722290DAAA1 /* UpdatesTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88854375427FEF2431210838 /* UpdatesTabView.swift */; };
 		2FBA5D67F2CEEAB9B08372B2 /* FallbackBezelGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 751AE5C83D5DECBE7608466D /* FallbackBezelGenerator.swift */; };
 		309488511D419371C67715E3 /* PlayerMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47D547423712365C19F597B4 /* PlayerMenus.swift */; };
 		31714DEFC544808EDC8DEEFB /* SindenHotKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5D01C3C2F2CD978E7072C6A /* SindenHotKey.swift */; };
+		31CD88DC9594E3E646E70398 /* SparkleUpdaterImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A57392B382F50E3F9F566C58 /* SparkleUpdaterImpl.swift */; };
 		31D00AA775398DEA31B6E01B /* GameLibraryScanTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A178BCD4697D405E901C4B2B /* GameLibraryScanTests.swift */; };
 		32BFCF154C38C3603C731B29 /* DiscMetadataReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55785B3DDBE74844E1F493CE /* DiscMetadataReaderTests.swift */; };
 		33500050C0056F71F9912651 /* PlayHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97795A89136766E377D1E0B6 /* PlayHistoryStore.swift */; };
@@ -240,6 +246,7 @@
 		48691AE689C9A28BE0D91693 /* libSindenHelperLib.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 92E3374B4C90C37DD3F4DB02 /* libSindenHelperLib.a */; };
 		489318AA0A0F15F1632B1279 /* RetroArchPadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C213E28E844248E57A393819 /* RetroArchPadTests.swift */; };
 		48941F73DE0D226D421EACCA /* GridTileFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A7A5CDFE08DC60A979B2923 /* GridTileFit.swift */; };
+		49D3316C067E1394C106D0E8 /* sinden-helper in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 428C97E4F045356EE8B58D4A /* sinden-helper */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		49FE864279C7BA183724E3D3 /* MoltenVKShim.c in Sources */ = {isa = PBXBuildFile; fileRef = D7A85F1BA8AFD6E3AE56E6A5 /* MoltenVKShim.c */; };
 		4A31677F27D3028BCFA35D92 /* SystemCursorPinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 592E744CCC4F0D3B8646C8B5 /* SystemCursorPinner.swift */; };
 		4A65A27E62EF995D3CFA9891 /* LaunchFailureNotice.swift in Sources */ = {isa = PBXBuildFile; fileRef = A873D99CA2F0B9E161729A07 /* LaunchFailureNotice.swift */; };
@@ -556,6 +563,7 @@
 		A6914CE9191CF1BCA3DD39DF /* LibretroCoreStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33D5B149999F61F41B6B7E7E /* LibretroCoreStore.swift */; };
 		A712689A22494B0AF64E76A5 /* GameSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D740B2EE9F6E3868B044A32 /* GameSearchTests.swift */; };
 		A7D734F3C64AC94D58A6B5B2 /* PreferencesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36B68E47F280AFBC267B2742 /* PreferencesTests.swift */; };
+		A81E908AABD34EBC38E92A87 /* pad-lister in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 19A447C90616BA108B44B59A /* pad-lister */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A8799BD19FD47F48FBD6C0F4 /* MAMECatverStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27A7AFF34B5A4396DAAF5033 /* MAMECatverStoreTests.swift */; };
 		A87C397025581CE596011D50 /* GameLaunchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CECED6FEE22B44CA1D8EA02 /* GameLaunchService.swift */; };
 		A8E216ED79D62FD229A69BB0 /* libFileAccess.a in Frameworks */ = {isa = PBXBuildFile; fileRef = BEA892A551CECE209779B3C0 /* libFileAccess.a */; };
@@ -620,6 +628,7 @@
 		BACE6DF8666B221AEC9F46F7 /* LocalCopySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 251FFAC6A9F4DBF47D1FFC7D /* LocalCopySheet.swift */; };
 		BAEDA60C108AB32F50751626 /* LibretroSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6CBE4F2DF747C3860953371 /* LibretroSystem.swift */; };
 		BB3774BF03C86A79BE655CAB /* CabinetFullScreenGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 196BD1C6505A209E3070CDF9 /* CabinetFullScreenGuard.swift */; };
+		BBC802D4238AA3BFB78971FF /* UpdateCourtesy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 474EF34837150FD28E0517CA /* UpdateCourtesy.swift */; };
 		BBE42A34758358BC54A662C0 /* CoreCreditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84D09E7DE857BE0B04307E0B /* CoreCreditTests.swift */; };
 		BC5BF1102A0A9991CEAAD222 /* ArtworkFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3017916EE6D13CA63F42FC32 /* ArtworkFetcher.swift */; };
 		BC73270F811396C02B745AD7 /* libLibretroPlayerLib.a in Frameworks */ = {isa = PBXBuildFile; fileRef = F0B29D79A81C7A8B179C6221 /* libLibretroPlayerLib.a */; };
@@ -646,6 +655,7 @@
 		C1EA6F1D53A65D2ED9EB37C9 /* MatchSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D28ECCC389466D48CD3C703C /* MatchSearchTests.swift */; };
 		C1F1B9568911D057725FF078 /* CalibratorCLI.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA2926D48CCCBA510F262D04 /* CalibratorCLI.swift */; };
 		C2041DBBF274C2178359FDAC /* pad_ps2.usdz in Resources */ = {isa = PBXBuildFile; fileRef = EA6B0BBDCB7B3DF818DA0D70 /* pad_ps2.usdz */; };
+		C213F839DCBE46751B923426 /* Sparkle.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = D97BE8ED49C10612646301CE /* Sparkle.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		C245606ACCFA16168C8A5386 /* LibraryViewMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0C6A496EFAFEA31E7C7242 /* LibraryViewMode.swift */; };
 		C290CF105176F313FFF2CD5A /* MAMEListXMLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85F0460B8364F3D35FFEF64C /* MAMEListXMLParser.swift */; };
 		C30783ACF4C732AD38477DA1 /* pad_segacd.usdz in Resources */ = {isa = PBXBuildFile; fileRef = E962FF3BAAEE45A0BFFEE119 /* pad_segacd.usdz */; };
@@ -771,6 +781,7 @@
 		EA5DE302BCEBCA8EF894DA10 /* AudioOutput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F4E599AF62DD189F316EA5C /* AudioOutput.swift */; };
 		EA71DAA962E7FA3F5CFC8A1F /* DOSGameIdentificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D6EC8FC362093CA569BCFE5 /* DOSGameIdentificationTests.swift */; };
 		EAE7DC65F8B8D557FD2E82F0 /* AimCalibrationPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F5291EC696D0BC7E29BD336 /* AimCalibrationPersistence.swift */; };
+		EB210FC0FFA1A4D3D788E75F /* UpdateChecking.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A4EBF2C8F4DE0D93AF99434 /* UpdateChecking.swift */; };
 		EB6187585AE6B473F419645A /* SingleListingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5B8309F81DE794EE9DBF35 /* SingleListingTests.swift */; };
 		EC03F83E8DD024F9AE0C277B /* AddPlatformSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FADC826A9595026583D31BA9 /* AddPlatformSheet.swift */; };
 		ECBC4FEDAC935EE99C41C286 /* LibraryScanMerger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59B8D646528F10447A28520E /* LibraryScanMerger.swift */; };
@@ -922,6 +933,13 @@
 			remoteGlobalIDString = EAF6DAE2818A6D9A3FE9665F;
 			remoteInfo = GunCalibrationLib;
 		};
+		3A31E0F338237C2B83FEC580 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 75749D56E6F936B8BEDCC6D8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 33CD9F684B44D6CCA7636683;
+			remoteInfo = "pad-lister";
+		};
 		54D1BCCACEC84FDE0D333098 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 75749D56E6F936B8BEDCC6D8 /* Project object */;
@@ -956,6 +974,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 5CA3C2DA0EEAC3AF39DDFC79;
 			remoteInfo = Mamer;
+		};
+		7A8B9DA248582CA66B44C8CA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 75749D56E6F936B8BEDCC6D8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BC0E3058F3855C1F3ADA72B2;
+			remoteInfo = "gun-calibrator";
 		};
 		82B828DCD2F662F5089B7A75 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -1082,6 +1107,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 319098F487AEF14DEB238F65;
 			remoteInfo = GunIdentity;
+		};
+		C667E74647A3E712D35E0A4C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 75749D56E6F936B8BEDCC6D8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D62F6FC95DEA2961FA059B7A;
+			remoteInfo = "sinden-helper";
 		};
 		C910D1F8040C72052BABE69B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -1216,6 +1248,30 @@
 				EE80EDF261BB835FF7C31A94 /* libretro.h in CopyFiles */,
 				24E3497FC87E3D1E48D26D15 /* module.modulemap in CopyFiles */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8985E04D25E886735667CF4A /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 10;
+			files = (
+				C213F839DCBE46751B923426 /* Sparkle.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		90995CC534882B48DBD64510 /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				49D3316C067E1394C106D0E8 /* sinden-helper in Embed Dependencies */,
+				0106B58C49DFB16D5E20901E /* gun-calibrator in Embed Dependencies */,
+				A81E908AABD34EBC38E92A87 /* pad-lister in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		90D293011F76C08E08867BD5 /* Embed Dependencies */ = {
@@ -1362,6 +1418,7 @@
 		24C0891A8A70874F4447C35D /* EmulatorConfigFileReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorConfigFileReaderTests.swift; sourceTree = "<group>"; };
 		251FFAC6A9F4DBF47D1FFC7D /* LocalCopySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalCopySheet.swift; sourceTree = "<group>"; };
 		25324E34187B74105FD49F5A /* ConfigSurroundings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigSurroundings.swift; sourceTree = "<group>"; };
+		25569E44F7A55A03F7B67933 /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sparkle-LICENSE.txt"; sourceTree = "<group>"; };
 		2595F059EB4CC446D4DD93BC /* RS3CommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RS3CommandTests.swift; sourceTree = "<group>"; };
 		2596B0D2EE55C9370DAC9F54 /* AboutPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPanel.swift; sourceTree = "<group>"; };
 		2677D33F9BC38A47A7B38B25 /* GameOverlayGamepadInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameOverlayGamepadInput.swift; sourceTree = "<group>"; };
@@ -1475,6 +1532,7 @@
 		468153657473B54A65386547 /* CorruptFileQuarantineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CorruptFileQuarantineTests.swift; sourceTree = "<group>"; };
 		468BCE4937E0BE1E2C00329C /* CabinetWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CabinetWindowController.swift; sourceTree = "<group>"; };
 		47056B090843583AD9D2CD9E /* ConsoleInputCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleInputCatalog.swift; sourceTree = "<group>"; };
+		474EF34837150FD28E0517CA /* UpdateCourtesy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateCourtesy.swift; sourceTree = "<group>"; };
 		47640BF972A627EB2F1694C4 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		47D547423712365C19F597B4 /* PlayerMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerMenus.swift; sourceTree = "<group>"; };
 		47EC287CC802A2910BEF69B1 /* FileDropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDropView.swift; sourceTree = "<group>"; };
@@ -1594,6 +1652,7 @@
 		689A37DA31F363D10B7B3B76 /* BlurayCaseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlurayCaseView.swift; sourceTree = "<group>"; };
 		6919AE677727345B83A2D456 /* EmulatorConfigFileReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorConfigFileReader.swift; sourceTree = "<group>"; };
 		696B43B48AE1A0FAB0182FA4 /* GamePosterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamePosterView.swift; sourceTree = "<group>"; };
+		698E032F579DC58519A4CFD9 /* UpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateTests.swift; sourceTree = "<group>"; };
 		69A1A234AAF3ADB81572A279 /* GunSDLIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunSDLIdentity.swift; sourceTree = "<group>"; };
 		69CA14FFDE7D1530DE08E37C /* EmulatorDetector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorDetector.swift; sourceTree = "<group>"; };
 		6A10D913BE4E69B455DD9D74 /* GunSlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GunSlot.swift; sourceTree = "<group>"; };
@@ -1687,6 +1746,7 @@
 		86AE8427F10DBA3BCB828F3F /* EmulatorDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorDetection.swift; sourceTree = "<group>"; };
 		86D11EDC3BFC39F202291DD3 /* ScriptedProcessRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedProcessRunner.swift; sourceTree = "<group>"; };
 		87AA7FEC10593673A7411210 /* RPCS3GunConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RPCS3GunConfig.swift; sourceTree = "<group>"; };
+		88854375427FEF2431210838 /* UpdatesTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdatesTabView.swift; sourceTree = "<group>"; };
 		88872C953C70C36CB907F817 /* FilterPageScrollCoalescer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterPageScrollCoalescer.swift; sourceTree = "<group>"; };
 		88C3AC8927FD8FA62A8454F3 /* CabinetGridMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CabinetGridMetricsTests.swift; sourceTree = "<group>"; };
 		88E81ED82A089B52D315C32D /* GameLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameLauncher.swift; sourceTree = "<group>"; };
@@ -1695,6 +1755,7 @@
 		89E02AF9B1DDD840590A3873 /* ImportDestination.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportDestination.swift; sourceTree = "<group>"; };
 		8A04C43A2CB0265A74DF8749 /* ParamSFOBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParamSFOBuilder.swift; sourceTree = "<group>"; };
 		8A1F132B59B7FA6563E63980 /* MAMEMappingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MAMEMappingTests.swift; sourceTree = "<group>"; };
+		8A4EBF2C8F4DE0D93AF99434 /* UpdateChecking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecking.swift; sourceTree = "<group>"; };
 		8BD2B55935E1EBDF8F07A331 /* ZipExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZipExtractor.swift; sourceTree = "<group>"; };
 		8BF207F7825719BB340B995B /* GridTileFitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridTileFitTests.swift; sourceTree = "<group>"; };
 		8C663B47E54175A5C399CAB4 /* pad_wii_sideways.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = pad_wii_sideways.usdz; sourceTree = "<group>"; };
@@ -1769,6 +1830,7 @@
 		A40DCD7971687AFF3C3F509A /* BoxStillTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoxStillTests.swift; sourceTree = "<group>"; };
 		A49525680AA600453FC67D12 /* RecoilService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoilService.swift; sourceTree = "<group>"; };
 		A4D42E9DCF5E2A8BC0D77776 /* MAMEPadPorts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MAMEPadPorts.swift; sourceTree = "<group>"; };
+		A57392B382F50E3F9F566C58 /* SparkleUpdaterImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SparkleUpdaterImpl.swift; sourceTree = "<group>"; };
 		A5BE0B1AECBA26271356CC9B /* PanelLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelLayoutTests.swift; sourceTree = "<group>"; };
 		A5F4ACFDD941ED6137738AF8 /* ParamSFOReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParamSFOReader.swift; sourceTree = "<group>"; };
 		A6007D78D79C30017EA4A4CF /* DiscCatalogMatchSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscCatalogMatchSource.swift; sourceTree = "<group>"; };
@@ -1936,6 +1998,7 @@
 		D7B803BE4ACFAA935610FAB7 /* GameTDBTitleList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameTDBTitleList.swift; sourceTree = "<group>"; };
 		D7D3B15CA4FB5551E9257EA1 /* CabinetGamepad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CabinetGamepad.swift; sourceTree = "<group>"; };
 		D7DE5004B1152B7D34CE67B5 /* pad_sg1000.usdz */ = {isa = PBXFileReference; lastKnownFileType = file.usdz; path = pad_sg1000.usdz; sourceTree = "<group>"; };
+		D97BE8ED49C10612646301CE /* Sparkle.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Sparkle.framework; path = Vendor/Sparkle/Sparkle.framework; sourceTree = "<group>"; };
 		D9D62ABAF49A76272050488E /* SetupCoreOffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupCoreOffer.swift; sourceTree = "<group>"; };
 		D9D8A026A0D8B3C5D26314E2 /* LibraryScanProgressText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScanProgressText.swift; sourceTree = "<group>"; };
 		DA3D211A63BF9153124AB1E7 /* MetadataAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataAccounts.swift; sourceTree = "<group>"; };
@@ -2109,6 +2172,7 @@
 				852192FD1651A29518ABA56C /* libGunCalibrationLib.a in Frameworks */,
 				67463B8CF31F488A68C046F5 /* libGunWatchdogLib.a in Frameworks */,
 				BEA665F24782EA894A8EAC5C /* libPlayerControl.a in Frameworks */,
+				2076FD851664C3EAACFDAE5D /* Sparkle.framework in Frameworks */,
 				2067F0FCC2C809D76C603737 /* libsqlite3.tbd in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -2316,6 +2380,14 @@
 				DE1A23502EC7356470AA60D2 /* PlayerPartsTests.swift */,
 			);
 			path = LibretroPlayerTests;
+			sourceTree = "<group>";
+		};
+		2520B6E5FE9B42CE10819AA5 /* Sparkle */ = {
+			isa = PBXGroup;
+			children = (
+				25569E44F7A55A03F7B67933 /* Sparkle-LICENSE.txt */,
+			);
+			path = Sparkle;
 			sourceTree = "<group>";
 		};
 		269E69460B17440CE250AE42 /* MamerGunWatchdog */ = {
@@ -2536,6 +2608,7 @@
 				14127D6C01597E8AA1679D08 /* IOKit.framework */,
 				AA7D12B85ADD74F480EDADCF /* libMoltenVKDriver.dylib */,
 				7287EA22DE9DFD338ADE8862 /* libsqlite3.tbd */,
+				D97BE8ED49C10612646301CE /* Sparkle.framework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";
@@ -3009,6 +3082,7 @@
 			isa = PBXGroup;
 			children = (
 				1CA571BA674037A87794ECFF /* MoltenVK */,
+				2520B6E5FE9B42CE10819AA5 /* Sparkle */,
 			);
 			path = Vendor;
 			sourceTree = "<group>";
@@ -3209,6 +3283,7 @@
 				3A27A3E2AF85543C8BD45C96 /* StrictMemoryFS.swift */,
 				B78FF9154915CCD73ADA0C05 /* TestHostTests.swift */,
 				79CDE552939EC1A572E12E43 /* TriggerBrokerTests.swift */,
+				698E032F579DC58519A4CFD9 /* UpdateTests.swift */,
 				858AB443221AD5D8B0BD8C14 /* WheelTests.swift */,
 				EDCA3B269038023A5F4062B5 /* WiiRemoteTests.swift */,
 				9746821626EA965DD5BAD668 /* Fixtures */,
@@ -3298,6 +3373,7 @@
 				7DC32B1B425327E33FD25690 /* SindenModeCoordinator.swift */,
 				082ABB76FC2BA5C0D71D7731 /* SindenModeToggle.swift */,
 				84B2D1312A3A94EFC288D20A /* TestHost.swift */,
+				F9B9768B3D6B328FB7EFFFF8 /* Updates */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -3404,11 +3480,22 @@
 				3599D67D4FCE00088708C4FB /* SevenSegmentDisplayNode.swift */,
 				BA4F937D826777C3B5C15388 /* SidebarFilter.swift */,
 				558953627130DAA07EB50787 /* StandardControlChoices.swift */,
+				88854375427FEF2431210838 /* UpdatesTabView.swift */,
 				BE025836F7C37A1D78AB9F7E /* VerticalScrollContainer.swift */,
 				81A956498DCB15252FE29A72 /* Home */,
 				EC81908805620E2FFDF9D0F2 /* Setup */,
 			);
 			path = UI;
+			sourceTree = "<group>";
+		};
+		F9B9768B3D6B328FB7EFFFF8 /* Updates */ = {
+			isa = PBXGroup;
+			children = (
+				A57392B382F50E3F9F566C58 /* SparkleUpdaterImpl.swift */,
+				8A4EBF2C8F4DE0D93AF99434 /* UpdateChecking.swift */,
+				474EF34837150FD28E0517CA /* UpdateCourtesy.swift */,
+			);
+			path = Updates;
 			sourceTree = "<group>";
 		};
 		FFE129FE6937144EDE28C69F /* MamerPlayer */ = {
@@ -3586,7 +3673,9 @@
 				3926AFE0B8B21A91617A2160 /* Resources */,
 				6081DDE2AF038F1822FFA22F /* Frameworks */,
 				6406337E586109E8C2F17D69 /* Embed System Extensions */,
+				8985E04D25E886735667CF4A /* Embed Frameworks */,
 				4F734E08A3FD5F6D0A113922 /* Embed Dependencies */,
+				90995CC534882B48DBD64510 /* Embed Dependencies */,
 				54EA64EFE26D840FC96D7196 /* Embed gun watchdog launchd plist */,
 			);
 			buildRules = (
@@ -3600,6 +3689,9 @@
 				3A4CB9F169B059DC8497579E /* PBXTargetDependency */,
 				92E95BD1EBD4CE3E12923CE4 /* PBXTargetDependency */,
 				25BC371B9BB97F3053CE3ECD /* PBXTargetDependency */,
+				28D0C534CF8F9AF14E44D9CF /* PBXTargetDependency */,
+				788C4D3756DF37396E06E6AD /* PBXTargetDependency */,
+				ACE4A04220C000857F3750A2 /* PBXTargetDependency */,
 				A022AC4FAD979A4164A00770 /* PBXTargetDependency */,
 			);
 			name = Mamer;
@@ -4014,6 +4106,7 @@
 				F3AB98CB88B9E39092412F7E /* Localizable.xcstrings in Resources */,
 				4B942F735714885C2E783AC5 /* Mamer.icon in Resources */,
 				995489EE64DBE606810E6F3C /* OpenEmu-LICENSE.txt in Resources */,
+				057F9987582CCD08D2B59E48 /* Sparkle-LICENSE.txt in Resources */,
 				3EBFB3DE4ABBE5F6A6BF68A8 /* body_albedo.png in Resources */,
 				6C2EF9D26A7B851D56A6FA83 /* body_normal.png in Resources */,
 				2DFB3C0093FAF586C1345735 /* gun.mtl in Resources */,
@@ -4319,6 +4412,7 @@
 				B74913233049041E04C1BAB5 /* StrictMemoryFS.swift in Sources */,
 				FAB98576D6EA5F90355794C1 /* TestHostTests.swift in Sources */,
 				947AB2BFF5C22CCA33BDA811 /* TriggerBrokerTests.swift in Sources */,
+				00759101EE2C01D88F2B52B9 /* UpdateTests.swift in Sources */,
 				CFB76A694A68A529808EC1EA /* WheelTests.swift in Sources */,
 				80E3CF0F5901CA32EE719FAF /* WiiRemoteTests.swift in Sources */,
 			);
@@ -4879,6 +4973,7 @@
 				5AD02BE17BEE18E61AE721D8 /* SingleListing.swift in Sources */,
 				EE621A4ED45638345C46E882 /* SleevedCaseView.swift in Sources */,
 				814A15759F350C45C3251A39 /* SoftwareCredit.swift in Sources */,
+				31CD88DC9594E3E646E70398 /* SparkleUpdaterImpl.swift in Sources */,
 				5B8372827BB7E3F4BE4C06D0 /* StandardControlChoices.swift in Sources */,
 				4A31677F27D3028BCFA35D92 /* SystemCursorPinner.swift in Sources */,
 				170BF0AD1F33216CE7E04C94 /* SystemCursorTracker.swift in Sources */,
@@ -4886,6 +4981,9 @@
 				72D188441F8D43FBA09E3BC4 /* TemporaryEmulatorSettings.swift in Sources */,
 				033534DB6CB60BC6486B7F77 /* TestHost.swift in Sources */,
 				6570DC9E6A1F2C8CE0B6C313 /* TriggerBroker.swift in Sources */,
+				EB210FC0FFA1A4D3D788E75F /* UpdateChecking.swift in Sources */,
+				BBC802D4238AA3BFB78971FF /* UpdateCourtesy.swift in Sources */,
+				2F9C048741789722290DAAA1 /* UpdatesTabView.swift in Sources */,
 				969CF691D97CBB0E3880EC4E /* VerticalScrollContainer.swift in Sources */,
 				6968BF39567B05E2F29FACEA /* WiiRemoteFinder.swift in Sources */,
 				E7ED3EA9E511758888B6C601 /* ZipCentralDirectory.swift in Sources */,
@@ -5033,6 +5131,11 @@
 			target = 2AEA552224448E1F73014C8E /* MamerGunWatchdog */;
 			targetProxy = A70207F922EDBFB7CA96BE4C /* PBXContainerItemProxy */;
 		};
+		28D0C534CF8F9AF14E44D9CF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D62F6FC95DEA2961FA059B7A /* sinden-helper */;
+			targetProxy = C667E74647A3E712D35E0A4C /* PBXContainerItemProxy */;
+		};
 		3018FF8A923341AE3FD5A65F /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = E21EC9DFF88277164170B647 /* FakeLibretroCore */;
@@ -5072,6 +5175,11 @@
 			isa = PBXTargetDependency;
 			target = B4DA215AA1CE36C903BEE143 /* FileAccess */;
 			targetProxy = E7AFDB1F3F2487A79C59F57E /* PBXContainerItemProxy */;
+		};
+		788C4D3756DF37396E06E6AD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BC0E3058F3855C1F3ADA72B2 /* gun-calibrator */;
+			targetProxy = 7A8B9DA248582CA66B44C8CA /* PBXContainerItemProxy */;
 		};
 		7B1142B08B81624FE3FCEBC8 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -5142,6 +5250,11 @@
 			isa = PBXTargetDependency;
 			target = 319098F487AEF14DEB238F65 /* GunIdentity */;
 			targetProxy = FAB0D507656906053248966D /* PBXContainerItemProxy */;
+		};
+		ACE4A04220C000857F3750A2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 33CD9F684B44D6CCA7636683 /* pad-lister */;
+			targetProxy = 3A31E0F338237C2B83FEC580 /* PBXContainerItemProxy */;
 		};
 		AD68D7936A76AC1CFC34BC0B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -5323,11 +5436,13 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MAMER_UPDATE_FEED = "";
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -5494,6 +5609,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
+				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(SRCROOT)/Vendor/Sparkle";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -5641,6 +5757,10 @@
 				DEVELOPMENT_TEAM = KRJ5CMXKT5;
 				ENABLE_HARDENED_RUNTIME = YES;
 				EXECUTABLE_NAME = mamer;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Vendor/Sparkle\"",
+				);
 				INFOPLIST_FILE = Sources/Mamer/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -5655,6 +5775,7 @@
 				PRODUCT_MODULE_NAME = mamer;
 				PRODUCT_NAME = Mamer;
 				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
 			};
 			name = Release;
 		};
@@ -5744,6 +5865,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)";
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
+				FRAMEWORK_SEARCH_PATHS = "$(inherited) $(SRCROOT)/Vendor/Sparkle";
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -5827,10 +5949,12 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MAMER_UPDATE_FEED = "";
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
@@ -6026,9 +6150,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ARCHS = "arm64 x86_64";
+				CODE_SIGN_ENTITLEMENTS = Sources/PadLister/PadLister.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)";
 				COMBINE_HIDPI_IMAGES = YES;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -6064,9 +6189,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ARCHS = "arm64 x86_64";
+				CODE_SIGN_ENTITLEMENTS = Sources/PadLister/PadLister.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)";
 				COMBINE_HIDPI_IMAGES = YES;
-				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -6149,6 +6275,10 @@
 				DEVELOPMENT_TEAM = KRJ5CMXKT5;
 				ENABLE_HARDENED_RUNTIME = YES;
 				EXECUTABLE_NAME = mamer;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Vendor/Sparkle\"",
+				);
 				INFOPLIST_FILE = Sources/Mamer/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -6163,6 +6293,7 @@
 				PRODUCT_MODULE_NAME = mamer;
 				PRODUCT_NAME = Mamer;
 				SDKROOT = macosx;
+				SKIP_INSTALL = NO;
 			};
 			name = Debug;
 		};
