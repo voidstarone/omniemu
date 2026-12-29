@@ -32,5 +32,11 @@
 	<true/>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>$(MAMER_UPDATE_FEED)</string>
+	<key>SUPublicEDKey</key>
+	<string>jgwrL7XPV6LDuux8aK+m2qho614bql9tPzMiPiYv0qI=</string>
 </dict>
 </plist>

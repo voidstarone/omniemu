@@ -14,6 +14,12 @@ settings:
     CODE_SIGN_STYLE: Manual
     # Collects the strings in the code for Scripts/sync-strings.sh.
     SWIFT_EMIT_LOC_STRINGS: YES
+    # Only Mamer.app goes into an archive by itself; Xcode cannot export
+    # one that holds anything beside it.
+    SKIP_INSTALL: YES
+    # Where Mamer finds its updates. Only Scripts/release.sh sets it, so
+    # that a build of one's own is never replaced by a release.
+    MAMER_UPDATE_FEED: ""
 
 targets:
   Mamer:
@@ -23,6 +29,8 @@ targets:
       - path: Sources/Mamer
         excludes:
           - Info.plist
+      - path: Vendor/Sparkle/Sparkle-LICENSE.txt
+        buildPhase: resources
     dependencies:
       - target: FileAccess
       - target: SindenHelperLib
@@ -34,11 +42,25 @@ targets:
         embed: true
       - target: MamerGunWatchdog
         embed: true
+      - target: sinden-helper
+        embed: true
+        copy:
+          destination: executables
+      - target: gun-calibrator
+        embed: true
+        copy:
+          destination: executables
+      - target: pad-lister
+        embed: true
+        copy:
+          destination: executables
       - target: MamerPlayer
         embed: true
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      - framework: Vendor/Sparkle/Sparkle.framework
+        embed: true
       - sdk: libsqlite3.tbd
     postBuildScripts:
       - name: Embed gun watchdog launchd plist
@@ -52,6 +74,7 @@ targets:
         PRODUCT_NAME: Mamer
         PRODUCT_MODULE_NAME: mamer
         EXECUTABLE_NAME: mamer
+        SKIP_INSTALL: NO
         PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer
         ASSETCATALOG_COMPILER_APPICON_NAME: Mamer
         INFOPLIST_FILE: Sources/Mamer/Info.plist
@@ -169,20 +192,23 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
 
   # Asks an emulator's own SDL library which pads it sees. Universal, to
-  # match emulators of either processor type; no hardened runtime, which
-  # would refuse to load another developer's library.
+  # match emulators of either processor type; its entitlement lets it load
+  # another developer's library.
   pad-lister:
     type: tool
     platform: macOS
     sources:
-      - Sources/PadLister
+      - path: Sources/PadLister
+        excludes:
+          - PadLister.entitlements
     settings:
       base:
         PRODUCT_NAME: pad-lister
         ARCHS: "arm64 x86_64"
         ONLY_ACTIVE_ARCH: NO
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
-        ENABLE_HARDENED_RUNTIME: NO
+        CODE_SIGN_ENTITLEMENTS: Sources/PadLister/PadLister.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
 
   gun-buttons:
     type: tool
@@ -267,6 +293,8 @@ targets:
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Mamer.app/Contents/MacOS/mamer"
         BUNDLE_LOADER: "$(TEST_HOST)"
+        # Mamer's module imports Sparkle.
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Vendor/Sparkle"
 
   SindenHelperTests:
     type: bundle.unit-test

@@ -25,6 +25,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         /// the items' weak targets go nil.
         unowned let target: AnyObject
         let showAbout: Selector
+        let checkForUpdates: Selector
         let showPreferences: Selector
         let toggleSindenMode: Selector
         let rescanLibrary: Selector
@@ -40,7 +41,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
 
     func install(actions: Actions, in app: NSApplication) {
         let mainMenu = NSMenu()
-        mainMenu.addItem(submenuItem(makeAppMenu(actions)))
+        mainMenu.addItem(submenuItem(Self.makeAppMenu(actions)))
         mainMenu.addItem(submenuItem(Self.makeEditMenu()))
         mainMenu.addItem(submenuItem(Self.makeViewMenu()))
         mainMenu.addItem(submenuItem(Self.makeLibraryMenu(actions)))
@@ -72,11 +73,18 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         return item
     }
 
-    private func makeAppMenu(_ actions: Actions) -> NSMenu {
+    static func updatesTitle(isUpdateWaiting: Bool) -> String {
+        isUpdateWaiting ? String(localized: "Update Available…") : String(localized: "Check for Updates…")
+    }
+
+    static func makeAppMenu(_ actions: Actions) -> NSMenu {
         let appMenu = NSMenu()
         let aboutItem = NSMenuItem(title: String(localized: "About Mamer"), action: actions.showAbout, keyEquivalent: "")
         aboutItem.target = actions.target
         appMenu.addItem(aboutItem)
+        let updatesItem = NSMenuItem(title: updatesTitle(isUpdateWaiting: false), action: actions.checkForUpdates, keyEquivalent: "")
+        updatesItem.target = actions.target
+        appMenu.addItem(updatesItem)
         appMenu.addItem(.separator())
         let preferencesItem = NSMenuItem(title: String(localized: "Preferences"), action: actions.showPreferences, keyEquivalent: ",")
         preferencesItem.target = actions.target

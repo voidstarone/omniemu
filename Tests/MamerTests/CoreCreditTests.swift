@@ -46,9 +46,9 @@ final class CoreCreditTests: XCTestCase {
 
     func testAboutCreditsWhatMamerIsBuiltOn() {
         let software = AboutCredits(consoleNames: .standard).sections[1].entries
-        XCTAssertEqual(software.map { String($0.name.characters) }, ["MoltenVK", "OpenEmu"])
-        XCTAssertEqual(software.map(\.makers), ["By The Brenwill Workshop Ltd. and Khronos Group", "By OpenEmu Team"])
-        XCTAssertEqual(software.map(\.license), ["License: Apache-2.0", "License: BSD-3-Clause"])
+        XCTAssertEqual(software.map { String($0.name.characters) }, ["MoltenVK", "OpenEmu", "Sparkle"])
+        XCTAssertEqual(software.map(\.makers), ["By The Brenwill Workshop Ltd. and Khronos Group", "By OpenEmu Team", "By Sparkle Project"])
+        XCTAssertEqual(software.map(\.license), ["License: Apache-2.0", "License: BSD-3-Clause", "License: MIT"])
     }
 
     func testSetupNamesTheMakersBesideEachCore() throws {

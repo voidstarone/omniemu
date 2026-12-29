@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.install(actions: AppMainMenu.Actions(
             target: self,
             showAbout: #selector(showAbout(_:)),
+            checkForUpdates: #selector(checkForUpdates(_:)),
             showPreferences: #selector(showPreferences(_:)),
             toggleSindenMode: #selector(toggleSindenBorder(_:)),
             rescanLibrary: #selector(rescanLibrary(_:)),
@@ -130,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // loop, and callbacks arriving during it resolve through `services`.
         self.services = services
         presentLibrary(services)
+        assembler.updates?.start(respecting: self)
     }
 
     private func makeLaunchServices(config: AppConfig) -> LaunchServices {
@@ -222,6 +224,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showAbout(_ sender: Any?) {
         guard let config else { return }
         assembler.aboutPanel.show(assembler.aboutCredits(for: config))
+    }
+
+    @objc private func checkForUpdates(_ sender: Any?) {
+        assembler.updates?.check()
     }
 
     // MARK: - Preferences
@@ -471,11 +477,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+extension AppDelegate: PlayActivity {
+    var isPlaying: Bool {
+        guard let services else { return false }
+        return services.launchService.isBusy || services.cabinetController.isActive
+    }
+
+    func whenNoGameRuns(_ work: @escaping () -> Void) {
+        guard let services else { return work() }
+        services.launchService.whenIdle(work)
+    }
+}
+
 extension AppDelegate: NSMenuItemValidation {
     /// Rescanning waits for a running scan. Fetching does not: it goes by
     /// the games already listed.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(checkForUpdates(_:)):
+            menuItem.title = AppMainMenu.updatesTitle(isUpdateWaiting: assembler.updates?.isUpdateWaiting == true)
+            return assembler.updates?.canCheck == true
         case #selector(rescanLibrary(_:)):
             return services?.library.isScanning == false
         case #selector(fetchMetadata(_:)):

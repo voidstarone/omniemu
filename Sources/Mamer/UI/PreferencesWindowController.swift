@@ -20,6 +20,8 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     private let consoleNaming: ConsoleNaming
     private let cabinetTab: CabinetTabView
     private let metadataSourcesTab: MetadataSourcesTabView
+    /// Nil for a build that does not update itself.
+    private let updatesTab: UpdatesTabView?
 
     /// Spawns the calibration helper on demand; the helper exits with
     /// Mamer via the notification on terminate.
@@ -74,6 +76,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         fs: FileSystem,
         links: LinkOpening,
         app: AppActivating,
+        updates: UpdatePreferences?,
         onApply: @escaping @MainActor (AppConfig) -> Void,
         onSyncMedia: @escaping @MainActor () -> Void
     ) {
@@ -89,6 +92,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             links: links,
             consoleNames: consoleNames
         )
+        self.updatesTab = updates.map(UpdatesTabView.init(preferences:))
         self.gunCalibration = gunCalibration
         self.app = app
         self.fs = fs
@@ -204,6 +208,13 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         cabinetItem.view = VerticalScrollContainer(content: cabinetTab)
         tabView.addTabViewItem(cabinetItem)
 
+        if let updatesTab {
+            let updatesItem = NSTabViewItem(identifier: "updates")
+            updatesItem.label = String(localized: "Updates")
+            updatesItem.view = VerticalScrollContainer(content: updatesTab)
+            tabView.addTabViewItem(updatesItem)
+        }
+
         let footer = buildFooter()
 
         let container = NSView()
@@ -290,6 +301,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         appearanceTab.load(config: currentConfig)
         cabinetTab.load(config: currentConfig)
         metadataSourcesTab.load(config: currentConfig)
+        updatesTab?.load()
         showStatus(problems: [])
     }
 
