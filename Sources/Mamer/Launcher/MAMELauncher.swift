@@ -29,6 +29,25 @@ final class MAMELaunchShimState: @unchecked Sendable {
     }
 }
 
+/// Where MAME finds sets: the folders the user chose, and Mamer's own.
+struct MAMEROMFolders {
+    var configured: [String] = []
+    var storage: ConsoleStorage?
+
+    /// The folders a launch names. None leaves it to mame.ini, which naming
+    /// any would override; so without folders of the user's, Mamer's own
+    /// are named only for the games in them.
+    func searched(for game: GameDefinition) -> [String] {
+        guard let storage else { return configured }
+        guard !configured.isEmpty || game.mediaURL.path.hasPrefix(storage.root.path + "/") else { return [] }
+        let own = [
+            storage.games(of: MAMELauncher.arcadeConsoleKey), storage.support(of: MAMELauncher.arcadeConsoleKey),
+            storage.support(of: "neogeo"),
+        ]
+        return configured + own.map(\.path)
+    }
+}
+
 /// Spawns MAME for a rom and reports when the game process exits. All
 /// process wiring lives in `ProcessGameLauncher`; this type contributes the
 /// MAME-specific launch strategy: argument building (rompath, ctrlr, light
@@ -42,7 +61,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
     private let launcher: ProcessGameLauncher
     private let extraArgs: [String]
     private let lightgunExtraArgs: [String]
-    private let romPath: [String]
+    private let romFolders: MAMEROMFolders
     /// Decides whether a game's launch passes the Mamer ctrlr file. The
     /// provider wires the layered mapping system in: true for games whose
     /// controller kinds participate, or that carry a per-game override.
@@ -68,6 +87,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
         extraArgs: [String] = [],
         lightgunExtraArgs: [String] = [],
         romPath: [String] = [],
+        storage: ConsoleStorage? = nil,
         prepareForLaunch: ((GameDefinition) -> Void)? = nil,
         ctrlrApplicable: @escaping (GameDefinition) -> Bool = { _ in false },
         padArguments: @escaping () -> [String] = { [] },
@@ -81,7 +101,8 @@ final class MAMELauncher: CoinAcceptingLauncher {
     ) {
         self.extraArgs = extraArgs
         self.lightgunExtraArgs = lightgunExtraArgs
-        self.romPath = romPath
+        let romFolders = MAMEROMFolders(configured: romPath, storage: storage)
+        self.romFolders = romFolders
         self.ctrlrApplicable = ctrlrApplicable
         self.gunCalibration = gunCalibration
         self.suspendScripting = suspendScripting
@@ -92,7 +113,6 @@ final class MAMELauncher: CoinAcceptingLauncher {
         // launcher property is initialized.
         let args = extraArgs
         let lightArgs = lightgunExtraArgs
-        let paths = romPath
         let ctrlr = ctrlrApplicable
         let shimState = self.shimState
         let calibration = gunCalibration
@@ -114,7 +134,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
                     game: game,
                     lightGuns: lightGuns,
                     shimRomPath: shimState.activeShimDir,
-                    romPath: paths,
+                    romPath: romFolders.searched(for: game),
                     // First, so that the user's own settings win. Guns
                     // move the pointer, which must not play along.
                     extraArgs: padArguments().filter { !lightGuns || $0 != MAMEPadPorts.mouseOption } + args,
@@ -153,7 +173,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
             game: game,
             lightGuns: lightGuns,
             shimRomPath: shimRomPath,
-            romPath: romPath,
+            romPath: romFolders.searched(for: game),
             extraArgs: extraArgs,
             lightgunExtraArgs: lightgunExtraArgs,
             ctrlrApplicable: ctrlrApplicable
@@ -222,6 +242,7 @@ final class MAMELauncher: CoinAcceptingLauncher {
         let fileBase = game.mediaURL.deletingPathExtension().lastPathComponent
         let directory = game.mediaURL.deletingLastPathComponent().standardizedFileURL.path
         // No configured rompath: mame.ini decides, nothing to compare.
+        let romPath = romFolders.searched(for: game)
         let onRomPath = romPath.isEmpty || romPath.contains { URL(fileURLWithPath: $0).standardizedFileURL.path == directory }
         guard fileBase != game.launchName || !onRomPath else { return nil }
         guard game.mediaURL.pathExtension.lowercased() == "zip" else { return nil }

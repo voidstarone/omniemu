@@ -97,13 +97,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         preferencesController?.finishTextEditing()
         guard var updated = config, updated.setupCompleted, let installed = assembler.config(for: installer) else { return }
         updated.use(installed)
+        change(to: updated)
+    }
+
+    /// Takes over settings that something other than Preferences changed.
+    private func change(to updated: AppConfig) {
         do {
             try assembler.save(updated)
         } catch {
-            NSLog("Mamer: cannot save that %@ was set up: %@", installed.displayName, error.localizedDescription)
+            NSLog("Mamer: cannot save the changed settings: %@", error.localizedDescription)
         }
         apply(updated)
         preferencesController?.emulatorsChangedElsewhere(updated)
+    }
+
+    /// Once, where the user removed every game folder.
+    private func mentionMissingGameFolders() {
+        guard let config, services?.cabinetController.isActive == false else { return }
+        assembler.gameFoldersNotice.show(for: config) { [weak self] in self?.showPreferences(nil) }
     }
 
     private func finishLaunching() {
@@ -128,6 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func launchHooks() -> LaunchServicesFactory.Hooks {
         LaunchServicesFactory.Hooks(
             currentConfig: { [weak self] in self?.config },
+            changeConfig: { [weak self] updated in
+                // An edit in progress would be lost when Preferences shows the change.
+                self?.preferencesController?.finishTextEditing()
+                self?.change(to: updated)
+            },
             toggleCabinet: { [weak self] in self?.toggleCabinet() },
             toggleSindenMode: { [weak self] in self?.flipSindenMode() },
             aimCalibration: AimCalibrationFlow.Hooks(
@@ -158,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // session, so cached entries can already name the missing volumes.
         services.volumePrompt.refreshAndPrompt()
         followLibrary(services)
+        mentionMissingGameFolders()
     }
 
     private func followLibrary(_ services: LaunchServices) {

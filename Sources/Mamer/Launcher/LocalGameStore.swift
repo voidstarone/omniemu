@@ -86,8 +86,11 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
     }
 
     nonisolated static func availableSpace(at url: URL) -> Int64 {
-        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage ?? 0
+        let values = try? url.resourceValues(
+            forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]
+        )
+        // Network shares and other systems' disks only tell the plain one.
+        return max(values?.volumeAvailableCapacityForImportantUsage ?? 0, Int64(values?.volumeAvailableCapacity ?? 0))
     }
 
     /// Nothing is on disk that `removeAll` would have to delete.

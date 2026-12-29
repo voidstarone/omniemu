@@ -10,13 +10,16 @@ struct EmulatorBackend: Sendable {
     struct OptionalConsole: Sendable {
         let console: ConsoleCatalog.Console
         /// What can then be dragged into the library for it.
-        let importExtensions: Set<String>
+        let imports: MediaImportRule
     }
 
     /// Folders that belong to the emulator rather than to a platform.
-    struct OwnFolders: Sendable {
-        let title: String
-        let hint: String
+    enum OwnFolders: Sendable {
+        /// Preferences lists them.
+        case listed(title: String, hint: String)
+        /// From earlier versions, which let the user add some. Still
+        /// scanned, but no longer offered.
+        case kept
     }
 
     /// How consoles are named in the group hint of a media directory.
@@ -69,9 +72,20 @@ struct EmulatorBackend: Sendable {
     /// when it has none or saves in a way of its own.
     var resumeState: ResumeStateFormat?
 
+    /// Its BIOS folder, for an emulator that has one and needs the files.
+    var biosFolder: EmulatorBIOSFolder?
+
     /// The executable of an emulator that ships inside `application`.
     func executable(in application: URL) -> String? {
         bundledExecutable.map { application.appendingPathComponent($0).path }
+    }
+
+    /// One that ships with Mamer is started by Mamer alone.
+    var takesExtraArguments: Bool { bundledExecutable == nil }
+
+    /// What it can play of what is dragged in for a console.
+    func imports(for consoleKey: String) -> MediaImportRule {
+        optionalConsoles.first { $0.console.key == consoleKey }.map { imports.merging($0.imports) } ?? imports
     }
 
     /// Runs the console without being picked, from the platform's folders.

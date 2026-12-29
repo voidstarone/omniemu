@@ -11,6 +11,7 @@ protocol AppAssembling {
     var aboutPanel: AboutPanelPresenting { get }
     var appearance: AppearanceSwitching { get }
     var cabinetMemory: CabinetModeMemory { get }
+    var gameFoldersNotice: NoGameFoldersNotice { get }
     var aimCorrectionSync: GunAimCorrectionSyncing { get }
     /// Reaches the on-gun calibration helper (spawned by Preferences) to
     /// make it quit with Mamer.
@@ -58,6 +59,7 @@ protocol AppAssembling {
 @MainActor
 final class AppAssemblerImpl: AppAssembling {
     let cabinetMemory: CabinetModeMemory
+    let gameFoldersNotice: NoGameFoldersNotice
     let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
     let calibrationHelper: GunCalibrationCommandPosting
     let controlChoices = ControlChoiceCatalog.standard
@@ -73,6 +75,9 @@ final class AppAssemblerImpl: AppAssembling {
         self.host = host
         emulatorInstallers = host.emulatorInstallers()
         cabinetMemory = CabinetModeMemoryImpl(defaults: host.desktop.defaults)
+        gameFoldersNotice = NoGameFoldersNotice(
+            memory: NoGameFoldersMemoryImpl(defaults: host.desktop.defaults), prompt: NoGameFoldersPromptImpl()
+        )
         calibrationHelper = GunCalibrationNotificationPoster(center: host.desktop.helperSignals)
     }
 
@@ -254,7 +259,10 @@ final class AppAssemblerImpl: AppAssembling {
         preferences.platformScanner = PlatformScannerImpl(library: services.library)
         preferences.platformCores = PlatformCoreInstallerImpl(cores: services.librarySources.libretroCores)
         preferences.platformBIOS = PlatformBIOSInstallerImpl(
-            firmware: LibretroFirmwareStoreImpl(directory: LibretroPlayerFolders(paths: services.paths).system, files: host.files)
+            firmware: ConsoleFirmwareStoreImpl(
+                player: LibretroFirmwareStoreImpl(directory: LibretroPlayerFolders(paths: services.paths).system, files: host.files),
+                support: ConsoleSupportStoreImpl(storage: ConsoleStorage(paths: services.paths), files: host.files)
+            )
         )
     }
 }

@@ -1,10 +1,20 @@
 import AppKit
 
-/// A platform's Games tab: the folders its games and artwork are in.
+/// What the user answers to having removed a platform's last game folder.
+enum EmptiedFoldersChoice: Equatable {
+    /// Games dragged in go to the default folder from then on.
+    case leaveEmpty
+    case chooseFolder
+}
+
+/// A platform's Games tab: the folders its games are in.
 @MainActor
 final class PlatformGamesView: NSView {
     let games: FolderListSection
-    let artwork: FolderListSection
+    let restoreButton = NSButton()
+    /// Tells the user what happens without any folder. Gets the platform's
+    /// name and its default folder.
+    var confirmEmptied: ((_ platform: String, _ defaultFolder: String) -> EmptiedFoldersChoice)?
     let copyCheckbox = NSButton(
         checkboxWithTitle: String(localized: "Copy games on network drives to this Mac to play them"), target: nil, action: nil
     )
@@ -21,15 +31,16 @@ final class PlatformGamesView: NSView {
             paths: { draft.gameDirectories },
             store: { draft.gameDirectories = $0; onEdit() }
         )
-        artwork = FolderListSection(
-            title: String(localized: "Artwork folders"),
-            height: 80,
-            paths: { draft.artworkDirectories },
-            store: { draft.artworkDirectories = $0; onEdit() }
-        )
         super.init(frame: .zero)
         let stack = PrefsLayout.column(spacing: 16)
-        PrefsLayout.addFullWidth(games, to: stack)
+        PrefsLayout.configureButton(
+            restoreButton, title: String(localized: "Restore Default Folder"), target: self, action: #selector(restoreDefault(_:))
+        )
+        let folders = PrefsLayout.column()
+        PrefsLayout.addFullWidth(games, to: folders)
+        folders.addArrangedSubview(restoreButton)
+        PrefsLayout.addFullWidth(folders, to: stack)
+        games.onEmptied = { [weak self] in self?.foldersEmptied() }
         copyCheckbox.target = self
         copyCheckbox.action = #selector(copyToggled(_:))
         let copying = PrefsLayout.column(spacing: 4)
@@ -38,7 +49,6 @@ final class PlatformGamesView: NSView {
             String(localized: "Large games take a while to copy the first time. The copies are deleted when Mamer quits. Get Info changes this for a single game.")
         ), to: copying)
         PrefsLayout.addFullWidth(copying, to: stack)
-        PrefsLayout.addFullWidth(artwork, to: stack)
         PrefsLayout.pin(stack, to: self, inset: 12)
     }
 
@@ -47,12 +57,29 @@ final class PlatformGamesView: NSView {
     }
 
     func reload(enabled: Bool) {
-        for section in [games, artwork] {
-            section.isEnabled = enabled
-            section.reload()
-        }
+        games.isEnabled = enabled
+        reloadFolders()
         copyCheckbox.isEnabled = enabled
         copyCheckbox.state = draft.copiesRemoteGames ? .on : .off
+    }
+
+    /// The storage folder, and the default folders with it, may be elsewhere now.
+    func reloadFolders() {
+        games.reload()
+        restoreButton.isHidden = !draft.canRestoreDefaultFolder
+        restoreButton.toolTip = draft.defaultGameDirectory
+    }
+
+    private func foldersEmptied() {
+        guard let platform = draft.selectedPlatform, let folder = draft.defaultGameDirectory,
+              confirmEmptied?(draft.title(of: platform), folder) == .chooseFolder else { return }
+        games.addFolders()
+    }
+
+    @objc private func restoreDefault(_ sender: NSButton) {
+        draft.restoreDefaultFolder()
+        reloadFolders()
+        onEdit()
     }
 
     @objc private func copyToggled(_ sender: NSButton) {

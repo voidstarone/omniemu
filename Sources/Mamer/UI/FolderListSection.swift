@@ -33,6 +33,9 @@ final class FolderListSection: NSView, NSTableViewDataSource, NSTableViewDelegat
     /// Asks the user for folders, starting at the given path.
     var chooseDirectories: ((_ message: String, _ startingAt: String?) -> [URL])?
 
+    /// Runs after the user removed the last folder.
+    var onEmptied: (() -> Void)?
+
     private let titleLabel = PrefsLayout.sectionLabel("")
     private let hintLabel = PrefsLayout.hintLabel("")
     private let paths: () -> [String]
@@ -99,7 +102,12 @@ final class FolderListSection: NSView, NSTableViewDataSource, NSTableViewDelegat
 
     // MARK: - Actions
 
-    @objc private func addFolder(_ sender: NSButton) {
+    @objc private func addFolder(_ sender: Any?) {
+        addFolders()
+    }
+
+    /// Asks for folders and adds them.
+    func addFolders() {
         table.commitCellEdit()
         let old = paths()
         let chosen = chooseDirectories?(String(localized: "Choose folders to add to “\(titleLabel.stringValue)”"), old.last) ?? []
@@ -107,7 +115,10 @@ final class FolderListSection: NSView, NSTableViewDataSource, NSTableViewDelegat
         guard new != old else { return }
         store(new)
         table.reloadData()
-        table.selectRowIndexes(IndexSet(integer: new.count - 1), byExtendingSelection: false)
+        // The list may keep an order of its own.
+        if let row = new.last.flatMap({ paths().firstIndex(of: $0) }) {
+            table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        }
         updateButtonStates()
     }
 
@@ -118,6 +129,7 @@ final class FolderListSection: NSView, NSTableViewDataSource, NSTableViewDelegat
         paths.remove(at: table.selectedRow)
         store(paths)
         reload()
+        if paths.isEmpty { onEmptied?() }
     }
 
     @objc private func beginEditingCell(_ sender: Any?) {

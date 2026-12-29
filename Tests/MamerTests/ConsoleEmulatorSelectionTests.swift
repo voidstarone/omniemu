@@ -112,7 +112,7 @@ final class ConsoleEmulatorSelectionTests: XCTestCase {
             displayName: "Brand New",
             makeProvider: { _, _ in nil },
             consoles: [DuckStationProvider.console, jaguar],
-            optionalConsoles: [EmulatorBackend.OptionalConsole(console: PCSX2Provider.console, importExtensions: ["iso"])]
+            optionalConsoles: [EmulatorBackend.OptionalConsole(console: PCSX2Provider.console, imports: MediaImportRule(extensions: ["iso"]))]
         )
         let selection = ConsoleEmulatorSelection(
             picks: ["psx": "brand-new", "ps2": "brand-new"],

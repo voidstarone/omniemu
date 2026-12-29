@@ -5620,98 +5620,6 @@
         }
       }
     },
-    "Artwork folders" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilderordner"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Artwork folders"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carpetas de imágenes"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dossiers d’images"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cartelle delle immagini"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画像フォルダ"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pastas de imagens"
-          }
-        }
-      }
-    },
-    "Artwork folders for those games" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilderordner für diese Spiele"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Artwork folders for those games"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carpetas de imágenes de esos juegos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dossiers d’images de ces jeux"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cartelle delle immagini di quei giochi"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "これらのゲームの画像フォルダ"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pastas de imagens desses jogos"
-          }
-        }
-      }
-    },
     "Atari 2600" : {
       "shouldTranslate" : false
     },
@@ -15585,52 +15493,6 @@
         }
       }
     },
-    "Folders with games for several platforms" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordner mit Spielen für mehrere Plattformen"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Folders with games for several platforms"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carpetas con juegos de varias plataformas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dossiers contenant des jeux de plusieurs plateformes"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cartelle con giochi di più piattaforme"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "複数のプラットフォームのゲームが入ったフォルダ"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pastas com jogos de várias plataformas"
-          }
-        }
-      }
-    },
     "Front Barrel" : {
       "localizations" : {
         "de" : {
@@ -21689,52 +21551,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Mamer executa jogos com núcleos que outras pessoas criam e compartilham. Agradecemos a todas elas e ao %@, que compila e hospeda os núcleos."
-          }
-        }
-      }
-    },
-    "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Changing a directory switches to what the new one holds; nothing is moved or deleted." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mamer schreibt config.plist und favorites.json in den Support-Ordner. Bibliotheksscans landen im Cache-Ordner, geladene Vorschaubilder im Ordner artwork des Support-Ordners. Wechselst du einen Ordner, gilt der Inhalt des neuen; nichts wird bewegt oder gelöscht."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Changing a directory switches to what the new one holds; nothing is moved or deleted."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mamer escribe config.plist y favorites.json en la carpeta de soporte. Los análisis de la biblioteca van a la carpeta de caché y las miniaturas descargadas, a la carpeta artwork de la de soporte. Al cambiar una carpeta se usa lo que contenga la nueva; no se mueve ni se elimina nada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mamer écrit config.plist et favorites.json dans le dossier de support. Les analyses de la bibliothèque vont dans le dossier de cache et les vignettes téléchargées dans le dossier artwork du dossier de support. Changer de dossier fait utiliser le contenu du nouveau ; rien n’est déplacé ni supprimé."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mamer scrive config.plist e favorites.json nella cartella di supporto. Le scansioni della libreria vanno nella cartella della cache e le miniature scaricate nella cartella artwork di quella di supporto. Cambiando cartella si usa il contenuto della nuova; nulla viene spostato o eliminato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mamer は config.plist と favorites.json をサポートディレクトリに保存します。スキャン結果はキャッシュディレクトリに、ダウンロードしたサムネイルはサポートディレクトリの artwork フォルダに入ります。ディレクトリを変更すると新しい場所の内容に切り替わります。移動や削除は行われません。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Mamer grava config.plist e favorites.json na pasta de suporte. As buscas da biblioteca ficam na pasta de cache e as miniaturas baixadas, na pasta artwork da pasta de suporte. Ao trocar de pasta, passa a valer o conteúdo da nova; nada é movido nem apagado."
           }
         }
       }
@@ -36241,52 +36057,6 @@
         }
       }
     },
-    "The player tells the platform from the file type, and for disc images from the name of the folder they are in." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Player erkennt die Plattform am Dateityp, bei Disc-Images am Namen des Ordners, in dem sie liegen."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The player tells the platform from the file type, and for disc images from the name of the folder they are in."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El reproductor reconoce la plataforma por el tipo de archivo y, en las imágenes de disco, por el nombre de la carpeta donde están."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le lecteur reconnaît la plateforme au type de fichier et, pour les images disque, au nom du dossier qui les contient."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il lettore riconosce la piattaforma dal tipo di file e, per le immagini disco, dal nome della cartella in cui si trovano."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プレーヤーはファイルの種類からプラットフォームを判別します。ディスクイメージの場合は、入っているフォルダの名前で判別します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O player identifica a plataforma pelo tipo de arquivo e, para imagens de disco, pelo nome da pasta em que estão."
-          }
-        }
-      }
-    },
     "The sequence for %@ can only hold MAME input codes separated by spaces, such as KEYCODE_A OR JOYCODE_1_BUTTON1." : {
       "localizations" : {
         "de" : {
@@ -41235,6 +41005,1866 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Claro"
+          }
+        }
+      }
+    },
+    "%@ (network drive)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (Netzlaufwerk)"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (network drive)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (unidad de red)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (disque réseau)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (unità di rete)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@（ネットワークドライブ）"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (unidade de rede)"
+          }
+        }
+      }
+    },
+    "%@ games need a BIOS" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-Spiele brauchen ein BIOS"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ games need a BIOS"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los juegos de %@ necesitan una BIOS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les jeux %@ ont besoin d’un BIOS"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giochi %@ richiedono un BIOS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のゲームには BIOS が必要です"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogos de %@ precisam de uma BIOS"
+          }
+        }
+      }
+    },
+    "%@ games were not added: their folder is not connected.\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@-Spiele wurden nicht hinzugefügt: Ihr Ordner ist nicht verbunden.\n%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ games were not added: their folder is not connected.\n%2$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ games were not added: their folder is not connected.\n%2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se añadieron los juegos de %1$@: su carpeta no está conectada.\n%2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les jeux %1$@ n’ont pas été ajoutés : leur dossier n’est pas connecté.\n%2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giochi %1$@ non sono stati aggiunti: la loro cartella non è collegata.\n%2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ のゲームは追加されませんでした。フォルダが接続されていません。\n%2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os jogos de %1$@ não foram adicionados: a pasta deles não está conectada.\n%2$@"
+          }
+        }
+      }
+    },
+    "%@ had no game folder, so Mamer uses the default one again:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ hatte keinen Spieleordner, daher verwendet Mamer wieder den Standardordner:\n%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ had no game folder, so Mamer uses the default one again:\n%2$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ had no game folder, so Mamer uses the default one again:\n%2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ no tenía carpeta de juegos, así que Mamer vuelve a usar la predeterminada:\n%2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ n’avait aucun dossier de jeux, Mamer utilise donc de nouveau celui par défaut :\n%2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ non aveva una cartella di giochi, quindi Mamer usa di nuovo quella predefinita:\n%2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ にはゲームフォルダがなかったため、デフォルトのフォルダを再び使用します：\n%2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ não tinha pasta de jogos, então o Mamer voltou a usar a padrão:\n%2$@"
+          }
+        }
+      }
+    },
+    "%@ has no game folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat keine Spieleordner"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has no game folders"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ no tiene carpetas de juegos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’a aucun dossier de jeux"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ non ha cartelle di giochi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ にはゲームフォルダがありません"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ não tem pastas de jogos"
+          }
+        }
+      }
+    },
+    "Choose Folders…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner auswählen …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Folders…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir carpetas…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir des dossiers…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli cartelle…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダを選択…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher Pastas…"
+          }
+        }
+      }
+    },
+    "Choose Folder…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner auswählen …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Folder…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir carpeta…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir un dossier…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli cartella…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダを選択…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher Pasta…"
+          }
+        }
+      }
+    },
+    "Copying %@ (%lld of %lld)…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wird kopiert (%2$lld von %3$lld) …"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Copying %1$@ (%2$lld of %3$lld)…"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copying %1$@ (%2$lld of %3$lld)…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiando %1$@ (%2$lld de %3$lld)…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copie de %1$@ (%2$lld sur %3$lld)…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia di %1$@ (%2$lld di %3$lld)…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ をコピー中（%2$lld/%3$lld）…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiando %1$@ (%2$lld de %3$lld)…"
+          }
+        }
+      }
+    },
+    "Copying %@…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird kopiert …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copying %@…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiando %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copie de %@…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia di %@…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ をコピー中…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiando %@…"
+          }
+        }
+      }
+    },
+    "Files added to Mamer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dateien zu Mamer hinzugefügt"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files added to Mamer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos añadidos a Mamer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichiers ajoutés à Mamer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File aggiunti a Mamer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルを Mamer に追加しました"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arquivos adicionados ao Mamer"
+          }
+        }
+      }
+    },
+    "It is usually called %@. Mamer tells it by its contents, so any name will do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meist heißt es %@. Mamer erkennt es am Inhalt, der Name ist also egal."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is usually called %@. Mamer tells it by its contents, so any name will do."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suele llamarse %@. Mamer la reconoce por su contenido, así que sirve cualquier nombre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il s’appelle généralement %@. Mamer le reconnaît à son contenu, le nom importe donc peu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di solito si chiama %@. Mamer lo riconosce dal contenuto, quindi va bene qualsiasi nome."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通常の名前は %@ です。Mamer は内容で判別するため、どの名前でもかまいません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ela costuma se chamar %@. O Mamer a reconhece pelo conteúdo, então qualquer nome serve."
+          }
+        }
+      }
+    },
+    "Looking at the dropped files…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgelegte Dateien werden geprüft …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking at the dropped files…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Examinando los archivos soltados…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Examen des fichiers déposés…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esame dei file trascinati…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドロップされたファイルを確認中…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Examinando os arquivos soltos…"
+          }
+        }
+      }
+    },
+    "Mamer copies it there. The original stays where it is." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer kopiert es dorthin. Das Original bleibt, wo es ist."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer copies it there. The original stays where it is."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer lo copia ahí. El original se queda donde está."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer l’y copie. L’original reste où il est."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer lo copia lì. L’originale resta dov’è."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer がそこにコピーします。元のファイルはそのまま残ります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Mamer o copia para lá. O original fica onde está."
+          }
+        }
+      }
+    },
+    "Mamer does not know these files:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer kennt diese Dateien nicht:\n%@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer does not know these files:\n%@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer no reconoce estos archivos:\n%@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer ne reconnaît pas ces fichiers :\n%@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer non riconosce questi file:\n%@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer が認識できないファイルです：\n%@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Mamer não reconhece estes arquivos:\n%@"
+          }
+        }
+      }
+    },
+    "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Each console has a folder of its own there: games you drag in go to its games folder, BIOS files to its support folder. Changing a directory switches to what the new one holds; nothing is moved or deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer schreibt config.plist und favorites.json in den Support-Ordner. Bibliotheksscans landen im Cache-Ordner, geladene Vorschaubilder im Ordner artwork des Support-Ordners. Jede Konsole hat dort einen eigenen Ordner: Hineingezogene Spiele kommen in seinen Ordner games, BIOS-Dateien in support. Wechselst du einen Ordner, gilt der Inhalt des neuen; nichts wird bewegt oder gelöscht."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer writes config.plist and favorites.json to the support directory. Library scans are cached in the cache directory, and downloaded thumbnails land in the support directory's artwork folder. Each console has a folder of its own there: games you drag in go to its games folder, BIOS files to its support folder. Changing a directory switches to what the new one holds; nothing is moved or deleted."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer escribe config.plist y favorites.json en la carpeta de soporte. Los análisis de la biblioteca van a la carpeta de caché y las miniaturas descargadas, a la carpeta artwork de la de soporte. Cada consola tiene ahí su propia carpeta: los juegos que arrastres van a games y los archivos de BIOS, a support. Al cambiar una carpeta se usa lo que contenga la nueva; no se mueve ni se elimina nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer écrit config.plist et favorites.json dans le dossier de support. Les analyses de la bibliothèque vont dans le dossier de cache et les vignettes téléchargées dans le dossier artwork du dossier de support. Chaque console y a son propre dossier : les jeux déposés vont dans games, les fichiers BIOS dans support. Changer de dossier fait utiliser le contenu du nouveau ; rien n’est déplacé ni supprimé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer scrive config.plist e favorites.json nella cartella di supporto. Le scansioni della libreria vanno nella cartella della cache e le miniature scaricate nella cartella artwork di quella di supporto. Ogni console ha lì una cartella propria: i giochi trascinati vanno in games, i file BIOS in support. Cambiando cartella si usa il contenuto della nuova; nulla viene spostato o eliminato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer は config.plist と favorites.json をサポートディレクトリに保存します。スキャン結果はキャッシュディレクトリに、ダウンロードしたサムネイルはサポートディレクトリの artwork フォルダに入ります。ゲーム機ごとに専用のフォルダがあり、ドラッグしたゲームは games に、BIOS ファイルは support に入ります。ディレクトリを変更すると新しい場所の内容に切り替わります。移動や削除は行われません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Mamer grava config.plist e favorites.json na pasta de suporte. As buscas da biblioteca ficam na pasta de cache e as miniaturas baixadas, na pasta artwork da pasta de suporte. Cada console tem ali a própria pasta: os jogos arrastados vão para games e os arquivos de BIOS, para support. Ao trocar de pasta, passa a valer o conteúdo da nova; nada é movido nem apagado."
+          }
+        }
+      }
+    },
+    "No console has a game folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Konsole hat einen Spieleordner"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No console has a game folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna consola tiene carpeta de juegos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune console n’a de dossier de jeux"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna console ha una cartella di giochi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームフォルダのあるゲーム機がありません"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum console tem pasta de jogos"
+          }
+        }
+      }
+    },
+    "Restore Default Folder" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standardordner wiederherstellen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore Default Folder"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar carpeta predeterminada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rétablir le dossier par défaut"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina cartella predefinita"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルトのフォルダに戻す"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar Pasta Padrão"
+          }
+        }
+      }
+    },
+    "Skip" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Überspringen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スキップ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pular"
+          }
+        }
+      }
+    },
+    "Some files were not added" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einige Dateien wurden nicht hinzugefügt"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some files were not added"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos archivos no se añadieron"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certains fichiers n’ont pas été ajoutés"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alcuni file non sono stati aggiunti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "一部のファイルは追加されませんでした"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alguns arquivos não foram adicionados"
+          }
+        }
+      }
+    },
+    "That is not the BIOS this game needs. The copy may be damaged, for another region or a different version." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist nicht das BIOS, das dieses Spiel braucht. Die Kopie ist vielleicht beschädigt, für eine andere Region oder eine andere Version."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That is not the BIOS this game needs. The copy may be damaged, for another region or a different version."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esa no es la BIOS que necesita este juego. Puede que la copia esté dañada, sea de otra región o de otra versión."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n’est pas le BIOS dont ce jeu a besoin. La copie est peut-être abîmée, d’une autre région ou d’une autre version."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo non è il BIOS richiesto dal gioco. La copia potrebbe essere danneggiata, di un’altra regione o di un’altra versione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このゲームに必要な BIOS ではありません。ファイルが壊れているか、別の地域または別のバージョンの可能性があります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essa não é a BIOS de que este jogo precisa. A cópia pode estar danificada, ser de outra região ou de outra versão."
+          }
+        }
+      }
+    },
+    "The %@ BIOS is ready. A copy is kept in:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das %1$@-BIOS ist bereit. Eine Kopie liegt in:\n%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The %1$@ BIOS is ready. A copy is kept in:\n%2$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %1$@ BIOS is ready. A copy is kept in:\n%2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La BIOS de %1$@ está lista. Se guarda una copia en:\n%2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le BIOS %1$@ est prêt. Une copie est conservée dans :\n%2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il BIOS %1$@ è pronto. Una copia è conservata in:\n%2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ の BIOS の準備ができました。コピーの保存先：\n%2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A BIOS de %1$@ está pronta. Uma cópia fica em:\n%2$@"
+          }
+        }
+      }
+    },
+    "The folder already has another version called “%@”, and this one cannot be renamed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Ordner enthält schon eine andere Version namens „%@“, und diese lässt sich nicht umbenennen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The folder already has another version called “%@”, and this one cannot be renamed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La carpeta ya tiene otra versión llamada «%@», y a esta no se le puede cambiar el nombre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le dossier contient déjà une autre version appelée « %@ », et celle-ci ne peut pas être renommée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La cartella contiene già un’altra versione chiamata “%@”, e questa non può essere rinominata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダにはすでに“%@”という別のバージョンがあり、こちらの名前は変更できません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pasta já tem outra versão chamada “%@”, e esta não pode ser renomeada."
+          }
+        }
+      }
+    },
+    "There is not enough space: the game needs %@, and %@ are free." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es ist nicht genug Platz: Das Spiel braucht %1$@, frei sind %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "There is not enough space: the game needs %1$@, and %2$@ are free."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is not enough space: the game needs %1$@, and %2$@ are free."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay espacio suficiente: el juego necesita %1$@ y hay %2$@ libres."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’espace est insuffisant : le jeu a besoin de %1$@ et %2$@ sont libres."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spazio insufficiente: il gioco richiede %1$@ e sono liberi %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空き容量が足りません。ゲームには %1$@ 必要ですが、空きは %2$@ です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não há espaço suficiente: o jogo precisa de %1$@ e há %2$@ livres."
+          }
+        }
+      }
+    },
+    "When you drag in a %@ game, Mamer will use the default folder:\n%@\n\nNo files were deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziehst du ein %1$@-Spiel hinein, verwendet Mamer den Standardordner:\n%2$@\n\nEs wurden keine Dateien gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "When you drag in a %1$@ game, Mamer will use the default folder:\n%2$@\n\nNo files were deleted."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you drag in a %1$@ game, Mamer will use the default folder:\n%2$@\n\nNo files were deleted."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando arrastres un juego de %1$@, Mamer usará la carpeta predeterminada:\n%2$@\n\nNo se eliminó ningún archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand vous déposerez un jeu %1$@, Mamer utilisera le dossier par défaut :\n%2$@\n\nAucun fichier n’a été supprimé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando trascini un gioco %1$@, Mamer userà la cartella predefinita:\n%2$@\n\nNessun file è stato eliminato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ のゲームをドラッグすると、デフォルトのフォルダが使われます：\n%2$@\n\nファイルは削除されていません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando você arrastar um jogo de %1$@, o Mamer usará a pasta padrão:\n%2$@\n\nNenhum arquivo foi apagado."
+          }
+        }
+      }
+    },
+    "When you drag in a game, Mamer will use the default folder of its console, in:\n%@\n\nYou can also choose folders in Preferences > Platforms." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziehst du ein Spiel hinein, verwendet Mamer den Standardordner der Konsole in:\n%@\n\nDu kannst auch Ordner unter Einstellungen > Plattformen auswählen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When you drag in a game, Mamer will use the default folder of its console, in:\n%@\n\nYou can also choose folders in Preferences > Platforms."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuando arrastres un juego, Mamer usará la carpeta predeterminada de su consola, en:\n%@\n\nTambién puedes elegir carpetas en Preferencias > Plataformas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand vous déposerez un jeu, Mamer utilisera le dossier par défaut de sa console, dans :\n%@\n\nVous pouvez aussi choisir des dossiers dans Préférences > Plateformes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando trascini un gioco, Mamer userà la cartella predefinita della sua console, in:\n%@\n\nPuoi anche scegliere le cartelle in Preferenze > Piattaforme."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームをドラッグすると、次の場所にあるそのゲーム機のデフォルトのフォルダが使われます：\n%@\n\n環境設定 >「プラットフォーム」でフォルダを選択することもできます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quando você arrastar um jogo, o Mamer usará a pasta padrão do console dele, em:\n%@\n\nVocê também pode escolher pastas em Preferências > Plataformas."
+          }
+        }
+      }
+    },
+    "Where should this %@ game be stored?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wo soll dieses %@-Spiel gespeichert werden?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Where should this %@ game be stored?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dónde se guarda este juego de %@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où ranger ce jeu %@ ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dove va salvato questo gioco %@?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この %@ のゲームをどこに保存しますか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde guardar este jogo de %@?"
+          }
+        }
+      }
+    },
+    "Which console are these games for?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für welche Konsole sind diese Spiele?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which console are these games for?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Para qué consola son estos juegos?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour quelle console sont ces jeux ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per quale console sono questi giochi?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらはどのゲーム機のゲームですか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De qual console são estes jogos?"
+          }
+        }
+      }
+    },
+    "Which console is this game for?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für welche Konsole ist dieses Spiel?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which console is this game for?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Para qué consola es este juego?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour quelle console est ce jeu ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per quale console è questo gioco?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これはどのゲーム機のゲームですか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De qual console é este jogo?"
+          }
+        }
+      }
+    },
+    "Which emulator should run %@ games?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcher Emulator soll %@-Spiele starten?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Which emulator should run %@ games?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Qué emulador debe ejecutar los juegos de %@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quel émulateur doit lancer les jeux %@ ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quale emulatore deve avviare i giochi %@?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のゲームをどのエミュレータで実行しますか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qual emulador deve rodar os jogos de %@?"
+          }
+        }
+      }
+    },
+    "You can change this later in Preferences > Platforms." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du kannst das später unter Einstellungen > Plattformen ändern."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can change this later in Preferences > Platforms."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes cambiarlo más tarde en Preferencias > Plataformas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous pourrez changer cela plus tard dans Préférences > Plateformes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puoi cambiarlo in seguito in Preferenze > Piattaforme."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あとで環境設定 >「プラットフォーム」で変更できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você pode mudar isso depois em Preferências > Plataformas."
+          }
+        }
+      }
+    },
+    "folders" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "folders"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "carpetas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de dossiers"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cartelle"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pastas"
+          }
+        }
+      }
+    },
+    "“%@” could not be added: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ konnte nicht hinzugefügt werden: %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” could not be added: %2$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” could not be added: %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo añadir «%1$@»: %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’ajouter « %1$@ » : %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile aggiungere “%1$@”: %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”を追加できませんでした：%2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível adicionar “%1$@”: %2$@"
+          }
+        }
+      }
+    },
+    "“%@” could not be read." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ konnte nicht gelesen werden."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” could not be read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer «%@»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire « %@ »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile leggere “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”を読み込めませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler “%@”."
+          }
+        }
+      }
+    },
+    "“%@” is a BIOS file for %@. It was copied to:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ ist eine BIOS-Datei für %2$@. Sie wurde kopiert nach:\n%3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is a BIOS file for %2$@. It was copied to:\n%3$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” is a BIOS file for %2$@. It was copied to:\n%3$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» es un archivo de BIOS de %2$@. Se copió en:\n%3$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » est un fichier BIOS pour %2$@. Il a été copié dans :\n%3$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” è un file BIOS per %2$@. È stato copiato in:\n%3$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”は %2$@ の BIOS ファイルです。コピー先：\n%3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” é um arquivo de BIOS de %2$@. Ele foi copiado para:\n%3$@"
+          }
+        }
+      }
+    },
+    "“%@” is in the library already:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ ist schon in der Bibliothek:\n%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is in the library already:\n%2$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” is in the library already:\n%2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» ya está en la biblioteca:\n%2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » est déjà dans la bibliothèque :\n%2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” è già nella libreria:\n%2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”はすでにライブラリにあります：\n%2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” já está na biblioteca:\n%2$@"
+          }
+        }
+      }
+    },
+    "“%@” is in the library, but cannot start before you add the console's BIOS file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist in der Bibliothek, startet aber erst, wenn du die BIOS-Datei der Konsole hinzufügst."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is in the library, but cannot start before you add the console's BIOS file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» está en la biblioteca, pero no puede iniciarse hasta que añadas el archivo de BIOS de la consola."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » est dans la bibliothèque, mais ne peut pas démarrer avant l’ajout du fichier BIOS de la console."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” è nella libreria, ma non può avviarsi finché non aggiungi il file BIOS della console."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”はライブラリに追加されましたが、本体の BIOS ファイルを追加するまで起動できません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” está na biblioteca, mas só pode iniciar depois que você adicionar o arquivo de BIOS do console."
+          }
+        }
+      }
+    },
+    "“%@” names files outside its own folder." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ verweist auf Dateien außerhalb des eigenen Ordners."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” names files outside its own folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» hace referencia a archivos fuera de su carpeta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » fait référence à des fichiers hors de son dossier."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” fa riferimento a file fuori dalla propria cartella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”は自身のフォルダの外にあるファイルを参照しています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” faz referência a arquivos fora da própria pasta."
+          }
+        }
+      }
+    },
+    "“%@” was not added: %@ cannot open %@ for %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ wurde nicht hinzugefügt: %2$@ kann %3$@ für %4$@ nicht öffnen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” was not added: %2$@ cannot open %3$@ for %4$@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” was not added: %2$@ cannot open %3$@ for %4$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se añadió «%1$@»: %2$@ no puede abrir %3$@ de %4$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » n’a pas été ajouté : %2$@ ne peut pas ouvrir %3$@ pour %4$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” non è stato aggiunto: %2$@ non può aprire %3$@ per %4$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”は追加されませんでした。%2$@ は %4$@ の %3$@ を開けません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” não foi adicionado: o %2$@ não consegue abrir %3$@ de %4$@."
+          }
+        }
+      }
+    },
+    "“%@” was not added: no emulator that is set up plays %@ games." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ wurde nicht hinzugefügt: Kein eingerichteter Emulator spielt %2$@-Spiele."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” was not added: no emulator that is set up plays %2$@ games."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” was not added: no emulator that is set up plays %2$@ games."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se añadió «%1$@»: ningún emulador configurado ejecuta juegos de %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » n’a pas été ajouté : aucun émulateur configuré ne lit les jeux %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” non è stato aggiunto: nessun emulatore configurato avvia giochi %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@”は追加されませんでした。%2$@ のゲームを実行できるエミュレータが設定されていません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” não foi adicionado: nenhum emulador configurado roda jogos de %2$@."
           }
         }
       }

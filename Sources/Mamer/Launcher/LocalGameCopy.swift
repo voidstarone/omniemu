@@ -41,25 +41,8 @@ struct LocalGameCopy: Codable, Sendable {
     ) throws -> LocalGameCopy {
         do {
             let folder = files(in: directory, source: set.folder)
-            let parents = set.files.map { ($0.path as NSString).deletingLastPathComponent }
-            for path in Set([""] + set.directories + parents) {
-                try disk.createDirectory(
-                    at: folder.appendingPathComponent(path, isDirectory: true), withIntermediateDirectories: true
-                )
-            }
             var copy = LocalGameCopy(title: title, source: set.folder, originals: set.files)
-            var copied: Int64 = 0
-            for file in set.files {
-                let target = folder.appendingPathComponent(file.path)
-                try disk.copyContents(of: set.folder.appendingPathComponent(file.path), to: target) {
-                    copied += Int64($0)
-                    progress(LocalCopyProgress(copied: copied, total: set.size))
-                }
-                try disk.setModificationDate(file.modified, of: target)
-                let written = try GameFileSet.describe(file.path, in: folder, on: disk)
-                guard written.size == file.size else { throw CocoaError(.fileReadCorruptFile) }
-                copy.copies.append(written)
-            }
+            copy.copies = try set.copy(to: folder, on: disk, progress: progress)
             try copy.record(in: directory, on: disk)
             return copy
         } catch {

@@ -10,6 +10,7 @@ typealias FileDescription = FileAccess.FileDescription
 typealias FileDescribing = FileAccess.FileDescribing
 typealias FileRelocating = FileAccess.FileRelocating
 typealias FileTransferring = FileAccess.FileTransferring
+typealias FilePartReading = FileAccess.FilePartReading
 typealias SymbolicLinking = FileAccess.SymbolicLinking
 typealias TemporaryDirectoryProviding = FileAccess.TemporaryDirectoryProviding
 typealias MountedVolume = FileAccess.MountedVolume

@@ -31,6 +31,7 @@ final class GameLibrary {
     /// open forever; after this long the scan finishes with what it has.
     private let scanTimeout: TimeInterval
     private var consoleEmulators: ConsoleEmulatorSelection
+    var emulatorSelection: ConsoleEmulatorSelection { consoleEmulators }
     /// What the consoles are called on screen.
     var consoleNames: ConsoleNames {
         didSet {
@@ -384,13 +385,11 @@ final class GameLibrary {
         }
     }
 
-    /// The configured emulators that can run `url`, for the drop target
-    /// to pick from.
+    /// The configured emulators that can run the file at `url`.
     func emulators(accepting url: URL) -> [ManualImportPlan.Emulator] {
         guard manualMedia != nil else { return [] }
-        let isDirectory = (try? fs.describe(url))?.isDirectory ?? false
         return providers.compactMap { provider in
-            guard let action = consoleEmulators.importAction(for: url, isDirectory: isDirectory, emulatorID: provider.id) else {
+            guard let action = consoleEmulators.importAction(for: url, isDirectory: false, emulatorID: provider.id) else {
                 return nil
             }
             // Installing needs a provider that can; listing needs none.

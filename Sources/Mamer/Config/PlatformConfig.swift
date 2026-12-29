@@ -7,14 +7,20 @@ struct PlatformConfig: Codable, Hashable, Sendable {
     /// Console key, as in `ConsoleCatalog`; MAME software lists the catalog
     /// does not know go by their own name.
     var key: String
+    /// Folders the user added. They keep whatever layout they have.
     var gameDirectories: [String]
+    /// Whether Mamer's own folder (`ConsoleStorage`) is one of the
+    /// platform's game folders. Not kept as a path, so that removing it
+    /// holds when the storage folder moves. True for configs from before.
+    var usesDefaultFolder: Bool
     var artworkDirectories: [String]
     /// Games on network drives are copied to this Mac to be played.
     /// Get Info can say otherwise for single games.
     var copiesRemoteGames: Bool
 
-    init(key: String, gameDirectories: [String] = [], artworkDirectories: [String] = [], copiesRemoteGames: Bool = false) {
+    init(key: String, gameDirectories: [String] = [], usesDefaultFolder: Bool = true, artworkDirectories: [String] = [], copiesRemoteGames: Bool = false) {
         self.key = key
+        self.usesDefaultFolder = usesDefaultFolder
         self.gameDirectories = gameDirectories
         self.artworkDirectories = artworkDirectories
         self.copiesRemoteGames = copiesRemoteGames
@@ -24,11 +30,29 @@ struct PlatformConfig: Codable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         key = try container.decode(String.self, forKey: .key)
         gameDirectories = try container.decodeIfPresent([String].self, forKey: .gameDirectories) ?? []
+        usesDefaultFolder = try container.decodeIfPresent(Bool.self, forKey: .usesDefaultFolder) ?? true
         artworkDirectories = try container.decodeIfPresent([String].self, forKey: .artworkDirectories) ?? []
         copiesRemoteGames = try container.decodeIfPresent(Bool.self, forKey: .copiesRemoteGames) ?? false
     }
 
     var console: ConsoleCatalog.Console { ConsoleCatalog.console(forKey: key) }
+
+    /// Every folder to look for games in. The user's come first, so that of
+    /// two copies of a game theirs goes on being the one that is listed.
+    func gameFolders(in storage: ConsoleStorage?) -> [String] {
+        guard usesDefaultFolder, let own = storage?.games(of: key).path, !gameDirectories.contains(own) else {
+            return gameDirectories
+        }
+        return gameDirectories + [own]
+    }
+
+    /// Takes over an edited list of `gameFolders`. Mamer's own is told apart
+    /// by its path.
+    mutating func setGameFolders(_ folders: [String], in storage: ConsoleStorage?) {
+        let own = storage?.games(of: key).path
+        if let own { usesDefaultFolder = folders.contains(own) }
+        gameDirectories = folders.filter { $0 != own }
+    }
 }
 
 extension AppConfig {
@@ -125,8 +149,11 @@ extension AppConfig {
         ConsoleEmulatorSelection(picks: consoleEmulators, emulators: emulators, platforms: platforms)
     }
 
-    /// The emulators with the folders of the platforms they run, as the
-    /// providers take them.
+    /// Mamer's own folders for the consoles.
+    var storage: ConsoleStorage { ConsoleStorage(paths: paths) }
+
+    /// The emulators with the folders the user chose for the platforms they
+    /// run.
     var emulatorsWithPlatformFolders: [EmulatorConfig] {
         let selection = emulatorSelection
         return emulators.map(selection.addingPlatformFolders(to:))

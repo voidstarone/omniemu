@@ -27,7 +27,8 @@ struct LibrarySourcesFactory {
         let consoleEmulators = ConsoleEmulatorSelection(
             picks: config.consoleEmulators,
             emulators: available,
-            platforms: config.platforms
+            platforms: config.platforms,
+            storage: config.storage
         )
         let gameFacts = available.reduce(into: [:]) { facts, emulator in
             facts.merge(EmulatorBackend.backend(id: emulator.id)?.gameFacts(emulator, host) ?? [:]) { first, _ in first }

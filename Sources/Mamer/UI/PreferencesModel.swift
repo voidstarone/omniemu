@@ -112,12 +112,10 @@ enum PreferencesModel {
 
     /// Expands "~" in a platform's folders.
     static func normalizedPlatform(_ platform: PlatformConfig) -> PlatformConfig {
-        PlatformConfig(
-            key: platform.key,
-            gameDirectories: platform.gameDirectories.map(expandPath),
-            artworkDirectories: platform.artworkDirectories.map(expandPath),
-            copiesRemoteGames: platform.copiesRemoteGames
-        )
+        var copy = platform
+        copy.gameDirectories = platform.gameDirectories.map(expandPath)
+        copy.artworkDirectories = platform.artworkDirectories.map(expandPath)
+        return copy
     }
 
     /// Disabled keeps the existing settings (gun slots, screen mode, host

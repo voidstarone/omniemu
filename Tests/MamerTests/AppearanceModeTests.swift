@@ -103,7 +103,9 @@ private final class AppearanceOnlyAssembler: AppAssembling {
     let recorder = RecordingAppearance()
     var appearance: AppearanceSwitching { recorder }
     let app: AppActivating = FakeApp()
+    let aboutPanel: AboutPanelPresenting = FakeAboutPanel()
     var cabinetMemory: CabinetModeMemory { unneeded() }
+    var gameFoldersNotice: NoGameFoldersNotice { unneeded() }
     let aimCorrectionSync: GunAimCorrectionSyncing = NoAimCorrection()
     var calibrationHelper: GunCalibrationCommandPosting { unneeded() }
     let controlChoices = ControlChoiceCatalog.standard
@@ -113,6 +115,7 @@ private final class AppearanceOnlyAssembler: AppAssembling {
 
     func loadConfig() -> AppConfig { unneeded() }
     func save(_ config: AppConfig) throws {}
+    func aboutCredits(for config: AppConfig) -> AboutCredits { unneeded() }
     func config(for installer: EmulatorInstaller) -> EmulatorConfig? { nil }
     func executables(of config: AppConfig) -> [String: URL] { [:] }
     func syncGunCursor(with config: AppConfig) {}
