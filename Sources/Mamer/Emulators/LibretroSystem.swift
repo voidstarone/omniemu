@@ -1,18 +1,5 @@
 import Foundation
 
-/// A libretro core as libretro's build server names it.
-struct LibretroCoreID: Hashable, Sendable {
-    /// "nestopia" for nestopia_libretro.dylib.
-    let name: String
-    let displayName: String
-    /// The folder of support files the core needs in the system folder.
-    var supportFolder: String?
-    /// The build server's zip with that folder; nil when named the same.
-    var supportArchive: String?
-
-    var fileName: String { "\(name)_libretro.dylib" }
-}
-
 /// A console the built-in player runs: its core, its file types and how
 /// the core is set up for it.
 struct LibretroSystem: Equatable, Sendable {
@@ -53,40 +40,29 @@ struct LibretroSystem: Equatable, Sendable {
         firmware.contains { ($0.fileName as NSString).lastPathComponent == file.lastPathComponent.lowercased() }
     }
 
-    private static let genesisPlusGX = LibretroCoreID(name: "genesis_plus_gx", displayName: "Genesis Plus GX")
-
-    /// Runs both the GameCube and the Wii.
-    private static let dolphin = LibretroCoreID(
-        name: "dolphin", displayName: "Dolphin", supportFolder: "dolphin-emu", supportArchive: "Dolphin"
-    )
     private static let dolphinOptions = ["dolphin_efb_scale": "3", "dolphin_osd_enabled": "disabled"]
 
-    private static let neoPop = LibretroCoreID(name: "mednafen_ngp", displayName: "Beetle NeoPop")
-
     /// The consoles every built-in player runs.
-    static let standard: [LibretroSystem] = {
-        let gambatte = LibretroCoreID(name: "gambatte", displayName: "Gambatte")
-        return [
-            make("nes", LibretroCoreID(name: "nestopia", displayName: "Nestopia"), ["nes", "unf", "unif"]),
-            make("snes", LibretroCoreID(name: "snes9x", displayName: "Snes9x"), ["sfc", "smc"]),
-            // .bin is left out: it is mostly disc tracks.
-            make("genesis", genesisPlusGX, ["md", "gen", "smd"]),
-            make("gb", gambatte, ["gb"]),
-            make("gbc", gambatte, ["gbc"]),
-        ].compactMap { $0 }
-    }()
+    static let standard: [LibretroSystem] = [
+        make("nes", .nestopia, ["nes", "unf", "unif"]),
+        make("snes", .snes9x, ["sfc", "smc"]),
+        // .bin is left out: it is mostly disc tracks.
+        make("genesis", .genesisPlusGX, ["md", "gen", "smd"]),
+        make("gb", .gambatte, ["gb"]),
+        make("gbc", .gambatte, ["gbc"]),
+    ].compactMap { $0 }
 
     /// Consoles that stay off until the user picks the player for them:
     /// other emulators cover many, and the 3D ones' cores are large.
     static let optional: [LibretroSystem] = [
         // The core's GPU renderer draws nothing on macOS; Angrylion draws
         // on the CPU, exactly as the console did.
-        make("n64", LibretroCoreID(name: "mupen64plus_next", displayName: "Mupen64Plus-Next"), ["n64", "z64", "v64"]) {
+        make("n64", .mupen64PlusNext, ["n64", "z64", "v64"]) {
             $0.folderNames = ["n64", "nintendo64"]
             $0.options = ["mupen64plus-rdp-plugin": "angrylion", "mupen64plus-rsp-plugin": "cxd4"]
         },
         // SwanStation is faster but aims both guns at one spot.
-        make("psx", LibretroCoreID(name: "mednafen_psx_hw", displayName: "Beetle PSX HW"), ["cue", "chd", "pbp"]) {
+        make("psx", .beetlePSX, ["cue", "chd", "pbp"]) {
             $0.folderNames = ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
             // DualShocks that start digital, as real ones do; games that
             // read the sticks turn them on.
@@ -99,24 +75,24 @@ struct LibretroSystem: Equatable, Sendable {
             ]
             $0.firmwareFolders = ["~/Library/Application Support/DuckStation/bios"]
         },
-        make("saturn", LibretroCoreID(name: "mednafen_saturn", displayName: "Beetle Saturn"), ["cue", "chd"]) {
+        make("saturn", .beetleSaturn, ["cue", "chd"]) {
             $0.folderNames = ["saturn", "segasaturn"]
             $0.firmware = [
                 LibretroFirmware(fileName: "sega_101.bin", md5: "85ec9ca47d8f6807718151cbcca8b964", region: String(localized: "Japan")),
                 LibretroFirmware(fileName: "mpr-17933.bin", md5: "3240872c70984b6cbfda1586cab68dbe", region: String(localized: "USA and Europe")),
             ]
         },
-        make("dreamcast", LibretroCoreID(name: "flycast", displayName: "Flycast"), ["gdi", "cdi", "chd"]) {
+        make("dreamcast", .flycast, ["gdi", "cdi", "chd"]) {
             $0.folderNames = ["dreamcast", "segadreamcast"]
             // Flycast leaves the ports empty until told.
             $0.devices = [0: 1, 1: 1, 2: 1, 3: 1]
             // A memory card per game never fills up.
             $0.options = ["reicast_per_content_vmus": "All VMUs"]
         },
-        make("psp", LibretroCoreID(name: "ppsspp", displayName: "PPSSPP", supportFolder: "PPSSPP"), ["iso", "cso", "pbp", "chd"]) {
+        make("psp", .ppsspp, ["iso", "cso", "pbp", "chd"]) {
             $0.folderNames = ["psp", "playstationportable", "sonypsp"]
         },
-        make("ps2", LibretroCoreID(name: "pcee2", displayName: "PCEE2"), ["iso", "chd", "cso", "zso", "cue"]) {
+        make("ps2", .pcee2, ["iso", "chd", "cso", "zso", "cue"]) {
             $0.folderNames = ["ps2", "playstation2", "sonyplaystation2"]
             $0.options = [
                 // The core's usual choice, Vulkan, needs a library macOS lacks.
@@ -131,11 +107,11 @@ struct LibretroSystem: Equatable, Sendable {
             ]
             $0.firmwareFolders = ["~/Library/Application Support/PCSX2/bios"]
         },
-        make("gamecube", dolphin, ["iso", "gcm", "rvz", "gcz", "ciso"]) {
+        make("gamecube", .dolphin, ["iso", "gcm", "rvz", "gcz", "ciso"]) {
             $0.folderNames = ["gamecube", "nintendogamecube", "ngc", "gc"]
             $0.options = dolphinOptions
         },
-        make("wii", dolphin, ["iso", "wbfs", "rvz", "wia", "gcz", "ciso", "wad"]) {
+        make("wii", .dolphin, ["iso", "wbfs", "rvz", "wia", "gcz", "ciso", "wad"]) {
             $0.folderNames = ["wii", "nintendowii"]
             $0.options = dolphinOptions
             $0.controllers = [
@@ -146,7 +122,7 @@ struct LibretroSystem: Equatable, Sendable {
                 ConsoleControllerCatalog.gameCubeOnWiiKey: 1537,
             ]
         },
-        make("ps3", LibretroCoreID(name: "rpcs3", displayName: "RPCS3"), ["iso"]) {
+        make("ps3", .rpcs3, ["iso"]) {
             $0.folderNames = ["ps3", "playstation3", "sonyplaystation3"]
             $0.hasStates = false
             $0.entryFiles = [
@@ -161,30 +137,30 @@ struct LibretroSystem: Equatable, Sendable {
             $0.firmwareFolders = ["~/Library/Application Support/rpcs3"]
             $0.firmwareHint = String(localized: "You need the PlayStation 3 system software, a file called PS3UPDAT.PUP. If RPCS3 has it installed, Mamer copies it from there.")
         },
-        make("pce", LibretroCoreID(name: "mednafen_pce_fast", displayName: "Beetle PCE Fast"), ["pce"]),
-        make("a2600", LibretroCoreID(name: "stella", displayName: "Stella"), ["a26"]),
-        make("a7800", LibretroCoreID(name: "prosystem", displayName: "ProSystem"), ["a78"]),
-        make("neogeo", LibretroCoreID(name: "fbneo", displayName: "FinalBurn Neo"), []) {
+        make("pce", .beetlePCEFast, ["pce"]),
+        make("a2600", .stella, ["a26"]),
+        make("a7800", .proSystem, ["a78"]),
+        make("neogeo", .finalBurnNeo, []) {
             $0.folderNames = ["neogeo", "snkneogeo", "neogeoaes", "neogeomvs", "aes", "mvs"]
             $0.usesROMSets = true
             $0.firmware = [LibretroFirmware(fileName: "fbneo/neogeo.zip", archiveContaining: "sm1.sm1")]
         },
-        make("ngp", neoPop, ["ngp"]),
-        make("ngpc", neoPop, ["ngc"]),
-        make("gba", LibretroCoreID(name: "mgba", displayName: "mGBA"), ["gba"]) {
+        make("ngp", .beetleNeoPop, ["ngp"]),
+        make("ngpc", .beetleNeoPop, ["ngc"]),
+        make("gba", .mGBA, ["gba"]) {
             $0.folderNames = ["gba", "gameboyadvance"]
             $0.hasShortSaves = true
         },
-        make("sms", genesisPlusGX, ["sms"]) {
+        make("sms", .genesisPlusGX, ["sms"]) {
             $0.folderNames = ["sms", "mastersystem", "segamastersystem"]
         },
-        make("gamegear", genesisPlusGX, ["gg"]) {
+        make("gamegear", .genesisPlusGX, ["gg"]) {
             $0.folderNames = ["gamegear", "segagamegear", "gg"]
         },
-        make("sg1000", genesisPlusGX, ["sg"]) {
+        make("sg1000", .genesisPlusGX, ["sg"]) {
             $0.folderNames = ["sg1000", "segasg1000"]
         },
-        make("segacd", genesisPlusGX, ["cue", "chd", "iso"]) {
+        make("segacd", .genesisPlusGX, ["cue", "chd", "iso"]) {
             $0.folderNames = ["segacd", "megacd", "segamegacd", "segacdmegacd", "megacdsegacd"]
             // The console's own memory holds only a few games' saves.
             $0.options = ["genesis_plus_gx_system_bram": "per game", "genesis_plus_gx_cart_bram": "per game"]
@@ -215,6 +191,13 @@ struct LibretroSystem: Equatable, Sendable {
     /// What the player runs once picked for these optional consoles.
     static func enabled(optionalConsoles: [String]) -> [LibretroSystem] {
         standard + optional.filter { optionalConsoles.contains($0.console.key) }
+    }
+
+    /// Each core once, in the order the systems first name it.
+    static func cores(of systems: [LibretroSystem]) -> [LibretroCoreID] {
+        systems.reduce(into: []) { cores, system in
+            if !cores.contains(system.core) { cores.append(system.core) }
+        }
     }
 
     static func system(forConsoleKey key: String) -> LibretroSystem? {

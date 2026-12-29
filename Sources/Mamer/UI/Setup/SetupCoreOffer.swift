@@ -16,9 +16,7 @@ struct SetupCoreOffer: Equatable {
         standard: [LibretroSystem] = LibretroSystem.standard,
         optional: [LibretroSystem] = LibretroSystem.optional
     ) -> [SetupCoreOffer] {
-        var cores: [LibretroCoreID] = []
-        for system in standard + optional where !cores.contains(system.core) { cores.append(system.core) }
-        return cores.map { core in
+        LibretroSystem.cores(of: standard + optional).map { core in
             let picked = optional.filter { $0.core == core }
             let unpicked = standard.filter { $0.core == core }
             return SetupCoreOffer(

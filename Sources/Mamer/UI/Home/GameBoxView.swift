@@ -67,6 +67,9 @@ struct FlyingBoxView: View {
         .accessibilityLabel(String(localized: "Enlarge Cover"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onClick() }
+        // Sides that come into view on the way join the box where it is, not
+        // where it is going.
+        .geometryGroup()
         .position(x: rect.midX, y: rect.midY)
         .onChange(of: stage, initial: true) { old, stage in
             guard stage != .arriving else { return }
@@ -142,6 +145,7 @@ struct TurnedBoxView: View, @MainActor Animatable {
                     .overlay(shade(strip.brightness))
                     .projectionEffect(ProjectionTransform(strip.transform))
                     .frame(width: size.width, height: size.height)
+                    .transition(.identity)
             }
             ForEach(box.visibleFaces, id: \.self) { face in
                 let own = box.size(of: face)
@@ -150,6 +154,7 @@ struct TurnedBoxView: View, @MainActor Animatable {
                     .overlay(shade(box.brightness(of: face)))
                     .mask(straightPart(of: face, cornerRadius: box.cornerRadius))
                     .projectionEffect(ProjectionTransform(box.transform(of: face)))
+                    .transition(.identity)
             }
         }
         .frame(width: size.width, height: size.height)

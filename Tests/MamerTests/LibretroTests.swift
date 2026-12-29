@@ -560,7 +560,7 @@ final class LibretroCoreStoreTests: XCTestCase {
         }
     }
 
-    private let core = LibretroCoreID(name: "nestopia", displayName: "Nestopia")
+    private let core = LibretroCoreID.nestopia
     private var directory = URL(fileURLWithPath: "/")
 
     override func setUp() async throws {
@@ -590,7 +590,7 @@ final class LibretroCoreStoreTests: XCTestCase {
     }
 
     func testInstallsTheCoresSupportFilesFirst() async throws {
-        let ppsspp = LibretroCoreID(name: "ppsspp", displayName: "PPSSPP", supportFolder: "PPSSPP")
+        let ppsspp = LibretroCoreID.ppsspp
         let system = directory.appendingPathComponent("System")
         let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs))
         store.install(ppsspp)

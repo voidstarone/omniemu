@@ -7715,6 +7715,52 @@
         }
       }
     },
+    "By %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von %@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "By %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "制作: %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %@"
+          }
+        }
+      }
+    },
     "C" : {
       "shouldTranslate" : false
     },
@@ -20111,6 +20157,52 @@
         }
       }
     },
+    "License: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lizenz: %@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licence: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licencia: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licence : %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licenza: %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライセンス: %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Licença: %@"
+          }
+        }
+      }
+    },
     "Light Gun" : {
       "localizations" : {
         "de" : {
@@ -21551,6 +21643,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Mamer precisa disso para ler as pistolas."
+          }
+        }
+      }
+    },
+    "Mamer plays games with cores that other people make and share. Thank you to every one of them, and to %@, which builds and hosts the cores." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer spielt Spiele mit Cores, die andere entwickeln und teilen. Danke an sie alle und an %@, wo die Cores erstellt und bereitgestellt werden."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer plays games with cores that other people make and share. Thank you to every one of them, and to %@, which builds and hosts the cores."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer ejecuta los juegos con núcleos que otras personas crean y comparten. Gracias a todas ellas y a %@, que compila y aloja los núcleos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer lance les jeux avec des cœurs que d’autres créent et partagent. Merci à toutes ces personnes, et à %@, qui compile et héberge les cœurs."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer avvia i giochi con core che altre persone creano e condividono. Grazie a tutte loro e a %@, che compila e ospita i core."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer は、ほかの人たちが制作し公開しているコアでゲームを動かしています。制作者の皆さんと、コアのビルドと配布を行う %@ に感謝します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Mamer executa jogos com núcleos que outras pessoas criam e compartilham. Agradecemos a todas elas e ao %@, que compila e hospeda os núcleos."
           }
         }
       }
@@ -23921,6 +24059,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nenhuma fonte conhece esse nome. Tente com menos palavras."
+          }
+        }
+      }
+    },
+    "Non-commercial use only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur für nicht kommerzielle Nutzung"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non-commercial use only"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo para uso no comercial"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usage non commercial uniquement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo per uso non commerciale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非営利目的の使用のみ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Somente para uso não comercial"
           }
         }
       }
@@ -35106,6 +35290,58 @@
         }
       }
     },
+    "Thanks to %@ for making %@, and to %@ for building and hosting it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Danke an %1$@ für %2$@ und an %3$@ für das Erstellen und Bereitstellen der Downloads."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks to %1$@ for making %2$@, and to %3$@ for building and hosting it."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks to %1$@ for making %2$@, and to %3$@ for building and hosting it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gracias a %1$@ por crear %2$@ y a %3$@ por compilarlo y alojarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merci à %1$@ pour la création de %2$@, et à %3$@ qui le compile et l’héberge."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grazie a %1$@ per aver creato %2$@ e a %3$@ che lo compila e lo ospita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ を制作した %1$@ と、ビルドと配布を行う %3$@ に感謝します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agradecemos a %1$@ por criar %2$@ e a %3$@ por compilá-lo e hospedá-lo."
+          }
+        }
+      }
+    },
     "That game is not in your library yet." : {
       "localizations" : {
         "de" : {
@@ -40723,6 +40959,144 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "★ Favoritos"
+          }
+        }
+      }
+    },
+    "Lets PlayStation 3 games draw on the Mac" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ermöglicht die Grafik von PlayStation-3-Spielen auf dem Mac"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets PlayStation 3 games draw on the Mac"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite mostrar los gráficos de los juegos de PlayStation 3 en el Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permet l’affichage des jeux PlayStation 3 sur le Mac"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permette la grafica dei giochi PlayStation 3 sul Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PlayStation 3 のゲームを Mac で描画できるようにします"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite exibir os gráficos dos jogos de PlayStation 3 no Mac"
+          }
+        }
+      }
+    },
+    "The model for Mamer's Controls settings and setup assistant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Vorbild für Mamers Steuerungseinstellungen und Einrichtungsassistenten"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model for Mamer's Controls settings and setup assistant"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El modelo de los ajustes de controles y del asistente de configuración de Mamer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle des réglages de commandes et de l’assistant de configuration de Mamer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il modello per le impostazioni dei controlli e l’assistente di configurazione di Mamer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer のコントロール設定と設定アシスタントの手本"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O modelo dos ajustes de controles e do assistente de configuração do Mamer"
+          }
+        }
+      }
+    },
+    "Mamer itself is built on the work of others too. Thank you to:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auch Mamer selbst baut auf der Arbeit anderer auf. Danke an:"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer itself is built on the work of others too. Thank you to:"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El propio Mamer también se basa en el trabajo de otros. Gracias a:"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer lui-même s’appuie aussi sur le travail d’autres personnes. Merci à :"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anche Mamer stesso si basa sul lavoro di altri. Grazie a:"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mamer 自体も、ほかの人たちの成果に支えられています。次の皆さんに感謝します:"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O próprio Mamer também se baseia no trabalho de outras pessoas. Agradecemos a:"
           }
         }
       }

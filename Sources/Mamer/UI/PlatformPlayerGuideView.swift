@@ -77,6 +77,9 @@ final class PlatformPlayerGuideView: NSStackView {
         let column = PrefsLayout.column(spacing: 4)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(step.title), to: column)
         PrefsLayout.addFullWidth(PrefsLayout.hintLabel(step.text), to: column)
+        if let credit = step.credit {
+            PrefsLayout.addFullWidth(PrefsLayout.linkLabel(credit), to: column)
+        }
         guard !step.buttons.isEmpty else { return column }
         column.addArrangedSubview(PrefsLayout.buttonRow(step.buttons.map { button in
             let view = NSButton()

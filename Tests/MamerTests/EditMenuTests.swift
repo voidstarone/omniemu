@@ -29,7 +29,7 @@ final class EditMenuTests: XCTestCase {
 final class LibraryAndViewMenuTests: XCTestCase {
     func testBackIsUnderLibraryAsInSafariAndCabinetModeUnderView() throws {
         let actions = AppMainMenu.Actions(
-            target: self, showPreferences: #selector(NSObject.description), toggleSindenMode: #selector(NSObject.description),
+            target: self, showAbout: #selector(NSObject.description), showPreferences: #selector(NSObject.description), toggleSindenMode: #selector(NSObject.description),
             rescanLibrary: #selector(NSObject.description), fetchMetadata: #selector(NSObject.description),
             fetchAllMetadata: #selector(NSObject.description)
         )

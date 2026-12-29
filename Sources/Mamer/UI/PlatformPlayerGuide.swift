@@ -23,6 +23,8 @@ struct PlatformPlayerGuide: Equatable {
         var isDone = false
         var isBusy = false
         var buttons: [Button] = []
+        /// Thanks whoever made what the step is about.
+        var credit: AttributedString?
     }
 
     let steps: [Step]
@@ -35,6 +37,12 @@ struct PlatformPlayerGuide: Equatable {
     }
 
     private static func coreStep(_ core: PlatformCore, platform: String) -> Step {
+        var step = coreProgress(core, platform: platform)
+        step.credit = core.credit.thanks(for: core.name)
+        return step
+    }
+
+    private static func coreProgress(_ core: PlatformCore, platform: String) -> Step {
         let title = String(localized: "Download the core")
         switch core.state {
         case .missing:

@@ -58,6 +58,13 @@ final class FakeApp: AppActivating {
 }
 
 @MainActor
+final class FakeAboutPanel: AboutPanelPresenting {
+    private(set) var shown: [AboutCredits] = []
+
+    func show(_ credits: AboutCredits) { shown.append(credits) }
+}
+
+@MainActor
 final class FakeAccessibility: AccessibilityReading {
     var reducesMotion = false
     var isVoiceOverRunning = false

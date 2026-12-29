@@ -7,6 +7,7 @@ import SindenHelperLib
 @MainActor
 struct DesktopServices {
     let app: AppActivating
+    let aboutPanel: AboutPanelPresenting
     let accessibility: AccessibilityReading
     let links: LinkOpening
     let frontmostApp: FrontmostAppObserver
@@ -26,6 +27,7 @@ struct DesktopServices {
         let app = NSApplication.shared, workspace = NSWorkspace.shared, process = ProcessInfo.processInfo
         return DesktopServices(
             app: AppActivatorImpl(app: app),
+            aboutPanel: AboutPanelPresenterImpl(app: app),
             accessibility: AccessibilityReaderImpl(workspace: workspace),
             links: LinkOpenerImpl(workspace: workspace),
             frontmostApp: WorkspaceFrontmostAppObserverImpl(workspace: workspace),

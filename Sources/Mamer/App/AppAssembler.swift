@@ -8,6 +8,7 @@ import SindenHelperLib
 @MainActor
 protocol AppAssembling {
     var app: AppActivating { get }
+    var aboutPanel: AboutPanelPresenting { get }
     var cabinetMemory: CabinetModeMemory { get }
     var aimCorrectionSync: GunAimCorrectionSyncing { get }
     /// Reaches the on-gun calibration helper (spawned by Preferences) to
@@ -22,6 +23,8 @@ protocol AppAssembling {
     /// The saved config, or a fresh one from what is on this Mac.
     func loadConfig() -> AppConfig
     func save(_ config: AppConfig) throws
+    /// Names the consoles as the user chose.
+    func aboutCredits(for config: AppConfig) -> AboutCredits
     /// The config entry a copy Mamer set up starts with.
     func config(for installer: EmulatorInstaller) -> EmulatorConfig?
     /// Executables of the emulators that can run now, by backend id.
@@ -73,6 +76,7 @@ final class AppAssemblerImpl: AppAssembling {
     }
 
     var app: AppActivating { host.desktop.app }
+    var aboutPanel: AboutPanelPresenting { host.desktop.aboutPanel }
     private var home: URL { host.files.homeDirectory }
     /// The running Mamer.app.
     private var application: URL { host.bundle.bundleURL }
@@ -90,6 +94,10 @@ final class AppAssemblerImpl: AppAssembling {
 
     func save(_ config: AppConfig) throws {
         try config.save(fs: host.files)
+    }
+
+    func aboutCredits(for config: AppConfig) -> AboutCredits {
+        AboutCredits(consoleNames: host.consoleNaming.names(for: config))
     }
 
     func config(for installer: EmulatorInstaller) -> EmulatorConfig? {

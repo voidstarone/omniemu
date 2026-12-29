@@ -83,6 +83,22 @@ enum PrefsLayout {
         return label
     }
 
+    /// Hint text whose links can be clicked.
+    @MainActor static func linkLabel(_ text: AttributedString) -> NSTextField {
+        let label = hintLabel("")
+        // A text field follows links only while selectable, and then draws
+        // the text's own attributes, not the field's.
+        label.isSelectable = true
+        label.allowsEditingTextAttributes = true
+        let styled = NSMutableAttributedString(attributedString: NSAttributedString(text))
+        styled.addAttributes(
+            [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor],
+            range: NSRange(location: 0, length: styled.length)
+        )
+        label.attributedStringValue = styled
+        return label
+    }
+
     @MainActor static func column(spacing: CGFloat = 8) -> NSStackView {
         let stack = NSStackView()
         stack.orientation = .vertical

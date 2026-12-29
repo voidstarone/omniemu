@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         menu.install(actions: AppMainMenu.Actions(
             target: self,
+            showAbout: #selector(showAbout(_:)),
             showPreferences: #selector(showPreferences(_:)),
             toggleSindenMode: #selector(toggleSindenBorder(_:)),
             rescanLibrary: #selector(rescanLibrary(_:)),
@@ -197,6 +198,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func metadataAccountsDidChange() {
         guard let services, let config, config.downloadArtwork, !services.library.entries.isEmpty else { return }
         services.metadata.fetchMissing(for: services.library.entries, retryingFailures: true)
+    }
+
+    @objc private func showAbout(_ sender: Any?) {
+        guard let config else { return }
+        assembler.aboutPanel.show(assembler.aboutCredits(for: config))
     }
 
     // MARK: - Preferences

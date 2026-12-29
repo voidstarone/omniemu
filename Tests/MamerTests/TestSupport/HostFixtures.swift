@@ -126,7 +126,7 @@ extension ConnectedDevices {
 extension DesktopServices {
     static func fake() -> DesktopServices {
         DesktopServices(
-            app: FakeApp(), accessibility: FakeAccessibility(), links: RecordingLinks(), frontmostApp: NoFrontmostApp(),
+            app: FakeApp(), aboutPanel: FakeAboutPanel(), accessibility: FakeAccessibility(), links: RecordingLinks(), frontmostApp: NoFrontmostApp(),
             fileRevealer: { _ in NoFileRevealer() }, visibleWindows: { [] }, menuBarHeight: { 24 },
             defaults: UserDefaults(suiteName: "mamer-tests")!, notifications: NotificationCenter(),
             helperSignals: DistributedNotificationCenter(), uptime: { 0 }

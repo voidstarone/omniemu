@@ -24,6 +24,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         /// here would end with `install` and makes the optimizer warn that
         /// the items' weak targets go nil.
         unowned let target: AnyObject
+        let showAbout: Selector
         let showPreferences: Selector
         let toggleSindenMode: Selector
         let rescanLibrary: Selector
@@ -73,7 +74,9 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
 
     private func makeAppMenu(_ actions: Actions) -> NSMenu {
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: String(localized: "About Mamer"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let aboutItem = NSMenuItem(title: String(localized: "About Mamer"), action: actions.showAbout, keyEquivalent: "")
+        aboutItem.target = actions.target
+        appMenu.addItem(aboutItem)
         appMenu.addItem(.separator())
         let preferencesItem = NSMenuItem(title: String(localized: "Preferences"), action: actions.showPreferences, keyEquivalent: ",")
         preferencesItem.target = actions.target

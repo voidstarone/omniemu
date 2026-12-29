@@ -49,4 +49,17 @@ final class BoxStillTests: XCTestCase {
         let still = await task.value
         XCTAssertNil(still)
     }
+
+    func testLightWandersOverPlasticButNotOverCard() throws {
+        let cover = try cover(width: 70, height: 100)
+        func pixels(_ packaging: GamePackaging, yaw: Double) throws -> Data {
+            let renderer = ImageRenderer(
+                content: PackagedCoverView(packaging: packaging, image: cover, title: "", light: PackagingLight(yaw: yaw))
+                    .frame(width: 70, height: 100)
+            )
+            return try XCTUnwrap(renderer.cgImage?.dataProvider?.data as Data?)
+        }
+        XCTAssertEqual(try pixels(.carton, yaw: 0), try pixels(.carton, yaw: 28))
+        XCTAssertNotEqual(try pixels(.keepCase(.black), yaw: 0), try pixels(.keepCase(.black), yaw: 28))
+    }
 }

@@ -60,7 +60,7 @@ struct PackagingSide<Picture: View>: View {
                 case .carton: CartonWear(unit: unit)
                 case .bare: EmptyView()
                 }
-                Reflection(strength: gloss, light: light)
+                if let gloss { Reflection(strength: gloss, light: light) }
                 if !packaging.kind.isSleeved { rim(shape, unit: unit) }
             }
             .frame(width: size.width, height: size.height)
@@ -84,10 +84,10 @@ struct PackagingSide<Picture: View>: View {
         )
     }
 
-    /// Hard plastic shines, the soft film over a sleeve less so.
-    private var gloss: Double {
+    /// Hard plastic shines, the soft film over a sleeve less so, card not at all.
+    private var gloss: Double? {
         switch packaging.kind {
-        case .bare, .carton: 0.05
+        case .bare, .carton: nil
         case .jewelCase: 0.17
         case .keepCase, .blurayCase, .clamshell: 0.1
         }

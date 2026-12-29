@@ -11,6 +11,8 @@ struct SetupChoiceRow: Equatable {
     let name: String
     /// The consoles it runs.
     let systems: String
+    /// Who made it, for what Mamer itself downloads and runs.
+    var credit: String?
     let status: String
     let isSelected: Bool
     /// False while there is nothing to choose, and once a download started:
@@ -115,14 +117,19 @@ final class SetupChoices {
             id: .core(offer.core.name),
             name: offer.core.displayName,
             systems: titles(offer.consoles),
+            credit: String(localized: "By \(offer.core.credit.makers)"),
             status: status,
             isSelected: isTicked(offer),
             canToggle: !isInstalling,
             canLocate: false,
-            toolTip: failure ?? (offer.needsFirmware
-                ? String(localized: "Some of its games need the console's BIOS files, which you can add in Preferences → Platforms.")
-                : nil)
+            toolTip: failure ?? toolTip(for: offer)
         )
+    }
+
+    private func toolTip(for offer: SetupCoreOffer) -> String {
+        let thanks = String(offer.core.credit.thanks(for: offer.core.displayName).characters)
+        guard offer.needsFirmware else { return thanks }
+        return String(localized: "Some of its games need the console's BIOS files, which you can add in Preferences → Platforms.") + "\n\n" + thanks
     }
 
     private func isTicked(_ offer: SetupCoreOffer) -> Bool {

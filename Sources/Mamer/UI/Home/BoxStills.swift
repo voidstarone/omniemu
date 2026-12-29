@@ -133,7 +133,8 @@ final class BoxStillsImpl: BoxStills {
     }
 }
 
-/// Takes the space of the box; its shadow falls outside.
+/// Takes the space of the box; its shadow falls outside. Black, with a
+/// spinner, until there is a picture.
 struct BoxStillView: View {
     let still: BoxStill?
     let size: CGSize
@@ -143,7 +144,9 @@ struct BoxStillView: View {
             if let still {
                 Image(decorative: still.image, scale: still.scale).padding(-BoxStill.margin)
             } else {
-                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(white: 0.16))
+                RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    .fill(.black)
+                    .overlay { ProgressView().controlSize(.small) }
             }
         }
         .frame(width: size.width, height: size.height)

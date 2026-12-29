@@ -10,6 +10,7 @@ struct PlatformCore: Equatable {
     }
 
     let name: String
+    let credit: SoftwareCredit
     let state: State
 }
 
@@ -33,7 +34,7 @@ final class PlatformCoreInstallerImpl: PlatformCoreInstalling {
 
     func core(for consoleKey: String) -> PlatformCore? {
         guard let system = LibretroSystem.system(forConsoleKey: consoleKey) else { return nil }
-        return PlatformCore(name: system.core.displayName, state: state(of: system.core))
+        return PlatformCore(name: system.core.displayName, credit: system.core.credit, state: state(of: system.core))
     }
 
     private func state(of core: LibretroCoreID) -> PlatformCore.State {

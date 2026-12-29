@@ -26,6 +26,9 @@ final class SetupChoicesView: NSView {
         }
     }
 
+    /// Room for the makers below the consoles.
+    private static let creditedRowHeight: CGFloat = 36
+
     private let table = SetupTableView()
     private var lines: [Line] = []
 
@@ -106,6 +109,11 @@ extension SetupChoicesView: NSTableViewDataSource, NSTableViewDelegate {
         return false
     }
 
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        if case .choice(let choice) = lines[row], choice.credit != nil { return Self.creditedRowHeight }
+        return tableView.rowHeight
+    }
+
     func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
@@ -132,7 +140,13 @@ extension SetupChoicesView: NSTableViewDataSource, NSTableViewDelegate {
         case .name:
             return Self.label(choice.name, font: .boldSystemFont(ofSize: 12), color: color)
         case .systems:
-            return Self.label(choice.systems, font: .systemFont(ofSize: 11), color: color)
+            let systems = Self.label(choice.systems, font: .systemFont(ofSize: 11), color: color)
+            guard let credit = choice.credit else { return systems }
+            let lines = NSStackView(views: [systems, Self.label(credit, font: .systemFont(ofSize: 10), color: .secondaryLabelColor)])
+            lines.orientation = .vertical
+            lines.alignment = .leading
+            lines.spacing = 1
+            return lines
         case .status where choice.canLocate:
             let button = NSButton(title: String(localized: "Locate…"), target: self, action: #selector(locateClicked(_:)))
             button.bezelStyle = .rounded

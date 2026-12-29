@@ -115,7 +115,7 @@ final class PlatformsTabTests: XCTestCase {
         private var handlers: [@MainActor () -> Void] = []
 
         func core(for consoleKey: String) -> PlatformCore? {
-            consoleKey == "wii" ? nil : PlatformCore(name: "Beetle", state: state)
+            consoleKey == "wii" ? nil : PlatformCore(name: "Beetle", credit: LibretroCoreID.beetlePSX.credit, state: state)
         }
         func install(consoleKey: String) {
             installs.append(consoleKey)
@@ -164,6 +164,8 @@ final class PlatformsTabTests: XCTestCase {
         tab.cores = cores
         tab.bios = bios
         XCTAssertEqual(view.guide?.steps.map(\.isDone), [false, false, false])
+        let credit = try XCTUnwrap(view.guide?.steps[0].credit)
+        XCTAssertTrue(String(credit.characters).contains("Thanks to Mednafen Team for making Beetle"))
 
         try click("Download Core", in: tab)
         cores.state = .failed("HTTP 503")
@@ -174,6 +176,7 @@ final class PlatformsTabTests: XCTestCase {
 
         cores.state = .installed
         XCTAssertEqual(bios.searches, [["/a", "/b"]], "looked for without asking")
+        XCTAssertEqual(view.guide?.steps[0].credit, credit, "still thanked once the core is here")
         XCTAssertFalse(try XCTUnwrap(view.buttons.first { $0.title == "Use Built-in Player" }).isEnabled)
         try click("Search Again", in: tab)
         XCTAssertEqual(bios.searches.count, 2)
