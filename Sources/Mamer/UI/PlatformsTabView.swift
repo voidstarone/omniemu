@@ -85,6 +85,15 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         reloadAll()
     }
 
+    /// Brings up what runs a platform's games.
+    func showEmulator(of consoleKey: String) {
+        commitDetailEdits()
+        guard let row = draft.platforms.firstIndex(where: { $0.key == consoleKey }) else { return }
+        draft.select(row: row)
+        reloadAll()
+        detailTabs.selectTabViewItem(withIdentifier: "emulator")
+    }
+
     /// Takes over the edits as they were stored (paths expanded) without
     /// disturbing what is on screen.
     func stored(config: AppConfig) {

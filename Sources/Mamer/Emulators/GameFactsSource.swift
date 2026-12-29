@@ -10,6 +10,14 @@ struct GameFacts: Equatable, Sendable {
     var genre: String?
     var players: Int?
     var playerLimit: Int?
+    /// Whether it is played with light guns; nil to go by its title.
+    var isLightGun: Bool?
+    /// The set it is a version of, and that one's title.
+    var cloneOf: String?
+    var cloneOfTitle: String?
+    /// Raw control types, as MAME names them.
+    var controls: [String] = []
+    var buttons = 0
 }
 
 /// Looks a game up by its file name in one console's database.

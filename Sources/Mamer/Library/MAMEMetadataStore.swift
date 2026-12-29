@@ -113,7 +113,9 @@ final class MAMEMetadataStore {
         // v4: MAME >= 0.280-ish moved buttons onto <control> and split
         // joy8way into type="joy" ways="8"; v3 caches lost both.
         // v5: the player count.
-        let cacheURL = version.map { cacheDirectory.appendingPathComponent("machines-\($0)-v5.json") }
+        let cacheURL = version.map {
+            cacheDirectory.appendingPathComponent(listPrefix + $0 + listSuffix, isDirectory: false)
+        }
 
         if let cacheURL,
            let cached = try? fs.readData(from: cacheURL),
@@ -137,6 +139,18 @@ final class MAMEMetadataStore {
             return nil
         }
         return keyedByName(list, name: \.name)
+    }
+
+    private nonisolated static let listPrefix = "machines-"
+    private nonisolated static let listSuffix = "-v5.json"
+
+    /// The machine lists already made, the newest version first. Blocking.
+    nonisolated static func machineLists(in directory: URL, files: FileReading) -> [(version: String, file: URL)] {
+        ((try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: [])) ?? [])
+            .map { (name: $0.lastPathComponent, file: $0) }
+            .filter { $0.name.hasPrefix(listPrefix) && $0.name.hasSuffix(listSuffix) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedDescending }
+            .map { (String($0.name.dropFirst(listPrefix.count).dropLast(listSuffix.count)), $0.file) }
     }
 
     // MARK: - Software lists

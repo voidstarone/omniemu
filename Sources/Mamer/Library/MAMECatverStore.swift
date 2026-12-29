@@ -65,6 +65,10 @@ final class MAMECatverStore {
         }
     }
 
+    nonisolated static func cacheFile(version: String, in directory: URL) -> URL {
+        directory.appendingPathComponent("catver-\(version).json", isDirectory: false)
+    }
+
     /// Blocking; call off the main actor. The cache is keyed on the MAME
     /// version (same stamp as the machine cache); when the version cannot
     /// be determined the cache is skipped in both directions rather than
@@ -78,7 +82,7 @@ final class MAMECatverStore {
         versionResolver: MAMEVersionResolver
     ) async -> [String: String]? {
         let cacheURL = versionResolver.version(executable: executable).map {
-            cacheDirectory.appendingPathComponent("catver-\($0).json")
+            cacheFile(version: $0, in: cacheDirectory)
         }
         if let cacheURL,
            let cached = try? fs.readData(from: cacheURL),

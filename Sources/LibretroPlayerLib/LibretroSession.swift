@@ -52,7 +52,7 @@ public final class LibretroSession {
 
     public init(
         options: PlayerOptions,
-        disk: FileSystem & FileDescribing & TemporaryDirectoryProviding,
+        disk: FileSystem & FileDescribing & TemporaryDirectoryProviding & SymbolicLinking,
         unpacker: GameArchiveUnpacking
     ) throws {
         guard Self.active == nil else { throw LibretroError.anotherSessionRunning }
@@ -67,7 +67,13 @@ public final class LibretroSession {
         core.getSystemInfo(&info)
         coreName = info.library_name.map { String(cString: $0) } ?? options.core.lastPathComponent
         do {
-            gameFile = try GameFile(game: options.game, extensions: Self.extensions(of: info), disk: disk, unpacker: unpacker)
+            gameFile = if let set = options.arcadeSet {
+                try GameFile(
+                    set: set, game: options.game, saves: options.savesDirectory, hidesCrosshairs: options.usesGuns, disk: disk
+                )
+            } else {
+                try GameFile(game: options.game, extensions: Self.extensions(of: info), disk: disk, unpacker: unpacker)
+            }
             gameData = info.need_fullpath ? nil : try disk.readData(from: gameFile.url) as NSData
         } catch let error as LibretroError {
             throw error
@@ -88,9 +94,11 @@ public final class LibretroSession {
         core.initialize()
         do {
             try load(gameFile.url, saved: saved)
+        } catch LibretroError.gameRejected where options.arcadeSet != nil {
+            closeCore()
+            throw LibretroError.incompleteSet(options.arcadeSet?.name ?? "")
         } catch {
-            core.deinitialize()
-            Self.active = nil
+            closeCore()
             throw error
         }
         // Cores set their ports up while loading, so this comes after.
@@ -98,6 +106,12 @@ public final class LibretroSession {
             core.setControllerPortDevice(port, device)
         }
         isOpen = true
+    }
+
+    private func closeCore() {
+        core.deinitialize()
+        gameFile.discard()
+        Self.active = nil
     }
 
     /// A device id holds its kind in the low byte; Nestopia counts the
@@ -187,9 +201,7 @@ public final class LibretroSession {
             // graphics here, and PPSSPP crashes without them mid-boot.
             environment.hardware?.makeCurrent()
             core.unloadGame()
-            core.deinitialize()
-            gameFile.discard()
-            Self.active = nil
+            closeCore()
         }
         try saveBattery()
     }

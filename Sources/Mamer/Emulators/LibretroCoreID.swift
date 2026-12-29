@@ -104,6 +104,12 @@ extension LibretroCoreID {
         name: "fbneo", displayName: "FinalBurn Neo",
         credit: SoftwareCredit(authors: ["Team FBNeo"], license: nonCommercial, website: "https://github.com/finalburnneo/FBNeo")
     )
+    static let mame = LibretroCoreID(
+        name: "mame", displayName: "MAME",
+        credit: SoftwareCredit(
+            authors: ["MAMEdev", "MAME contributors"], license: "GPL-2.0-or-later", website: "https://www.mamedev.org"
+        )
+    )
     static let beetleNeoPop = LibretroCoreID(
         name: "mednafen_ngp", displayName: "Beetle NeoPop",
         credit: SoftwareCredit(authors: ["neopop_uk", "Mednafen Team"], license: "GPL-2.0-or-later", website: mednafen)

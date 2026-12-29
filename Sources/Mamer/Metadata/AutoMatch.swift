@@ -96,7 +96,7 @@ struct MatchTags: Equatable {
     private static let serialWeight = 5
 
     init(game: GameDefinition) {
-        self.init(names: [game.shortName, game.title], details: [])
+        self.init(names: [game.setName, game.title], details: [])
     }
 
     init(candidate: MatchCandidate) {

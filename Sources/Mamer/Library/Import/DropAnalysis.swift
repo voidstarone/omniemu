@@ -107,7 +107,7 @@ struct DropAnalyzerImpl: DropAnalyzing {
     }
 
     private func biosFolder(_ folder: URL) -> Candidate? {
-        for system in LibretroSystem.optional {
+        for system in LibretroSystem.all {
             for item in system.firmware {
                 guard let member = item.folderMember, files.fileExists(atPath: folder.appendingPathComponent(member, isDirectory: false).path)
                 else { continue }
@@ -221,7 +221,7 @@ struct DropAnalyzerImpl: DropAnalyzing {
 
     private func bios(at url: URL) -> DroppedBIOS? {
         guard let file = try? files.describe(url) else { return nil }
-        for system in LibretroSystem.standard + LibretroSystem.optional where Self.isWorthReading(file, for: system) {
+        for system in LibretroSystem.all where Self.isWorthReading(file, for: system) {
             let found = firmware.recognized(in: [url], for: system).first { item in
                 // Merged sets hold the BIOS too; only its own name tells.
                 !item.firmware.isArchive || system.isFirmware(item.url)

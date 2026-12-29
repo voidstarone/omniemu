@@ -25,6 +25,7 @@ final class GamePlayer: NSObject, PlayerControlling {
     private var commands: PlayerCommandReceiver?
     private let makeCommands: CommandReceiving
     private var pacer: FramePacer
+    private var coins: CoinInserter
     private var displayLink: CADisplayLink?
     private var lastBatterySave: TimeInterval = 0
 
@@ -52,6 +53,7 @@ final class GamePlayer: NSObject, PlayerControlling {
         self.audio = audio
         self.gamepads = gamepads
         self.guns = guns
+        coins = CoinInserter(coins: options.coins)
         pacer = FramePacer(framesPerSecond: session.framesPerSecond)
         super.init()
         view.showsPointer = options.usesGuns
@@ -188,6 +190,7 @@ final class GamePlayer: NSObject, PlayerControlling {
             pads = input.pads
             analogs = input.analogs
         }
+        if coins.isPressed(after: 1 / session.framesPerSecond) { pads[0][.select] = true }
         session.joypads = pads
         session.analogs = analogs
     }

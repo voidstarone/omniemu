@@ -1,29 +1,24 @@
 /// One core of the built-in player, as the setup assistant offers it.
 struct SetupCoreOffer: Equatable {
     let core: LibretroCoreID
-    /// Consoles the player runs without being picked for them.
-    let standard: [ConsoleCatalog.Console]
-    /// Consoles it runs once picked.
-    let optional: [ConsoleCatalog.Console]
+    let consoles: [ConsoleCatalog.Console]
     let needsFirmware: Bool
-
-    /// Nothing runs on it until the user asks, so it starts unticked.
-    var isOptIn: Bool { standard.isEmpty }
-    var consoles: [ConsoleCatalog.Console] { standard + optional }
+    /// Fetched once there are games for it, unless the user asks for it now.
+    let isOnDemand: Bool
 
     /// One offer per core, in the order the systems first name it.
     static func offers(
         standard: [LibretroSystem] = LibretroSystem.standard,
-        optional: [LibretroSystem] = LibretroSystem.optional
+        onDemand: [LibretroSystem] = LibretroSystem.onDemand
     ) -> [SetupCoreOffer] {
-        LibretroSystem.cores(of: standard + optional).map { core in
-            let picked = optional.filter { $0.core == core }
-            let unpicked = standard.filter { $0.core == core }
+        let systems = standard + onDemand
+        return LibretroSystem.cores(of: systems).map { core in
+            let run = systems.filter { $0.core == core }
             return SetupCoreOffer(
                 core: core,
-                standard: unpicked.map(\.console),
-                optional: picked.map(\.console),
-                needsFirmware: (unpicked + picked).contains { !$0.firmware.isEmpty }
+                consoles: run.map(\.console),
+                needsFirmware: run.contains { !$0.firmware.isEmpty },
+                isOnDemand: !standard.contains { $0.core == core }
             )
         }
     }

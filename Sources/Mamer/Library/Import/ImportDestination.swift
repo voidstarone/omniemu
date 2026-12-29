@@ -74,7 +74,7 @@ extension EmulatorBackend {
 
     /// Where the emulator goes by a game's file name.
     func keepsNames(of consoleKey: String) -> Bool {
-        listsSets || LibretroSystem.system(forConsoleKey: consoleKey)?.usesROMSets == true
+        listsSets || setConsoleKeys.contains(consoleKey) || LibretroSystem.system(forConsoleKey: consoleKey)?.usesROMSets == true
     }
 }
 

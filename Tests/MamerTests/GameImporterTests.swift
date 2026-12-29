@@ -193,13 +193,13 @@ final class GameImporterTests: XCTestCase {
         func selection(_ ids: [String], picks: [String: String] = [:]) -> ConsoleEmulatorSelection {
             ConsoleEmulatorSelection(picks: picks, emulators: ids.map { EmulatorConfig(id: $0, displayName: $0, executable: "/x") })
         }
-        XCTAssertEqual(selection([BackendID.duckStation, BackendID.libretro]).runner(for: "psx"), .emulator(id: BackendID.duckStation, picks: false))
+        XCTAssertEqual(selection([BackendID.duckStation, BackendID.libretro]).runner(for: "psx"), .emulator(id: BackendID.libretro, picks: false))
         XCTAssertEqual(
-            selection([BackendID.duckStation, BackendID.libretro], picks: ["psx": BackendID.libretro]).runner(for: "psx"),
-            .emulator(id: BackendID.libretro, picks: false)
+            selection([BackendID.duckStation, BackendID.libretro], picks: ["psx": BackendID.duckStation]).runner(for: "psx"),
+            .emulator(id: BackendID.duckStation, picks: false)
         )
-        XCTAssertEqual(selection([BackendID.libretro]).runner(for: "n64"), .emulator(id: BackendID.libretro, picks: true))
-        XCTAssertEqual(selection([BackendID.mame, BackendID.libretro]).runner(for: "n64"), .choice([BackendID.mame, BackendID.libretro]))
+        XCTAssertEqual(selection([BackendID.mame]).runner(for: "n64"), .emulator(id: BackendID.mame, picks: true))
+        XCTAssertEqual(selection([BackendID.mame, BackendID.libretro]).runner(for: "n64"), .emulator(id: BackendID.libretro, picks: false))
         XCTAssertEqual(selection([BackendID.retroArch]).runner(for: "psx"), .none)
         XCTAssertEqual(selection([]).runner(for: "psx"), .none)
     }

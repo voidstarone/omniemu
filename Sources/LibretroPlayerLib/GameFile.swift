@@ -1,10 +1,11 @@
 import FileAccess
 import Foundation
 
-/// The file handed to a core: the game itself, or the one unpacked from a
-/// zip, which is kept until `discard` or as long as this object lives.
+/// The file handed to a core: the game itself, the one unpacked from a zip,
+/// or a command that starts an arcade set. What is made for it is kept until
+/// `discard` or as long as this object lives.
 final class GameFile {
-    typealias Disk = FileSystem & FileDescribing & TemporaryDirectoryProviding
+    typealias Disk = FileSystem & FileDescribing & TemporaryDirectoryProviding & SymbolicLinking
 
     let url: URL
     private let disk: Disk
@@ -21,20 +22,36 @@ final class GameFile {
             scratch = nil
             return
         }
+        (url, scratch) = try Self.inScratchFolder(on: disk) {
+            try Self.unpack(game, extensions: extensions, into: $0, disk: disk, unpacker: unpacker)
+        }
+    }
+
+    /// Starts `set`, whose own file is `game`.
+    init(set: ArcadeSet, game: URL, saves: URL, hidesCrosshairs: Bool, disk: Disk) throws {
+        self.disk = disk
+        (url, scratch) = try Self.inScratchFolder(on: disk) {
+            try ArcadeLaunchFiles(disk: disk).write(
+                starting: set, of: game, saves: saves, hidesCrosshairs: hidesCrosshairs, to: $0
+            )
+        }
+    }
+
+    private static func inScratchFolder(on disk: Disk, make: (URL) throws -> URL) throws -> (file: URL, folder: URL?) {
         let folder = disk.temporaryDirectory
             .appendingPathComponent("MamerPlayer-\(UUID().uuidString)", isDirectory: true)
         do {
-            url = try Self.unpack(game, extensions: extensions, into: folder, disk: disk, unpacker: unpacker)
+            try disk.createDirectory(at: folder, withIntermediateDirectories: true)
+            return (try make(folder), folder)
         } catch {
             try? disk.removeItem(at: folder)
             throw error
         }
-        scratch = folder
     }
 
     deinit { discard() }
 
-    /// Deletes the unpacked copy; the game itself is never touched. Called
+    /// Deletes what was made for the launch; the game itself is never touched. Called
     /// when the game ends, because a process that exits runs no deinits.
     func discard() {
         if let scratch { try? disk.removeItem(at: scratch) }
@@ -44,7 +61,6 @@ final class GameFile {
         _ archive: URL, extensions: Set<String>, into folder: URL, disk: Disk, unpacker: GameArchiveUnpacking
     ) throws -> URL {
         _ = try disk.describe(archive)
-        try disk.createDirectory(at: folder, withIntermediateDirectories: true)
         guard try unpacker.unpack(archive, extensions: extensions, into: folder) else {
             throw LibretroError.damagedArchive(archive.lastPathComponent)
         }

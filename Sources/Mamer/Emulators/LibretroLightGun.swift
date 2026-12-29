@@ -31,6 +31,8 @@ struct LibretroLightGun: Equatable, Sendable {
     /// where they differ from the usual ones. What a core does with A and B
     /// comes from its source.
     var actions: [String: String] = [:]
+    /// What single buttons do besides, where no input of the gun is it.
+    var constantActions: [String: GunPadButton] = [:]
 
     /// The names inputs called alike have on every gun.
     private static let usualActions = [
@@ -141,9 +143,19 @@ struct LibretroLightGun: Equatable, Sendable {
         ]
     )
 
+    /// MAME draws its own crosshairs, which the player blanks. The magazine
+    /// button is the game's third button in MAME; on a gun it also reloads.
+    private static let arcade = LibretroLightGun(
+        key: ConsoleGunCatalog.arcadeKey, games: [MAMELauncher.arcadeConsoleKey: .others],
+        devices: [:],
+        options: ["mame_lightgun_mode": "lightgun"],
+        actions: ["button_2": "a", "button_3": "b", "button_coin": "select"],
+        constantActions: ["offscreen": .faceWest]
+    )
+
     static let all = [
         zapper, superScope, snesJustifiers, menacer, phaser, genesisJustifiers, gunCon, playStationJustifier, gunCon2, stunner,
-        dreamcastGun, wiiRemote, move,
+        dreamcastGun, wiiRemote, move, arcade,
     ]
 
     /// The gun `title` was made for; nil on consoles without one.
@@ -165,6 +177,8 @@ struct LibretroLightGun: Equatable, Sendable {
                 guard let action = actions[input] else { return [] }
                 let buttons = layout.buttons(for: input).map { String($0.rawButton) }.joined(separator: ",")
                 return ["--gun-button", "\(slot):\(action)=\(buttons)"]
+            } + constantActions.sorted { $0.key < $1.key }.flatMap {
+                ["--gun-button", "\(slot):\($0.key)=\($0.value.rawButton)"]
             }
         }
     }

@@ -5,6 +5,10 @@ import Foundation
 /// live on network shares where a single listing takes seconds; doing that
 /// on the main actor freezes the UI and starves the library's scan timeout.
 enum BackgroundDiskWork {
+    static func value<Result: Sendable>(_ work: @escaping @Sendable () -> Result) async -> Result {
+        await Task.detached(priority: .userInitiated, operation: work).value
+    }
+
     static func run<Result: Sendable>(
         _ work: @escaping @Sendable () -> Result,
         then deliver: @escaping @MainActor (Result) -> Void

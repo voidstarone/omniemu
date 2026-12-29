@@ -146,6 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             toggleCabinet: { [weak self] in self?.toggleCabinet() },
             toggleSindenMode: { [weak self] in self?.flipSindenMode() },
+            showEmulator: { [weak self] key in self?.openPreferences { $0.show(config: $1, emulatorOf: key) } },
             aimCalibration: AimCalibrationFlow.Hooks(
                 currentConfig: { [weak self] in self?.config },
                 apply: { [weak self] config in self?.apply(config) },
@@ -227,17 +228,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Preferences
 
     @objc private func showPreferences(_ sender: Any?) {
+        openPreferences { $0.show(config: $1) }
+    }
+
+    private func openPreferences(_ show: @escaping @MainActor (PreferencesWindowController, AppConfig) -> Void) {
         guard let config else { return }
         // Cabinet mode is the only window on screen while it is up: step
         // out of it for Preferences and come back when the window closes.
         if let cabinet = services?.cabinetController, cabinet.isActive {
-            cabinet.suspend { [weak self] in self?.showPreferences(nil) }
+            cabinet.suspend { [weak self] in self?.openPreferences(show) }
             return
         }
-        if preferencesController == nil {
-            preferencesController = makePreferencesController(config: config)
-        }
-        preferencesController?.show(config: config)
+        let controller = preferencesController ?? makePreferencesController(config: config)
+        preferencesController = controller
+        show(controller, config)
     }
 
     private func makePreferencesController(config: AppConfig) -> PreferencesWindowController {

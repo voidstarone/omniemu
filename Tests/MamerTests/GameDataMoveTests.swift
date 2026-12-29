@@ -37,6 +37,17 @@ final class GameDataMoveTests: XCTestCase {
         XCTAssertEqual(GameInfoOverridesStore(paths: paths, fs: fs).overrides(for: inPlayer.id).matchName, "Tekken 2", "saved")
     }
 
+    func testArcadeSetsKeepTheirDataOnTheWayToTheBuiltInPlayer() {
+        let inMAME = GameDefinition.fixture(shortName: "hotd", emulatorID: BackendID.mame, consoleKey: "arcade")
+        let builtIn = GameDefinition.fixture(shortName: "arcade/hotd", emulatorID: BackendID.libretro, consoleKey: "arcade")
+        let favorites = FavoriteStore(paths: paths, fs: fs)
+        favorites.toggle(inMAME.id)
+        favorites.carry(GameDataMoves.into([builtIn]))
+        XCTAssertEqual(favorites.names, [builtIn.id])
+        favorites.carry(GameDataMoves.into([inMAME]))
+        XCTAssertEqual(favorites.names, [inMAME.id], "and back")
+    }
+
     func testAGamesOwnDataIsKept() {
         let info = GameInfoOverridesStore(paths: paths, fs: fs)
         info.set(GameInfoOverrides(matchName: "old"), for: oldID)

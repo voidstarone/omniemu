@@ -25,7 +25,7 @@ enum GameGrouping {
 
     /// Games sharing this key are one game. Never crosses backends or
     /// consoles: the arcade and PlayStation "Time Crisis" are different
-    /// games. MAME knows its own clone families; disc and cartridge
+    /// games. MAME, also the built-in one, knows its clone families; disc and cartridge
     /// backends go by title, with region, language, version and disc tags
     /// dropped.
     static func groupKey(for game: GameDefinition) -> String {
@@ -34,7 +34,7 @@ enum GameGrouping {
         }
         let scope = "\(game.emulatorID)|\(game.consoleKey)|"
         if usesCloneFamilies(game) {
-            return scope + "set:" + (game.cloneOf ?? game.shortName)
+            return scope + "set:" + (game.cloneOf ?? game.setName)
         }
         let title = normalizedTitle(game.title)
         return scope + (title.isEmpty ? "id:" + game.id : "title:" + title)
@@ -54,7 +54,7 @@ enum GameGrouping {
     }
 
     private static func usesCloneFamilies(_ game: GameDefinition) -> Bool {
-        EmulatorBackend.listsSets(emulatorID: game.emulatorID)
+        EmulatorBackend.listsSets(emulatorID: game.emulatorID, consoleKey: game.consoleKey)
     }
 
     /// The one listing for a group: the leading member's identity, every

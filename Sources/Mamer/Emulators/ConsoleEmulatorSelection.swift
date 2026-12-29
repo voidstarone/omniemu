@@ -10,8 +10,8 @@ struct PickedConsole: Equatable, Sendable {
 
 /// Which emulator runs which console, and so scans the platform's folders.
 /// A console with a pick lists that emulator's games only. One without runs
-/// in the first emulator that needs no picking, and also lists the games
-/// other emulators find by themselves (RetroArch's playlists). Knows
+/// in the emulator with the first `precedence` of those that need no picking,
+/// and also lists the games only other emulators find (RetroArch's playlists). Knows
 /// emulators by their descriptors alone.
 struct ConsoleEmulatorSelection: Sendable {
     /// The picks that hold, emulator id by console key. A pick whose
@@ -50,7 +50,9 @@ struct ConsoleEmulatorSelection: Sendable {
 
     /// The emulator that runs a console nobody was picked for.
     func defaultEmulatorID(for consoleKey: String) -> String? {
-        sources.first { $0.backend.runsByDefault(consoleKey) }?.id
+        // The first of several with the same precedence.
+        sources.filter { $0.backend.runsByDefault(consoleKey) }
+            .min { $0.backend.precedence < $1.backend.precedence }?.id
     }
 
     /// The set-up emulators that can run a console's games from a folder.
@@ -61,6 +63,12 @@ struct ConsoleEmulatorSelection: Sendable {
     /// The emulator that runs a platform's games; nil when it needs a pick.
     func emulatorID(for consoleKey: String) -> String? {
         picks[consoleKey] ?? defaultEmulatorID(for: consoleKey)
+    }
+
+    /// Keys of the consoles `emulatorID` runs, picked or not.
+    func consoleKeys(runBy emulatorID: String) -> [String] {
+        guard let backend = sources.first(where: { $0.id == emulatorID })?.backend else { return [] }
+        return (backend.consoles + backend.optionalConsoles.map(\.console)).map(\.key).filter { self.emulatorID(for: $0) == emulatorID }
     }
 
     /// `config` with the folders of the platforms it runs before its own.
@@ -122,6 +130,9 @@ struct ConsoleEmulatorSelection: Sendable {
         let isListed = backend.consoles.isEmpty
             || backend.consoles.contains { lists(consoleKey: $0.key, emulatorID: emulatorID) }
         var rule = isListed ? backend.imports : .none
+        for (key, own) in backend.consoleImports where lists(consoleKey: key, emulatorID: emulatorID) {
+            rule = rule.merging(own)
+        }
         for optional in backend.optionalConsoles where picks[optional.console.key] == emulatorID {
             rule = rule.merging(optional.imports)
         }

@@ -12,6 +12,16 @@ private func fail(_ message: String) -> Never {
 }
 
 let disk = FileSystemImpl()
+
+do {
+    if let question = try CoreQuestion(arguments: Array(CommandLine.arguments.dropFirst())) {
+        try question.answer(disk: disk, unpacker: GameArchiveUnpackerImpl()) { print($0) }
+        exit(EXIT_SUCCESS)
+    }
+} catch {
+    fail(error.localizedDescription)
+}
+
 let support = disk.applicationSupportDirectory
     .appendingPathComponent("Mamer/Player", isDirectory: true)
 
@@ -26,6 +36,7 @@ let session: LibretroSession
 do {
     session = try LibretroSession(options: options, disk: disk, unpacker: GameArchiveUnpackerImpl())
 } catch {
+    LaunchFailureNotice(app: .shared).show(title: options.title, reason: error.localizedDescription)
     fail(error.localizedDescription)
 }
 

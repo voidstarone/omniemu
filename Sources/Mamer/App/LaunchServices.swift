@@ -76,6 +76,8 @@ struct LaunchServicesFactory {
         let toggleCabinet: @MainActor () -> Void
         /// Cabinet-mode Sinden toggle; returns the new state.
         let toggleSindenMode: @MainActor () -> Bool?
+        /// Opens Preferences where a console's emulator is chosen.
+        let showEmulator: @MainActor (_ consoleKey: String) -> Void
         let aimCalibration: AimCalibrationFlow.Hooks
     }
 
@@ -109,6 +111,9 @@ struct LaunchServicesFactory {
             libretroCores: libretroCores
         )
         let library = makeLibrary(stores, sources: librarySources.make(for: config))
+        CoreArrivalsImpl(cores: libretroCores, systems: LibretroSystem.all.filter { $0.arcade != nil }) { [weak library] in
+            library?.scan(consoleKey: $0)
+        }.watch()
         let scanProgress = makeScanProgress(observing: library)
         let http = LocalMediaHTTPClient(remote: host.network, fs: files, discFiles: host.gameFiles.discs)
         let sources = host.metadataSources(cacheDirectory: config.paths.cacheDirectory)
@@ -205,7 +210,8 @@ struct LaunchServicesFactory {
             mainWindowController: mainWindowController,
             cabinetController: cabinetController,
             history: stores.playHistory,
-            app: desktop.app
+            app: desktop.app,
+            showEmulator: hooks.showEmulator
         )
         gameSession.attach(to: launchService)
 
@@ -494,11 +500,14 @@ struct LaunchServicesFactory {
             cacheDirectory: config.paths.cacheDirectory,
             neoGeoTable: host.bundle.url(forResource: "neogeo-sets", withExtension: "tsv"), files: files
         )
+        let arcade = MAMEBIOSProviderImpl(
+            support: support, recognizer: player, isNeoGeoSet: { sets.isNeoGeoSet($0) }, files: files
+        )
         var bios: [String: BIOSProviding] = [
-            BackendID.libretro: PlayerBIOSProviderImpl(firmware: ConsoleFirmwareStoreImpl(player: player, support: support)),
-            BackendID.mame: MAMEBIOSProviderImpl(
-                support: support, recognizer: player, isNeoGeoSet: { sets.isNeoGeoSet($0) }, files: files
-            ),
+            BackendID.libretro: AnyBIOSProviderImpl(providers: [
+                PlayerBIOSProviderImpl(firmware: ConsoleFirmwareStoreImpl(player: player, support: support)), arcade,
+            ]),
+            BackendID.mame: arcade,
         ]
         for backend in EmulatorBackend.all {
             guard let place = backend.biosFolder else { continue }

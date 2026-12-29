@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class CoreCreditTests: XCTestCase {
-    private let cores = LibretroSystem.cores(of: LibretroSystem.standard + LibretroSystem.optional)
+    private let cores = LibretroSystem.cores(of: LibretroSystem.all)
 
     private func links(in text: AttributedString) -> [String: String] {
         Dictionary(uniqueKeysWithValues: text.runs.compactMap { run in

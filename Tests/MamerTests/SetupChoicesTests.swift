@@ -17,6 +17,10 @@ final class FakeSetupCores: LibretroCoreStore {
         installing.insert(core.name)
         observers.forEach { $0() }
     }
+    func finish(_ core: LibretroCoreID) {
+        installing.remove(core.name)
+        observers.forEach { $0() }
+    }
     func failure(of core: LibretroCoreID) -> String? { failures[core.name] }
     func isInstalling(_ core: LibretroCoreID) -> Bool { installing.contains(core.name) }
     func addObserver(_ handler: @escaping @MainActor () -> Void) { observers.append(handler) }
@@ -72,17 +76,29 @@ final class SetupChoicesTests: XCTestCase {
         let offers = SetupCoreOffer.offers()
         XCTAssertEqual(Set(offers.map(\.core)).count, offers.count)
         XCTAssertEqual(
-            offers.reduce(0) { $0 + $1.consoles.count }, LibretroSystem.standard.count + LibretroSystem.optional.count
+            offers.reduce(0) { $0 + $1.consoles.count }, LibretroSystem.all.count
         )
         let genesis = try XCTUnwrap(offers.first { $0.core.name == "genesis_plus_gx" })
-        XCTAssertEqual(genesis.standard.map(\.key), ["genesis"])
-        XCTAssertTrue(genesis.optional.map(\.key).contains("segacd"))
+        XCTAssertFalse(genesis.isOnDemand)
+        XCTAssertEqual(genesis.consoles.first?.key, "genesis")
+        XCTAssertTrue(genesis.consoles.map(\.key).contains("segacd"))
     }
 
-    func testStandardCoresStartTickedAndTheOthersDoNot() throws {
+    func testEveryCoreStartsTickedAndLargeOnesWaitForGames() throws {
         let choices = makeChoices([BackendID.libretro])
         XCTAssertTrue(try row(.core("nestopia"), in: choices).isSelected)
-        XCTAssertFalse(try row(.core("rpcs3"), in: choices).isSelected)
+        XCTAssertTrue(try row(.core("rpcs3"), in: choices).isSelected)
+        XCTAssertEqual(try row(.core("rpcs3"), in: choices).status, "When needed")
+        XCTAssertEqual(try row(.core("nestopia"), in: choices).status, "Download")
+        choices.startDownloads()
+        XCTAssertEqual(cores.installing, ["nestopia", "snes9x", "genesis_plus_gx", "gambatte"])
+    }
+
+    func testMAMEIsNotDownloadedWhereTheBuiltInPlayerRunsArcade() throws {
+        let choices = makeChoices([BackendID.libretro])
+        XCTAssertFalse(try row(.emulator(BackendID.mame), in: choices).isSelected)
+        XCTAssertTrue(try row(.emulator(BackendID.mame), in: makeChoices([])).isSelected)
+        XCTAssertTrue(try row(.emulator(BackendID.mame), in: makeChoices([BackendID.libretro, BackendID.mame])).isSelected, "it is here")
     }
 
     func testMissingEmulatorsComeLastAndCannotBeTicked() throws {
@@ -108,6 +124,7 @@ final class SetupChoicesTests: XCTestCase {
         let choices = makeChoices([BackendID.libretro])
         choices.select(.core("snes9x"), false)
         choices.select(.core("mgba"), true)
+        choices.select(.emulator(BackendID.mame), true)
         choices.startDownloads()
 
         XCTAssertEqual(cores.installing, ["nestopia", "genesis_plus_gx", "gambatte", "mgba"])
@@ -151,24 +168,30 @@ final class SetupChoicesTests: XCTestCase {
         XCTAssertTrue(config.setupCompleted)
     }
 
-    func testACoreTheUserTickedRunsItsConsoles() {
-        let choices = makeChoices([BackendID.duckStation, BackendID.libretro])
-        choices.select(.core("mednafen_psx_hw"), true)
-        let config = choices.apply(to: base, lightGunsEnabled: false)
-
-        XCTAssertEqual(config.consoleEmulators["psx"], BackendID.libretro)
+    func testTickedCoresRunTheirConsolesWithoutPicks() {
+        let config = makeChoices([BackendID.duckStation, BackendID.libretro]).apply(to: base, lightGunsEnabled: false)
+        XCTAssertEqual(config.consoleEmulators, [:])
         XCTAssertEqual(config.emulatorSelection.emulatorID(for: "psx"), BackendID.libretro)
-        XCTAssertNil(config.consoleEmulators["n64"], "its core was not ticked")
+        XCTAssertEqual(config.emulatorSelection.emulatorID(for: "sms"), BackendID.libretro)
     }
 
-    func testACoreTickedFromTheStartTakesOnlyFreeConsoles() {
-        let alone = makeChoices([BackendID.libretro]).apply(to: base, lightGunsEnabled: false)
-        XCTAssertEqual(alone.consoleEmulators["sms"], BackendID.libretro)
-        XCTAssertTrue(alone.platforms.contains { $0.key == "sms" })
+    func testAnUntickedCoreLeavesItsConsolesToAnotherEmulator() {
+        let choices = makeChoices([BackendID.duckStation, BackendID.libretro])
+        choices.select(.core("mednafen_psx_hw"), false)
+        choices.select(.core("mgba"), false)
+        let config = choices.apply(to: base, lightGunsEnabled: false)
+        XCTAssertEqual(config.emulatorSelection.emulatorID(for: "psx"), BackendID.duckStation)
+        XCTAssertNil(config.consoleEmulators["gba"], "nothing else runs it")
+    }
 
-        // RetroArch's playlists may hold Master System games.
-        let shared = makeChoices([BackendID.retroArch, BackendID.libretro]).apply(to: base, lightGunsEnabled: false)
-        XCTAssertNil(shared.consoleEmulators["sms"])
+    func testOnlyACoreTheUserTickedReplacesAPick() {
+        var picked = base
+        picked.consoleEmulators = ["psx": BackendID.duckStation, "ps2": BackendID.pcsx2]
+        let choices = makeChoices([BackendID.duckStation, BackendID.pcsx2, BackendID.libretro])
+        choices.select(.core("mednafen_psx_hw"), true)
+        let config = choices.apply(to: picked, lightGunsEnabled: false)
+        XCTAssertEqual(config.consoleEmulators, ["psx": BackendID.libretro, "ps2": BackendID.pcsx2])
+        XCTAssertTrue(config.platforms.contains { $0.key == "psx" })
     }
 
     func testWithoutAnyCoreThePlayerIsOff() {

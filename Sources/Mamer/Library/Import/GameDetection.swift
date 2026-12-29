@@ -236,7 +236,7 @@ struct ArchiveDetectorImpl: GameDetecting {
         if owners.count == 1, owners[0] == MAMELauncher.arcadeConsoleKey { return .certain(owners[0]) }
         // Neo Geo sets run in MAME's arcade as well as on the console.
         if !owners.isEmpty { return .possible(["neogeo", MAMELauncher.arcadeConsoleKey]) }
-        let systems = (LibretroSystem.standard + LibretroSystem.optional).filter { !$0.usesROMSets }
+        let systems = LibretroSystem.all.filter { !$0.usesROMSets }
         if let system = identifier.system(of: file, group: nil, among: systems) { return .certain(system.console.key) }
         let types = Set(members.compactMap { $0.path.last }.map { ($0 as NSString).pathExtension.lowercased() })
         if !types.isDisjoint(with: DOSProgramPicker.programExtensions) { return .certain("dos") }
@@ -280,7 +280,7 @@ struct FileTypeDetectorImpl: GameDetecting {
     func detect(_ file: URL) -> DetectedGame? {
         let type = file.pathExtension.lowercased()
         guard type != "zip" else { return nil }
-        let systems = LibretroSystem.standard + LibretroSystem.optional
+        let systems = LibretroSystem.all
         if let system = identifier.system(of: file, group: nil, among: systems) { return .certain(system.console.key) }
         if type == "bin" {
             // Raw discs would have been known by their contents.
@@ -296,7 +296,7 @@ struct FileTypeDetectorImpl: GameDetecting {
 
     /// Every console some player opens such files for, oldest first.
     private static func consoles(reading type: String) -> [String] {
-        let builtIn = (LibretroSystem.standard + LibretroSystem.optional).filter { $0.extensions.contains(type) }.map(\.console.key)
+        let builtIn = LibretroSystem.all.filter { $0.extensions.contains(type) }.map(\.console.key)
         let installed = EmulatorBackend.all.filter { $0.bundledExecutable == nil }.flatMap { backend in
             backend.consoles.map(\.key).filter { backend.imports(for: $0).extensions.contains(type) }
         }

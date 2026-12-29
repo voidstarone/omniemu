@@ -13,6 +13,17 @@ struct EmulatorBackend: Sendable {
         let imports: MediaImportRule
     }
 
+    /// Who runs a console nobody was picked for, when several emulators can:
+    /// the first of these.
+    enum Precedence: Int, Comparable, Sendable {
+        /// Part of Mamer.
+        case builtIn
+        /// A program of its own.
+        case installed
+
+        static func < (one: Precedence, other: Precedence) -> Bool { one.rawValue < other.rawValue }
+    }
+
     /// Folders that belong to the emulator rather than to a platform.
     enum OwnFolders: Sendable {
         /// Preferences lists them.
@@ -34,12 +45,18 @@ struct EmulatorBackend: Sendable {
     let makeProvider: @MainActor @Sendable (EmulatorConfig, EmulatorProviderFactory.Dependencies) -> EmulatorProvider?
     /// Consoles it runs without being picked for them.
     let consoles: [ConsoleCatalog.Console]
+    var precedence = Precedence.installed
+    /// Keys of the `consoles` that become platforms as soon as the emulator
+    /// is set up; the others once they have games. Nil for all of them.
+    var platformsFromStart: Set<String>?
     /// Path of the executable inside Mamer.app, for an emulator that ships
     /// with it; nil for one the user installs. The full path is never
     /// saved: it moves whenever Mamer does.
     var bundledExecutable: String?
     /// What can be dragged into the library for this backend.
     var imports = MediaImportRule.none
+    /// The same for single `consoles`, by key, where they differ.
+    var consoleImports: [String: MediaImportRule] = [:]
     /// Consoles it may turn out to have games for, which its configuration
     /// does not tell.
     var unlistedConsoles: [ConsoleCatalog.Console] = []
@@ -66,6 +83,8 @@ struct EmulatorBackend: Sendable {
     /// the set they come from, and a set's other files lie in folders named
     /// after it.
     var listsSets = false
+    /// Keys of the consoles only whose games are.
+    var setConsoleKeys: Set<String> = []
     /// Its shortcut for the in-game menu; nil when it has no such menu.
     var menuShortcut: EmulatorMenuShortcutSource?
     /// The state it writes by itself when it quits, to continue from; nil
@@ -85,7 +104,8 @@ struct EmulatorBackend: Sendable {
 
     /// What it can play of what is dragged in for a console.
     func imports(for consoleKey: String) -> MediaImportRule {
-        optionalConsoles.first { $0.console.key == consoleKey }.map { imports.merging($0.imports) } ?? imports
+        let own = consoleImports[consoleKey] ?? optionalConsoles.first { $0.console.key == consoleKey }?.imports
+        return own.map(imports.merging) ?? imports
     }
 
     /// Runs the console without being picked, from the platform's folders.
@@ -124,11 +144,12 @@ struct EmulatorBackend: Sendable {
     ]
 
     private static let setListingIDs = Set(all.filter(\.listsSets).map(\.id))
+    private static let setConsoleKeys = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0.setConsoleKeys) })
 
-    /// Whether the emulator's games are sets (`listsSets`). Asked for every
-    /// game when the library is sorted into groups.
-    static func listsSets(emulatorID: String) -> Bool {
-        setListingIDs.contains(emulatorID)
+    /// Whether the emulator's games for the console are sets (`listsSets`).
+    /// Asked for every game when the library is sorted into groups.
+    static func listsSets(emulatorID: String, consoleKey: String) -> Bool {
+        setListingIDs.contains(emulatorID) || setConsoleKeys[emulatorID]?.contains(consoleKey) == true
     }
 
     static func backend(id: String) -> EmulatorBackend? {

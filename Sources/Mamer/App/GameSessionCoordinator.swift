@@ -15,6 +15,7 @@ final class GameSessionCoordinator {
     private let history: PlayRecording
     private var copySheet: LocalCopySheet?
     private let app: AppActivating
+    private let showEmulator: @MainActor (_ consoleKey: String) -> Void
 
     init(
         aimCorrectionSync: GunAimCorrectionSyncing,
@@ -25,8 +26,10 @@ final class GameSessionCoordinator {
         mainWindowController: MainWindowController,
         cabinetController: CabinetWindowController,
         history: PlayRecording,
-        app: AppActivating
+        app: AppActivating,
+        showEmulator: @escaping @MainActor (_ consoleKey: String) -> Void
     ) {
+        self.showEmulator = showEmulator
         self.app = app
         self.aimCorrectionSync = aimCorrectionSync
         self.currentConfig = currentConfig
@@ -75,10 +78,10 @@ final class GameSessionCoordinator {
         }
     }
 
-    private func launchBlocked(_ reason: String, context: GameLaunchService.Context) {
+    private func launchBlocked(_ problem: LaunchProblem, context: GameLaunchService.Context) {
         switch context {
-        case .desktop: showAlert(reason)
-        case .cabinet: cabinetController.flashMarquee(reason)
+        case .desktop: showAlert(problem.message, otherEmulatorFor: problem.consoleKey)
+        case .cabinet: cabinetController.flashMarquee(problem.message)
         }
     }
 
@@ -134,11 +137,20 @@ final class GameSessionCoordinator {
         }
     }
 
-    private func showAlert(_ message: String, details: String = "") {
+    /// - Parameter consoleKey: the console to offer another emulator for.
+    private func showAlert(_ message: String, details: String = "", otherEmulatorFor consoleKey: String? = nil) {
         guard let window = mainWindowController.window else { return }
         let alert = NSAlert()
         alert.messageText = message
         alert.informativeText = details
-        alert.beginSheetModal(for: window)
+        guard let consoleKey else {
+            alert.beginSheetModal(for: window)
+            return
+        }
+        alert.addButton(withTitle: String(localized: "OK"))
+        alert.addButton(withTitle: String(localized: "Emulator Settings…"))
+        alert.beginSheetModal(for: window) { [showEmulator] response in
+            if response == .alertSecondButtonReturn { showEmulator(consoleKey) }
+        }
     }
 }

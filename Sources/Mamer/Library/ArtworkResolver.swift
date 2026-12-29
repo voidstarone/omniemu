@@ -24,7 +24,17 @@ final class ArtworkResolver: @unchecked Sendable {
         /// True when new artwork for `name` could change this entry's
         /// result: it is the game itself or the parent it falls back to.
         func depends(onEmulatorID id: String, shortName name: String) -> Bool {
-            emulatorID == id && (shortName == name || parentShortName == name)
+            emulatorID == id && names.contains(name)
+        }
+
+        /// What the image may be called, the likeliest first. Emulators of
+        /// several consoles put the console before a name; a folder of the
+        /// user's own images does not. Clones rarely ship their own artwork,
+        /// the parent set usually has it.
+        var names: [String] {
+            let parts = shortName.split(separator: "/", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return [shortName] + [parentShortName].compactMap { $0 } }
+            return [shortName, parts[1]] + (parentShortName.map { ["\(parts[0])/\($0)", $0] } ?? [])
         }
     }
 
@@ -49,7 +59,7 @@ final class ArtworkResolver: @unchecked Sendable {
         }
         lock.unlock()
 
-        let result = resolve(emulatorID: emulatorID, shortName: shortName, parentShortName: parentShortName)
+        let result = resolve(key)
         lock.lock()
         cache[key] = result
         lock.unlock()
@@ -62,7 +72,8 @@ final class ArtworkResolver: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func resolve(emulatorID: String, shortName: String, parentShortName: String?) -> URL? {
+    private func resolve(_ key: CacheKey) -> URL? {
+        let emulatorID = key.emulatorID
         var dirs = directoriesByEmulator[emulatorID] ?? []
         // Downloaded artwork is the last-resort source, checked first so a
         // fresh download wins over stale local dirs.
@@ -72,12 +83,7 @@ final class ArtworkResolver: @unchecked Sendable {
 
         for dirPath in dirs {
             let dir = URL(fileURLWithPath: (dirPath as NSString).expandingTildeInPath)
-            if let url = artwork(inOrBelow: dir, shortName: shortName) {
-                return url
-            }
-            // Clones rarely ship their own artwork; the parent set usually has it.
-            if let parent = parentShortName, parent != shortName,
-               let url = artwork(inOrBelow: dir, shortName: parent) {
+            if let url = key.names.lazy.compactMap({ self.artwork(inOrBelow: dir, shortName: $0) }).first {
                 return url
             }
         }

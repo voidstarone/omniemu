@@ -78,12 +78,13 @@ final class GameLaunchServiceLightGunTests: XCTestCase {
         let launcher = RecordingLauncher()
         launcher.problem = "Downloading"
         let service = GameLaunchService(library: library(launcher))
-        var reasons: [String] = []
+        var reasons: [LaunchProblem] = []
         service.onLaunchBlocked = { reason, _ in reasons.append(reason) }
         service.onWillLaunch = { _, _ in XCTFail("must not start") }
 
         XCTAssertFalse(service.launch(game(isLightGun: false), lightGuns: false, context: .desktop))
-        XCTAssertEqual(reasons, ["Downloading"])
+        XCTAssertEqual(reasons.map(\.message), ["Downloading"])
+        XCTAssertEqual(reasons.first?.consoleKey, game(isLightGun: false).consoleKey, "to choose another emulator for")
         XCTAssertEqual(launcher.lightGunFlags, [])
     }
 
@@ -138,7 +139,7 @@ final class GameLaunchServiceLightGunTests: XCTestCase {
         let launcher = RecordingLauncher()
         let copies = LocalGames()
         let service = GameLaunchService(library: library(launcher), localGames: copies) { _ in true }
-        var reasons: [String] = []
+        var reasons: [LaunchProblem] = []
         service.onLaunchBlocked = { reason, _ in reasons.append(reason) }
         service.launch(game(isLightGun: false), lightGuns: false, context: .desktop)
         await settle()
@@ -154,7 +155,7 @@ final class GameLaunchServiceLightGunTests: XCTestCase {
         await settle()
         copies.waiting.forEach { $0.resume() }
         await settle()
-        XCTAssertEqual(reasons, [problem.localizedDescription])
+        XCTAssertEqual(reasons.map(\.message), [problem.localizedDescription])
         XCTAssertEqual(launcher.files, [])
         XCTAssertFalse(service.isBusy)
     }

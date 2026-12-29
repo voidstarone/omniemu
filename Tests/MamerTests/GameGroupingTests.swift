@@ -213,10 +213,10 @@ final class GameGroupingTests: XCTestCase {
                 category: nil, controls: [], buttons: 0, players: nil
             )
         }
-        XCTAssertTrue(MAMEProvider.isPlayable(machine(), machinesKnown: true))
-        XCTAssertFalse(MAMEProvider.isPlayable(machine(bios: true), machinesKnown: true))
-        XCTAssertFalse(MAMEProvider.isPlayable(machine(runnable: false), machinesKnown: true))
-        XCTAssertFalse(MAMEProvider.isPlayable(nil, machinesKnown: true), "device roms have no machine")
-        XCTAssertTrue(MAMEProvider.isPlayable(nil, machinesKnown: false), "no machine list: keep every zip")
+        XCTAssertTrue(ArcadeSets.isPlayable(machine(), machinesKnown: true))
+        XCTAssertFalse(ArcadeSets.isPlayable(machine(bios: true), machinesKnown: true))
+        XCTAssertFalse(ArcadeSets.isPlayable(machine(runnable: false), machinesKnown: true))
+        XCTAssertFalse(ArcadeSets.isPlayable(nil, machinesKnown: true), "device roms have no machine")
+        XCTAssertTrue(ArcadeSets.isPlayable(nil, machinesKnown: false), "no machine list: keep every zip")
     }
 }

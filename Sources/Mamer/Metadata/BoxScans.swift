@@ -51,7 +51,7 @@ enum BoxScanChoice {
         if let serial = query.serial?.uppercased(), let market = market(ofSerial: serial, consoleKey: query.game.consoleKey) {
             return market
         }
-        let names = [query.game.title, query.game.shortName, query.game.mediaURL.lastPathComponent]
+        let names = [query.game.title, query.game.setName, query.game.mediaURL.lastPathComponent]
         let tags: [(String, [String])] = [("(USA", northAmerica), ("(Europe", europe), ("(Japan", japan)]
         return tags.first { tag, _ in names.contains { $0.contains(tag) } }?.1
     }

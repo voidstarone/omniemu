@@ -12,6 +12,9 @@ struct LibretroSystem: Equatable, Sendable {
     /// Games are zips of the board's ROM chips, which the core reads whole.
     /// Nothing in them tells the console, so the folder decides.
     var usesROMSets = false
+    /// How the core starts the console's games by set name; nil for one that
+    /// opens files.
+    var arcade: ArcadeTraits?
     /// Saves may be shorter than the core announces at first.
     var hasShortSaves = false
     /// What is plugged into the console, libretro device id by port.
@@ -32,6 +35,13 @@ struct LibretroSystem: Equatable, Sendable {
     /// Tells the user what to provide, where a list of files would not.
     var firmwareHint: String?
 
+    /// A core that is a whole arcade: it finds a game by its set's name in
+    /// folders, tells itself which sets are games, and has coin slots.
+    struct ArcadeTraits: Equatable, Sendable {
+        /// Other consoles whose BIOS sets its games need as well.
+        let supportConsoleKeys: [String]
+    }
+
     /// Players whose choice of controller counts: as many as a Wii has.
     static let choosingPlayers = 4
 
@@ -42,7 +52,7 @@ struct LibretroSystem: Equatable, Sendable {
 
     private static let dolphinOptions = ["dolphin_efb_scale": "3", "dolphin_osd_enabled": "disabled"]
 
-    /// The consoles every built-in player runs.
+    /// The consoles whose cores are small and fetched during setup.
     static let standard: [LibretroSystem] = [
         make("nes", .nestopia, ["nes", "unf", "unif"]),
         make("snes", .snes9x, ["sfc", "smc"]),
@@ -52,9 +62,9 @@ struct LibretroSystem: Equatable, Sendable {
         make("gbc", .gambatte, ["gbc"]),
     ].compactMap { $0 }
 
-    /// Consoles that stay off until the user picks the player for them:
-    /// other emulators cover many, and the 3D ones' cores are large.
-    static let optional: [LibretroSystem] = [
+    /// Consoles whose cores are fetched once there are games for them: some
+    /// are large, and few people play them all.
+    static let onDemand: [LibretroSystem] = [
         // The core's GPU renderer draws nothing on macOS; Angrylion draws
         // on the CPU, exactly as the console did.
         make("n64", .mupen64PlusNext, ["n64", "z64", "v64"]) {
@@ -145,6 +155,18 @@ struct LibretroSystem: Equatable, Sendable {
             $0.usesROMSets = true
             $0.firmware = [LibretroFirmware(fileName: "fbneo/neogeo.zip", archiveContaining: "sm1.sm1")]
         },
+        make(MAMELauncher.arcadeConsoleKey, .mame, []) {
+            $0.folderNames = ["arcade", "mame"]
+            $0.usesROMSets = true
+            $0.arcade = ArcadeTraits(supportConsoleKeys: ["neogeo"])
+            $0.options = [
+                // Its settings are in a file Mamer writes for the launch.
+                "mame_read_config": "enabled",
+                "mame_mame_paths_enable": "enabled",
+                // The player does not turn pictures, so MAME must.
+                "mame_rotation_mode": "internal",
+            ]
+        },
         make("ngp", .beetleNeoPop, ["ngp"]),
         make("ngpc", .beetleNeoPop, ["ngc"]),
         make("gba", .mGBA, ["gba"]) {
@@ -188,9 +210,10 @@ struct LibretroSystem: Equatable, Sendable {
         }
     }
 
-    /// What the player runs once picked for these optional consoles.
-    static func enabled(optionalConsoles: [String]) -> [LibretroSystem] {
-        standard + optional.filter { optionalConsoles.contains($0.console.key) }
+    static let all = standard + onDemand
+
+    static func systems(forConsoleKeys keys: [String]) -> [LibretroSystem] {
+        all.filter { keys.contains($0.console.key) }
     }
 
     /// Each core once, in the order the systems first name it.
@@ -201,7 +224,7 @@ struct LibretroSystem: Equatable, Sendable {
     }
 
     static func system(forConsoleKey key: String) -> LibretroSystem? {
-        (standard + optional).first { $0.console.key == key }
+        all.first { $0.console.key == key }
     }
 }
 
@@ -248,20 +271,22 @@ struct LibretroGameIdentifierImpl: LibretroGameIdentifying {
         }
         if Self.shared.contains(fileExtension) {
             let readers = systems.filter { $0.extensions.contains(fileExtension) }
-            if let key = Self.namedConsole(of: file, group: group) {
+            let named = Self.namedConsole(of: file, group: group)
+            // Often kept together, and folders do not tell them apart then.
+            if named.map(Self.nintendoDiscKeys.contains) ?? (readers.count > 1), let key = nintendoConsole(of: file, among: readers) {
                 return readers.first { $0.console.key == key }
             }
-            guard readers.count > 1 else { return readers.first }
-            return nintendoConsole(of: file, among: readers)
+            if let named { return readers.first { $0.console.key == named } }
+            return readers.count == 1 ? readers.first : nil
         }
         return Self.system(name: file.lastPathComponent, size: { fileSize(file) }, among: systems)
     }
 
-    private func nintendoConsole(of file: URL, among readers: [LibretroSystem]) -> LibretroSystem? {
-        let consoles = [DolphinProvider.gameCube.key, DolphinProvider.wii.key]
-        guard readers.contains(where: { consoles.contains($0.console.key) }), let disc = discReader.disc(at: file) else { return nil }
-        let key = disc.platform == .wii ? DolphinProvider.wii.key : DolphinProvider.gameCube.key
-        return readers.first { $0.console.key == key }
+    private static let nintendoDiscKeys: Set<String> = [DolphinProvider.gameCube.key, DolphinProvider.wii.key]
+
+    private func nintendoConsole(of file: URL, among readers: [LibretroSystem]) -> String? {
+        guard readers.contains(where: { Self.nintendoDiscKeys.contains($0.console.key) }), let disc = discReader.disc(at: file) else { return nil }
+        return disc.platform == .wii ? DolphinProvider.wii.key : DolphinProvider.gameCube.key
     }
 
     private static func system(name: String, size: () -> UInt64?, among systems: [LibretroSystem]) -> LibretroSystem? {
@@ -282,7 +307,7 @@ struct LibretroGameIdentifierImpl: LibretroGameIdentifying {
         let folders = file.deletingLastPathComponent().pathComponents.reversed()
         return ([group].compactMap { $0 } + folders).lazy.compactMap { name -> String? in
             let plain = String(name.lowercased().filter { $0.isLetter || $0.isNumber })
-            return LibretroSystem.optional.first { $0.folderNames.contains(plain) }?.console.key
+            return LibretroSystem.onDemand.first { $0.folderNames.contains(plain) }?.console.key
                 ?? ConsoleCatalog.all.first { $0.key == plain }?.key
         }.first
     }

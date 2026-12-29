@@ -248,6 +248,15 @@ struct EmulatorBIOSProviderImpl: BIOSProviding {
     }
 }
 
+/// For a player that is several emulators in one.
+struct AnyBIOSProviderImpl: BIOSProviding {
+    let providers: [BIOSProviding]
+
+    func need(for query: BIOSQuery) -> BIOSNeed? { providers.lazy.compactMap { $0.need(for: query) }.first }
+
+    func add(_ picked: [URL], for query: BIOSQuery) -> Bool { providers.contains { $0.add(picked, for: query) } }
+}
+
 /// For MAME, whose Neo Geo games all need one more set in a ROM folder.
 struct MAMEBIOSProviderImpl: BIOSProviding {
     private static let neoGeoKey = "neogeo"

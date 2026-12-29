@@ -98,10 +98,10 @@ final class RPCS3Provider: PackageInstallingProvider {
         let installed = dataDirectory?.installedGamesDirectory
         // Every step here is disk (often network) I/O: run it off the main
         // actor so the UI stays responsive while the folders are walked.
-        BackgroundDiskWork.run({
-            (scanner.games(in: directories) { _ in true } + (installed.map(scanner.installedGames) ?? []))
-                .map { Self.game(id: id, found: $0) }
-        }, then: completion)
+        Task.detached(priority: .userInitiated) {
+            let found = await scanner.games(in: directories) { _ in true } + (installed.map(scanner.installedGames) ?? [])
+            await completion(found.map { Self.game(id: id, found: $0) })
+        }
     }
 
     private nonisolated static func game(id: String, found: ConsoleGame) -> GameDefinition {

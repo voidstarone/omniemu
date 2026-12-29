@@ -179,7 +179,7 @@ final class GameImportCoordinatorTests: XCTestCase {
         prompts.console = "saturn"
         await drop(["Game.chd": .possible(["psx", "saturn"])], on: [PlatformConfig(key: "psx")])
         XCTAssertTrue(fs.fileExists(atPath: "/fake/support/Sega Saturn/games/Game.chd"))
-        XCTAssertEqual(config.consoleEmulators, ["saturn": BackendID.libretro])
+        XCTAssertEqual(config.consoleEmulators, [:], "what runs it by default needs no pick")
         XCTAssertEqual(config.platforms.map(\.key), ["psx", "saturn"])
     }
 
@@ -322,5 +322,15 @@ final class ConsoleBIOSTests: XCTestCase {
         XCTAssertTrue(provider.add([URL(fileURLWithPath: "/picked/neogeo.zip")], for: query("arcade", name: "mslug")))
         XCTAssertTrue(fs.fileExists(atPath: "/store/Neo Geo/support/neogeo.zip"))
         XCTAssertNil(provider.need(for: query("arcade", name: "mslug")))
+    }
+
+    func testAPlayerWithMAMEInsideWantsBothItsOwnBIOSesAndMAMEs() {
+        let provider = AnyBIOSProviderImpl(providers: [
+            PlayerBIOSProviderImpl(firmware: ConsoleFirmwareStoreImpl(player: player, support: support)),
+            MAMEBIOSProviderImpl(support: support, recognizer: player, isNeoGeoSet: { $0 == "mslug" }, files: fs),
+        ])
+        XCTAssertEqual(provider.need(for: query("psx"))?.consoleKey, "psx")
+        XCTAssertEqual(provider.need(for: query("arcade", name: "mslug"))?.consoleKey, "neogeo")
+        XCTAssertNil(provider.need(for: query("arcade", name: "pacman")))
     }
 }

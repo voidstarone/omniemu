@@ -66,8 +66,21 @@ final class PlatformConfigTests: XCTestCase {
         XCTAssertEqual(paths["duckstation"], "/d")
     }
 
-    func testEveryEmulatorScansTheSameFoldersAsBefore() throws {
+    func testEveryFolderIsStillScannedByTheEmulatorThatRunsItsPlatform() throws {
         XCTAssertEqual(scanned(try decode(legacy)), [
+            "duckstation": [],
+            "mame": [MediaDirectoryConfig(path: "/md", group: "megadriv"), MediaDirectoryConfig(path: "/c64", group: "c64")],
+            "retroarch": [MediaDirectoryConfig(path: "/playlists")],
+            "dolphin": [],
+            "libretro": [
+                MediaDirectoryConfig(path: "/ps1", group: "psx"), MediaDirectoryConfig(path: "/sets", group: "arcade"),
+                MediaDirectoryConfig(path: "/roms/Wii", group: "wii"), MediaDirectoryConfig(path: "/discs", group: "wii"),
+                MediaDirectoryConfig(path: "/discs", group: "gamecube"), MediaDirectoryConfig(path: "/mixed"),
+            ],
+        ])
+        var picked = try decode(legacy)
+        picked.consoleEmulators.merge(["psx": "duckstation", "arcade": "mame", "wii": "dolphin", "gamecube": "dolphin"]) { $1 }
+        XCTAssertEqual(scanned(picked), [
             "duckstation": [MediaDirectoryConfig(path: "/ps1")],
             "mame": [
                 MediaDirectoryConfig(path: "/sets"),

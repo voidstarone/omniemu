@@ -28,7 +28,7 @@ struct AboutCredits: Equatable {
     let sections: [Section]
 
     init(
-        systems: [LibretroSystem] = LibretroSystem.standard + LibretroSystem.optional,
+        systems: [LibretroSystem] = LibretroSystem.all,
         software: [BuiltInSoftware] = BuiltInSoftware.all,
         consoleNames: ConsoleNames
     ) {

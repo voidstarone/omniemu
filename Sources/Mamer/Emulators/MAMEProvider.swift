@@ -185,6 +185,7 @@ final class MAMEProvider: EmulatorProvider {
             label: "MAME",
             directoryKind: "rom"
         )
+        let sets = ArcadeSets(machines: machines, categories: categories)
         return scanned.compactMap { media in
             // "hotd(1).zip" is a browser re-download of "hotd"; look the real
             // set name up so the entry shows proper metadata.
@@ -192,21 +193,11 @@ final class MAMEProvider: EmulatorProvider {
             if let game = softwareGame(for: media, strippedName: stripped, machines: machines, software: software) {
                 return game
             }
-            let meta = machines[media.name] ?? stripped.flatMap { machines[$0] }
-            guard Self.isPlayable(meta, machinesKnown: !machines.isEmpty) else { return nil }
-            return machineGame(for: media, meta: meta, machines: machines, categories: categories)
+            let machine = sets.machine(fileName: media.name)
+            guard sets.isPlayable(machine) else { return nil }
+            return machine.map { machineGame(for: media, machine: $0, facts: sets.facts(of: $0)) }
                 ?? .orphan(emulatorID: id, mediaURL: media.url, displayName: stripped)
         }
-    }
-
-    /// Whether an arcade rom zip is a game to list. BIOS sets and sets MAME
-    /// will not run are support files, as are zips `-listxml` has no
-    /// machine for: those are device roms (namco51, qsound_hle, ...),
-    /// which MAME lists only as devices. Without a machine list at all
-    /// (the dump failed) every zip lists, so nothing playable vanishes.
-    nonisolated static func isPlayable(_ meta: MachineMetadata?, machinesKnown: Bool) -> Bool {
-        guard let meta else { return !machinesKnown }
-        return !meta.isBios && meta.runnable
     }
 
     /// Software-list entry: the media sits in a directory with a MAME
@@ -244,31 +235,25 @@ final class MAMEProvider: EmulatorProvider {
     }
 
     /// Arcade set: metadata comes from `-listxml` machines.
-    private func machineGame(
-        for media: ScannedMedia,
-        meta: MachineMetadata?,
-        machines: [String: MachineMetadata],
-        categories: [String: String]
-    ) -> GameDefinition? {
-        guard let meta else { return nil }
-        return GameDefinition(
-            shortName: meta.name,
-            title: meta.description,
-            year: meta.year,
-            publisher: meta.manufacturer,
-            systemKey: "\(id):\(Self.sourceKey(meta))",
-            systemTitle: Self.sourceTitle(meta),
+    private func machineGame(for media: ScannedMedia, machine: MachineMetadata, facts: GameFacts) -> GameDefinition {
+        GameDefinition(
+            shortName: machine.name,
+            title: machine.description,
+            year: facts.year,
+            publisher: facts.publisher,
+            systemKey: "\(id):\(Self.sourceKey(machine))",
+            systemTitle: Self.sourceTitle(machine),
             emulatorID: id,
             mediaURL: media.url,
             consoleKey: MAMELauncher.arcadeConsoleKey,
             consoleTitle: "Arcade",
-            isLightGun: meta.lightgun,
-            cloneOf: meta.cloneOf,
-            cloneOfTitle: meta.cloneOf.flatMap { machines[$0]?.description },
-            genre: categories[meta.name] ?? meta.category,
-            controls: meta.controls,
-            buttons: meta.buttons,
-            players: meta.players
+            isLightGun: machine.lightgun,
+            cloneOf: facts.cloneOf,
+            cloneOfTitle: facts.cloneOfTitle,
+            genre: facts.genre,
+            controls: facts.controls,
+            buttons: facts.buttons,
+            players: facts.players
         )
     }
 

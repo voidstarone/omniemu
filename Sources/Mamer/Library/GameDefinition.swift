@@ -98,6 +98,13 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         isManual ? "\(emulatorID):\(shortName)@\(defaultMediaURL.path)" : "\(emulatorID):\(shortName)"
     }
 
+    /// `shortName` without the console that emulators of several consoles put
+    /// before it: for an arcade game, the name of its set.
+    var setName: String {
+        let prefix = consoleKey + "/"
+        return shortName.hasPrefix(prefix) ? String(shortName.dropFirst(prefix.count)) : shortName
+    }
+
     /// What Get Info can choose to boot: the grouped discs and copies, or
     /// just this entry's own file.
     var mediaChoices: [GameMedia] {

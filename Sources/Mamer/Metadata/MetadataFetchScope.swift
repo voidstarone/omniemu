@@ -26,6 +26,6 @@ enum MetadataFetchScope {
     /// Whether the sources look the game up by an exact key rather than
     /// its title: an arcade set name, or a disc serial.
     static func hasExactKey(_ game: GameDefinition) -> Bool {
-        EmulatorBackend.listsSets(emulatorID: game.emulatorID) || game.serial != nil
+        EmulatorBackend.listsSets(emulatorID: game.emulatorID, consoleKey: game.consoleKey) || game.serial != nil
     }
 }

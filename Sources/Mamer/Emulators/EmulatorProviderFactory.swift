@@ -29,6 +29,8 @@ enum EmulatorProviderFactory {
         var padLayouts: PadLaunchLayouts?
         /// Consoles the user picked this emulator for.
         var pickedConsoles: [PickedConsole]
+        /// Every console this emulator runs; nil for all it can.
+        var consoleKeys: [String]?
         /// Other emulators' game databases, by console key.
         var gameFacts: [String: GameFactsSource]
         /// The app's one store of cores; nil makes the provider its own.
@@ -48,6 +50,7 @@ enum EmulatorProviderFactory {
              mameSuspendScripting: MAMESuspendScripting? = nil,
              padLayouts: PadLaunchLayouts? = nil,
              pickedConsoles: [PickedConsole] = [],
+             consoleKeys: [String]? = nil,
              gameFacts: [String: GameFactsSource] = [:],
              libretroCores: LibretroCoreStore? = nil) {
             self.host = host
@@ -65,6 +68,7 @@ enum EmulatorProviderFactory {
             self.resuming = resuming
             self.mameSuspendScripting = mameSuspendScripting
             self.pickedConsoles = pickedConsoles
+            self.consoleKeys = consoleKeys
         }
 
         /// The scanner a provider lists with: the directory scan plus the

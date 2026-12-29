@@ -233,7 +233,8 @@ struct AppConfig: Codable, Sendable {
     /// The platforms the user plays, with their game and artwork folders.
     var platforms: [PlatformConfig] = []
     /// Emulator id by console key, for platforms the user picked one for;
-    /// the others run in the emulator that needs no picking.
+    /// the others run in the built-in player if it can, or else in the
+    /// installed emulator made for them.
     var consoleEmulators: [String: String] = [:]
     /// True once the first-launch setup assistant finished. Defaults true so
     /// configs written before the wizard existed are treated as set up.

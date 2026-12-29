@@ -6,11 +6,13 @@ import XCTest
 final class EmulatorDescriptorTests: XCTestCase {
     private let home = URL(fileURLWithPath: "/fake/home")
 
-    func testOnlyMAMEListsSets() {
+    func testOnlyArcadeGamesAreSets() {
         XCTAssertEqual(EmulatorBackend.all.filter(\.listsSets).map(\.id), [BackendID.mame])
-        XCTAssertTrue(EmulatorBackend.listsSets(emulatorID: BackendID.mame))
-        XCTAssertFalse(EmulatorBackend.listsSets(emulatorID: BackendID.pcsx2))
-        XCTAssertFalse(EmulatorBackend.listsSets(emulatorID: "unknown"))
+        XCTAssertTrue(EmulatorBackend.listsSets(emulatorID: BackendID.mame, consoleKey: "arcade"))
+        XCTAssertTrue(EmulatorBackend.listsSets(emulatorID: BackendID.libretro, consoleKey: "arcade"))
+        XCTAssertFalse(EmulatorBackend.listsSets(emulatorID: BackendID.libretro, consoleKey: "nes"))
+        XCTAssertFalse(EmulatorBackend.listsSets(emulatorID: BackendID.pcsx2, consoleKey: "ps2"))
+        XCTAssertFalse(EmulatorBackend.listsSets(emulatorID: "unknown", consoleKey: "arcade"))
     }
 
     func testEmulatorsWithAMenuOrAResumeStateSaySo() {
@@ -90,7 +92,7 @@ final class EmulatorDescriptorTests: XCTestCase {
             ("dreamcast", "Confidential Mission", ConsoleGunCatalog.dreamcastKey),
             ("wii", "Ghost Squad", ConsoleGunCatalog.wiiRemoteKey),
             ("ps3", "The Shoot", ConsoleGunCatalog.moveKey),
-            ("arcade", "Lethal Enforcers", nil),
+            ("arcade", "Lethal Enforcers", ConsoleGunCatalog.arcadeKey),
             ("gba", "Snatcher", nil),
         ]
         for row in expected {

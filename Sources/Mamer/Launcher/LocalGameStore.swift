@@ -161,7 +161,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         let source = game.mediaURL
         // Hard disk images are in a folder named after the set, or after the
         // set it is a clone of.
-        let folders = EmulatorBackend.listsSets(emulatorID: game.emulatorID)
+        let folders = EmulatorBackend.listsSets(emulatorID: game.emulatorID, consoleKey: game.consoleKey)
             ? [source.deletingPathExtension().lastPathComponent, game.cloneOf].compactMap { $0 } : []
         return try await Self.offMain { [disk] in
             guard isRemote(GameFileSet.file(opening: source, on: disk)) else { return nil }

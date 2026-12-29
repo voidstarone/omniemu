@@ -63,6 +63,88 @@ final class PlayerOptionsTests: XCTestCase {
     }
 }
 
+final class ArcadeSetTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws { directory = try scratchFolder() }
+
+    func testOptions() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c", "--game", "/roms/hotd.zip", "--set", "hotd", "--set-folder", "/a", "--set-folder", "/b c", "--coins", "2"],
+            support: directory
+        )
+        XCTAssertEqual(options.arcadeSet?.name, "hotd")
+        XCTAssertEqual(options.arcadeSet?.folders.map(\.path), ["/a", "/b c"])
+        XCTAssertEqual(options.coins, 2)
+        XCTAssertThrowsError(try PlayerOptions(arguments: ["--core", "/c", "--game", "/g", "--coins", "x"], support: directory))
+    }
+
+    private func write(_ set: ArcadeSet, game name: String, hidesCrosshairs: Bool = false) throws -> URL {
+        let folder = directory.appendingPathComponent("launch", isDirectory: true)
+        try RealDisk.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let game = directory.appendingPathComponent(name, isDirectory: false)
+        try RealDisk.files.writeData(Data(), to: game, options: [])
+        return try ArcadeLaunchFiles(disk: RealDisk.files).write(
+            starting: set, of: game, saves: directory.appendingPathComponent("Saves", isDirectory: true),
+            hidesCrosshairs: hidesCrosshairs, to: folder
+        )
+    }
+
+    private func text(_ file: URL) throws -> String { String(decoding: try RealDisk.files.readData(from: file), as: UTF8.self) }
+
+    func testTheCommandStartsTheSetAndNothingIsWrittenBesideIt() throws {
+        let command = try write(ArcadeSet(name: "hotd", folders: [URL(fileURLWithPath: "/shared sets", isDirectory: true)]), game: "hotd.zip")
+        let folder = command.deletingLastPathComponent()
+        XCTAssertEqual(try text(command), "hotd -inipath \"\(folder.path)\"")
+        let settings = try text(folder.appendingPathComponent("mame.ini"))
+        XCTAssertTrue(settings.contains("rompath \"\(folder.path);\(directory.path);/shared sets\""), settings)
+        for line in settings.split(separator: "\n") where line.contains("_directory") {
+            XCTAssertTrue(line.contains(directory.appendingPathComponent("Saves").path), String(line))
+        }
+        XCTAssertFalse(RealDisk.files.fileExists(atPath: folder.appendingPathComponent("cross1.png").path))
+    }
+
+    func testRenamedDownloadsAreFoundAndCrosshairsBlanked() throws {
+        let folder = try write(ArcadeSet(name: "hotd"), game: "hotd(1).zip", hidesCrosshairs: true).deletingLastPathComponent()
+        for name in ["hotd.zip", "cross1.png", "cross8.png"] {
+            XCTAssertTrue(RealDisk.files.fileExists(atPath: folder.appendingPathComponent(name).path), name)
+        }
+    }
+
+    func testOnlySetNamesReachTheCommand() {
+        for name in ["", "a b", "hotd -rompath", "x\"y", "../a"] {
+            XCTAssertThrowsError(try write(ArcadeSet(name: name), game: "a.zip"), name)
+        }
+    }
+
+    func testCoinsGoInOneAfterTheOtherOnceTheBoardIsUp() {
+        var inserter = CoinInserter(coins: 2)
+        var presses = 0
+        var wasPressed = false
+        var first: Int?
+        for frame in 0 ..< 60 * 20 {
+            let isPressed = inserter.isPressed(after: 1.0 / 60)
+            if isPressed, !wasPressed {
+                presses += 1
+                first = first ?? frame
+            }
+            wasPressed = isPressed
+        }
+        XCTAssertEqual(presses, 2)
+        XCTAssertGreaterThanOrEqual(first ?? 0, 590)
+    }
+
+    func testCoresAnswerQuestions() throws {
+        XCTAssertNil(try CoreQuestion(arguments: ["--core", "/c", "--game", "/g"]))
+        XCTAssertThrowsError(try CoreQuestion(arguments: ["--core", "/c", "--ask", "weather"]))
+        let core = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("libFakeLibretroCore.dylib")
+        let question = try XCTUnwrap(CoreQuestion(arguments: ["--core", core.path, "--ask", "version"]))
+        var answer = ""
+        try question.answer(disk: RealDisk.files, unpacker: GameArchiveUnpackerImpl()) { answer += $0 }
+        XCTAssertEqual(answer, "1")
+    }
+}
+
 final class FramePacerTests: XCTestCase {
     private func counts(fps: Double, hertz: Double, refreshes: Int) -> (frames: [Int], speed: Double) {
         var pacer = FramePacer(framesPerSecond: fps)

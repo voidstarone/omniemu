@@ -1,5 +1,12 @@
 import Foundation
 
+/// Why a game cannot start, worded for the user.
+struct LaunchProblem: Equatable {
+    let message: String
+    /// The console whose choice of emulator would get around it.
+    var consoleKey: String?
+}
+
 /// Single launch path for the desktop library and cabinet mode. The launcher
 /// reports process exit through one callback slot; this service owns that
 /// slot for every launch and forwards the result to its owner, so the two
@@ -21,7 +28,7 @@ final class GameLaunchService {
     var onDidLaunch: ((GameDefinition, Context, Int32) -> Void)?
     /// Runs instead of a launch the launcher is not ready for, with the
     /// reason worded for the user.
-    var onLaunchBlocked: ((String, Context) -> Void)?
+    var onLaunchBlocked: ((LaunchProblem, Context) -> Void)?
     /// Runs when the game exits, including when the process fails to spawn.
     var onGameEnded: ((GameDefinition, Context) -> Void)?
 
@@ -151,7 +158,7 @@ final class GameLaunchService {
             if let local {
                 if !start(local) { localGames.gameEnded(game) }
             } else if let problem {
-                self.onLaunchBlocked?(problem, context)
+                self.onLaunchBlocked?(LaunchProblem(message: problem), context)
             }
             if !self.isBusy { self.runIdleWork() }
         }
@@ -170,7 +177,7 @@ final class GameLaunchService {
             return nil
         }
         if let problem = (launcher as? LaunchReadinessChecking)?.launchProblem(for: game) {
-            onLaunchBlocked?(problem, context)
+            onLaunchBlocked?(LaunchProblem(message: problem, consoleKey: game.consoleKey), context)
             return nil
         }
         return launcher

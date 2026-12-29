@@ -7,6 +7,8 @@ public enum LibretroError: LocalizedError, Equatable {
     case unsupportedAPI(UInt32)
     case cannotReadGame(String)
     case gameRejected(String)
+    /// By the set's name.
+    case incompleteSet(String)
     case damagedArchive(String)
     case noGameInArchive(String)
     case saveSizeMismatch(file: String, expected: Int, found: Int)
@@ -22,6 +24,8 @@ public enum LibretroError: LocalizedError, Equatable {
         case .unsupportedAPI(let version): "the core uses libretro API \(version), not \(RETRO_API_VERSION)"
         case .cannotReadGame(let reason): "cannot read the game: \(reason)"
         case .gameRejected(let name): "the core could not load \(name)"
+        case .incompleteSet(let name):
+            String(localized: "MAME cannot start “\(name)”. The game may be incomplete, or its parent set, BIOS or hard disk image is not in your arcade folders.")
         case .damagedArchive(let name): "\(name) is damaged or not a zip archive"
         case .noGameInArchive(let name): "\(name) holds no game this core can run"
         case .saveSizeMismatch(let file, let expected, let found):

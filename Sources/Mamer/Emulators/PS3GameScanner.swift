@@ -1,10 +1,10 @@
 import Foundation
 
 /// Finds one console's games where file types alone do not tell them. Not
-/// tied to an actor: it blocks on disk I/O and runs off the main actor.
+/// tied to an actor: it blocks on disk I/O and is called off the main actor.
 protocol ConsoleGameScanning: Sendable {
     /// - Parameter isWanted: whether a disc image may be the console's.
-    func games(in directories: [MediaDirectoryConfig], isWanted: (ScannedMedia) -> Bool) -> [ConsoleGame]
+    func games(in directories: [MediaDirectoryConfig], isWanted: @escaping @Sendable (ScannedMedia) -> Bool) async -> [ConsoleGame]
 }
 
 /// Lists the games installed in an emulator's own storage.
@@ -17,6 +17,9 @@ struct ConsoleGame: Sendable {
     let media: ScannedMedia
     let title: String
     let serial: String?
+    /// The name of the game's set, for a console whose games are sets.
+    var setName: String?
+    var facts: GameFacts?
 }
 
 /// PlayStation 3 disc images and game folders, a few folder levels deep.

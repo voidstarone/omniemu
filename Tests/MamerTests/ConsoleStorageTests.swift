@@ -111,7 +111,8 @@ final class ConsoleStorageTests: XCTestCase {
             dependencies: EmulatorProviderFactory.Dependencies(
                 host: .fake(files: fs), paths: config.paths, allowCategoryDownload: false,
                 gameMappings: MAMEGameMappingStore(paths: config.paths, fs: fs),
-                pickedConsoles: selection.pickedConsoles(for: emulatorID)
+                pickedConsoles: selection.pickedConsoles(for: emulatorID),
+                consoleKeys: selection.consoleKeys(runBy: emulatorID)
             )
         ))
         return await withCheckedContinuation { continuation in provider.loadGames { continuation.resume(returning: $0) } }
@@ -156,15 +157,29 @@ final class ConsoleStorageTests: XCTestCase {
         let config = try PropertyListDecoder.forConfig().decode(AppConfig.self, from: data)
         let before = fs.paths(below: share)
 
-        let psx = try await games(of: BackendID.duckStation, config: config, fs: fs)
-        XCTAssertEqual(psx.map(\.mediaURL.path), ["/Volumes/Games/PS1/Tekken 3 (USA)/Tekken 3 (USA).chd"])
-        let ps2 = try await games(of: BackendID.pcsx2, config: config, fs: fs)
-        XCTAssertEqual(ps2.map(\.mediaURL.path), ["/Volumes/Games/ps2/Ico (Europe).iso"])
+        for installed in [BackendID.duckStation, BackendID.pcsx2] {
+            let games = try await games(of: installed, config: config, fs: fs)
+            XCTAssertEqual(games, [], "the built-in player runs these by default")
+        }
         let builtIn = try await games(of: BackendID.libretro, config: config, fs: fs)
-        XCTAssertEqual(builtIn.map(\.consoleKey).sorted(), ["n64", "nes", "saturn"], "told apart by type and folder name")
+        XCTAssertEqual(builtIn.map(\.consoleKey).sorted(), ["n64", "nes", "ps2", "psx", "saturn"], "each once, by type and folder name")
+        XCTAssertEqual(
+            Set(builtIn.filter { ["psx", "ps2"].contains($0.consoleKey) }.map(\.mediaURL.path)),
+            ["/Volumes/Games/PS1/Tekken 3 (USA)/Tekken 3 (USA).chd", "/Volumes/Games/ps2/Ico (Europe).iso"]
+        )
+
+        // Picked, the installed emulators go on listing them as before.
+        var picked = config
+        picked.consoleEmulators.merge(["psx": BackendID.duckStation, "ps2": BackendID.pcsx2]) { $1 }
+        let psx = try await games(of: BackendID.duckStation, config: picked, fs: fs)
+        XCTAssertEqual(psx.map(\.mediaURL.path), ["/Volumes/Games/PS1/Tekken 3 (USA)/Tekken 3 (USA).chd"])
+        let ps2 = try await games(of: BackendID.pcsx2, config: picked, fs: fs)
+        XCTAssertEqual(ps2.map(\.mediaURL.path), ["/Volumes/Games/ps2/Ico (Europe).iso"])
+        let rest = try await games(of: BackendID.libretro, config: picked, fs: fs)
+        XCTAssertEqual(rest.map(\.consoleKey).sorted(), ["n64", "nes", "saturn"])
         XCTAssertEqual(config.emulators.first { $0.id == BackendID.libretro }?.artworkDirectories, ["/Volumes/Games/art"])
         XCTAssertEqual(
-            config.emulatorsWithPlatformFolders.first { $0.id == BackendID.duckStation }?.artworkDirectories, ["/Volumes/Games/covers"]
+            config.emulatorsWithPlatformFolders.first { $0.id == BackendID.libretro }?.artworkDirectories, ["/Volumes/Games/art", "/Volumes/Games/covers"]
         )
         XCTAssertEqual(fs.paths(below: share), before, "nothing made, moved or deleted on the share")
 

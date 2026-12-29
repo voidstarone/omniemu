@@ -9,6 +9,8 @@ enum LibraryScanMerger {
         let entries: [GameDefinition]
         /// Duplicate ids dropped from the fresh results.
         let droppedDuplicates: Int
+        /// Where what was saved for games listed by another emulator belongs.
+        var moves: [GameDataMove] = []
     }
 
     /// Merges a scan over the previous library.
@@ -19,12 +21,15 @@ enum LibraryScanMerger {
     /// still disconnected: they keep listing (greyed, unlaunchable)
     /// instead of vanishing until the drive or provider comes back. Fresh
     /// results win otherwise, so a reconnected drive replaces stale entries.
+    /// A file several emulators found lists under the one that is `runner` of
+    /// its console.
     static func merge(
         fresh: [GameDefinition],
         previous: [GameDefinition],
         unfinishedEmulatorIDs: Set<String> = [],
         mountedRoots: Set<String>,
-        favoriteIDs: Set<String>
+        favoriteIDs: Set<String>,
+        runner: (_ consoleKey: String) -> String? = { _ in nil }
     ) -> Merged {
         var merged = applyingFavorites(deduped(fresh), favoriteIDs: favoriteIDs)
         let dropped = fresh.count - merged.count
@@ -35,10 +40,11 @@ enum LibraryScanMerger {
             guard let root = LibraryVolumeTracker.volumeRoot(entry.mediaURL.path) else { return false }
             return !mountedRoots.contains(root)
         }
-        merged = GameGrouping.grouped(merged + kept)
+        let single = SingleListing.of(merged + kept, runner: runner)
+        merged = GameGrouping.grouped(single.games)
         merged = markAvailability(merged, mountedRoots: mountedRoots)
         merged.sort(by: GameTitleOrder.areInIncreasingOrder)
-        return Merged(entries: merged, droppedDuplicates: dropped)
+        return Merged(entries: merged, droppedDuplicates: dropped, moves: single.moves)
     }
 
     /// The stored library as it lists: duplicates dropped and files of
@@ -69,7 +75,7 @@ enum LibraryScanMerger {
     }
 
     private static func isExactName(_ game: GameDefinition) -> Bool {
-        game.mediaURL.deletingPathExtension().lastPathComponent == game.shortName
+        game.mediaURL.deletingPathExtension().lastPathComponent == game.setName
     }
 
     static func applyingFavorites(_ games: [GameDefinition], favoriteIDs: Set<String>) -> [GameDefinition] {

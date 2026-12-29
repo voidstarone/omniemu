@@ -75,8 +75,10 @@ final class GameLibrary {
     /// ones; 6: and Master System and Sega CD ones;
     /// 7: arcade and PlayStation games carry a player count;
     /// 8: and PlayStation ones a limit on it; 9: also in the built-in
-    /// player, and saved data follows games to it), so a library stored under the old rules rescans at launch.
-    nonisolated static let scanRevision = 9
+    /// player, and saved data follows games to it; 10: the built-in player
+    /// runs every console it can unless the user picked another emulator, and
+    /// a file lists once), so a library stored under the old rules rescans at launch.
+    nonisolated static let scanRevision = 10
     /// Scan revision for entries whose rules are not known.
     nonisolated static let unknownScanRevision = 0
 
@@ -332,7 +334,8 @@ final class GameLibrary {
             previous: baseEntries.filter(isListed),
             unfinishedEmulatorIDs: unfinished,
             mountedRoots: fs.mountedVolumeRoots(),
-            favoriteIDs: favorites.names
+            favoriteIDs: favorites.names,
+            runner: consoleEmulators.emulatorID(for:)
         )
         if merged.droppedDuplicates > 0 {
             NSLog("GameLibrary dropped %d duplicate entries", merged.droppedDuplicates)
@@ -349,7 +352,7 @@ final class GameLibrary {
         }
         repository.replaceAll(with: baseEntries, scanRevision: storedScanRevision)
         hasStoredLibrary = true
-        let moves = GameDataMoves.into(baseEntries)
+        let moves = GameDataMoves.into(baseEntries) + merged.moves
         dataCarriers.forEach { $0.carry(moves) }
         refreshEntries()
         notifyObservers()

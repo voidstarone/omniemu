@@ -18,7 +18,7 @@ struct GunEmulator: Sendable {
         GunEmulator(id: BackendID.rpcs3, consoleKeys: ["ps3"]),
         GunEmulator(
             id: BackendID.libretro,
-            consoleKeys: ["nes", "snes", "genesis", "segacd", "sms", "psx", "ps2", "saturn", "dreamcast", "wii"],
+            consoleKeys: ["nes", "snes", "genesis", "segacd", "sms", "psx", "ps2", "saturn", "dreamcast", "wii", "arcade"],
             goesByTitle: true
         ),
     ]

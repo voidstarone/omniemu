@@ -98,7 +98,7 @@ final class SetupChoices {
             name: backend.displayName,
             systems: systems(of: backend),
             status: config != nil ? String(localized: "Installed") : installer?.setupStatus ?? String(localized: "Not installed"),
-            isSelected: isUsable(backend) && (isInstalling || ticks[id] ?? true),
+            isSelected: isUsable(backend) && (isInstalling || isTicked(backend)),
             canToggle: isUsable(backend) && !isInstalling,
             canLocate: config == nil && !isInstalling && backend.detection?.installation != nil,
             toolTip: config?.executable
@@ -112,6 +112,7 @@ final class SetupChoices {
         let isInstalling = cores.isInstalling(offer.core)
         let status = if cores.installedCore(offer.core) != nil { String(localized: "Installed") }
             else if isInstalling { String(localized: "Downloading…") }
+            else if failure == nil, isTicked(offer), !isFetchedNow(offer) { String(localized: "When needed") }
             else { failure == nil ? String(localized: "Download") : String(localized: "Failed") }
         return SetupChoiceRow(
             id: .core(offer.core.name),
@@ -133,7 +134,21 @@ final class SetupChoices {
     }
 
     private func isTicked(_ offer: SetupCoreOffer) -> Bool {
-        cores.isInstalling(offer.core) || ticks[.core(offer.core.name)] ?? !offer.isOptIn
+        cores.isInstalling(offer.core) || ticks[.core(offer.core.name)] ?? true
+    }
+
+    /// Whether setup fetches the core, not the library once it has games.
+    private func isFetchedNow(_ offer: SetupCoreOffer) -> Bool {
+        isTicked(offer) && (!offer.isOnDemand || ticks[.core(offer.core.name)] == true)
+    }
+
+    /// An emulator that is here is used. One to download is not needed where
+    /// something here runs its consoles before it would.
+    private func isTicked(_ backend: EmulatorBackend) -> Bool {
+        ticks[.emulator(backend.id)] ?? (config(of: backend.id) != nil || !backends.contains { other in
+            other.precedence < backend.precedence && config(of: other.id) != nil
+                && backend.consoles.allSatisfy { other.runsByDefault($0.key) }
+        })
     }
 
     private func systems(of backend: EmulatorBackend) -> String {
@@ -171,12 +186,11 @@ final class SetupChoices {
     /// Starts what is ticked and not here yet. It goes on in the background,
     /// also after setup.
     func startDownloads() {
-        for installer in installers.all
-        where config(of: installer.backendID) == nil && ticks[.emulator(installer.backendID)] ?? true {
-            installer.install()
+        for backend in backends where config(of: backend.id) == nil && isTicked(backend) {
+            installers.installer(for: backend.id)?.install()
         }
         guard hasPlayer else { return }
-        offers.filter(isTicked).forEach { cores.install($0.core) }
+        offers.filter(isFetchedNow).forEach { cores.install($0.core) }
     }
 
     /// Names of what is on its way.
@@ -204,7 +218,11 @@ final class SetupChoices {
         var updated = SetupSelection.apply(
             base: base, selected: choices.selected, disabledIDs: choices.disabledIDs, lightGunsEnabled: lightGunsEnabled
         )
-        SetupSelection.pickPlayer(for: tickedCores, in: &updated)
+        SetupSelection.choosePlayer(
+            wanted: offers.filter { ticks[.core($0.core.name)] == true },
+            unwanted: offers.filter { !isTicked($0) },
+            in: &updated
+        )
         return updated
     }
 }

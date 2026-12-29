@@ -34,19 +34,44 @@ final class ConsoleEmulatorSelectionTests: XCTestCase {
         return selection(picks).addingPlatformFolders(to: config).mediaDirectories
     }
 
-    func testEachPlatformsFoldersGoToTheEmulatorThatRunsIt() throws {
-        XCTAssertEqual(try folders([:], BackendID.duckStation), [MediaDirectoryConfig(path: "/ps1")])
-        XCTAssertEqual(try folders([:], BackendID.mame), [
-            MediaDirectoryConfig(path: "/sets"),
-            MediaDirectoryConfig(path: "/c64", group: "c64"),
-        ])
-        XCTAssertEqual(try folders([:], BackendID.libretro), [
-            MediaDirectoryConfig(path: "/md", group: "genesis"),
-            MediaDirectoryConfig(path: "/mixed"),
-        ])
+    /// Emulators the user installed, without the built-in player.
+    private func installedOnly(_ picks: [String: String] = [:]) -> ConsoleEmulatorSelection {
+        ConsoleEmulatorSelection(picks: picks, emulators: emulators.filter { $0.id != BackendID.libretro }, platforms: platforms)
+    }
+
+    func testTheBuiltInPlayerRunsWhatItCanAndOthersTheRest() throws {
+        XCTAssertEqual(try folders([:], BackendID.duckStation), [])
+        XCTAssertEqual(try folders([:], BackendID.mame), [MediaDirectoryConfig(path: "/c64", group: "c64")])
+        XCTAssertEqual(try folders([:], BackendID.libretro).map(\.group), ["psx", "ps2", "arcade", "genesis", "n64", nil])
         XCTAssertEqual(try folders([:], BackendID.retroArch).map(\.path), ["/playlists"])
-        XCTAssertNil(selection([:]).emulatorID(for: "n64"), "off until picked")
-        XCTAssertEqual(selection([:]).runnablePlatforms.map(\.key), ["psx", "ps2", "arcade", "genesis", "c64"])
+        XCTAssertEqual(selection([:]).runnablePlatforms.map(\.key), ["psx", "ps2", "arcade", "genesis", "n64", "c64"])
+    }
+
+    func testEveryConsoleOfTheBuiltInPlayerIsItsByDefault() {
+        let all = EmulatorBackend.all.map { emulator($0.id) }
+        let selection = ConsoleEmulatorSelection(picks: [:], emulators: all)
+        for system in LibretroSystem.all {
+            XCTAssertEqual(selection.emulatorID(for: system.console.key), BackendID.libretro, system.console.key)
+        }
+        XCTAssertEqual(selection.emulatorID(for: "dos"), BackendID.dosboxStaging)
+        XCTAssertEqual(Set(selection.consoleKeys(runBy: BackendID.libretro)), Set(LibretroSystem.all.map(\.console.key)))
+    }
+
+    func testWithoutTheBuiltInPlayerInstalledEmulatorsRunTheirConsoles() {
+        let selection = installedOnly()
+        XCTAssertEqual(selection.emulatorID(for: "psx"), BackendID.duckStation)
+        XCTAssertEqual(selection.emulatorID(for: "ps2"), BackendID.pcsx2)
+        XCTAssertEqual(selection.emulatorID(for: "arcade"), BackendID.mame)
+        XCTAssertNil(selection.emulatorID(for: "n64"))
+    }
+
+    func testAnExplicitPickWinsOverTheBuiltInPlayer() {
+        let picks = ["psx": BackendID.duckStation, "ps2": BackendID.libretro, "arcade": BackendID.mame]
+        let selection = selection(picks)
+        XCTAssertEqual(selection.picks, picks)
+        for (console, id) in picks { XCTAssertEqual(selection.emulatorID(for: console), id) }
+        XCTAssertEqual(selection.consoleKeys(runBy: BackendID.duckStation), ["psx"])
+        XCTAssertFalse(selection.consoleKeys(runBy: BackendID.libretro).contains("arcade"))
     }
 
     func testAPickMovesTheFolders() throws {
@@ -60,7 +85,8 @@ final class ConsoleEmulatorSelectionTests: XCTestCase {
         func artwork(_ picks: [String: String]) -> [String] {
             emulators.filter { selection(picks).addingPlatformFolders(to: $0).artworkDirectories == ["/covers"] }.map(\.id)
         }
-        XCTAssertEqual(artwork([:]), [BackendID.duckStation, BackendID.retroArch])
+        // Without a pick every emulator may list games of a console.
+        XCTAssertEqual(artwork([:]), [BackendID.duckStation, BackendID.retroArch, BackendID.libretro])
         XCTAssertEqual(artwork(["psx": BackendID.libretro]), [BackendID.libretro])
     }
 
@@ -71,7 +97,7 @@ final class ConsoleEmulatorSelectionTests: XCTestCase {
         XCTAssertEqual(selection.fingerprint, 0)
         let disc = URL(fileURLWithPath: "/d/a.chd")
         XCTAssertEqual(selection.importAction(for: disc, isDirectory: false, emulatorID: BackendID.duckStation), .add)
-        XCTAssertNil(selection.importAction(for: disc, isDirectory: false, emulatorID: BackendID.libretro))
+        XCTAssertEqual(selection.importAction(for: disc, isDirectory: false, emulatorID: BackendID.libretro), .add)
     }
 
     func testAPickMovesTheConsole() {

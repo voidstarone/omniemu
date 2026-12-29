@@ -79,7 +79,7 @@ final class LibretroGameIdentifierTests: XCTestCase {
         return identifier.system(
             of: URL(fileURLWithPath: "/g/\(name)"),
             group: group,
-            among: LibretroSystem.enabled(optionalConsoles: optional)
+            among: LibretroSystem.standard + LibretroSystem.onDemand.filter { optional.contains($0.console.key) }
         )?.console.key
     }
 
@@ -93,7 +93,7 @@ final class LibretroGameIdentifierTests: XCTestCase {
     }
 
     func testDiscsGoByTheirFolder() {
-        let all = LibretroSystem.optional.map(\.console.key)
+        let all = LibretroSystem.onDemand.map(\.console.key)
         XCTAssertNil(console("psp/a.iso"))
         XCTAssertEqual(console("psp/A/a.iso", optional: all), "psp")
         XCTAssertEqual(console("Sega Saturn/a.chd", optional: all), "saturn")
@@ -117,6 +117,27 @@ final class LibretroGameIdentifierTests: XCTestCase {
         XCTAssertEqual(console("a.gba", optional: all), "gba")
         XCTAssertNil(console("a.sms"))
         XCTAssertEqual(console("a.zip", zip: [member("Game.z64", size: 8_388_608)], optional: all), "n64")
+    }
+
+    func testNintendoDiscsKeptTogetherGoByTheDisc() {
+        struct Discs: NintendoDiscReading {
+            func disc(at url: URL) -> NintendoDisc? {
+                NintendoDisc(
+                    platform: url.lastPathComponent.hasPrefix("wii") ? .wii : .gameCube, gameID: nil, title: nil
+                )
+            }
+        }
+        let identifier = LibretroGameIdentifierImpl(zipReader: StubZips(), discReader: Discs(), files: SizedFiles(size: nil))
+        for group in ["gamecube", "wii"] {
+            let found = ["wii sports.iso", "melee.iso"].map {
+                identifier.system(of: URL(fileURLWithPath: "/discs/\($0)"), group: group, among: LibretroSystem.all)?.console.key
+            }
+            XCTAssertEqual(found, ["wii", "gamecube"], group)
+        }
+        XCTAssertNil(identifier.system(
+            of: URL(fileURLWithPath: "/discs/wii sports.iso"), group: "gamecube",
+            among: LibretroSystem.systems(forConsoleKeys: ["gamecube"])
+        ), "another emulator's game")
     }
 
     func testROMSetsGoByTheirFolder() {
@@ -169,7 +190,8 @@ final class LibretroProviderTests: XCTestCase {
         controllers: ControllerChoosing? = nil,
         gameFacts: [String: GameFactsSource] = [:],
         fs realFiles: FileSystem? = nil,
-        extraArgs: [String] = []
+        extraArgs: [String] = [],
+        systems: [LibretroSystem] = LibretroSystem.all
     ) -> LibretroProvider {
         let fs = FakeFS()
         for file in files.map({ $0.hasPrefix("/") ? $0 : "/games/\($0)" }) {
@@ -190,7 +212,9 @@ final class LibretroProviderTests: XCTestCase {
             firmware: firmware,
             fs: realFiles ?? fs,
             mediaScanner: MediaScannerImpl(fs: realFiles ?? fs),
+            systems: systems,
             pickedConsoles: picked,
+            storage: ConsoleStorage(paths: paths),
             identifier: LibretroGameIdentifierImpl(zipReader: zips, discReader: UnreadableGameFiles(), files: SizedFiles(size: nil)),
             scanners: scanners,
             controllers: controllers,
@@ -334,11 +358,16 @@ final class LibretroProviderTests: XCTestCase {
             "1:a=1", "1:trigger=0", "1:start=3", "1:offscreen=2", "1:b=4",
         ])
         let swapped = GunLayout(bindings: ["trigger": [.control(.east), .control(.dpadLeft)], "offscreen": []])
+        XCTAssertEqual(
+            try buttons("arcade", "The House of the Dead"),
+            ["1:a=1", "1:b=2", "1:select=4", "1:start=3", "1:trigger=0", "1:offscreen=2"],
+            "the magazine button both is the third button and reloads"
+        )
         XCTAssertEqual(try buttons("sms", "Rescue Mission", swapped), ["1:offscreen=", "1:trigger=1,11"])
         // A gun input without a name would do nothing when rebound.
-        for gun in ConsoleGunCatalog.guns where gun.consoleKeys[0] != "arcade" {
+        for gun in ConsoleGunCatalog.guns {
             let own = try XCTUnwrap(LibretroLightGun.all.first { $0.key == gun.key }, gun.key)
-            XCTAssertEqual(own.buttonArguments([1: .standard(gun.key)]).count, gun.defaults.count * 2, gun.key)
+            XCTAssertEqual(own.buttonArguments([1: .standard(gun.key)]).count, (gun.defaults.count + own.constantActions.count) * 2, gun.key)
         }
     }
 
@@ -413,7 +442,7 @@ final class LibretroProviderTests: XCTestCase {
 
     func testPlayStation3GamesComeFromTheirOwnScan() async {
         struct Scan: ConsoleGameScanning {
-            func games(in directories: [MediaDirectoryConfig], isWanted: (ScannedMedia) -> Bool) -> [ConsoleGame] {
+            func games(in directories: [MediaDirectoryConfig], isWanted: @escaping @Sendable (ScannedMedia) -> Bool) async -> [ConsoleGame] {
                 ["/games/ps3/a.iso", "/games/ps2/b.iso"]
                     .map { ScannedMedia(directory: MediaDirectoryConfig(path: "/games"), url: URL(fileURLWithPath: $0)) }
                     .filter(isWanted)
@@ -470,6 +499,101 @@ final class LibretroProviderTests: XCTestCase {
         ])
     }
 
+    // MARK: - Arcade
+
+    private struct Sets: ArcadeSetsSource {
+        var known = ArcadeSets()
+        func sets() async -> ArcadeSets { known }
+    }
+
+    private func arcade(_ known: ArcadeSets, files: [String]) -> LibretroProvider {
+        let fs = FakeFS()
+        files.forEach { fs.addFile("/sets/\($0)") }
+        fs.addDir("/sets")
+        return provider(
+            folders: [MediaDirectoryConfig(path: "/sets", group: "arcade")],
+            scanners: ["arcade": ArcadeGameScannerImpl(
+                label: "test", mediaScanner: MediaScannerImpl(fs: fs), sources: [Sets(), Sets(known: known)]
+            )]
+        )
+    }
+
+    private func machine(_ name: String, _ title: String, cloneOf: String? = nil, bios: Bool = false, gun: Bool = false) -> MachineMetadata {
+        MachineMetadata(
+            name: name, description: title, year: "1997", manufacturer: "Sega", sourceFile: nil, runnable: !bios, lightgun: gun,
+            isBios: bios, cloneOf: cloneOf, category: nil, controls: gun ? ["lightgun"] : ["joy8way"], buttons: 2, players: 2
+        )
+    }
+
+    func testArcadeSetsListAsMAMEListsThem() async throws {
+        let known = ArcadeSets(
+            machines: Dictionary(uniqueKeysWithValues: [
+                machine("hotd", "The House of the Dead (Rev A)", gun: true),
+                machine("sf2ce", "Street Fighter II': Champion Edition (World)"),
+                machine("sf2ceua", "Street Fighter II': Champion Edition (USA)", cloneOf: "sf2ce"),
+                machine("neogeo", "Neo-Geo", bios: true),
+            ].map { ($0.name, $0) }),
+            categories: ["hotd": "Shooter / Gun"]
+        )
+        // namco51 is a device, which MAME's list of machines leaves out.
+        let provider = arcade(known, files: ["hotd(1).zip", "neogeo.zip", "sf2ceua.zip", "namco51.zip"])
+        let games = await withCheckedContinuation { continuation in provider.loadGames { continuation.resume(returning: $0) } }
+
+        XCTAssertEqual(games.map(\.shortName), ["arcade/hotd", "arcade/sf2ceua"])
+        XCTAssertEqual(games.map(\.launchName), ["hotd", "sf2ceua"])
+        XCTAssertEqual(games.map(\.consoleKey), ["arcade", "arcade"])
+        XCTAssertEqual(games.map(\.isLightGun), [true, false])
+        XCTAssertEqual(games[0].genre, "Shooter / Gun")
+        XCTAssertEqual(games[1].cloneOf, "sf2ce")
+        XCTAssertEqual(games[1].cloneOfTitle, "Street Fighter II': Champion Edition (World)")
+        XCTAssertEqual(games[1].controls, ["joy8way"])
+        XCTAssertEqual(cores.requested, ["mame"])
+    }
+
+    func testArcadeSetsListByNameWhileNothingIsKnown() async {
+        let listed = await games(of: arcade(ArcadeSets(), files: ["hotd.zip"]))
+        XCTAssertEqual(listed, ["arcade/hotd"])
+    }
+
+    func testArcadeLaunchNamesTheSetAndEveryFolderItMayNeed() throws {
+        cores.installed = ["mame"]
+        let provider = provider(folders: [
+            MediaDirectoryConfig(path: "/share/roms", group: "arcade"), MediaDirectoryConfig(path: "/md", group: "genesis"),
+        ])
+        let launcher = try XCTUnwrap(provider.launcher as? CoinAcceptingLauncher)
+        let game = GameDefinition.fixture(
+            shortName: "arcade/hotd", emulatorID: BackendID.libretro, mediaPath: "/share/roms/hotd.zip", launchName: "hotd", consoleKey: "arcade", isLightGun: true
+        )
+        XCTAssertTrue(launcher.acceptsCoins(for: game))
+        XCTAssertFalse(launcher.acceptsCoins(for: nesGame))
+        XCTAssertTrue(launcher.launch(game, lightGuns: true, credits: 2))
+
+        let arguments = process.arguments ?? []
+        func values(_ option: String) -> [String] {
+            zip(arguments, arguments.dropFirst()).filter { $0.0 == option }.map(\.1)
+        }
+        let storage = ConsoleStorage(paths: paths)
+        XCTAssertEqual(values("--set"), ["hotd"])
+        XCTAssertEqual(values("--set-folder"), [
+            "/share/roms", storage.games(of: "arcade").path, storage.support(of: "arcade").path, storage.support(of: "neogeo").path,
+        ])
+        XCTAssertEqual(values("--saves"), ["/support/Player/Saves/arcade"], "nothing is written beside the sets")
+        XCTAssertEqual(values("--coins"), ["2"])
+        XCTAssertTrue(arguments.contains("--guns"))
+        XCTAssertTrue(values("--option").contains("mame_lightgun_mode=lightgun"))
+        // The next game is not paid for.
+        XCTAssertTrue(launcher.launch(game, lightGuns: true))
+        XCTAssertEqual(values("--coins"), ["2"], "read before")
+        XCTAssertEqual(process.arguments?.contains("--coins"), false)
+    }
+
+    func testAsksOnlyTheCoresOfConsolesItRuns() async {
+        let nes = LibretroSystem.standard.filter { $0.console.key == "nes" }
+        let listed = await games(of: provider(files: ["a.nes", "b.sfc"], systems: nes))
+        XCTAssertEqual(listed, ["nes/a"])
+        XCTAssertEqual(cores.requested, ["nestopia"])
+    }
+
     func testStoredExtraArgumentsAreNotPassed() {
         cores.installed = ["nestopia"]
         for lightGuns in [false, true] {
@@ -483,7 +607,7 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     private func gunArguments(console: String, title: String, isLightGun: Bool = true) -> [String] {
-        cores.installed = Set((LibretroSystem.standard + LibretroSystem.optional).map(\.core.name))
+        cores.installed = Set(LibretroSystem.all.map(\.core.name))
         let game = GameDefinition.fixture(
             title: title,
             emulatorID: BackendID.libretro,

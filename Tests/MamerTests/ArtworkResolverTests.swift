@@ -62,6 +62,18 @@ final class ArtworkResolverTests: XCTestCase {
         )
     }
 
+    func testFoldersNamedBySetServeEmulatorsThatPutTheConsoleFirst() {
+        let fs = FakeFS()
+        fs.addFile("/art/pacman.png")
+        fs.addFile("/art/hotd.png")
+        let resolver = makeResolver(fs, artworkDirs: ["libretro": ["/art"]])
+        XCTAssertEqual(resolver.url(emulatorID: "libretro", shortName: "arcade/pacman")?.path, "/art/pacman.png")
+        XCTAssertEqual(
+            resolver.url(emulatorID: "libretro", shortName: "arcade/hotdo", parentShortName: "hotd")?.path, "/art/hotd.png",
+            "a clone shows its parent's"
+        )
+    }
+
     func testFlatFileInConfiguredDirectory() {
         let fs = FakeFS()
         fs.addFile("/art/pacman.png")

@@ -47,23 +47,23 @@ enum SetupSelection {
         return config
     }
 
-    /// Has the built-in player run the consoles of the ticked cores. A core
-    /// the user opted into takes its consoles over; one that was ticked from
-    /// the start only takes those no other emulator finds games for.
-    nonisolated static func pickPlayer(for cores: [SetupCoreOffer], in config: inout AppConfig) {
+    /// Has the built-in player run the consoles of the cores in `wanted`,
+    /// also where another emulator was picked, and leaves those of the cores
+    /// in `unwanted` to the emulator that runs them otherwise. Consoles in
+    /// neither stay as they are.
+    nonisolated static func choosePlayer(
+        wanted: [SetupCoreOffer], unwanted: [SetupCoreOffer], in config: inout AppConfig
+    ) {
         guard config.emulators.contains(where: { $0.id == BackendID.libretro }) else { return }
-        let others = config.emulators.filter { $0.id != BackendID.libretro }
-            .compactMap { EmulatorBackend.backend(id: $0.id) }
-        for offer in cores {
-            for console in offer.optional {
-                let isFree = config.consoleEmulators[console.key] == nil
-                    && !others.contains { $0.runsUnpicked(console.key) }
-                guard offer.isOptIn || isFree else { continue }
-                config.consoleEmulators[console.key] = BackendID.libretro
-                if !config.platforms.contains(where: { $0.key == console.key }) {
-                    config.platforms.append(PlatformConfig(key: console.key))
-                }
+        for console in wanted.flatMap(\.consoles) {
+            if config.consoleEmulators[console.key] != nil { config.consoleEmulators[console.key] = BackendID.libretro }
+            if !config.platforms.contains(where: { $0.key == console.key }) {
+                config.platforms.append(PlatformConfig(key: console.key))
             }
+        }
+        let others = ConsoleEmulatorSelection(picks: [:], emulators: config.emulators.filter { $0.id != BackendID.libretro })
+        for console in unwanted.flatMap(\.consoles) where [nil, BackendID.libretro].contains(config.consoleEmulators[console.key]) {
+            if let other = others.defaultEmulatorID(for: console.key) { config.consoleEmulators[console.key] = other }
         }
     }
 }

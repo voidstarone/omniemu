@@ -131,7 +131,7 @@ struct AgentQuery: Sendable {
 
     init(game: GameDefinition, matchName: String? = nil) {
         self.game = game
-        let ownSetNames = [game.shortName] + (game.cloneOf.map { [$0] } ?? [])
+        let ownSetNames = [game.setName] + (game.cloneOf.map { [$0] } ?? [])
         let match = matchName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !match.isEmpty else {
             titles = [game.title, game.cloneOfTitle].compactMap { $0 }.filter { !ownSetNames.contains($0) }

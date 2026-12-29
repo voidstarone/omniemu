@@ -13,6 +13,8 @@ struct LibretroPlayerFolders: Sendable {
     var cores: URL { root.appendingPathComponent("Cores", isDirectory: true) }
     var system: URL { root.appendingPathComponent("System", isDirectory: true) }
 
+    func file(of core: LibretroCoreID) -> URL { cores.appendingPathComponent(core.fileName, isDirectory: false) }
+
     func saves(for game: GameDefinition) -> URL {
         root.appendingPathComponent("Saves/\(game.consoleKey)", isDirectory: true)
     }

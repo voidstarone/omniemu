@@ -45,6 +45,7 @@ final class GameLibraryScanTests: XCTestCase {
         cachedRevision: Int = GameLibrary.scanRevision,
         repository: LibraryRepository? = nil,
         consoleEmulators: ConsoleEmulatorSelection = .automatic,
+        favorites: FavoriteStore? = nil,
         timeout: TimeInterval = GameLibrary.defaultScanTimeout
     ) -> GameLibrary {
         let fs = FakeFS()
@@ -56,7 +57,7 @@ final class GameLibraryScanTests: XCTestCase {
         }
         return GameLibrary(
             providers: providers,
-            favorites: FavoriteStore(paths: paths, fs: fs),
+            favorites: favorites ?? FavoriteStore(paths: paths, fs: fs),
             infoOverrides: GameInfoOverridesStore(paths: paths, fs: fs),
             repository: repository,
             fs: fs,
@@ -95,6 +96,41 @@ final class GameLibraryScanTests: XCTestCase {
         library.scan()
         XCTAssertEqual(library.entries.map(\.emulatorID), [BackendID.libretro])
         XCTAssertFalse(library.needsLaunchScan)
+    }
+
+    func testAStoredLibraryFollowsTheNewDefaultWithItsData() {
+        let emulators = [BackendID.mame, BackendID.duckStation, BackendID.retroArch, BackendID.libretro].map {
+            EmulatorConfig(id: $0, displayName: $0, executable: "/x")
+        }
+        func game(_ name: String, _ emulator: String, _ path: String, _ console: String) -> GameDefinition {
+            .fixture(shortName: name, emulatorID: emulator, mediaPath: path, consoleKey: console)
+        }
+        let set = game("hotd", BackendID.mame, "/sets/hotd.zip", "arcade")
+        let disc = game("Tekken 3", BackendID.retroArch, "/discs/Tekken 3.chd", "psx")
+        let picked = game("Ico", BackendID.duckStation, "/discs/Ico.chd", "ps2")
+        let favorites = FavoriteStore(paths: .fixture, fs: FakeFS())
+        [set, disc].forEach { favorites.toggle($0.id) }
+        let library = makeLibrary(
+            providers: [
+                FakeProvider(id: BackendID.retroArch, games: [disc]),
+                FakeProvider(id: BackendID.libretro, games: [
+                    game("arcade/hotd", BackendID.libretro, "/sets/hotd.zip", "arcade"),
+                    game("psx/Tekken 3", BackendID.libretro, "/discs/Tekken 3.chd", "psx"),
+                ]),
+            ],
+            cached: [set, disc, picked], cachedRevision: 9,
+            consoleEmulators: ConsoleEmulatorSelection(picks: [:], emulators: emulators), favorites: favorites
+        )
+        library.dataCarriers = [favorites]
+        var reported = 0
+        library.onNewGames = { _ in reported += 1 }
+
+        XCTAssertTrue(library.needsLaunchScan, "stored before the default changed")
+        library.scan()
+        let games = library.entries.filter { $0.consoleKey != "ps2" }
+        XCTAssertEqual(games.map(\.id).sorted(), ["libretro:arcade/hotd", "libretro:psx/Tekken 3"], "each once")
+        XCTAssertEqual(games.map(\.isFavorite), [true, true])
+        XCTAssertEqual(reported, 0, "they are not new")
     }
 
     func testOnlyGamesSeenForTheFirstTimeAreReportedAsNew() {

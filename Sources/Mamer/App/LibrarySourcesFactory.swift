@@ -66,6 +66,7 @@ struct LibrarySourcesFactory {
                 mameSuspendScripting: mameScripting,
                 padLayouts: padLayouts,
                 pickedConsoles: consoleEmulators.pickedConsoles(for: emulator.id),
+                consoleKeys: consoleEmulators.consoleKeys(runBy: emulator.id),
                 gameFacts: gameFacts,
                 libretroCores: libretroCores
             )

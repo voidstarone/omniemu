@@ -81,7 +81,7 @@ struct PlatformFolderAdoption {
     /// the emulator with what it keeps.
     mutating func adopt(_ emulator: EmulatorConfig) -> EmulatorConfig {
         guard let backend = EmulatorBackend.backend(id: emulator.id) else { return emulator }
-        for console in backend.consoles {
+        for console in backend.consoles where backend.platformsFromStart?.contains(console.key) ?? true {
             update(console.key) { _ in }
         }
         var kept = emulator

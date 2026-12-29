@@ -24,9 +24,11 @@ public struct PlayerOptions: Equatable, Sendable {
                            [--saves <directory>] [--states <directory>] [--system <directory>]
                            [--device <port>=<libretro device>]... [--option <key>=<value>]...
                            [--console <key>] [--title <name>]
+                           [--set <arcade set> [--set-folder <directory>]...] [--coins <number>]
                            [--guns] [\(GunKind.flagged.compactMap(\.flag).joined(separator: " | "))]
                            [--gun-button <gun>:<action>=<buttons>]...
                            [--short-saves] [--resume] [--windowed]
+               MamerPlayer --core <core.dylib> \(CoreQuestion.option) <\(CoreQuestion.Topic.allCases.map(\.rawValue).joined(separator: " | "))>
         """
 
     public var core: URL
@@ -53,6 +55,10 @@ public struct PlayerOptions: Equatable, Sendable {
     /// The core claims room for the largest save until it has seen which
     /// kind the game uses, so a shorter save is not a damaged one.
     public var allowsShortSaves = false
+    /// The arcade set `game` is, for a core that finds games by set name.
+    public var arcadeSet: ArcadeSet?
+    /// Coins to insert once the game has started.
+    public var coins = 0
     /// The console played on, which picture settings are kept for.
     public var console = ""
     /// The game's name, where its file does not tell it.
@@ -69,6 +75,8 @@ public struct PlayerOptions: Equatable, Sendable {
         var paths: [String: URL] = [:]
         var windowed = false
         var gunButtons: [Int: [GunButtonLayout.Action: [Int]]] = [:]
+        var setName: String?
+        var setFolders: [URL] = []
         var remaining = arguments[...]
         while let argument = remaining.popFirst() {
             switch argument {
@@ -90,6 +98,16 @@ public struct PlayerOptions: Equatable, Sendable {
             case "--title":
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 givenTitle = value
+            case "--set":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                setName = value
+            case "--set-folder":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                setFolders.append(URL(fileURLWithPath: (value as NSString).expandingTildeInPath, isDirectory: true))
+            case "--coins":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                guard let number = Int(value), number >= 0 else { throw ParseError.malformed("\(argument) \(value)") }
+                coins = number
             case "--console":
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 console = value
@@ -118,6 +136,7 @@ public struct PlayerOptions: Equatable, Sendable {
         guard let game = paths["--game"] else { throw ParseError.missing("--game") }
         self.core = core
         self.game = game
+        arcadeSet = setName.map { ArcadeSet(name: $0, folders: setFolders) }
         self.windowed = windowed
         savesDirectory = paths["--saves"] ?? support.appendingPathComponent("Saves", isDirectory: true)
         statesDirectory = paths["--states"] ?? support.appendingPathComponent("States", isDirectory: true)

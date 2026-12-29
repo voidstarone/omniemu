@@ -62,6 +62,8 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     }
 
     private let statusLabel = NSTextField(labelWithString: "")
+    private let tabView = NSTabView()
+    private static let platformsTabID = "platforms"
 
     init(
         config: AppConfig,
@@ -127,6 +129,13 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         app.activate()
     }
 
+    /// Shows where the emulator for a console is chosen.
+    func show(config: AppConfig, emulatorOf consoleKey: String) {
+        show(config: config)
+        tabView.selectTabViewItem(withIdentifier: Self.platformsTabID)
+        platformsTab.showEmulator(of: consoleKey)
+    }
+
     /// A setting was changed outside this window, e.g. in the Game menu.
     func configChangedElsewhere(_ config: AppConfig) {
         currentConfig = config
@@ -163,14 +172,13 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             self?.window?.orderOut(nil)
             self?.onCalibrateMAMEAim?()
         }
-        let tabView = NSTabView()
         tabView.translatesAutoresizingMaskIntoConstraints = false
         // NSTabView lays out item views from its contentRect when items are
         // added. With a zero-sized frame that rect has a negative width, so
         // give it a plausible size now; constraints correct it later.
         tabView.frame = NSRect(x: 0, y: 0, width: 940, height: 520)
 
-        let platformsItem = NSTabViewItem(identifier: "platforms")
+        let platformsItem = NSTabViewItem(identifier: Self.platformsTabID)
         platformsItem.label = String(localized: "Platforms")
         platformsItem.view = platformsTab
         tabView.addTabViewItem(platformsItem)

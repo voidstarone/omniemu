@@ -164,6 +164,8 @@ final class PlatformsTabTests: XCTestCase {
     func testGuidesFromCoreThroughBIOSToThePlayer() throws {
         let (tab, delegate, window) = makeTab()
         defer { window.close() }
+        tab.draft.pickEmulator(BackendID.duckStation)
+        tab.emulatorView.reload()
         let view = tab.emulatorView.playerGuide
         XCTAssertTrue(view.isHidden, "nothing to download with before setup finished")
         let cores = Cores()
@@ -193,11 +195,23 @@ final class PlatformsTabTests: XCTestCase {
         bios.isReady = true
         XCTAssertEqual(view.guide?.steps.map(\.isDone), [true, true, false])
         XCTAssertTrue(try XCTUnwrap(view.guide).steps[1].text.contains("scph5500.bin (Japan)"), "still useful for Japanese games")
-        XCTAssertEqual(tab.draft.picks, [:], "nothing so far changed the emulator")
+        XCTAssertEqual(tab.draft.picks, ["psx": BackendID.duckStation], "nothing so far changed the emulator")
         try click("Use Built-in Player", in: tab)
         XCTAssertEqual(tab.draft.picks, ["psx": BackendID.libretro])
         XCTAssertEqual(delegate.edits, 1)
         XCTAssertEqual(view.guide?.steps.map(\.isDone), [true, true, true])
+    }
+
+    func testALaunchProblemLeadsToThePlatformsEmulator() {
+        let (tab, _, window) = makeTab()
+        defer { window.close() }
+        tab.showEmulator(of: "wii")
+        XCTAssertEqual(tab.draft.selectedKey, "wii")
+        XCTAssertEqual(tab.table.selectedRow, 3)
+        XCTAssertFalse(tab.emulatorView.isHiddenOrHasHiddenAncestor)
+        XCTAssertNotNil(tab.emulatorView.window, "its tab is the one shown")
+        tab.showEmulator(of: "nes")
+        XCTAssertEqual(tab.draft.selectedKey, "wii", "nothing to show for a platform that is not listed")
     }
 
     func testPlatformsWithoutBIOSSkipThatStep() {
@@ -246,23 +260,23 @@ final class PlatformsTabTests: XCTestCase {
             ["platform", "emulator", "folders"].map { draft.value(row: row, column: $0) ?? "" }
         }
         XCTAssertEqual(rows, [
-            ["GameCube", "Dolphin", "0"],
-            ["Nintendo 64", "None", "1"],
-            ["PlayStation", "DuckStation", "2"],
-            ["Wii", "Dolphin", "0"],
+            ["GameCube", "Built-in Player", "0"],
+            ["Nintendo 64", "Built-in Player", "1"],
+            ["PlayStation", "Built-in Player", "2"],
+            ["Wii", "Built-in Player", "0"],
         ])
     }
 
     func testOffersEveryEmulatorAbleToRunThePlatform() {
         let draft = draft()
         XCTAssertEqual(draft.emulatorOptions.map(\.id), [BackendID.duckStation, BackendID.retroArch, BackendID.libretro])
-        XCTAssertEqual(draft.automaticEmulator?.id, BackendID.duckStation)
+        XCTAssertEqual(draft.automaticEmulator?.id, BackendID.libretro)
         draft.addPlatform("ps2")
         XCTAssertEqual(
             Dictionary(uniqueKeysWithValues: draft.emulatorOptions.map { ($0.id, $0.isSetUp) }),
             [BackendID.pcsx2: false, BackendID.retroArch: true, BackendID.libretro: true]
         )
-        XCTAssertNil(draft.currentEmulator)
+        XCTAssertEqual(draft.currentEmulator?.id, BackendID.libretro)
 
         draft.pickEmulator(BackendID.pcsx2)
         XCTAssertEqual(draft.currentEmulator?.displayName, "PCSX2")
@@ -271,12 +285,12 @@ final class PlatformsTabTests: XCTestCase {
 
     func testPickingAndRemovingAnEmulator() {
         let draft = draft()
-        draft.pickEmulator(BackendID.libretro)
-        XCTAssertEqual(draft.picks, ["psx": BackendID.libretro])
+        draft.pickEmulator(BackendID.duckStation)
+        XCTAssertEqual(draft.picks, ["psx": BackendID.duckStation])
         XCTAssertEqual(draft.gameDirectories, ["/a", "/b"], "the folders stay with the platform")
         draft.removeCurrentEmulator()
         XCTAssertEqual(draft.picks, [:])
-        XCTAssertEqual(draft.currentEmulator?.id, BackendID.duckStation)
+        XCTAssertEqual(draft.currentEmulator?.id, BackendID.libretro)
     }
 
     func testAddingAndRemovingPlatforms() {
@@ -363,8 +377,11 @@ final class PlatformsTabTests: XCTestCase {
 
     func testTheBuiltInPlayerTakesNoArguments() {
         let (tab, _, _) = makeTab()
-        XCTAssertTrue(tab.emulatorView.argumentRows.allSatisfy { !$0.isHidden })
+        XCTAssertTrue(tab.emulatorView.argumentRows.allSatisfy(\.isHidden), "the default runs in it")
         let popUp = tab.emulatorView.emulatorPopUp
+        popUp.selectItem(at: popUp.indexOfItem(withRepresentedObject: BackendID.duckStation))
+        _ = popUp.target?.perform(popUp.action, with: popUp)
+        XCTAssertTrue(tab.emulatorView.argumentRows.allSatisfy { !$0.isHidden })
         popUp.selectItem(at: popUp.indexOfItem(withRepresentedObject: BackendID.libretro))
         _ = popUp.target?.perform(popUp.action, with: popUp)
         XCTAssertTrue(tab.emulatorView.argumentRows.allSatisfy(\.isHidden))
@@ -387,8 +404,7 @@ final class PlatformsTabTests: XCTestCase {
     func testEmulatorTabPicksAnEmulator() throws {
         let (tab, delegate, _) = makeTab()
         let popUp = tab.emulatorView.emulatorPopUp
-        XCTAssertEqual(popUp.titleOfSelectedItem, "Automatic (DuckStation)")
-        XCTAssertEqual(tab.emulatorView.field(.executable).stringValue, "/apps/duckstation")
+        XCTAssertEqual(popUp.titleOfSelectedItem, "Automatic (Built-in Player)")
         XCTAssertTrue(tab.emulatorView.ownFolders.isHidden)
 
         popUp.selectItem(at: popUp.indexOfItem(withRepresentedObject: BackendID.retroArch))
@@ -402,6 +418,8 @@ final class PlatformsTabTests: XCTestCase {
 
     func testTheBuiltInPlayerHasNoExecutableToChoose() {
         let (tab, _, _) = makeTab()
+        tab.draft.pickEmulator(BackendID.duckStation)
+        tab.emulatorView.reload()
         XCTAssertFalse(tab.emulatorView.executableRow.isHidden)
         XCTAssertTrue(tab.emulatorView.bundledHint.isHidden)
 
