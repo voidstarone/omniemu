@@ -217,9 +217,7 @@ private final class HighlightRingView: NSView {
         let hole = CGMutablePath()
         hole.addRect(bounds)
         hole.addPath(Self.circle(at: point, radius: Look.holeRadius))
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            ring.strokeColor = NSColor.controlAccentColor.cgColor
-        }
+        colorRing()
         CATransaction.begin()
         CATransaction.setDisableActions(!animated)
         CATransaction.setAnimationDuration(Look.duration)
@@ -233,6 +231,17 @@ private final class HighlightRingView: NSView {
         shade.path = hole
         ring.position = point
         CATransaction.commit()
+    }
+
+    private func colorRing() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            ring.strokeColor = NSColor.controlAccentColor.cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        colorRing()
     }
 
     private static func circle(at point: NSPoint, radius: CGFloat) -> CGPath {

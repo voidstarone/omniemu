@@ -76,6 +76,7 @@ struct FeaturesDraft: Equatable {
 
 /// What the Appearance tab edits.
 struct AppearanceDraft: Equatable {
+    var appearanceMode: AppearanceMode
     /// Console and year lines under grid titles.
     var gameTileCaptions: GameTileCaptions
     /// A double-click launches a game instead of a click opening its page.

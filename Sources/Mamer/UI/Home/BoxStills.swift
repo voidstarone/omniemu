@@ -12,6 +12,7 @@ struct BoxStillRequest {
     let cornerRadius: CGFloat
     /// Pixels per point.
     let scale: CGFloat
+    let colorScheme: ColorScheme
 }
 
 /// A picture of a box with its shadow.
@@ -41,6 +42,7 @@ final class BoxStillsImpl: BoxStills {
         let height: CGFloat
         let cornerRadius: CGFloat
         let scale: CGFloat
+        let colorScheme: ColorScheme
 
         init(_ request: BoxStillRequest) {
             cover = request.cover.map(ObjectIdentifier.init)
@@ -50,6 +52,7 @@ final class BoxStillsImpl: BoxStills {
             height = request.size.height
             cornerRadius = request.cornerRadius
             scale = request.scale
+            colorScheme = request.colorScheme
         }
     }
 
@@ -124,9 +127,9 @@ final class BoxStillsImpl: BoxStills {
                 packaging: request.packaging, image: cover, title: request.title, cornerRadius: request.cornerRadius
             )
             .frame(width: request.size.width, height: request.size.height)
-            .shadow(color: .black.opacity(0.5), radius: 5, y: 2)
+            .shadow(color: HomeColors.shelfShadow, radius: 5, y: 2)
             .padding(BoxStill.margin)
-            .environment(\.colorScheme, .dark)
+            .environment(\.colorScheme, request.colorScheme)
         )
         renderer.scale = request.scale
         return renderer.cgImage.map { BoxStill(image: $0, scale: request.scale) }
@@ -143,7 +146,7 @@ struct BoxStillView: View {
             if let still {
                 Image(decorative: still.image, scale: still.scale).padding(-BoxStill.margin)
             } else {
-                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color(white: 0.16))
+                RoundedRectangle(cornerRadius: 3, style: .continuous).fill(HomeColors.plainCover)
             }
         }
         .frame(width: size.width, height: size.height)

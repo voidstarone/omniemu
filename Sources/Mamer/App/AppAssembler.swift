@@ -8,6 +8,7 @@ import SindenHelperLib
 @MainActor
 protocol AppAssembling {
     var app: AppActivating { get }
+    var appearance: AppearanceSwitching { get }
     var cabinetMemory: CabinetModeMemory { get }
     var aimCorrectionSync: GunAimCorrectionSyncing { get }
     /// Reaches the on-gun calibration helper (spawned by Preferences) to
@@ -73,6 +74,7 @@ final class AppAssemblerImpl: AppAssembling {
     }
 
     var app: AppActivating { host.desktop.app }
+    var appearance: AppearanceSwitching { host.desktop.appearance }
     private var home: URL { host.files.homeDirectory }
     /// The running Mamer.app.
     private var application: URL { host.bundle.bundleURL }

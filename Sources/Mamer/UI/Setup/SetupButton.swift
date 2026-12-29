@@ -41,12 +41,12 @@ final class SetupButton: NSButton {
         let top = color.blended(withFraction: isHighlighted ? 0 : 0.3, of: .white) ?? color
         let bottom = color.blended(withFraction: isHighlighted ? 0.4 : 0.15, of: .black) ?? color
         NSGradient(starting: top, ending: bottom)?.draw(in: shape, angle: isFlipped ? 90 : -90)
-        NSColor.black.withAlphaComponent(0.6).setStroke()
+        SetupColors.buttonEdge.setStroke()
         shape.stroke()
 
         let text = NSAttributedString(string: title, attributes: [
             .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
-            .foregroundColor: NSColor.white.withAlphaComponent(isEnabled ? 1 : 0.4),
+            .foregroundColor: isEnabled ? NSColor.white : SetupColors.disabledButtonText,
         ])
         let size = text.size()
         text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))

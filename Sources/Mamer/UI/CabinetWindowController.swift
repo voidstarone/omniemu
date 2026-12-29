@@ -166,6 +166,8 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         let window = CabinetWindow(contentRect: Self.screen(at: screenIndex).frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.level = .normal
         window.backgroundColor = .black
+        // An arcade is dark, whatever the library looks like.
+        window.appearance = NSAppearance(named: .darkAqua)
         // A real full-screen Space: hides the dock and menu bar and gives
         // cabinet mode its own Space to swipe into, instead of a borderless
         // window floating over the desktop.

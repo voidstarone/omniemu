@@ -33,6 +33,12 @@ extension JSONDecoder {
     }
 }
 
+@MainActor
+final class RecordingAppearance: AppearanceSwitching {
+    private(set) var modes: [AppearanceMode] = []
+    func use(_ mode: AppearanceMode) { modes.append(mode) }
+}
+
 /// Answers nothing.
 struct OfflineNetwork: HTTPClient, HTTPRequestSending, FileDownloading {
     func get(_ url: URL) async -> HTTPResponse { .failed("offline") }
@@ -126,7 +132,7 @@ extension ConnectedDevices {
 extension DesktopServices {
     static func fake() -> DesktopServices {
         DesktopServices(
-            app: FakeApp(), accessibility: FakeAccessibility(), links: RecordingLinks(), frontmostApp: NoFrontmostApp(),
+            app: FakeApp(), appearance: RecordingAppearance(), accessibility: FakeAccessibility(), links: RecordingLinks(), frontmostApp: NoFrontmostApp(),
             fileRevealer: { _ in NoFileRevealer() }, visibleWindows: { [] }, menuBarHeight: { 24 },
             defaults: UserDefaults(suiteName: "mamer-tests")!, notifications: NotificationCenter(),
             helperSignals: DistributedNotificationCenter(), uptime: { 0 }

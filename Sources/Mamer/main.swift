@@ -10,7 +10,6 @@ let delegate: NSApplicationDelegate = isHostingTests ? TestHostAppDelegate() : A
 app.delegate = delegate
 if !isHostingTests {
     app.setActivationPolicy(.regular)
-    app.appearance = NSAppearance(named: .darkAqua)
     app.activate(ignoringOtherApps: true)
 }
 app.run()

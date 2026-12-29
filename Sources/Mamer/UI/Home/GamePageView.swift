@@ -22,12 +22,12 @@ struct GamePageView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                HomeView.background
+                HomeColors.background
                 backdropView
                 details
             }
             .blur(radius: isBehind ? 28 : 0)
-            .overlay(Color.black.opacity(isZoomed ? 0.35 : 0))
+            .overlay(HomeColors.zoomShade.opacity(isZoomed ? 1 : 0))
             .opacity(isPresent ? 1 : 0)
             .allowsHitTesting(!isBehind)
             .contentShape(Rectangle())
@@ -105,7 +105,11 @@ struct GamePageView: View {
         }
         .frame(width: layout.size.width, height: layout.backdropHeight)
         .clipped()
-        .overlay(Color.black.opacity(0.18))
+        .overlay(HomeColors.backdropShade)
+        .overlay(LinearGradient(
+            stops: [.init(color: .clear, location: 0.2), .init(color: HomeColors.backdropFog, location: 0.5)],
+            startPoint: .top, endPoint: .bottom
+        ))
         .mask(LinearGradient(
             stops: [.init(color: .black, location: 0.35), .init(color: .clear, location: 1)],
             startPoint: .top, endPoint: .bottom
@@ -121,7 +125,7 @@ struct GamePageView: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(game.displayTitle)
                     .font(.system(size: 30, weight: .bold))
-                    .shadow(color: .black.opacity(0.6), radius: 6)
+                    .shadow(color: HomeColors.titleGlow, radius: 6)
                     .textSelection(.enabled)
                     .accessibilityAddTraits(.isHeader)
                 GamePageButtons(model: model, game: game)
@@ -130,7 +134,7 @@ struct GamePageView: View {
                     Text(summary)
                         .font(.system(size: 12.5))
                         .lineSpacing(3)
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(HomeColors.summary)
                         .textSelection(.enabled)
                         .frame(maxWidth: 720, alignment: .leading)
                 }
@@ -234,7 +238,7 @@ private struct GamePageButtons: View {
     }
 }
 
-/// Fills its share of the row: white for the main action, glassy for others.
+/// Fills its share of the row: solid for the main action, glassy for others.
 private struct CapsuleButtonStyle: ButtonStyle {
     let isProminent: Bool
     @Environment(\.isEnabled) private var isEnabled
@@ -243,10 +247,10 @@ private struct CapsuleButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
             .lineLimit(1)
-            .foregroundStyle(isProminent ? .black : .white)
+            .foregroundStyle(isProminent ? HomeColors.mainButtonText : HomeColors.buttonText)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: isProminent ? 34 : 30)
-            .background(isProminent ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.14)), in: Capsule())
+            .background(isProminent ? HomeColors.mainButton : HomeColors.button, in: Capsule())
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.7 : isEnabled ? 1 : 0.4)
     }
@@ -268,7 +272,7 @@ private struct FlyingCoverView: View {
             .frame(width: rect.width, height: rect.height)
             .rotation3DEffect(.degrees(Self.angle(tilt.width)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .rotation3DEffect(.degrees(-Self.angle(tilt.height)), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
-            .shadow(color: .black.opacity(0.6), radius: 18, y: 8)
+            .shadow(color: HomeColors.pageShadow, radius: 18, y: 8)
             .overlay(DragArea(onClick: onClick, onDrag: { tilt = $0 }, onDragEnd: { _ in
                 withAnimation(.spring(duration: 0.5, bounce: 0.3)) { tilt = .zero }
             }))

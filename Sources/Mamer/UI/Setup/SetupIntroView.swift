@@ -13,7 +13,7 @@ final class SetupIntroView: NSView {
         image.imageScaling = .scaleProportionallyUpOrDown
         let name = NSTextField(labelWithString: "Mamer")
         name.font = .systemFont(ofSize: 54, weight: .heavy)
-        name.textColor = .white
+        name.textColor = SetupColors.productName
         logo.setViews([image, name], in: .center)
         logo.orientation = .vertical
         logo.spacing = 12

@@ -2,7 +2,7 @@ import AppKit
 
 /// The setup assistant's list of emulators and cores with a checkbox each.
 @MainActor
-final class SetupChoicesView: NSView {
+final class SetupChoicesView: FilledView {
     var onSelect: ((SetupChoiceRow.ID, Bool) -> Void)?
     var onLocate: ((SetupChoiceRow.ID) -> Void)?
 
@@ -63,10 +63,11 @@ final class SetupChoicesView: NSView {
         scroll.drawsBackground = false
         scroll.wantsLayer = true
         scroll.layer?.cornerRadius = 4
-        scroll.layer?.borderWidth = 1
-        scroll.layer?.borderColor = NSColor(white: 1, alpha: 0.15).cgColor
         scroll.translatesAutoresizingMaskIntoConstraints = false
         addSubview(scroll)
+        borderColor = SetupColors.tableBorder
+        borderWidth = 1
+        cornerRadius = 4
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: topAnchor),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -187,7 +188,7 @@ private final class SetupTableView: NSTableView {
     override func drawBackground(inClipRect clipRect: NSRect) {
         let visible = rows(in: clipRect)
         for row in visible.location ..< NSMaxRange(visible) {
-            let color = row.isMultiple(of: 2) ? NSColor(white: 0, alpha: 0.15) : NSColor(white: 1, alpha: 0.03)
+            let color = row.isMultiple(of: 2) ? SetupColors.evenRow : SetupColors.oddRow
             color.setFill()
             rect(ofRow: row).fill(using: .sourceOver)
         }

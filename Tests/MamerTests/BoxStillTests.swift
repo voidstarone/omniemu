@@ -14,9 +14,10 @@ final class BoxStillTests: XCTestCase {
         return NSImage(cgImage: try XCTUnwrap(context.makeImage()), size: NSSize(width: width, height: height))
     }
 
-    private func request(_ cover: NSImage?, _ packaging: GamePackaging = .keepCase(.black), scale: CGFloat = 2) -> BoxStillRequest {
+    private func request(_ cover: NSImage?, _ packaging: GamePackaging = .keepCase(.black), scale: CGFloat = 2, colorScheme: ColorScheme = .dark) -> BoxStillRequest {
         BoxStillRequest(
-            cover: cover, packaging: packaging, title: "Jak X", size: CGSize(width: 120, height: 170), cornerRadius: 5, scale: scale
+            cover: cover, packaging: packaging, title: "Jak X", size: CGSize(width: 120, height: 170), cornerRadius: 5, scale: scale,
+            colorScheme: colorScheme
         )
     }
 
@@ -37,6 +38,8 @@ final class BoxStillTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(first).image === XCTUnwrap(again).image)
         let bare = await stills.still(for: request(cover, .bare))
         XCTAssertFalse(try XCTUnwrap(first).image === XCTUnwrap(bare).image)
+        let light = await stills.still(for: request(cover, colorScheme: .light))
+        XCTAssertFalse(try XCTUnwrap(first).image === XCTUnwrap(light).image)
         let other = await stills.still(for: request(try self.cover(.systemBlue)))
         XCTAssertFalse(try XCTUnwrap(first).image === XCTUnwrap(other).image)
     }

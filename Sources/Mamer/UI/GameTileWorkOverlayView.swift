@@ -26,6 +26,8 @@ final class GameTileWorkOverlayView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        // It dims the artwork, so the spinner must be a light one.
+        appearance = NSAppearance(named: .darkAqua)
         wantsLayer = true
         layer?.cornerRadius = cornerRadius
         layer?.masksToBounds = true

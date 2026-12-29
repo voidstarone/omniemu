@@ -28,6 +28,7 @@ final class AppConfigRoundTripTests: XCTestCase {
             gunDaemonEnabled: true,
             gunCursorEnabled: true,
             hiddenControlChoiceIDs: ["gamepad"],
+            appearanceMode: .light,
             launchesGamesDirectly: true,
             showsBoxesIn3D: false,
             hiddenSidebarFilterIDs: ["decade"],

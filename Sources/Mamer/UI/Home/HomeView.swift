@@ -4,7 +4,6 @@ import SwiftUI
 /// game over them, or over the grid behind this view.
 struct HomeView: View {
     nonisolated static let space = "home"
-    static let background = Color(white: 0.09)
 
     let model: HomeModel
 
@@ -13,7 +12,7 @@ struct HomeView: View {
             ZStack(alignment: .topLeading) {
                 if model.showsShelves {
                     HomeShelvesView(model: model)
-                        .background(Self.background)
+                        .background(HomeColors.background)
                         .allowsHitTesting(model.openGame == nil)
                         .accessibilityHidden(model.openGame != nil)
                 }
@@ -84,7 +83,7 @@ struct HomeSectionHeader: View {
                         .foregroundStyle(.tertiary)
                 }
             }
-            Rectangle().fill(.white.opacity(0.07)).frame(height: 1)
+            Rectangle().fill(HomeColors.hairline).frame(height: 1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -106,6 +105,7 @@ private struct HomeTileView: View {
         let artworkRevision: Int
         let showsBox: Bool
         let scale: CGFloat
+        let colorScheme: ColorScheme
     }
 
     let model: HomeModel
@@ -114,6 +114,7 @@ private struct HomeTileView: View {
     let style: HomeShelf.Style
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var colorScheme
     @State private var cover: NSImage?
     /// The box is drawn once; only its picture scrolls.
     @State private var still: BoxStill?
@@ -144,7 +145,7 @@ private struct HomeTileView: View {
     private var look: Look {
         Look(
             gameID: game.id, title: game.displayTitle, artworkRevision: model.artworkRevision,
-            showsBox: model.showsBoxesIn3D, scale: displayScale
+            showsBox: model.showsBoxesIn3D, scale: displayScale, colorScheme: colorScheme
         )
     }
 
@@ -160,7 +161,8 @@ private struct HomeTileView: View {
         guard !Task.isCancelled else { return }
         let still = await model.boxStills.still(for: BoxStillRequest(
             cover: cover, packaging: model.packaging(for: game, cover: cover), title: game.displayTitle,
-            size: boxSize(around: cover), cornerRadius: coverHeight > 100 ? 5 : 3, scale: displayScale
+            size: boxSize(around: cover), cornerRadius: coverHeight > 100 ? 5 : 3, scale: displayScale,
+            colorScheme: colorScheme
         ))
         guard !Task.isCancelled else { return }
         // Together: the tile is as wide as the cover makes it.
@@ -207,7 +209,7 @@ private struct HomeCoverTile<Cover: View>: View {
                     HStack(spacing: 4) {
                         Text(game.displayTitle).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         if game.isFavorite {
-                            Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow)
+                            Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(HomeColors.star)
                         }
                     }
                     Text(game.year ?? " ").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -247,6 +249,8 @@ private struct HomeRecentCard<Cover: View>: View {
         .frame(width: 252, height: 140)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .contentShape(Rectangle())
+        // The text is on the picture's dark end.
+        .environment(\.colorScheme, .dark)
         .task(id: game.id) {
             picture = await model.pictures.backdrop(for: game)
         }
@@ -264,7 +268,7 @@ struct GameCoverView: View {
             if let image {
                 Image(nsImage: image).resizable().interpolation(.high)
             } else {
-                Color(white: 0.16).overlay {
+                HomeColors.plainCover.overlay {
                     Text(title)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -285,7 +289,7 @@ struct GameBackdropView: View {
     let cover: NSImage?
 
     var body: some View {
-        Color(white: 0.13)
+        HomeColors.backdrop
             .overlay {
                 if let picture {
                     Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
