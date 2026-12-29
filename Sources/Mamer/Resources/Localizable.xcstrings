@@ -1000,54 +1000,94 @@
         }
       }
     },
-    "%@ games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it: use a copy from your console. %@%@" : {
+    "%@ games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it. You may find copies online, but sharing them is usually not allowed, and they may be altered or the wrong version. Please do it the right way and copy it from a console you own." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@-Spiele brauchen das BIOS, die Software der Konsole selbst. Es ist urheberrechtlich geschützt, daher kann Mamer es nicht laden: Verwende eine Kopie aus deiner Konsole. %2$@%3$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it: use a copy from your console. %2$@%3$@"
+            "value" : "%@-Spiele brauchen das BIOS, die Software der Konsole selbst. Es ist urheberrechtlich geschützt, daher kann Mamer es nicht laden. Im Internet findest du vielleicht Kopien, doch deren Weitergabe ist meist nicht erlaubt, und sie können verändert oder die falsche Version sein. Bitte mach es richtig und kopiere es aus einer Konsole, die dir gehört."
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it: use a copy from your console. %2$@%3$@"
+            "value" : "%@ games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it. You may find copies online, but sharing them is usually not allowed, and they may be altered or the wrong version. Please do it the right way and copy it from a console you own."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los juegos de %1$@ necesitan la BIOS, el software de la propia consola. Tiene derechos de autor, así que Mamer no puede descargarla: usa una copia de tu consola. %2$@%3$@"
+            "value" : "Los juegos de %@ necesitan la BIOS, el software de la propia consola. Tiene derechos de autor, así que Mamer no puede descargarla. Quizá encuentres copias en internet, pero compartirlas no suele estar permitido y pueden estar alteradas o ser de otra versión. Hazlo de la forma correcta: cópiala de una consola que sea tuya."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les jeux %1$@ ont besoin du BIOS, le logiciel de la console elle-même. Il est protégé par le droit d’auteur, Mamer ne peut donc pas le télécharger : utilisez une copie provenant de votre console. %2$@%3$@"
+            "value" : "Les jeux %@ ont besoin du BIOS, le logiciel de la console elle-même. Il est protégé par le droit d’auteur, Mamer ne peut donc pas le télécharger. Vous en trouverez peut-être des copies en ligne, mais leur partage n’est généralement pas autorisé, et elles peuvent être modifiées ou d’une mauvaise version. Faites-le dans les règles : copiez-le depuis une console qui vous appartient."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I giochi %1$@ richiedono il BIOS, il software della console stessa. È protetto da copyright, quindi Mamer non può scaricarlo: usa una copia della tua console. %2$@%3$@"
+            "value" : "I giochi %@ richiedono il BIOS, il software della console stessa. È protetto da copyright, quindi Mamer non può scaricarlo. Potresti trovarne copie online, ma di solito condividerle non è consentito e possono essere alterate o della versione sbagliata. Fallo nel modo giusto: copialo da una console di tua proprietà."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ のゲームには、ゲーム機本体のソフトウェアである BIOS が必要です。著作権で保護されているため Mamer ではダウンロードできません。お持ちのゲーム機から取り出したものを使ってください。%2$@%3$@"
+            "value" : "%@ のゲームには、ゲーム機本体のソフトウェアである BIOS が必要です。著作権で保護されているため、Mamer ではダウンロードできません。インターネット上でコピーが見つかることもありますが、その配布は通常認められておらず、改変されていたりバージョンが違っていたりするおそれがあります。正しい方法として、ご自身がお持ちのゲーム機から取り出してください。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jogos de %1$@ precisam da BIOS, o software do próprio console. Ela é protegida por direitos autorais, então o Mamer não pode baixá-la: use uma cópia do seu console. %2$@%3$@"
+            "value" : "Jogos de %@ precisam da BIOS, o software do próprio console. Ela é protegida por direitos autorais, então o Mamer não pode baixá-la. Você talvez encontre cópias na internet, mas compartilhá-las geralmente não é permitido, e elas podem estar alteradas ou ser da versão errada. Faça do jeito certo: copie-a de um console que seja seu."
+          }
+        }
+      }
+    },
+    "%@ games need the BIOS, the console's own software. Its maker offers it as a free download. Get it there: copies on other sites may be altered." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-Spiele brauchen das BIOS, die Software der Konsole selbst. Der Hersteller bietet es kostenlos zum Download an. Lade es dort: Kopien auf anderen Websites können verändert sein."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ games need the BIOS, the console's own software. Its maker offers it as a free download. Get it there: copies on other sites may be altered."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los juegos de %@ necesitan la BIOS, el software de la propia consola. Su fabricante la ofrece como descarga gratuita. Consíguela ahí: las copias de otros sitios pueden estar alteradas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les jeux %@ ont besoin du BIOS, le logiciel de la console elle-même. Son fabricant le propose en téléchargement gratuit. Prenez-le là : les copies d’autres sites peuvent être modifiées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giochi %@ richiedono il BIOS, il software della console stessa. Il produttore lo offre come download gratuito. Scaricalo da lì: le copie su altri siti possono essere alterate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のゲームには、ゲーム機本体のソフトウェアである BIOS が必要です。メーカーが無料でダウンロード提供しています。そちらから入手してください。ほかのサイトのコピーは改変されているおそれがあります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogos de %@ precisam da BIOS, o software do próprio console. O fabricante a oferece como download gratuito. Baixe-a de lá: cópias em outros sites podem estar alteradas."
           }
         }
       }
@@ -5494,48 +5534,54 @@
         }
       }
     },
-    "Any version works; the file is %@." : {
+    "Any version works, such as %@; the file is %@. Mamer checks its contents, so any name will do." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jede Version funktioniert; die Datei heißt %@."
+            "value" : "Jede Version funktioniert, zum Beispiel %1$@; die Datei ist %2$@ groß. Mamer prüft den Inhalt, der Name ist also egal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Any version works, such as %1$@; the file is %2$@. Mamer checks its contents, so any name will do."
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Any version works; the file is %@."
+            "value" : "Any version works, such as %1$@; the file is %2$@. Mamer checks its contents, so any name will do."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sirve cualquier versión; el archivo es %@."
+            "value" : "Sirve cualquier versión, por ejemplo %1$@; el archivo ocupa %2$@. Mamer comprueba el contenido, así que el nombre da igual."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "N’importe quelle version convient ; le fichier s’appelle %@."
+            "value" : "N’importe quelle version convient, par exemple %1$@ ; le fichier fait %2$@. Mamer vérifie son contenu, le nom importe donc peu."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Va bene qualsiasi versione; il file è %@."
+            "value" : "Va bene qualsiasi versione, ad esempio %1$@; il file è di %2$@. Mamer ne controlla il contenuto, quindi il nome non conta."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "どのバージョンでも使えます。ファイル名は %@ です。"
+            "value" : "%1$@ など、どのバージョンでも使えます。ファイルサイズは %2$@ です。Mamer は内容を確認するので、ファイル名は何でもかまいません。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Qualquer versão serve; o arquivo é %@."
+            "value" : "Qualquer versão serve, por exemplo %1$@; o arquivo tem %2$@. O Mamer verifica o conteúdo, então o nome não importa."
           }
         }
       }
@@ -13745,6 +13791,52 @@
         }
       }
     },
+    "Drag your BIOS files here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziehe deine BIOS-Dateien hierher"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag your BIOS files here"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra aquí tus archivos de BIOS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser vos fichiers BIOS ici"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina qui i tuoi file BIOS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BIOS ファイルをここにドラッグ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste seus arquivos de BIOS para cá"
+          }
+        }
+      }
+    },
     "Dreamcast Controller" : {
       "localizations" : {
         "de" : {
@@ -19022,6 +19114,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Host"
+          }
+        }
+      }
+    },
+    "How to get your BIOS files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So bekommst du deine BIOS-Dateien"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to get your BIOS files"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo obtener tus archivos de BIOS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment obtenir vos fichiers BIOS"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come ottenere i tuoi file BIOS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BIOS ファイルの入手方法"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Como obter seus arquivos de BIOS"
           }
         }
       }

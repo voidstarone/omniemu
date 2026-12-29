@@ -17,6 +17,15 @@ struct PlatformPlayerGuide: Equatable {
         var isEnabled = true
     }
 
+    /// A place to drag files to.
+    struct Well: Equatable {
+        let title: String
+        /// Which files.
+        let text: String
+        /// Where to read how to get them.
+        var link: AttributedString?
+    }
+
     struct Step: Equatable {
         let title: String
         let text: String
@@ -25,6 +34,7 @@ struct PlatformPlayerGuide: Equatable {
         var buttons: [Button] = []
         /// Thanks whoever made what the step is about.
         var credit: AttributedString?
+        var well: Well?
     }
 
     let steps: [Step]
@@ -73,8 +83,9 @@ struct PlatformPlayerGuide: Equatable {
         guard bios.isReady else {
             return Step(
                 title: title,
-                text: String(localized: "\(platform) games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it: use a copy from your console. \(wanted(bios))\(note)"),
-                buttons: [choose, Button(title: String(localized: "Search Again"), action: .searchBIOS)]
+                text: need(bios, platform: platform) + note,
+                buttons: [choose, Button(title: String(localized: "Search Again"), action: .searchBIOS)],
+                well: well(bios)
             )
         }
         if bios.acceptsAnyVersion || missing.isEmpty {
@@ -88,6 +99,21 @@ struct PlatformPlayerGuide: Equatable {
         )
     }
 
+    /// Why the BIOS is wanted, and the right way to get it.
+    private static func need(_ bios: PlatformBIOS, platform: String) -> String {
+        bios.isFreeFromMaker
+            ? String(localized: "\(platform) games need the BIOS, the console's own software. Its maker offers it as a free download. Get it there: copies on other sites may be altered.")
+            : String(localized: "\(platform) games need the BIOS, the console's own software. It is copyrighted, so Mamer cannot download it. You may find copies online, but sharing them is usually not allowed, and they may be altered or the wrong version. Please do it the right way and copy it from a console you own.")
+    }
+
+    private static func well(_ bios: PlatformBIOS) -> Well {
+        Well(
+            title: String(localized: "Drag your BIOS files here"),
+            text: wanted(bios),
+            link: bios.guide.map { .link(String(localized: "How to get your BIOS files"), to: $0) }
+        )
+    }
+
     private static func wanted(_ bios: PlatformBIOS) -> String {
         if let hint = bios.hint { return hint }
         guard let bytes = bios.size else {
@@ -95,7 +121,7 @@ struct PlatformPlayerGuide: Equatable {
         }
         let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)
         return bios.acceptsAnyVersion
-            ? String(localized: "Any version works; the file is \(size).")
+            ? String(localized: "Any version works, such as \(list(bios.files)); the file is \(size). Mamer checks its contents, so any name will do.")
             : String(localized: "One of these is enough to start, \(size) each: \(list(bios.files)). Your file may have another name; Mamer checks its contents.")
     }
 

@@ -34,6 +34,11 @@ struct LibretroSystem: Equatable, Sendable {
     var firmwareFolders: [String] = []
     /// Tells the user what to provide, where a list of files would not.
     var firmwareHint: String?
+    /// Address of a page on how to get the files: from one's own console,
+    /// or from its maker. Never one that hands out copies.
+    var firmwareGuide: String?
+    /// The console's maker lets everyone download the files.
+    var isFirmwareFreeFromMaker = false
 
     /// A core that is a whole arcade: it finds a game by its set's name in
     /// folders, tells itself which sets are games, and has coin slots.
@@ -78,6 +83,7 @@ struct LibretroSystem: Equatable, Sendable {
             // read the sticks turn them on.
             $0.devices = [0: 517, 1: 517]
             $0.options = ["beetle_psx_hw_analog_toggle": "enabled"]
+            $0.firmwareGuide = "https://retrohandheldhq.com/posts/ps1-bios/"
             $0.firmware = [
                 LibretroFirmware(fileName: "scph5500.bin", md5: "8dd7d5296a650fac7319bce665a6a53c", region: String(localized: "Japan"), regions: [.japan]),
                 LibretroFirmware(fileName: "scph5501.bin", md5: "490f666e1afb15b7362b406ed1cea246", region: String(localized: "USA"), regions: [.usa]),
@@ -87,6 +93,7 @@ struct LibretroSystem: Equatable, Sendable {
         },
         make("saturn", .beetleSaturn, ["cue", "chd"]) {
             $0.folderNames = ["saturn", "segasaturn"]
+            $0.firmwareGuide = "https://retrohandheldhq.com/posts/sega-saturn-bios/"
             $0.firmware = [
                 LibretroFirmware(fileName: "sega_101.bin", md5: "85ec9ca47d8f6807718151cbcca8b964", region: String(localized: "Japan"), regions: [.japan]),
                 LibretroFirmware(fileName: "mpr-17933.bin", md5: "3240872c70984b6cbfda1586cab68dbe", region: String(localized: "USA and Europe"), regions: [.usa, .europe]),
@@ -110,6 +117,7 @@ struct LibretroSystem: Equatable, Sendable {
                 "pcsx2_upscale_multiplier": "3",
                 "pcsx2_osd_messages": "disabled",
             ]
+            $0.firmwareGuide = "https://pcsx2.net/docs/setup/bios/"
             $0.firmware = [
                 LibretroFirmware(fileName: "pcsx2/bios/scph39001.bin", md5: "d5ce2c7d119f563ce04bc04dbc3a323e", size: 4 << 20),
                 // Any other version does as well.
@@ -140,6 +148,8 @@ struct LibretroSystem: Equatable, Sendable {
             ]
             // What RPCS3 made of the system software, or the software as
             // Sony hands it out, which the core then unpacks itself.
+            $0.isFirmwareFreeFromMaker = true
+            $0.firmwareGuide = "https://www.playstation.com/en-us/support/hardware/ps3/system-software/"
             $0.firmware = [
                 LibretroFirmware(folderName: "rpcs3/dev_flash", member: "sys/external/liblv2.sprx"),
                 LibretroFirmware(fileName: "rpcs3/PS3UPDAT.PUP", startingWith: "SCEUF"),
@@ -153,6 +163,7 @@ struct LibretroSystem: Equatable, Sendable {
         make("neogeo", .finalBurnNeo, []) {
             $0.folderNames = ["neogeo", "snkneogeo", "neogeoaes", "neogeomvs", "aes", "mvs"]
             $0.usesROMSets = true
+            $0.firmwareGuide = "https://retrohandheldhq.com/posts/neo-geo-bios/"
             $0.firmware = [LibretroFirmware(fileName: "fbneo/neogeo.zip", archiveContaining: "sm1.sm1")]
         },
         make(MAMELauncher.arcadeConsoleKey, .mame, []) {
@@ -186,6 +197,7 @@ struct LibretroSystem: Equatable, Sendable {
             $0.folderNames = ["segacd", "megacd", "segamegacd", "segacdmegacd", "megacdsegacd"]
             // The console's own memory holds only a few games' saves.
             $0.options = ["genesis_plus_gx_system_bram": "per game", "genesis_plus_gx_cart_bram": "per game"]
+            $0.firmwareGuide = "https://retrohandheldhq.com/posts/sega-cd-bios/"
             $0.firmware = [
                 ("bios_CD_U.bin", "2efd74e3232ff260e371b99f84024f7f", "USA", GameRegion.usa),
                 ("bios_CD_U.bin", "854b9150240a198070150e4566ae1290", "USA", .usa),

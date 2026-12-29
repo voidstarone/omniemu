@@ -145,7 +145,8 @@ final class PlatformsTabTests: XCTestCase {
                     .init(name: "scph5500.bin", region: "Japan", isInstalled: false),
                     .init(name: "scph5501.bin", region: "USA", isInstalled: isReady),
                 ],
-                acceptsAnyVersion: false, size: 512 * 1024, isReady: isReady, isSearching: false, note: nil
+                acceptsAnyVersion: false, size: 512 * 1024, isReady: isReady, isSearching: false, note: nil,
+                guide: "https://example.com/bios"
             )
         }
         func search(consoleKey: String, gameFolders: [String]) { searches.append(gameFolders) }
@@ -344,6 +345,60 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(tab.draft.picks["snes"], BackendID.libretro)
         XCTAssertEqual(cores.installs, ["snes"])
         XCTAssertEqual(delegate.edits, 1)
+    }
+
+    func testAddingAPlatformInvitesToDragInItsBIOS() throws {
+        let (tab, _, window) = makeTab()
+        defer { window.close() }
+        let bios = BIOS()
+        tab.cores = Cores()
+        tab.bios = bios
+        tab.draft.select(row: tab.draft.platforms.firstIndex { $0.key == "psx" } ?? -1)
+        tab.draft.removeSelectedPlatform()
+        tab.add(AddPlatformSheet.Choice(name: "psx", wantsCore: true))
+        XCTAssertEqual(tab.detailTabs.selectedTabViewItem?.identifier as? String, "emulator")
+        XCTAssertEqual(bios.searches.count, 1, "the user may have it already")
+
+        let well = try XCTUnwrap(tab.emulatorView.playerGuide.guide?.steps[1].well)
+        XCTAssertTrue(well.text.contains("scph5500.bin (Japan), scph5501.bin (USA)"))
+        XCTAssertEqual(well.link?.runs.first?.link, URL(string: "https://example.com/bios"))
+        let view = try XCTUnwrap(tab.emulatorView.playerGuide.well)
+        let files = ["/mine/a.bin", "/mine/b.bin"].map { URL(fileURLWithPath: $0, isDirectory: false) }
+        XCTAssertTrue(view.dropView.canAccept(files))
+        XCTAssertTrue(view.dropView.onDrop(files))
+        XCTAssertEqual(bios.added, ["/mine/a.bin", "/mine/b.bin"])
+
+        bios.isReady = true
+        XCTAssertNil(tab.emulatorView.playerGuide.well, "nothing left to ask for")
+    }
+
+    func testAddingAPlatformWithoutBIOSStaysOnItsFolders() {
+        let (tab, _, window) = makeTab()
+        defer { window.close() }
+        tab.cores = Cores()
+        tab.bios = BIOS()
+        tab.add(AddPlatformSheet.Choice(name: "snes", wantsCore: true))
+        XCTAssertEqual(tab.detailTabs.selectedTabViewItem?.identifier as? String, "games")
+    }
+
+    func testEveryPlatformWithABIOSSaysWhichFilesAndWhereToReadAboutThem() throws {
+        let folder = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let installer = PlatformBIOSInstallerImpl(firmware: LibretroFirmwareStoreImpl(directory: folder, files: fs))
+        let core = PlatformCore(name: "Core", credit: LibretroCoreID.beetlePSX.credit, state: .missing)
+        for (key, name) in [
+            ("psx", "scph5501.bin"), ("saturn", "sega_101.bin"), ("ps2", "scph39001.bin"), ("ps3", "PS3UPDAT.PUP"),
+            ("neogeo", "neogeo.zip"), ("segacd", "bios_CD_U.bin"),
+        ] {
+            let bios = try XCTUnwrap(installer.bios(for: key))
+            let step = PlatformPlayerGuide(platform: key, core: core, bios: bios, isInUse: true).steps[1]
+            XCTAssertEqual(step.text.contains("copy it from a console you own"), key != "ps3", key)
+            XCTAssertEqual(step.text.contains("copies online"), key != "ps3", key)
+            XCTAssertEqual(step.text.contains("free download"), key == "ps3", key)
+            let well = try XCTUnwrap(step.well)
+            XCTAssertTrue(well.text.contains(name), key)
+            XCTAssertEqual(well.link?.runs.first?.link?.scheme, "https", key)
+        }
+        XCTAssertTrue(LibretroSystem.all.allSatisfy { $0.firmware.isEmpty == ($0.firmwareGuide == nil) })
     }
 
     func testAddingWithoutTheCoreLeavesThePlatformToAnInstalledEmulator() {

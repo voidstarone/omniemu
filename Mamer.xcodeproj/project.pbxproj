@@ -201,6 +201,7 @@
 		37E7470B0D3376F82042E852 /* GameFileSet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF69EAAB6B7FDFCB4A49AB2D /* GameFileSet.swift */; };
 		37EDDE33D7BE3CDF81ABCBAF /* LibretroThumbnailsAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B23EBCCC22776FA51451B9E /* LibretroThumbnailsAgent.swift */; };
 		3810C526C254A2AE7BB899EA /* MAMEOutputProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = E22C732F17B6626C16C54C26 /* MAMEOutputProtocol.swift */; };
+		383130BBB7E6761D440C0AB5 /* BIOSDropWellView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9612164C24B1DA40C2515B90 /* BIOSDropWellView.swift */; };
 		39C0EBD2D8630C94CF41B040 /* MamerPlayer.app in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 802A8211325228BB7E96D6CC /* MamerPlayer.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		39CC4940B1E694BEED87B913 /* CRC32.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F9AB676AE7F73C0883E5E0 /* CRC32.swift */; };
 		3A219997A3A4D85B2C292F5F /* LibraryVolumeTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73C2B1B7C3E009BC7BEB694B /* LibraryVolumeTracker.swift */; };
@@ -1787,6 +1788,7 @@
 		9444F55DB5C8B4BE81336DB5 /* MAMEVersionResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MAMEVersionResolverTests.swift; sourceTree = "<group>"; };
 		94FB75D23B4595F4042FBA92 /* FilterSidebarSelectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterSidebarSelectionTests.swift; sourceTree = "<group>"; };
 		9539A64C6F203DCCCF10E23F /* SindenWindowFitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SindenWindowFitter.swift; sourceTree = "<group>"; };
+		9612164C24B1DA40C2515B90 /* BIOSDropWellView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BIOSDropWellView.swift; sourceTree = "<group>"; };
 		961EA4E06FB556FFA3ED97BE /* PlayerControlling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerControlling.swift; sourceTree = "<group>"; };
 		9664FB681BCE179049AC2024 /* ConsoleControllerCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleControllerCatalog.swift; sourceTree = "<group>"; };
 		968F487B16478282E8FD9870 /* DolphinPadConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DolphinPadConfigTests.swift; sourceTree = "<group>"; };
@@ -3389,6 +3391,7 @@
 				97D92B652F8DA9B3E5079878 /* ArtworkChooserController.swift */,
 				DDB3E3757D104EE9E86D32C2 /* ArtworkImageLoader.swift */,
 				C6603D069545BB4EF0D29955 /* BackGesture.swift */,
+				9612164C24B1DA40C2515B90 /* BIOSDropWellView.swift */,
 				B3FC34123716249888CF8D5D /* BuiltInSoftware.swift */,
 				C5A0E5A2D1F39E4C3C1F8B37 /* CabinetBezelView.swift */,
 				2111034BE83D4FCD4D38D7E5 /* CabinetFilterViewModel.swift */,
@@ -4567,6 +4570,7 @@
 				86D8621D9624DA92297CD9E6 /* AxisFilter.swift in Sources */,
 				B18AEF69E3E270005F966525 /* AxisNormalizer.swift in Sources */,
 				DB55EC2DB2AC965AD56D641E /* AxisPoller.swift in Sources */,
+				383130BBB7E6761D440C0AB5 /* BIOSDropWellView.swift in Sources */,
 				5C00D6DDDB4AD8D78869CD3D /* BackGesture.swift in Sources */,
 				3D3857ABC78247973067A75D /* BackendID.swift in Sources */,
 				37038CA3D67FDCE38D38ABB9 /* BackgroundDiskWork.swift in Sources */,
