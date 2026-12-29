@@ -121,3 +121,21 @@ struct LibraryScanState {
         providerIDs.flatMap { games[$0] ?? [] }
     }
 }
+
+/// The providers a scan ended without, still at work.
+@MainActor
+struct OverdueProviders {
+    let generation: Int
+    var loading: [EmulatorProvider]
+    /// Whether the scan asked every provider there is.
+    let isWholeLibrary: Bool
+
+    /// Every provider has reported since the scan began.
+    var isSettled: Bool { isWholeLibrary && loading.isEmpty }
+
+    /// The provider, once; nil when nothing is expected of it.
+    mutating func take(_ providerID: String, generation: Int) -> EmulatorProvider? {
+        guard generation == self.generation, let index = loading.firstIndex(where: { $0.id == providerID }) else { return nil }
+        return loading.remove(at: index)
+    }
+}

@@ -18,7 +18,12 @@ public struct FileSystemImpl: HostFileSystem {
     }
 
     public func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options: FileManager.DirectoryEnumerationOptions) throws -> [URL] {
-        try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: options)
+        // Foundation asks for the Finder flags of every single file to skip
+        // the hidden ones: 60 ms each on a network share, 3 s for 50 games.
+        // The names tell the ones that matter (".DS_Store", "._Game.iso").
+        let entries = try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: options.subtracting(.skipsHiddenFiles))
+        guard options.contains(.skipsHiddenFiles) else { return entries }
+        return entries.filter { !$0.lastPathComponent.hasPrefix(".") }
     }
 
     public func readData(from url: URL) throws -> Data {

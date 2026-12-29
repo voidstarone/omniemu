@@ -24,8 +24,13 @@ final class GameLibraryScanTests: XCTestCase {
             self.games = games
             self.hangs = hangs
         }
+        /// The answer it still owes when it hangs.
+        private(set) var finishLate: (@MainActor ([GameDefinition]) -> Void)?
         func loadGames(completion: @escaping @MainActor ([GameDefinition]) -> Void) {
-            guard !hangs else { return }
+            guard !hangs else {
+                finishLate = completion
+                return
+            }
             completion(games)
         }
     }
@@ -303,6 +308,48 @@ final class GameLibraryScanTests: XCTestCase {
             ["new-a", "old-b"],
             "the finished provider's fresh games replace its old ones; the hung provider keeps its previous games"
         )
+    }
+
+    func testGamesFoundAfterTheScanTimedOutStillList() async throws {
+        let slow = FakeProvider(id: "b", hangs: true)
+        let library = makeLibrary(
+            providers: [FakeProvider(id: "a", games: [game("quick", emulator: "a")]), slow],
+            cached: [game("gone", emulator: "b")], cachedRevision: 0,
+            timeout: 0.05
+        )
+        let finished = expectation(description: "scan ends")
+        finished.assertForOverFulfill = false
+        library.addObserver { if !library.isScanning { finished.fulfill() } }
+        library.scan()
+        await fulfillment(of: [finished], timeout: 5)
+        XCTAssertEqual(Set(library.entries.map(\.shortName)), ["quick", "gone"])
+        XCTAssertTrue(library.needsLaunchScan)
+
+        let deliver = try XCTUnwrap(slow.finishLate)
+        deliver([game("slow", emulator: "b")])
+        XCTAssertEqual(Set(library.entries.map(\.shortName)), ["quick", "slow"])
+        XCTAssertFalse(library.isScanning)
+        XCTAssertFalse(library.needsLaunchScan, "every emulator has reported")
+
+        deliver([])
+        XCTAssertEqual(library.entries.count, 2, "it reports once")
+    }
+
+    func testLateGamesOfAnOlderScanAreIgnored() async throws {
+        let slow = FakeProvider(id: "a", hangs: true)
+        let library = makeLibrary(providers: [slow], timeout: 0.05)
+        let finished = expectation(description: "scan ends")
+        finished.assertForOverFulfill = false
+        library.addObserver { if !library.isScanning { finished.fulfill() } }
+        library.scan()
+        await fulfillment(of: [finished], timeout: 5)
+        let late = try XCTUnwrap(slow.finishLate)
+
+        slow.hangs = false
+        slow.games = [game("fresh", emulator: "a")]
+        library.scan()
+        late([game("stale", emulator: "a")])
+        XCTAssertEqual(library.entries.map(\.shortName), ["fresh"])
     }
 
     func testTimedOutScanDoesNotBlockTheNextScan() async {

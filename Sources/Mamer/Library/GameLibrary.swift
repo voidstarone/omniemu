@@ -54,6 +54,8 @@ final class GameLibrary {
     /// Providers asked to rescan while a scan was running; scanned as soon
     /// as it ends. Nil when no rescan is waiting; empty set means all.
     private var pendingRescan: Set<String>?
+    /// What the last scan ended without. Their games may still arrive.
+    private var overdue: OverdueProviders?
     private var observers = ObserverRegistry<Void>()
     /// Told after a scan which games came from another emulator.
     var dataCarriers: [GameDataCarrying] = []
@@ -202,6 +204,7 @@ final class GameLibrary {
         timeoutTask = nil
         scanState = nil
         pendingRescan = nil
+        overdue = nil
     }
 
     // MARK: - Scanning
@@ -220,6 +223,7 @@ final class GameLibrary {
             return
         }
         scanProviders = emulatorIDs.map { ids in providers.filter { ids.contains($0.id) } } ?? providers
+        overdue = nil
         scanGeneration += 1
         let generation = scanGeneration
         scanState = LibraryScanState(generation: generation)
@@ -277,7 +281,10 @@ final class GameLibrary {
     }
 
     private func record(_ games: [GameDefinition], from providerID: String, generation: Int) {
-        guard scanState?.generation == generation else { return }
+        guard scanState?.generation == generation else {
+            recordLate(games, from: providerID, generation: generation)
+            return
+        }
         scanState?.record(providerID: providerID, games: markingManual(games.filter(isListed)))
         if scanState?.isComplete(providerIDs: scanProviders.map(\.id)) == true {
             finishScan()
@@ -286,6 +293,18 @@ final class GameLibrary {
             // is not cut short.
             scheduleTimeout(generation: generation)
         }
+    }
+
+    /// Lists the games of a provider that took longer than the scan, which
+    /// ended without it.
+    private func recordLate(_ games: [GameDefinition], from providerID: String, generation: Int) {
+        guard scanState == nil, let provider = overdue?.take(providerID, generation: generation) else { return }
+        NSLog("GameLibrary: %@ finished after the scan had ended", providerID)
+        scanProviders = [provider]
+        var state = LibraryScanState(generation: generation)
+        state.record(providerID: providerID, games: markingManual(games.filter(isListed)))
+        scanState = state
+        finishScan()
     }
 
     /// Ends the running scan, whether every provider finished or the
@@ -300,6 +319,13 @@ final class GameLibrary {
         scanState = nil
 
         let unfinished = Set(providers.map(\.id)).subtracting(state.finishedProviderIDs)
+        if overdue == nil {
+            overdue = OverdueProviders(
+                generation: state.generation,
+                loading: scanProviders.filter { unfinished.contains($0.id) },
+                isWholeLibrary: scanProviders.count == providers.count
+            )
+        }
         let merged = LibraryScanMerger.merge(
             fresh: state.accumulated(providerIDs: scanProviders.map(\.id)),
             previous: baseEntries.filter(isListed),
@@ -317,7 +343,7 @@ final class GameLibrary {
         // Entries kept from providers this scan did not refresh are still
         // as old as before; only a scan that refreshed every provider (or
         // the first one, which keeps nothing) is wholly current.
-        if unfinished.isEmpty || !hasStoredLibrary {
+        if unfinished.isEmpty || overdue?.isSettled == true || !hasStoredLibrary {
             storedScanRevision = currentScanRevision
         }
         repository.replaceAll(with: baseEntries, scanRevision: storedScanRevision)

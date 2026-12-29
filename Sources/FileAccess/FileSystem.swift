@@ -4,6 +4,7 @@ import Foundation
 public protocol FileReading: Sendable {
     func fileExists(atPath path: String, isDirectory: UnsafeMutablePointer<ObjCBool>?) -> Bool
     func isExecutableFile(atPath path: String) -> Bool
+    /// `.skipsHiddenFiles` leaves out names that start with a dot.
     func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options: FileManager.DirectoryEnumerationOptions) throws -> [URL]
     func readData(from url: URL) throws -> Data
 }
