@@ -262,6 +262,8 @@ struct AppConfig: Codable, Sendable {
     var hiddenControlChoiceIDs: [String] = []
     /// Details shown under each title in the desktop and cabinet grids.
     var gameTileCaptions = GameTileCaptions()
+    /// Mamer was dark before there was a choice, so it stays that until asked.
+    var appearanceMode = AppearanceMode.dark
     /// A double-click in the library launches a game; otherwise a click opens
     /// its page.
     var launchesGamesDirectly = false
@@ -701,6 +703,7 @@ extension AppConfig {
         case gunCursorEnabled
         case hiddenControlChoiceIDs
         case gameTileCaptions
+        case appearanceMode
         case launchesGamesDirectly
         case showsBoxesIn3D
         case hiddenSidebarFilterIDs
@@ -739,6 +742,7 @@ extension AppConfig {
         gunCursorEnabled = container.decodeLenient(Bool.self, forKey: .gunCursorEnabled) ?? false
         hiddenControlChoiceIDs = container.decodeLenient([String].self, forKey: .hiddenControlChoiceIDs) ?? []
         gameTileCaptions = container.decodeLenient(GameTileCaptions.self, forKey: .gameTileCaptions) ?? GameTileCaptions()
+        appearanceMode = container.decodeLenient(AppearanceMode.self, forKey: .appearanceMode) ?? .dark
         launchesGamesDirectly = container.decodeLenient(Bool.self, forKey: .launchesGamesDirectly) ?? false
         showsBoxesIn3D = container.decodeLenient(Bool.self, forKey: .showsBoxesIn3D) ?? true
         hiddenSidebarFilterIDs = container.decodeLenient([String].self, forKey: .hiddenSidebarFilterIDs) ?? []
@@ -776,6 +780,7 @@ extension AppConfig {
         try container.encode(gunCursorEnabled, forKey: .gunCursorEnabled)
         try container.encode(hiddenControlChoiceIDs, forKey: .hiddenControlChoiceIDs)
         try container.encode(gameTileCaptions, forKey: .gameTileCaptions)
+        try container.encode(appearanceMode, forKey: .appearanceMode)
         try container.encode(launchesGamesDirectly, forKey: .launchesGamesDirectly)
         try container.encode(showsBoxesIn3D, forKey: .showsBoxesIn3D)
         try container.encode(hiddenSidebarFilterIDs, forKey: .hiddenSidebarFilterIDs)

@@ -12,6 +12,11 @@ protocol AppearanceTabViewDelegate: AnyObject {
 final class AppearanceTabView: NSView {
     weak var delegate: AppearanceTabViewDelegate?
 
+    private static let modes = AppearanceMode.allCases
+
+    private let modeControl = NSSegmentedControl(
+        labels: modes.map(\.title), trackingMode: .selectOne, target: nil, action: nil
+    )
     private let launchDirectlyButton = NSButton()
     private let boxesButton = NSButton()
     private let consoleNamesPopUp = NSPopUpButton()
@@ -30,12 +35,14 @@ final class AppearanceTabView: NSView {
         configure(showYearButton, title: String(localized: "Show year under game titles"))
         for (filter, button) in filterButtons { configure(button, title: filter.title) }
         configureConsoleNames(macRegion: macRegion)
+        configureModes()
 
         let stack = PrefsLayout.column(spacing: 10)
         let boxesNote = PrefsLayout.hintLabel(String(localized: "Home and the game pages show each cover in its console's packaging. Drag the cover on a game's page to turn it, or click it to enlarge it. Scans of the back and spine come from the LaunchBox Games Database and are downloaded the first time."))
         let filters = PrefsLayout.column(spacing: 6)
         filterButtons.forEach { filters.addArrangedSubview($0.button) }
         for view in [
+            PrefsLayout.labeledRow(String(localized: "Appearance"), controls: [modeControl, NSView()]),
             PrefsLayout.sectionLabel(String(localized: "Library")),
             launchDirectlyButton,
             PrefsLayout.labeledRow(String(localized: "Console names"), controls: [consoleNamesPopUp]),
@@ -54,6 +61,13 @@ final class AppearanceTabView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) not supported")
+    }
+
+    private func configureModes() {
+        modeControl.target = self
+        modeControl.action = #selector(changed(_:))
+        modeControl.toolTip = String(localized: "Auto is light or dark along with macOS.")
+        modeControl.setAccessibilityLabel(String(localized: "Appearance"))
     }
 
     /// The Mac's region first, then every market with names of its own.
@@ -87,6 +101,7 @@ final class AppearanceTabView: NSView {
     }
 
     func load(config: AppConfig) {
+        modeControl.selectedSegment = Self.modes.firstIndex(of: config.appearanceMode) ?? -1
         launchDirectlyButton.state = config.launchesGamesDirectly ? .on : .off
         boxesButton.state = config.showsBoxesIn3D ? .on : .off
         let names = consoleNamesPopUp.itemArray.firstIndex {
@@ -101,6 +116,7 @@ final class AppearanceTabView: NSView {
 
     var draft: AppearanceDraft {
         AppearanceDraft(
+            appearanceMode: Self.modes.indices.contains(modeControl.selectedSegment) ? Self.modes[modeControl.selectedSegment] : .dark,
             gameTileCaptions: GameTileCaptions(showConsole: showConsoleButton.state == .on, showYear: showYearButton.state == .on),
             launchesGamesDirectly: launchDirectlyButton.state == .on,
             showsBoxesIn3D: boxesButton.state == .on,

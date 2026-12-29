@@ -17,7 +17,6 @@ final class GamePosterView: NSView {
     var image: NSImage? {
         didSet {
             imageLayer.contents = image
-            imageLayer.backgroundColor = image == nil ? Self.placeholderColor : nil
             needsLayout = true
         }
     }
@@ -57,7 +56,6 @@ final class GamePosterView: NSView {
         }
     }
 
-    private static let placeholderColor = NSColor(calibratedWhite: 0.16, alpha: 1).cgColor
     private static let selectionWidth: CGFloat = 3
     private static let badgeInset: CGFloat = 4
 
@@ -66,7 +64,6 @@ final class GamePosterView: NSView {
         wantsLayer = true
         layer?.masksToBounds = false
 
-        shadowLayer.shadowColor = NSColor.black.cgColor
         shadowLayer.shadowOpacity = 0.55
         shadowLayer.shadowRadius = 6
         shadowLayer.shadowOffset = CGSize(width: 0, height: -2)
@@ -74,7 +71,6 @@ final class GamePosterView: NSView {
 
         imageLayer.contentsGravity = .resize
         imageLayer.masksToBounds = true
-        imageLayer.backgroundColor = Self.placeholderColor
         layer?.addSublayer(imageLayer)
 
         selectionLayer.fillColor = nil
@@ -131,7 +127,11 @@ final class GamePosterView: NSView {
             cornerHeight: ringRadius,
             transform: nil
         )
-        selectionLayer.strokeColor = NSColor.controlAccentColor.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            imageLayer.backgroundColor = image == nil ? LibraryColors.plainCover.cgColor : nil
+            shadowLayer.shadowColor = LibraryColors.coverShadow.cgColor
+            selectionLayer.strokeColor = NSColor.controlAccentColor.cgColor
+        }
         CATransaction.commit()
 
         workOverlay.frame = art

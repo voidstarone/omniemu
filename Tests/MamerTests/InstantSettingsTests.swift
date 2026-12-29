@@ -103,6 +103,23 @@ final class InstantSettingsTests: XCTestCase {
         XCTAssertEqual(applied.last?.consoleNameRegion, .japan)
     }
 
+    func testTheAppearanceStartsDarkAndAppliesAtOnce() throws {
+        let control = try XCTUnwrap(views(NSSegmentedControl.self, in: tab("Appearance")).first)
+        XCTAssertEqual((0 ..< control.segmentCount).map(control.label(forSegment:)), ["Light", "Dark", "Auto"])
+        XCTAssertEqual(control.selectedSegment, 1)
+
+        for (segment, mode) in [(0, AppearanceMode.light), (2, .automatic)] {
+            control.selectedSegment = segment
+            control.sendAction(control.action, to: control.target)
+            XCTAssertEqual(applied.last?.appearanceMode, mode)
+        }
+        XCTAssertEqual(applied.count, 2)
+        let saved = try PropertyListDecoder.forConfig().decode(
+            AppConfig.self, from: fs.readData(from: directory.appendingPathComponent("config.plist"))
+        )
+        XCTAssertEqual(saved.appearanceMode, .automatic)
+    }
+
     func testTextAppliesOnceItsFieldIsLeft() throws {
         try type("9000", into: field(placeholder: "8000"))
         XCTAssertEqual(applied.count, 0, "not for every key")

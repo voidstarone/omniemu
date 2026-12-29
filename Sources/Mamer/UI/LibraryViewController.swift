@@ -187,8 +187,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         root.onDrop = { [weak self] urls in
             self?.importDropped(urls) ?? false
         }
-        root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor(calibratedWhite: 0.09, alpha: 1).cgColor
+        root.fill = LibraryColors.background
         view = root
 
         // Sidebar.
@@ -202,9 +201,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
         root.addSubview(sidebar)
 
         // Status bar.
-        let statusBar = NSView()
-        statusBar.wantsLayer = true
-        statusBar.layer?.backgroundColor = NSColor(calibratedWhite: 0.11, alpha: 1).cgColor
+        let statusBar = FilledView(fill: LibraryColors.statusBar)
         statusBar.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(statusBar)
 
@@ -233,7 +230,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
             sectionInset: NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20),
             interitemSpacing: 18,
             lineSpacing: 22,
-            background: NSColor(calibratedWhite: 0.09, alpha: 1)
+            background: LibraryColors.background
         )
         let contextMenu = NSMenu()
         contextMenu.delegate = self

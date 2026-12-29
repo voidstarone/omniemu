@@ -87,6 +87,7 @@ enum PreferencesConfigBuilder {
         config.gunDaemonEnabled = features.gunDaemonEnabled
         config.gunCursorEnabled = features.gunCursorEnabled
         if let appearance = draft.appearance {
+            config.appearanceMode = appearance.appearanceMode
             config.gameTileCaptions = appearance.gameTileCaptions
             config.launchesGamesDirectly = appearance.launchesGamesDirectly
             config.showsBoxesIn3D = appearance.showsBoxesIn3D

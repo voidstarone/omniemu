@@ -8,6 +8,7 @@ import SindenHelperLib
 struct DesktopServices {
     let app: AppActivating
     let aboutPanel: AboutPanelPresenting
+    let appearance: AppearanceSwitching
     let accessibility: AccessibilityReading
     let links: LinkOpening
     let frontmostApp: FrontmostAppObserver
@@ -28,6 +29,7 @@ struct DesktopServices {
         return DesktopServices(
             app: AppActivatorImpl(app: app),
             aboutPanel: AboutPanelPresenterImpl(app: app),
+            appearance: AppearanceSwitcherImpl(target: app),
             accessibility: AccessibilityReaderImpl(workspace: workspace),
             links: LinkOpenerImpl(workspace: workspace),
             frontmostApp: WorkspaceFrontmostAppObserverImpl(workspace: workspace),

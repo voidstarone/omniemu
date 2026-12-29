@@ -1,6 +1,6 @@
 import AppKit
 
-/// One screen of the setup assistant: a dark box with a title and content in
+/// One screen of the setup assistant: a see-through box with a title and content in
 /// the middle of the window, and the Back and Next buttons below it.
 @MainActor
 final class SetupPanelView: NSView {
@@ -33,8 +33,8 @@ final class SetupPanelView: NSView {
     }
 
     private func build(title: String, content: NSView, hasBack: Bool) {
-        let panel = Self.box(fill: NSColor(white: 0.12, alpha: 0.82), radius: 10)
-        let inset = Self.box(fill: NSColor(white: 0, alpha: 0.35), radius: 5)
+        let panel = Self.box(fill: SetupColors.panel, radius: 10)
+        let inset = Self.box(fill: SetupColors.inset, radius: 5)
         let heading = NSTextField(labelWithString: title)
         heading.font = .boldSystemFont(ofSize: 14)
         let backButton = SetupButton(title: String(localized: "Back"), tint: .gray)
@@ -77,12 +77,10 @@ final class SetupPanelView: NSView {
     }
 
     private static func box(fill: NSColor, radius: CGFloat) -> NSView {
-        let box = NSView()
-        box.wantsLayer = true
-        box.layer?.backgroundColor = fill.cgColor
-        box.layer?.cornerRadius = radius
-        box.layer?.borderWidth = 1
-        box.layer?.borderColor = NSColor(white: 1, alpha: 0.12).cgColor
+        let box = FilledView(fill: fill)
+        box.cornerRadius = radius
+        box.borderWidth = 1
+        box.borderColor = SetupColors.border
         box.translatesAutoresizingMaskIntoConstraints = false
         return box
     }

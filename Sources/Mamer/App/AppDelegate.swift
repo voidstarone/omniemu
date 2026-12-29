@@ -57,6 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let config = assembler.loadConfig()
         self.config = config
+        // Before the first window, so none opens in the wrong one.
+        assembler.appearance.use(config.appearanceMode)
         assembler.aimCorrectionSync.sync(config.gunCalibration)
         followEmulatorInstallers()
 
@@ -261,6 +263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func apply(_ newConfig: AppConfig) {
         let previousConfig = config
         config = newConfig
+        assembler.appearance.use(newConfig.appearanceMode)
         preferencesController?.currentConfig = newConfig
         services?.cabinetController.gunCalibration = newConfig.gunCalibration
         services?.cabinetController.setControlChoices(assembler.controlChoices.visible(hiding: newConfig.hiddenControlChoiceIDs))

@@ -61,7 +61,7 @@ struct FlyingBoxView: View {
             depthRatio: packaging.depth ?? BoxGeometry.depthRatio(spine: pictures.spine?.size),
             yaw: turn.yaw, pitch: turn.pitch
         )
-        .shadow(color: .black.opacity(0.6), radius: 18, y: 8)
+        .shadow(color: HomeColors.pageShadow, radius: 18, y: 8)
         .overlay(DragArea(onClick: onClick, onDrag: drag, onDragEnd: endDrag))
         .accessibilityElement()
         .accessibilityLabel(String(localized: "Enlarge Cover"))
