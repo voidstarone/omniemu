@@ -2,7 +2,7 @@
 /// reads them: aim from libretro's pointer, buttons from the pad.
 public enum WiiRemotePointer {
     /// How much of the pointer's range covers the screen. The rest is there
-    /// to point past its edges; Mamer sets the core's angles to match.
+    /// to point past its edges; OmniEmu sets the core's angles to match.
     static let screenShare = 0.19
 
     /// Holds down on each player's pad what their gun's buttons do. Every

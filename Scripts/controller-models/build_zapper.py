@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_zapper.py \
-        -- Sources/Mamer/Resources/gun_zapper.usdz
+        -- Sources/OmniEmu/Resources/gun_zapper.usdz
 
 Outlines are traced from a photo of the gun's left side, turned level and
 scaled to 1400 pixels wide. That photo looks up at the gun a little, so parts

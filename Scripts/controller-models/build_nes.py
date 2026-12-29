@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_nes.py \
-        -- Sources/Mamer/Resources/pad_nes.usdz
+        -- Sources/OmniEmu/Resources/pad_nes.usdz
 
 Traced from a straight-on photo of the original rectangular NES-004, in that
 photo's pixels. The maker's wordmark is left off. Units are centimetres.

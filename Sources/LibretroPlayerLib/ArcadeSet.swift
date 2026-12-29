@@ -8,10 +8,27 @@ public struct ArcadeSet: Equatable, Sendable {
     public var name: String
     /// Searched in this order, after the game's own folder. Only read.
     public var folders: [URL]
+    /// The core is no MAME: it opens the game's disc and looks for the sets
+    /// beside it.
+    let startsDisc: Bool
+    /// To another board that runs the same game.
+    var link: ArcadeLink?
 
-    public init(name: String, folders: [URL] = []) {
+    public init(name: String, folders: [URL] = [], startsDisc: Bool = false) {
         self.name = name
         self.folders = folders
+        self.startsDisc = startsDisc
+    }
+
+    /// The disc's image, which MAME keeps in a folder named as the set.
+    func disc(of game: URL, on disk: FileDescribing) throws -> URL {
+        let folders = [game.deletingLastPathComponent()] + folders
+        let names = [game.deletingPathExtension().lastPathComponent, name]
+        for folder in folders.flatMap({ folder in names.map { folder.appendingPathComponent($0, isDirectory: true) } }) {
+            let images = ((try? disk.describeContents(of: folder)) ?? []).map(\.url).filter { $0.pathExtension.lowercased() == "chd" }
+            if let disc = images.min(by: { $0.lastPathComponent < $1.lastPathComponent }) { return disc }
+        }
+        throw LibretroError.incompleteSet(name)
     }
 
     /// Set names are command line words, so nothing else may pass for one.
@@ -45,6 +62,9 @@ struct ArcadeLaunchFiles {
                 try disk.writeData(Self.noCrosshair, to: file("cross\(number).png", in: folder), options: [])
             }
         }
+        if let switches = set.link?.switches(of: set.name) {
+            try write(switches, to: file("\(set.name).cfg", in: folder))
+        }
         try write(settings(set: set, game: game, saves: saves, folder: folder), to: file("mame.ini", in: folder))
         return try command(set.name, in: folder)
     }
@@ -60,10 +80,13 @@ struct ArcadeLaunchFiles {
     private func settings(set: ArcadeSet, game: URL, saves: URL, folder: URL) -> String {
         var seen = Set<String>()
         let roms = ([folder, game.deletingLastPathComponent()] + set.folders).map(\.path).filter { seen.insert($0).inserted }
-        let written = ["cfg", "nvram", "input", "state", "snapshot", "diff", "comment", "share"].map {
+        // Read from here when written for the launch, see above.
+        let switches = set.link?.switches(of: set.name) == nil ? saves.appendingPathComponent("cfg", isDirectory: true) : folder
+        let written = ["nvram", "input", "state", "snapshot", "diff", "comment", "share"].map {
             ("\($0)_directory", saves.appendingPathComponent($0, isDirectory: true).path)
         }
-        return ([("rompath", roms.joined(separator: ";")), ("crosshairpath", folder.path)] + written)
+        return ([("rompath", roms.joined(separator: ";")), ("crosshairpath", folder.path), ("cfg_directory", switches.path)]
+            + written + (set.link?.settings ?? []))
             .map { "\($0) \"\($1)\"\n" }.joined()
     }
 

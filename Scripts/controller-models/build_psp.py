@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_psp.py \
-        -- Sources/Mamer/Resources/pad_psp.usdz
+        -- Sources/OmniEmu/Resources/pad_psp.usdz
 
 Outline and controls are traced from a photo through a camera fitted to the
 9.52 x 5.39 cm screen, whose centre is the origin. Logos are left off.

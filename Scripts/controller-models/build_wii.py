@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_wii.py \
-        -- Sources/Mamer/Resources/pad_wii.usdz
+        -- Sources/OmniEmu/Resources/pad_wii.usdz
 
 A word after the file name leaves the Nunchuk off: `remote` for the remote
 alone (pad_wii_remote.usdz), `sideways` for it held with the d-pad on the

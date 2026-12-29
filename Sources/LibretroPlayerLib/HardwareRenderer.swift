@@ -15,21 +15,21 @@ final class HardwareRenderer {
     /// OpenGL's core profile, the only one macOS has.
     init?(request: retro_hw_render_callback) {
         guard request.context_type == RETRO_HW_CONTEXT_OPENGL_CORE,
-              let target = mamer_gl_create(request.version_major, request.version_minor) else { return nil }
+              let target = omniemu_gl_create(request.version_major, request.version_minor) else { return nil }
         self.target = target
         core = request
     }
 
-    deinit { mamer_gl_destroy(target) }
+    deinit { omniemu_gl_destroy(target) }
 
-    var framebuffer: UInt { mamer_gl_framebuffer(target) }
+    var framebuffer: UInt { omniemu_gl_framebuffer(target) }
 
-    func makeCurrent() { mamer_gl_make_current(target) }
+    func makeCurrent() { omniemu_gl_make_current(target) }
 
     /// Room for the largest picture the core announced.
     func resize(for geometry: retro_game_geometry) -> Bool {
         makeCurrent()
-        return mamer_gl_resize(
+        return omniemu_gl_resize(
             target,
             Int32(max(geometry.max_width, geometry.base_width)),
             Int32(max(geometry.max_height, geometry.base_height))
@@ -55,7 +55,7 @@ final class HardwareRenderer {
             ] as CFDictionary)
         }
         guard let surface = surfaces[next],
-              mamer_gl_copy(target, surface, core.bottom_left_origin) else { return nil }
+              omniemu_gl_copy(target, surface, core.bottom_left_origin) else { return nil }
         return surface
     }
 }

@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_justifier.py \
-        -- Sources/Mamer/Resources/gun_justifier.usdz sega
+        -- Sources/OmniEmu/Resources/gun_justifier.usdz sega
 
 `sega` is the blue revolver for the Genesis and Super Nintendo; `psx`, for
 gun_justifier_psx.usdz, is the green gun for the PlayStation, sold elsewhere

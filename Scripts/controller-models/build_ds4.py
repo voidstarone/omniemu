@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_ds4.py \
-        -- Sources/Mamer/Resources/pad_ds4.usdz
+        -- Sources/OmniEmu/Resources/pad_ds4.usdz
 
 The outline and controls are traced from a scale drawing of the front, the
 depth from a camera fitted to a photo. Logos are left off, so the PS button

@@ -23,6 +23,24 @@ final class LibretroSessionTests: XCTestCase {
         return try PlayerOptions(arguments: ["--core", core.path, "--game", game.path], support: directory)
     }
 
+    func testAComputersCoreHearsOfEveryKeyAndTheMouse() throws {
+        let session = try makeSession(options(game: "KEY"))
+        defer { try? session.close() }
+        func row(_ keys: Set<Int>, buttons: Set<Int> = [], moved: Double = 0) -> [UInt32] {
+            var held = KeysAndMouse(keys: keys, mouseButtons: buttons)
+            held.motion.move(x: moved, y: 0)
+            held.motion.nextFrame()
+            session.computer = ComputerInput(held)
+            _ = session.runFrame()
+            return session.frame.pixels.suffix(4).map { $0 & 0xFF_FFFF }
+        }
+        // Shift goes down before the letter it is held for.
+        XCTAssertEqual(row([0, 56]), [1 << 16 | 97, 2, 1, 0])
+        XCTAssertEqual(row([0, 56], buttons: [0], moved: 7), [1 << 16 | 97, 2, 1, 1 << 16 | 7])
+        XCTAssertEqual(row([56]), [1 << 16 | 97, 1, 0, 0])
+        XCTAssertEqual(row([]), [304, 0, 0, 0])
+    }
+
     func testRunsFramesWithVideoAudioInputAndOptions() throws {
         let session = try makeSession(options())
         defer { try? session.close() }
@@ -127,6 +145,16 @@ final class LibretroSessionTests: XCTestCase {
         options.coreOptions = ["fake_speed": "fast"]
         let session = try makeSession(options)
         defer { try? session.close() }
+        _ = session.runFrame()
+        XCTAssertEqual(session.frame.pixels[1], 0xFF00_0000)
+    }
+
+    func testCoreOptionsChangeWhileTheGameRuns() throws {
+        let session = try makeSession(options())
+        defer { try? session.close() }
+        _ = session.runFrame()
+        XCTAssertEqual(session.frame.pixels[1], 0xFF00_0001)
+        session.change(coreOptions: ["fake_speed": "fast"])
         _ = session.runFrame()
         XCTAssertEqual(session.frame.pixels[1], 0xFF00_0000)
     }

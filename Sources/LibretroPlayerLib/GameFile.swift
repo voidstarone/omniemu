@@ -2,7 +2,7 @@ import FileAccess
 import Foundation
 
 /// The file handed to a core: the game itself, the one unpacked from a zip,
-/// or a command that starts an arcade set. What is made for it is kept until
+/// or something made to start it, such as a command for an arcade set. What is made for it is kept until
 /// `discard` or as long as this object lives.
 final class GameFile {
     typealias Disk = FileSystem & FileDescribing & TemporaryDirectoryProviding & SymbolicLinking
@@ -30,6 +30,11 @@ final class GameFile {
     /// Starts `set`, whose own file is `game`.
     init(set: ArcadeSet, game: URL, saves: URL, hidesCrosshairs: Bool, disk: Disk) throws {
         self.disk = disk
+        guard !set.startsDisc else {
+            url = try set.disc(of: game, on: disk)
+            scratch = nil
+            return
+        }
         (url, scratch) = try Self.inScratchFolder(on: disk) {
             try ArcadeLaunchFiles(disk: disk).write(
                 starting: set, of: game, saves: saves, hidesCrosshairs: hidesCrosshairs, to: $0
@@ -37,9 +42,15 @@ final class GameFile {
         }
     }
 
+    /// Opens what `files` makes for the game.
+    init(game: URL, files: LaunchFileMaking, saves: URL, disk: Disk) throws {
+        self.disk = disk
+        (url, scratch) = try Self.inScratchFolder(on: disk) { try files.write(for: game, saves: saves, to: $0) }
+    }
+
     private static func inScratchFolder(on disk: Disk, make: (URL) throws -> URL) throws -> (file: URL, folder: URL?) {
         let folder = disk.temporaryDirectory
-            .appendingPathComponent("MamerPlayer-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("OmniEmuPlayer-\(UUID().uuidString)", isDirectory: true)
         do {
             try disk.createDirectory(at: folder, withIntermediateDirectories: true)
             return (try make(folder), folder)

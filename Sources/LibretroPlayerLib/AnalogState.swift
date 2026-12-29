@@ -1,4 +1,5 @@
 import CLibretro
+import PlayerControl
 
 /// One player's sticks and triggers. Sticks go from -1 to 1, right and up
 /// being positive; triggers from 0 to 1.
@@ -10,13 +11,19 @@ public struct AnalogState: Equatable, Sendable {
 
     public init() {}
 
-    /// Moves the left stick with the d-pad of `keyboard`, which has no stick.
-    public mutating func push(with keyboard: JoypadState) {
-        if keyboard[.left] { left.x = -1 }
-        if keyboard[.right] { left.x = 1 }
-        if keyboard[.up] { left.y = 1 }
-        if keyboard[.down] { left.y = -1 }
+    /// Games ignore a stick that is barely pushed, which would swallow slow
+    /// movements of the mouse, so its pushes start where that ends.
+    mutating public func skipDeadZone(of stick: AnalogStick) {
+        let path: WritableKeyPath<AnalogState, SIMD2<Float>> = stick == .left ? \.left : \.right
+        let push = self[keyPath: path]
+        let length = (push * push).sum().squareRoot()
+        guard length > 0 else { return }
+        let reach = min(length, 1)
+        self[keyPath: path] = push / length * (Self.deadZone + (1 - Self.deadZone) * reach)
     }
+
+    /// What most games leave out of a stick's way.
+    private static let deadZone: Float = 0.2
 
     /// The answer to a core's analog query; libretro counts down as positive.
     func value(index: UInt32, id: UInt32) -> Int16 {

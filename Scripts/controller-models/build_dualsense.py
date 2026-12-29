@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_dualsense.py \
-        -- Sources/Mamer/Resources/pad_dualsense.usdz
+        -- Sources/OmniEmu/Resources/pad_dualsense.usdz
 
 Outline and controls are traced from front and back photos, corrected for
 the tilt of the camera. Logos are left off, so the PS button is lettered PS.

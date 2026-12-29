@@ -1,0 +1,48 @@
+import Foundation
+
+/// Runs the built-in player and shows its game in a window of OmniEmu's.
+@MainActor
+final class HostedPlayerLauncherImpl: ProcessLaunching {
+    typealias ProcessPreparing = @MainActor (Process) -> Void
+
+    private let windows: PlayerWindowHosting
+    private let makeProcess: (@escaping ProcessPreparing) -> ProcessLaunching
+    private lazy var process = makeProcess { [weak self] in self?.connection = PlayerConnectionImpl(to: $0) }
+    private var connection: PlayerConnecting?
+
+    /// - Parameter makeProcess: gets what is to be done to a process before
+    ///   it runs.
+    init(windows: PlayerWindowHosting, makeProcess: @escaping (@escaping ProcessPreparing) -> ProcessLaunching) {
+        self.windows = windows
+        self.makeProcess = makeProcess
+    }
+
+    var isRunning: Bool { process.isRunning }
+    var launchedPID: Int32? { process.launchedPID }
+
+    @discardableResult
+    func launch(
+        executable: URL, arguments: [String], workingDirectory: URL?, environment: [String: String]?, label: String,
+        onTermination: @escaping @MainActor () -> Void, onFailure: @escaping @MainActor (Error) -> Void
+    ) -> Bool {
+        var pid: Int32?
+        let started = process.launch(
+            executable: executable, arguments: arguments, workingDirectory: workingDirectory,
+            environment: environment, label: label,
+            onTermination: { [windows] in
+                // First, so that the library is there when the game goes.
+                onTermination()
+                if let pid { windows.gameEnded(pid: pid) }
+            },
+            onFailure: onFailure
+        )
+        if started, let connection, let launched = process.launchedPID {
+            pid = launched
+            windows.gameStarted(pid: launched, connection: connection)
+        }
+        connection = nil
+        return started
+    }
+
+    func terminate() { process.terminate() }
+}

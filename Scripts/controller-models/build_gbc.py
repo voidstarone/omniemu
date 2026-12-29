@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_gbc.py \
-        -- Sources/Mamer/Resources/pad_gbc.usdz
+        -- Sources/OmniEmu/Resources/pad_gbc.usdz
 
 Positions are measured on rectified photos; the maker's wordmark is left
 off. Units are centimetres.

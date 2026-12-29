@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_lynx.py \
-        -- Sources/Mamer/Resources/pad_lynx.usdz
+        -- Sources/OmniEmu/Resources/pad_lynx.usdz
 
 The face is traced from a straight-on photo, in that photo's pixels; `px`
 turns them into centimetres using the 27.3 cm width. Depths come from photos

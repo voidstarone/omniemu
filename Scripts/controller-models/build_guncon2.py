@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_guncon2.py \
-        -- Sources/Mamer/Resources/gun_guncon2.usdz
+        -- Sources/OmniEmu/Resources/gun_guncon2.usdz
 
 The Japanese black gun with light grey controls. Outlines are in the pixels
 of a photo of its right side, mirrored and scaled to 1900 pixels wide. The

@@ -1,5 +1,5 @@
 """macOS: raw reports from IOKit's HID manager. The guns are opened shared,
-so Mamer, its driver extension and the system keep receiving them."""
+so OmniEmu, its driver extension and the system keep receiving them."""
 import ctypes
 import time
 from ctypes import CFUNCTYPE, POINTER, byref, c_char_p, c_int, c_int32, c_long, c_uint8, c_uint32, c_void_p

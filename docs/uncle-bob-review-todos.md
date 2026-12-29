@@ -138,7 +138,7 @@ Notes on the items checked off above:
 - [x] **(HIGH)** (v) `MAMEMetadataStore.swift:237` — `FileHandle(forWritingTo:)` throws when file is missing and nothing creates it; `-listxml`/`-listsoftware` fail on every cold cache; early returns leave spawned MAME running. Create file first, terminate child on error paths, add cold-cache test.
 - [x] **(HIGH)** (v) `AppConfig.swift:566` — `save()` writes to `paths.supportDirectory`, `AppConfig.load()` (AppDelegate.swift:35) always reads default paths. Relocating the support directory loses all later settings on relaunch. Fixed bootstrap location or pointer file.
 - [x] **(HIGH)** (v) `ArtworkFetcher.swift:114` — RetroArch shortNames contain `/` (`"\(console.key)/\(label)"`); only `artwork/<emulatorID>` is created, write fails, thumbnail re-downloaded every scan and never shown. Create the file's parent directory.
-- [x] **(HIGH)** (v) `MamerGunWatchdog/main.swift:203` — `IOServiceAddMatchingNotification` fills `matchNotification`, code drains a local `iterator = 0`. Already-attached guns never seeded, notification never armed. Call `matchCallback(nil, matchNotification)`.
+- [x] **(HIGH)** (v) `OmniEmuGunWatchdog/main.swift:203` — `IOServiceAddMatchingNotification` fills `matchNotification`, code drains a local `iterator = 0`. Already-attached guns never seeded, notification never armed. Call `matchCallback(nil, matchNotification)`.
 - [x] **(HIGH)** (v) `CursorDeviceTracker.swift:611` — `pinCursorIfNeeded` compares the constant pin point with `lastPinPoint` (reset only in `stop()`); warps once per `start()`, never again. Compare against live cursor location.
 - [x] **(HIGH)** (v) `CalibrationOverlayController.swift:232` — failed `session.save()` still inserts into `completedPIDs`; status reads calibrated and saved=1 is posted. Mark completed only on success.
 - [x] **(HIGH)** `DuckStationGameDB.swift:54` — prefix fallback returns first Dictionary hit (random order per process); doc says nil when ambiguous. Region-less title resolves to a different serial per run, and that serial keys the per-game gun settings file. Return only when exactly one match.
@@ -152,7 +152,7 @@ Notes on the items checked off above:
 - [x] **(MED)** `GunSerialController.swift:106` — one suspend flag shared by three owners; first `resume()` from any owner reopens ports. Count suspensions or keep reason tokens.
 - [x] **(MED)** `CursorDeviceTracker.swift:124` — `unregister`/`stop` do not wait for the poll queue; a tick can call `IOHIDDeviceGetValue` while main closes the device. `queue.sync` or read under the lock.
 - [x] **(MED)** `PCSX2Provider.swift:100`, `DuckStationProvider.swift:87` — `LightGunCatalog.isLightGun` given file name, not resolved title; serial-named ISOs never flagged. Compute title first (RPCS3Provider already does).
-- [x] **(MED)** `MamerGunWatchdog/main.swift:127` — `try? pgrep.run()` then `waitUntilExit()` raises if launch failed; `pgrep -f gunwarp` is a substring match on any argv, from a root daemon. Match exact executable, handle the error.
+- [x] **(MED)** `OmniEmuGunWatchdog/main.swift:127` — `try? pgrep.run()` then `waitUntilExit()` raises if launch failed; `pgrep -f gunwarp` is a substring match on any argv, from a root daemon. Match exact executable, handle the error.
 - [x] **(MED)** `AppConfig.swift:628` — comment promises per-key fallback, but scalar keys and `gunCalibration` use throwing `decodeIfPresent`; one mistyped value quarantines the whole file. One lenient-decode helper with logging.
 - [x] **(LOW)** `GunButtonProbe/main.swift:148` — empty input line traps on `parts[0]`. `parts.first ?? ""`.
 - [x] **(LOW)** `DiscMetadataReader.swift:132` — `directoryRecord` breaks on zero-length record; ISO9660 pads sector tails, SYSTEM.CNF in a later sector missed. (unverified)
@@ -162,21 +162,21 @@ Notes on the items checked off above:
 
 - [ ] **(HIGH)** (v) `PCSX2Provider.swift:66` — `init` runs `gunConfigWriter.install()` + `controllerDBWriter.install()`: rewrites the user's PCSX2.ini USB sections and controller DB on every provider construction; `prepareForLaunch` repeats it regardless of `lightGuns`. Explicit install step in composition root, gated on gun mode.
 - [ ] **(HIGH)** (v) `PCSX2GunConfig.swift:52` — `restore()` called only from tests; user's USB sections replaced permanently, backup goes stale. Call it on gun-mode-off, or drop the undo claim.
-- [x] **(HIGH)** (v) `project.yml:197` — test bundle hosted in Mamer.app, no XCTest guard in `main.swift`: every test run boots the real app, loads real config, sends HID feature reports, rewrites real PCSX2.ini, may submit the system-extension activation. Host-less core library, or early exit under `XCTestConfigurationFilePath`.
+- [x] **(HIGH)** (v) `project.yml:197` — test bundle hosted in OmniEmu.app, no XCTest guard in `main.swift`: every test run boots the real app, loads real config, sends HID feature reports, rewrites real PCSX2.ini, may submit the system-extension activation. Host-less core library, or early exit under `XCTestConfigurationFilePath`.
 - [x] **(LOW)** `PCSX2ControllerDB.swift:60`, `PCSX2GunConfig.swift:104` — `readText` collapses missing/unreadable/non-UTF-8; non-UTF-8 controller DB is overwritten. Distinguish; refuse to overwrite on decode failure.
 - [x] **(LOW)** `INISectionEditor.swift:48` — comment says other lines untouched; CRLF rewritten as LF, trailing newline forced.
 
-## DriverKit extension (MamerGunHID)
+## DriverKit extension (OmniEmuGunHID)
 
-- [x] **(HIGH)** `MamerGunHIDRoot.cpp:25,118` — `gRegistry`/`gCalibration` unsynchronised globals; each IOService has its own queue, so Start/Stop/handleReport/setReport interleave. IOLock or one shared dispatch queue; registry owned by Root.
-- [x] **(HIGH)** `MamerGunRealDevice.cpp:201,174` — any instance's Stop or failed Start releases the slot's shared mouse/stick/pad while another instance may be in `sendReport`. Use-after-release. Release only from owner, under the lock.
-- [ ] **(HIGH)** `MamerGunRealDevice.cpp:24,349` — merged input state (`lastX/Y`, buttons, hat) is per instance; if keyboard report arrives on another interface it forwards aim (0,0). Move merged state into shared slot. (unverified; keyboard forwarding untested on cabinet)
-- [x] **(MED)** `MamerGunRealDevice.cpp:378` — comment says scale X and Y on own maxima (1023/767); both divide by 1023. Named constants, make code or comment true.
-- [x] **(MED)** `MamerGunRealDevice.cpp:132` — `Start` returns success with no LocationID: service attached, every report swallowed. Unchecked `kern_return_t` in SearchProperty, GetLength, RegisterService, handleReport; `setReport` always succeeds. Fail Start; check results.
-- [x] **(MED)** `MamerGunHIDRoot.cpp:99` — third location reuses slot 0, the outcome the comment at 82 says must never happen. Return invalid slot, fail Start.
-- [x] **(MED)** `MamerGunHIDVirtualDevice.cpp:154` — `newDeviceDescription` 110 lines, create/set/release triplet ×12, nested ternaries treat every slot ≠ 1 as 2. `setNumber`/`setString` helpers + constexpr identity table.
-- [x] **(MED)** `MamerGunHIDRoot.cpp:89` — magic numbers: PIDs as decimal 22352/22353, slot count 2, 4095, 1023, report ids, 0x0200; `kGunStickReportSize` unused. constexpr names in `MamerGunHIDShared.h`.
-- [ ] **(LOW)** `MamerGunRealDevice.cpp:67` — registry prototypes redeclared by hand in .cpp; three buffer allocations per report at 125 Hz; debug logging left in `handleReport`; stale "user client" comments in the .iig files.
+- [x] **(HIGH)** `OmniEmuGunHIDRoot.cpp:25,118` — `gRegistry`/`gCalibration` unsynchronised globals; each IOService has its own queue, so Start/Stop/handleReport/setReport interleave. IOLock or one shared dispatch queue; registry owned by Root.
+- [x] **(HIGH)** `OmniEmuGunRealDevice.cpp:201,174` — any instance's Stop or failed Start releases the slot's shared mouse/stick/pad while another instance may be in `sendReport`. Use-after-release. Release only from owner, under the lock.
+- [ ] **(HIGH)** `OmniEmuGunRealDevice.cpp:24,349` — merged input state (`lastX/Y`, buttons, hat) is per instance; if keyboard report arrives on another interface it forwards aim (0,0). Move merged state into shared slot. (unverified; keyboard forwarding untested on cabinet)
+- [x] **(MED)** `OmniEmuGunRealDevice.cpp:378` — comment says scale X and Y on own maxima (1023/767); both divide by 1023. Named constants, make code or comment true.
+- [x] **(MED)** `OmniEmuGunRealDevice.cpp:132` — `Start` returns success with no LocationID: service attached, every report swallowed. Unchecked `kern_return_t` in SearchProperty, GetLength, RegisterService, handleReport; `setReport` always succeeds. Fail Start; check results.
+- [x] **(MED)** `OmniEmuGunHIDRoot.cpp:99` — third location reuses slot 0, the outcome the comment at 82 says must never happen. Return invalid slot, fail Start.
+- [x] **(MED)** `OmniEmuGunHIDVirtualDevice.cpp:154` — `newDeviceDescription` 110 lines, create/set/release triplet ×12, nested ternaries treat every slot ≠ 1 as 2. `setNumber`/`setString` helpers + constexpr identity table.
+- [x] **(MED)** `OmniEmuGunHIDRoot.cpp:89` — magic numbers: PIDs as decimal 22352/22353, slot count 2, 4095, 1023, report ids, 0x0200; `kGunStickReportSize` unused. constexpr names in `OmniEmuGunHIDShared.h`.
+- [ ] **(LOW)** `OmniEmuGunRealDevice.cpp:67` — registry prototypes redeclared by hand in .cpp; three buffer allocations per report at 125 Hz; debug logging left in `handleReport`; stale "user client" comments in the .iig files.
 
 ## One source of truth for gun identity
 
@@ -217,10 +217,10 @@ Notes on the items checked off above:
 ## Tests (F.I.R.S.T.)
 
 - [x] **(HIGH)** `RecoilServiceIntegrationTests.swift:93` — binds fixed TCP port 8123, wall-clock script delays, 5 s waits on status strings. Drive through `FakeOutputSession`; at most one socket test on port 0 in a separate plan.
-- [x] **(MED)** `MAMELauncherShimTests.swift:115` — real filesystem, shared fixed path `$TMPDIR/MamerLaunchShims/hotd.zip`, cleanup not in `defer`.
+- [x] **(MED)** `MAMELauncherShimTests.swift:115` — real filesystem, shared fixed path `$TMPDIR/OmniEmuLaunchShims/hotd.zip`, cleanup not in `defer`.
 - [x] **(MED)** Real filesystem where `FileSystem` seam exists: PCSX2GunConfigTests:25, PCSX2ControllerDBTests:10, DuckStationGunConfigTests:64, MAMECtrlrConfigTests:7, DiscSubfolderScanTests:7, GameLibraryAvailabilityTests:46 (temp dir never removed), FallbackBezelGeneratorTests:9.
 - [ ] **(MED)** Fixtures: `FakeFS` lives inside EmulatorSupportTests.swift:145; `FakeSerialPort` defined twice; `GameDefinition` factory re-implemented in 9 files. `TestSupport/` with shared fakes and `GameDefinition.fixture(...)`.
 - [ ] **(MED)** One concept per test: 10–14 unrelated assertions in GameInfoOverridesTests `testApplyingOverrides`, GameFacetTests `testGenreBuckets`, PreferencesTests `testMAMEMappingsConfigParsing`, DuckStationGunConfigTests, PCSX2GunConfigTests, MAMECtrlrConfigTests.
 - [ ] **(MED)** Tests reach statics that exist only for tests (`PCSX2Provider.prettify`, `launchImage`, `gamepadEnvironment`, `gunConBody`); no test of `ProcessGameLauncher.launch` ordering, providers' `buildGames`, `EmulatorProviderFactory.make`. FallbackBezelGeneratorTests:20 assertion near-vacuous.
-- [ ] **(MED)** 48 of 52 test files `@testable import mamer` because domain logic is compiled into the app target; the three gun libs have no test target of their own. Extract AppKit-free `MamerCore` with host-less tests.
-- [ ] **(MED)** No tests at all: CursorDeviceTracker, MAMEMetadataStore, HIDGamepadSource, ArtworkFetcher, `ArtworkResolver.invalidate`, SindenWindowFitter, HIDSupport, RebindCaptureSession, TriggerBroker, GunPlayerClassifier, GunPlayerStore, CorruptFileQuarantine, GameLaunchService, ProcessLauncherImpl, GunCalibrationClient, MamerGunWatchdog/main.swift, CalibrationOverlayController, CalibratorCLI, RecoilOutputRouter, AmmoTracker, and the dext's pure functions (`MamerGunCalibrateAxis`, `decodeKeyboardReport`, hat mapping, slot assignment).
+- [ ] **(MED)** 48 of 52 test files `@testable import OmniEmu` because domain logic is compiled into the app target; the three gun libs have no test target of their own. Extract AppKit-free `OmniEmuCore` with host-less tests.
+- [ ] **(MED)** No tests at all: CursorDeviceTracker, MAMEMetadataStore, HIDGamepadSource, ArtworkFetcher, `ArtworkResolver.invalidate`, SindenWindowFitter, HIDSupport, RebindCaptureSession, TriggerBroker, GunPlayerClassifier, GunPlayerStore, CorruptFileQuarantine, GameLaunchService, ProcessLauncherImpl, GunCalibrationClient, OmniEmuGunWatchdog/main.swift, CalibrationOverlayController, CalibratorCLI, RecoilOutputRouter, AmmoTracker, and the dext's pure functions (`OmniEmuGunCalibrateAxis`, `decodeKeyboardReport`, hat mapping, slot assignment).

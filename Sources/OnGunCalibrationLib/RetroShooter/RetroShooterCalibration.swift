@@ -8,7 +8,7 @@ public struct RetroShooterCalibrationBackend: OnGunCalibrationBackend {
     public static let vendorID = PhysicalGunIdentity.vendorID
     /// Vendor tool: `LightGun.GetPID` = 0x5750 + player (0...3). 0x5740...
     /// is the older firmware numbering from the manual. Wider than the
-    /// guns Mamer classifies (players 3 and 4 included): see
+    /// guns OmniEmu classifies (players 3 and 4 included): see
     /// `PhysicalGunIdentity.onGunCalibrationProductIDs`.
     public static let productIDs: Set<Int> = PhysicalGunIdentity.onGunCalibrationProductIDs
 

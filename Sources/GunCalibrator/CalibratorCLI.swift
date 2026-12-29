@@ -4,7 +4,7 @@ import IOKit
 import OnGunCalibrationLib
 
 /// Standalone command line for the on-gun calibration, e.g.
-/// `Mamer.app/Contents/MacOS/gun-calibrator calibrate --commit`.
+/// `OmniEmu.app/Contents/MacOS/gun-calibrator calibrate --commit`.
 ///
 /// Anything that can change a gun's state is a dry run unless `--commit`
 /// is given. Family-specific tools live under the family name: the
@@ -18,7 +18,7 @@ struct CalibratorCLI {
     static let usage = """
     usage: gun-calibrator [command]
 
-      (no command)                     helper mode, driven by Mamer
+      (no command)                     helper mode, driven by OmniEmu
       calibrate [--screen N] [--commit]
                                        full-screen on-gun calibration of any supported gun
 

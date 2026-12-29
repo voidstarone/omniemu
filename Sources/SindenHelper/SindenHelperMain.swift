@@ -2,8 +2,8 @@ import AppKit
 import SindenHelperLib
 
 /// Sinden border helper: a background process that draws the white tracking
-/// border above everything else. Mamer controls it over the distributed
-/// notification center and it exits on its own when Mamer goes away.
+/// border above everything else. OmniEmu controls it over the distributed
+/// notification center and it exits on its own when OmniEmu goes away.
 /// Runs as a regular app so it appears in Cmd-Tab and can be quit with
 /// Cmd+Q when the border needs to be removed entirely.
 @main

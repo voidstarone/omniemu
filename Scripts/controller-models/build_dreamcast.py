@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_dreamcast.py \
-        -- Sources/Mamer/Resources/pad_dreamcast.usdz
+        -- Sources/OmniEmu/Resources/pad_dreamcast.usdz
 
 The face is traced from a near straight-on photo; the deep back with its
 memory unit bay and hanging triggers follows a photo of the top edge. A

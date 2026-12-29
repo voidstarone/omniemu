@@ -1,6 +1,6 @@
 # Sparkle
 
-Finds, checks and installs new versions of Mamer.
+Finds, checks and installs new versions of OmniEmu.
 
 `Sparkle.framework`, `bin/generate_appcast` and `bin/generate_keys` come
 unchanged from the official 2.11.1 release
@@ -12,10 +12,10 @@ from Xcode or `Scripts/make-app.sh` never replaces itself.
 
 ## The signing key
 
-Mamer installs only updates signed with one private key. It is in the login
-keychain of the Mac that makes releases, under the account `com.tlee.Mamer`;
-`SUPublicEDKey` in `Sources/Mamer/Info.plist` is its public half. Keep a copy
+OmniEmu installs only updates signed with one private key. It is in the login
+keychain of the Mac that makes releases, under the account `com.tlee.OmniEmu`;
+`SUPublicEDKey` in `Sources/OmniEmu/Info.plist` is its public half. Keep a copy
 somewhere safe. To write it to a file, and to read it in on another Mac:
 
-    bin/generate_keys --account com.tlee.Mamer -x mamer-update-key
-    bin/generate_keys --account com.tlee.Mamer -f mamer-update-key
+    bin/generate_keys --account com.tlee.OmniEmu -x omniemu-update-key
+    bin/generate_keys --account com.tlee.OmniEmu -f omniemu-update-key

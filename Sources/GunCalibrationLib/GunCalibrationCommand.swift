@@ -1,11 +1,11 @@
 import Foundation
 
-/// Command sent from Mamer to the gun calibration helper process.
+/// Command sent from OmniEmu to the gun calibration helper process.
 public enum GunCalibrationCommand: Equatable, Sendable {
     /// Presents the calibration overlay on the given screen (index into
     /// NSScreen.screens).
     case start(screenIndex: Int)
-    /// Closes the overlay (Esc pressed in Mamer: the helper is often not
+    /// Closes the overlay (Esc pressed in OmniEmu: the helper is often not
     /// the active app, so it never receives the key itself).
     case dismiss
     case quit
@@ -32,15 +32,15 @@ public enum GunCalibrationCommand: Equatable, Sendable {
 
 /// Notification names the gun calibration command channel uses.
 public enum GunCalibrationNotificationNames {
-    static let start = "mamer.guncalibration.start"
-    static let dismiss = "mamer.guncalibration.dismiss"
-    static let quit = "mamer.guncalibration.quit"
-    /// Helper to Mamer: the calibration screen closed; userInfo "saved" is
+    static let start = "omniemu.guncalibration.start"
+    static let dismiss = "omniemu.guncalibration.dismiss"
+    static let quit = "omniemu.guncalibration.quit"
+    /// Helper to OmniEmu: the calibration screen closed; userInfo "saved" is
     /// "1" when at least one gun stored a new calibration.
-    public static let closed = "mamer.guncalibration.closed"
+    public static let closed = "omniemu.guncalibration.closed"
 }
 
-/// Helper side: tells Mamer the calibration screen closed.
+/// Helper side: tells OmniEmu the calibration screen closed.
 public struct GunCalibrationClosedNotifier {
     private let center: DistributedNotificationCenter
 

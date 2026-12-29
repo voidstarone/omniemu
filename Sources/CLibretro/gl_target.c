@@ -6,7 +6,7 @@
 #include <dlfcn.h>
 #include <stdlib.h>
 
-struct mamer_gl_target {
+struct omniemu_gl_target {
     CGLContextObj context;
     GLuint framebuffer, color, depth;
     GLuint copy_framebuffer, copy_texture;
@@ -14,7 +14,7 @@ struct mamer_gl_target {
     int width, height;
 };
 
-mamer_gl_target *mamer_gl_create(unsigned major, unsigned minor) {
+omniemu_gl_target *omniemu_gl_create(unsigned major, unsigned minor) {
     const bool needs_4 = major > 3 || (major == 3 && minor > 2);
     if (major > 4 || (major == 4 && minor > 1)) return NULL;
     CGLPixelFormatAttribute attributes[] = {
@@ -30,7 +30,7 @@ mamer_gl_target *mamer_gl_create(unsigned major, unsigned minor) {
     CGLDestroyPixelFormat(format);
     if (error != kCGLNoError) return NULL;
 
-    mamer_gl_target *target = calloc(1, sizeof(*target));
+    omniemu_gl_target *target = calloc(1, sizeof(*target));
     if (target == NULL) {
         CGLDestroyContext(context);
         return NULL;
@@ -49,7 +49,7 @@ mamer_gl_target *mamer_gl_create(unsigned major, unsigned minor) {
     return target;
 }
 
-void mamer_gl_destroy(mamer_gl_target *target) {
+void omniemu_gl_destroy(omniemu_gl_target *target) {
     if (target == NULL) return;
     CGLSetCurrentContext(target->context);
     glDeleteFramebuffers(1, &target->framebuffer);
@@ -63,11 +63,11 @@ void mamer_gl_destroy(mamer_gl_target *target) {
     free(target);
 }
 
-void mamer_gl_make_current(mamer_gl_target *target) {
+void omniemu_gl_make_current(omniemu_gl_target *target) {
     if (CGLGetCurrentContext() != target->context) CGLSetCurrentContext(target->context);
 }
 
-bool mamer_gl_resize(mamer_gl_target *target, int width, int height) {
+bool omniemu_gl_resize(omniemu_gl_target *target, int width, int height) {
     if (width <= target->width && height <= target->height) return true;
     if (width < target->width) width = target->width;
     if (height < target->height) height = target->height;
@@ -103,9 +103,9 @@ bool mamer_gl_resize(mamer_gl_target *target, int width, int height) {
     return complete;
 }
 
-uintptr_t mamer_gl_framebuffer(const mamer_gl_target *target) { return target->framebuffer; }
+uintptr_t omniemu_gl_framebuffer(const omniemu_gl_target *target) { return target->framebuffer; }
 
-bool mamer_gl_copy(mamer_gl_target *target, IOSurfaceRef surface, bool bottom_left_origin) {
+bool omniemu_gl_copy(omniemu_gl_target *target, IOSurfaceRef surface, bool bottom_left_origin) {
     const GLint width = (GLint)IOSurfaceGetWidth(surface), height = (GLint)IOSurfaceGetHeight(surface);
     if (width > target->width || height > target->height) return false;
 
@@ -147,7 +147,7 @@ bool mamer_gl_copy(mamer_gl_target *target, IOSurfaceRef surface, bool bottom_le
     return copied;
 }
 
-retro_proc_address_t mamer_gl_proc_address(const char *name) {
+retro_proc_address_t omniemu_gl_proc_address(const char *name) {
     static void *library;
     if (library == NULL) library = dlopen("/System/Library/Frameworks/OpenGL.framework/OpenGL", RTLD_LAZY);
     return library == NULL ? NULL : (retro_proc_address_t)dlsym(library, name);

@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_a2600_paddle.py \
-        -- Sources/Mamer/Resources/pad_a2600_paddle.usdz
+        -- Sources/OmniEmu/Resources/pad_a2600_paddle.usdz
 
 The housing is in atariknobkit.py.
 """

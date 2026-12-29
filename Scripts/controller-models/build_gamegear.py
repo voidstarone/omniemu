@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_gamegear.py \
-        -- Sources/Mamer/Resources/pad_gamegear.usdz
+        -- Sources/OmniEmu/Resources/pad_gamegear.usdz
 
 Positions were solved from three photos at once, with the middle of the
 screen as the origin and the real 21 cm width as scale. Logos are left off.

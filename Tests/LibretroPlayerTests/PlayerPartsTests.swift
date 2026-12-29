@@ -10,15 +10,13 @@ final class PlayerOptionsTests: XCTestCase {
         let plain = try PlayerOptions(arguments: ["--core", "/c.dylib", "--game", "/g.nes"], support: support)
         XCTAssertEqual(plain.savesDirectory.path, "/support/Saves")
         XCTAssertEqual(plain.systemDirectory.path, "/support/System")
-        XCTAssertFalse(plain.windowed)
 
         let full = try PlayerOptions(
-            arguments: ["--windowed", "--game", "/g.nes", "--saves", "/s", "--system", "/b", "--core", "/c.dylib"],
+            arguments: ["--game", "/g.nes", "--saves", "/s", "--system", "/b", "--core", "/c.dylib"],
             support: support
         )
         XCTAssertEqual(full.savesDirectory.path, "/s")
         XCTAssertEqual(full.systemDirectory.path, "/b")
-        XCTAssertTrue(full.windowed)
     }
 
     /// macOS reads the language from the same arguments.
@@ -132,6 +130,29 @@ final class ArcadeSetTests: XCTestCase {
         }
         XCTAssertEqual(presses, 2)
         XCTAssertGreaterThanOrEqual(first ?? 0, 590)
+    }
+
+    func testCoinsWaitForABoardThatStartsSlowly() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c", "--game", "/g", "--coins", "1", "--coin-delay", "22"], support: directory
+        )
+        var inserter = CoinInserter(coins: options.coins, bootDelay: options.coinDelay)
+        let first = (0 ..< 60 * 30).first { _ in inserter.isPressed(after: 1.0 / 60) }
+        XCTAssertGreaterThanOrEqual(first ?? 0, 60 * 22 - 2)
+    }
+
+    func testCoinsShotInOneByOneLaterAreAllCounted() {
+        var inserter = CoinInserter(coins: 0)
+        var presses = 0
+        var wasPressed = false
+        for frame in 0 ..< 60 * 40 {
+            if frame == 60 * 30 { (0 ..< 4).forEach { _ in inserter.insert() } }
+            let isPressed = inserter.isPressed(after: 1.0 / 60)
+            if isPressed, !wasPressed { presses += 1 }
+            XCTAssertFalse(isPressed && frame < 60 * 30)
+            wasPressed = isPressed
+        }
+        XCTAssertEqual(presses, 4)
     }
 
     func testCoresAnswerQuestions() throws {
@@ -280,10 +301,11 @@ final class GunStateTests: XCTestCase {
         // 4:3 on a 16:9 screen covers three quarters of its width.
         let extent = PictureFit.extent(aspectRatio: 4.0 / 3, width: 1920, height: 1080)
         XCTAssertEqual(extent, SIMD2(0.75, 1))
-        let edge = GunState(x: 0.75, y: 0.5).aimed(atPictureCovering: extent)
+        let picture = WholeViewFramingImpl().placement(aspectRatio: 4.0 / 3, in: CGSize(width: 1920, height: 1080))
+        let edge = GunState(x: 0.75, y: 0.5).aimed(at: picture)
         XCTAssertEqual(value(edge, RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X), 32767)
         XCTAssertEqual(value(edge, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN), 0)
-        let bar = GunState(x: 0.8, y: 0).aimed(atPictureCovering: extent)
+        let bar = GunState(x: 0.8, y: 0).aimed(at: picture)
         XCTAssertEqual(value(bar, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN), 1)
     }
 
@@ -324,10 +346,84 @@ final class AnalogStateTests: XCTestCase {
     }
 
     func testArrowKeysPushTheStick() {
-        var state = AnalogState()
-        state.left = SIMD2(0.3, 0.3)
-        state.push(with: JoypadState([.left]))
-        XCTAssertEqual(state.left, SIMD2(-1, 0.3))
+        var pad = PlayerInput()
+        pad.analog.left = SIMD2(0.3, 0.3)
+        let both = pad.union(PlayerInputLayout.standardKeys.input(from: KeysAndMouse(keys: [123])))
+        XCTAssertEqual(both.analog.left, SIMD2(-1, 0.3))
+        XCTAssertEqual(both.buttons, JoypadState([.left]))
+    }
+}
+
+final class PlayerInputTests: XCTestCase {
+    func testLayoutsSurviveTheCommandLine() throws {
+        let keys = PlayerInputLayout(player: 1, device: .keyboard, sources: [0: [49, 6], 16: [2], 8: []])
+        let pad = PlayerInputLayout(player: 2, device: .gamepad(kind: "dualSense"), sources: [0: [8]])
+        XCTAssertEqual(keys.arguments, ["--input", "1:keyboard:0=6,49;16=2"])
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c", "--game", "/g"] + keys.arguments + pad.arguments, support: URL(fileURLWithPath: "/s")
+        )
+        XCTAssertEqual(options.inputLayouts, [keys, pad])
+        for bad in ["", "1:keyboard", "0:keyboard:", "1:mouse:0=1", "1:keyboard:99=1", "1:keyboard:0=a"] {
+            XCTAssertNil(PlayerInputLayout(bad), bad)
+        }
+    }
+
+    func testAPadsControlsWorkWhatTheyWereGiven() {
+        let layout = PlayerInputLayout(player: 1, device: .gamepad(kind: "standard"), sources: [0: [8], 4: [19], 12: [12], 16: [7]])
+        var pad = PlayerInput(buttons: JoypadState([.a, .b, .right]))
+        pad.analog.left = SIMD2(0, 0.8)
+        pad.analog.leftTrigger = 0.25
+        let input = layout.input(from: pad)
+        XCTAssertEqual(input.buttons, JoypadState([.b, .up]))
+        XCTAssertEqual(input.analog.left, SIMD2(1, 0))
+        XCTAssertEqual(input.analog.leftTrigger, 0.25)
+        XCTAssertTrue(layout.usesLeftStickAsSource)
+    }
+
+    func testTheMousePlaysBesideTheKeys() {
+        let button = MouseSource.button(1).number, right = MouseSource.right.number, up = MouseSource.up.number
+        let layout = PlayerInputLayout(player: 1, device: .keyboard, sources: [0: [6, button], 20: [right], 23: [up], 7: [right]])
+        XCTAssertTrue(layout.usesMouseMotion)
+        XCTAssertFalse(PlayerInputLayout.standardKeys.usesMouseMotion)
+        XCTAssertEqual(PlayerInputLayout(layout.arguments[1]), layout)
+
+        var held = KeysAndMouse(mouseButtons: [1])
+        held.motion.move(x: 400, y: -4)
+        held.motion.nextFrame()
+        let input = layout.input(from: held)
+        XCTAssertEqual(input.buttons, JoypadState([.b, .right]))
+        XCTAssertEqual(input.analog.right.x, 0.5)
+        XCTAssertEqual(input.analog.right.y, 0.125)
+        for _ in 0 ..< 10 { held.motion.nextFrame() }
+        XCTAssertEqual(layout.input(from: held).analog.right, SIMD2(0, 0), "stops with the mouse")
+        XCTAssertEqual(layout.input(from: held.withoutMouse), PlayerInput(), "a light gun's mouse presses nothing")
+    }
+
+    func testMouseNumbersAreNotKeys() {
+        for source in [MouseSource.button(0), .button(7), .left, .right, .up, .down] {
+            XCTAssertEqual(MouseSource(number: source.number), source)
+            XCTAssertGreaterThan(source.number, 255)
+        }
+        XCTAssertNil(MouseSource(number: 126))
+    }
+
+    func testPadsGoToThePlayersWhoChoseThem() {
+        XCTAssertEqual(PadSeating.players(ofPads: ["a", "b"], choices: [:]), [0, 1])
+        XCTAssertEqual(PadSeating.players(ofPads: ["a", "b"], choices: [0: "b"]), [1, 0])
+        XCTAssertEqual(PadSeating.players(ofPads: ["a"], choices: [1: "a"]), [1])
+        XCTAssertEqual(PadSeating.players(ofPads: ["a", "a"], choices: [0: "a", 1: "a"]), [0, 1])
+        XCTAssertEqual(PadSeating.players(ofPads: ["a"], choices: [0: "b"]), [0], "theirs is away")
+    }
+
+    func testModifierKeysAreToldApart() {
+        let shift: UInt = 1 << 17
+        var held: Set<Int> = []
+        ModifierKey(keyCode: 56)?.update(&held, flags: shift)
+        ModifierKey(keyCode: 60)?.update(&held, flags: shift)
+        XCTAssertEqual(held, [56, 60])
+        ModifierKey(keyCode: 56)?.update(&held, flags: shift)
+        XCTAssertEqual(held, [60], "the other one is still down")
+        XCTAssertNil(ModifierKey(keyCode: 57))
     }
 }
 
@@ -503,6 +599,15 @@ final class PictureFilterTests: XCTestCase {
     func testGunsNeedAFlatPicture() {
         XCTAssertEqual(PictureFilter.curvedCRT.drawn(withGuns: true), .crt)
         XCTAssertEqual(PictureFilter.curvedCRT.drawn(withGuns: false), .curvedCRT)
+    }
+
+    func testOnlyCurvedGlassIsKeptFromGuns() {
+        let flat = PictureFilter.allCases.filter { $0 != .curvedCRT }
+        XCTAssertEqual(flat.map { $0.drawn(withGuns: true) }, flat)
+    }
+
+    func testOldFiltersKeepTheirShortcuts() {
+        XCTAssertEqual(PictureFilter.allCases.prefix(6), [.pixels, .smooth, .scanlines, .crt, .curvedCRT, .lcd])
     }
 }
 

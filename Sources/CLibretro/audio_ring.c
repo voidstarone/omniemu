@@ -3,7 +3,7 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 
-struct mamer_audio_ring {
+struct omniemu_audio_ring {
     float *samples;
     size_t capacity;
     // Both only grow; the slot is the value masked by capacity - 1.
@@ -11,10 +11,10 @@ struct mamer_audio_ring {
     _Atomic size_t read;
 };
 
-mamer_audio_ring *mamer_audio_ring_create(size_t capacity) {
+omniemu_audio_ring *omniemu_audio_ring_create(size_t capacity) {
     size_t rounded = 1;
     while (rounded < capacity) rounded <<= 1;
-    mamer_audio_ring *ring = calloc(1, sizeof(*ring));
+    omniemu_audio_ring *ring = calloc(1, sizeof(*ring));
     if (ring == NULL) return NULL;
     ring->samples = calloc(rounded * 2, sizeof(float));
     if (ring->samples == NULL) {
@@ -25,23 +25,23 @@ mamer_audio_ring *mamer_audio_ring_create(size_t capacity) {
     return ring;
 }
 
-void mamer_audio_ring_destroy(mamer_audio_ring *ring) {
+void omniemu_audio_ring_destroy(omniemu_audio_ring *ring) {
     free(ring->samples);
     free(ring);
 }
 
-size_t mamer_audio_ring_capacity(const mamer_audio_ring *ring) {
+size_t omniemu_audio_ring_capacity(const omniemu_audio_ring *ring) {
     return ring->capacity;
 }
 
-size_t mamer_audio_ring_count(const mamer_audio_ring *ring) {
+size_t omniemu_audio_ring_count(const omniemu_audio_ring *ring) {
     // `read` first: it can only catch up with a `written` loaded later.
     size_t read = atomic_load_explicit(&ring->read, memory_order_acquire);
     size_t written = atomic_load_explicit(&ring->written, memory_order_acquire);
     return written - read;
 }
 
-size_t mamer_audio_ring_write(mamer_audio_ring *ring, const float *interleaved, size_t frames) {
+size_t omniemu_audio_ring_write(omniemu_audio_ring *ring, const float *interleaved, size_t frames) {
     size_t written = atomic_load_explicit(&ring->written, memory_order_relaxed);
     size_t read = atomic_load_explicit(&ring->read, memory_order_acquire);
     size_t space = ring->capacity - (written - read);
@@ -55,7 +55,7 @@ size_t mamer_audio_ring_write(mamer_audio_ring *ring, const float *interleaved, 
     return count;
 }
 
-size_t mamer_audio_ring_read(mamer_audio_ring *ring, float *left, float *right, size_t frames) {
+size_t omniemu_audio_ring_read(omniemu_audio_ring *ring, float *left, float *right, size_t frames) {
     size_t read = atomic_load_explicit(&ring->read, memory_order_relaxed);
     size_t written = atomic_load_explicit(&ring->written, memory_order_acquire);
     size_t available = written - read;

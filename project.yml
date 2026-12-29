@@ -1,4 +1,4 @@
-name: Mamer
+name: OmniEmu
 options:
   bundleIdPrefix: com.tlee
   deploymentTarget:
@@ -14,33 +14,37 @@ settings:
     CODE_SIGN_STYLE: Manual
     # Collects the strings in the code for Scripts/sync-strings.sh.
     SWIFT_EMIT_LOC_STRINGS: YES
-    # Only Mamer.app goes into an archive by itself; Xcode cannot export
+    # Only OmniEmu.app goes into an archive by itself; Xcode cannot export
     # one that holds anything beside it.
     SKIP_INSTALL: YES
-    # Where Mamer finds its updates. Only Scripts/release.sh sets it, so
+    # Where OmniEmu finds its updates. Only Scripts/release.sh sets it, so
     # that a build of one's own is never replaced by a release.
-    MAMER_UPDATE_FEED: ""
+    OMNIEMU_UPDATE_FEED: ""
 
 targets:
-  Mamer:
+  OmniEmu:
     type: application
     platform: macOS
+    # In step with PRODUCT_NAME below, as XcodeGen takes the scheme's product
+    # name from here.
+    productName: OmniEmu
     sources:
-      - path: Sources/Mamer
+      - path: Sources/OmniEmu
         excludes:
           - Info.plist
       - path: Vendor/Sparkle/Sparkle-LICENSE.txt
         buildPhase: resources
     dependencies:
       - target: FileAccess
+      - target: GameContents
       - target: SindenHelperLib
       - target: GunIdentity
       - target: GunCalibrationLib
       - target: GunWatchdogLib
       - target: PlayerControl
-      - target: MamerGunHID
+      - target: OmniEmuGunHID
         embed: true
-      - target: MamerGunWatchdog
+      - target: OmniEmuGunWatchdog
         embed: true
       - target: sinden-helper
         embed: true
@@ -54,7 +58,7 @@ targets:
         embed: true
         copy:
           destination: executables
-      - target: MamerPlayer
+      - target: OmniEmuPlayer
         embed: true
         copy:
           destination: wrapper
@@ -67,18 +71,18 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           mkdir -p "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons"
-          cp "$SRCROOT/Sources/MamerGunWatchdog/com.tlee.Mamer.gunwatchdog.plist" \
+          cp "$SRCROOT/Sources/OmniEmuGunWatchdog/com.tlee.OmniEmu.gunwatchdog.plist" \
             "$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/LaunchDaemons/"
     settings:
       base:
-        PRODUCT_NAME: Mamer
-        PRODUCT_MODULE_NAME: mamer
-        EXECUTABLE_NAME: mamer
+        PRODUCT_NAME: OmniEmu
+        PRODUCT_MODULE_NAME: OmniEmu
+        EXECUTABLE_NAME: OmniEmu
         SKIP_INSTALL: NO
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer
-        ASSETCATALOG_COMPILER_APPICON_NAME: Mamer
-        INFOPLIST_FILE: Sources/Mamer/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Sources/Mamer/Mamer.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmu
+        ASSETCATALOG_COMPILER_APPICON_NAME: OmniEmu
+        INFOPLIST_FILE: Sources/OmniEmu/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/OmniEmu/OmniEmu.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: KRJ5CMXKT5
         MARKETING_VERSION: "1.0"
@@ -95,6 +99,20 @@ targets:
     settings:
       base:
         PRODUCT_MODULE_NAME: FileAccess
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
+  # What a game's archive or folder holds, told without unpacking it, and which
+  # program starts a DOS game. For OmniEmu and its player.
+  GameContents:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/GameContents
+    dependencies:
+      - target: FileAccess
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: GameContents
         SWIFT_INSTALL_OBJC_HEADER: NO
 
   # Gun hardware identity (vendor/product ids, virtual-device contract).
@@ -158,20 +176,20 @@ targets:
         PRODUCT_MODULE_NAME: GunWatchdogLib
         SWIFT_INSTALL_OBJC_HEADER: NO
 
-  MamerGunWatchdog:
+  OmniEmuGunWatchdog:
     type: tool
     platform: macOS
     sources:
-      - path: Sources/MamerGunWatchdog
+      - path: Sources/OmniEmuGunWatchdog
         excludes:
-          - com.tlee.Mamer.gunwatchdog.plist
+          - com.tlee.OmniEmu.gunwatchdog.plist
     dependencies:
       - target: FileAccess
       - target: GunIdentity
       - target: GunWatchdogLib
     settings:
       base:
-        PRODUCT_NAME: MamerGunWatchdog
+        PRODUCT_NAME: OmniEmuGunWatchdog
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
         ENABLE_HARDENED_RUNTIME: YES
@@ -237,15 +255,15 @@ targets:
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
         ENABLE_HARDENED_RUNTIME: YES
 
-  MamerGunHID:
+  OmniEmuGunHID:
     type: driver-extension
     platform: macOS
     # XcodeGen names the product reference (and the scheme's
     # BuildableName) from productName, not the PRODUCT_NAME setting below;
     # keep them in step so regenerating does not rename the .dext.
-    productName: com.tlee.MamerGunHID
+    productName: com.tlee.OmniEmuGunHID
     sources:
-      - path: Sources/MamerGunHID
+      - path: Sources/OmniEmuGunHID
         excludes:
           - Info.plist
     fileTypes:
@@ -254,10 +272,10 @@ targets:
       base:
         # The embedded extension file must be named <bundle-id>.dext for
         # OSSystemExtensionRequest to match it.
-        PRODUCT_NAME: com.tlee.MamerGunHID
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.MamerGunHID
-        INFOPLIST_FILE: Sources/MamerGunHID/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Sources/MamerGunHID/MamerGunHID.entitlements
+        PRODUCT_NAME: com.tlee.OmniEmuGunHID
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmuGunHID
+        INFOPLIST_FILE: Sources/OmniEmuGunHID/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/OmniEmuGunHID/OmniEmuGunHID.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: KRJ5CMXKT5
         SDKROOT: driverkit
@@ -270,15 +288,16 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: ""
         OTHER_LDFLAGS: "$(inherited) -framework DriverKit -framework HIDDriverKit -framework USBDriverKit"
 
-  mamerTests:
+  OmniEmuTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - Tests/MamerTests
+      - Tests/OmniEmuTests
       - Tests/SharedSupport
     dependencies:
-      - target: Mamer
+      - target: OmniEmu
       - target: FileAccess
+      - target: GameContents
       - target: SindenHelperLib
       - target: GunIdentity
       - target: GunCalibrationLib
@@ -291,9 +310,9 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Mamer.app/Contents/MacOS/mamer"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/OmniEmu.app/Contents/MacOS/OmniEmu"
         BUNDLE_LOADER: "$(TEST_HOST)"
-        # Mamer's module imports Sparkle.
+        # OmniEmu's module imports Sparkle.
         FRAMEWORK_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Vendor/Sparkle"
 
   SindenHelperTests:
@@ -309,7 +328,7 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
 
-  # What Mamer and MamerPlayer agree on: commands and state file names.
+  # What OmniEmu and OmniEmuPlayer agree on: commands and state file names.
   PlayerControl:
     type: library.static
     platform: macOS
@@ -331,6 +350,7 @@ targets:
       - Sources/CLibretro
     dependencies:
       - target: FileAccess
+      - target: GameContents
       - target: GunIdentity
       - target: PlayerControl
     settings:
@@ -351,7 +371,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: MoltenVK
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer.MoltenVK
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmu.MoltenVK
         DEFINES_MODULE: NO
         GENERATE_INFOPLIST_FILE: YES
         MARKETING_VERSION: "1.0"
@@ -381,17 +401,19 @@ targets:
         OTHER_LDFLAGS: "-Wl,-reexport_library,$(SRCROOT)/Vendor/MoltenVK/libMoltenVKDriver.dylib"
 
   # Plays one game per process. An app of its own, so the Dock, keyboard
-  # focus and gamepads treat it as separate from Mamer.
-  MamerPlayer:
+  # focus and gamepads treat it as separate from OmniEmu.
+  OmniEmuPlayer:
     type: application
     platform: macOS
+    productName: OmniEmuPlayer
     sources:
-      - Sources/MamerPlayer
+      - Sources/OmniEmuPlayer
       - path: Vendor/MoltenVK/MoltenVK-LICENSE.txt
         buildPhase: resources
     dependencies:
       - target: LibretroPlayerLib
       - target: FileAccess
+      - target: GameContents
       - target: GunIdentity
       - target: PlayerControl
       # For the RPCS3 core, which finds it in the app that opens it. Its
@@ -409,16 +431,19 @@ targets:
         embed: true
     settings:
       base:
-        PRODUCT_NAME: MamerPlayer
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.Mamer.Player
+        PRODUCT_NAME: OmniEmuPlayer
+        INFOPLIST_KEY_CFBundleDisplayName: OmniEmu Player
+        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmu.Player
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.games
+        # OmniEmu shows the game; the player never appears in the Dock.
+        INFOPLIST_KEY_LSUIElement: YES
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         # Cores are third-party libraries and the 3D ones generate code, so
-        # library validation is off and JIT allowed here, but not in Mamer.
-        CODE_SIGN_ENTITLEMENTS: Sources/MamerPlayer/MamerPlayer.entitlements
+        # library validation is off and JIT allowed here, but not in OmniEmu.
+        CODE_SIGN_ENTITLEMENTS: Sources/OmniEmuPlayer/OmniEmuPlayer.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: KRJ5CMXKT5
         ENABLE_HARDENED_RUNTIME: YES
@@ -444,10 +469,11 @@ targets:
     sources:
       - Tests/LibretroPlayerTests
       - Tests/SharedSupport
-      - Tests/MamerTests/TestSupport/FakeFS.swift
+      - Tests/OmniEmuTests/TestSupport/FakeFS.swift
     dependencies:
       - target: LibretroPlayerLib
       - target: FileAccess
+      - target: GameContents
       - target: GunIdentity
       - target: PlayerControl
       # Opened at run time, as real cores are.
@@ -462,31 +488,31 @@ targets:
         SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Sources/CLibretro"
 
 schemes:
-  Mamer:
+  OmniEmu:
     build:
       targets:
-        Mamer: all
-        MamerGunHID: all
-        MamerGunWatchdog: all
+        OmniEmu: all
+        OmniEmuGunHID: all
+        OmniEmuGunWatchdog: all
         GunWatchdogLib: all
         FileAccess: all
         sinden-helper: all
         gun-calibrator: all
         gun-buttons: all
         pad-lister: all
-        mamerTests: [test]
+        OmniEmuTests: [test]
         SindenHelperTests: [test]
-        MamerPlayer: all
+        OmniEmuPlayer: all
         LibretroPlayerTests: [test]
     run:
       config: Release
-      executable: Mamer
+      executable: OmniEmu
     test:
       config: Debug
       # The tests compare English text and North American console names.
       language: en
       region: US
       targets:
-        - mamerTests
+        - OmniEmuTests
         - SindenHelperTests
         - LibretroPlayerTests

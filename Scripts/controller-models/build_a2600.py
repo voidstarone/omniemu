@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_a2600.py \
-        -- Sources/Mamer/Resources/pad_a2600.usdz
+        -- Sources/OmniEmu/Resources/pad_a2600.usdz
 
 Plan sizes are measured on a photo taken from straight above, at 141 pixels
 per centimetre for the 9.2 cm base; heights come from a three-quarter photo.

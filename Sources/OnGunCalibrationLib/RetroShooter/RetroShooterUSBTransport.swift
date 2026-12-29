@@ -14,7 +14,7 @@ public protocol RetroShooterUSBTransport: AnyObject {
 
 /// IOUSBLib device interface used WITHOUT opening the device: default-pipe
 /// requests need no exclusive access, so this coexists with the
-/// MamerGunHID driver, the HID stack and the CDC serial driver.
+/// OmniEmuGunHID driver, the HID stack and the CDC serial driver.
 public final class RetroShooterUSBTransportImpl: RetroShooterUSBTransport {
     private typealias DeviceInterface = UnsafeMutablePointer<UnsafeMutablePointer<IOUSBDeviceInterface>?>
     private let device: DeviceInterface

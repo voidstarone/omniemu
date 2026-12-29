@@ -13,7 +13,7 @@ public protocol CalibrationOverlayDisplaying: AnyObject {
     func stop()
 }
 
-/// Maps Mamer's commands onto the overlay and exits when the Mamer
+/// Maps OmniEmu's commands onto the overlay and exits when the OmniEmu
 /// process goes away, so a crashed front end never leaves a stray
 /// calibration screen behind.
 @MainActor
@@ -44,7 +44,7 @@ public final class CalibrationService {
                 self?.handle(command)
             }
         }
-        // Re-parenting to launchd (pid 1) means Mamer died; clean up and
+        // Re-parenting to launchd (pid 1) means OmniEmu died; clean up and
         // leave so the overlay never outlives the front end.
         watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in

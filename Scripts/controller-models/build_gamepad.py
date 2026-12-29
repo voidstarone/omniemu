@@ -1,8 +1,8 @@
-"""Builds Mamer's Xbox-layout gamepad model and exports it as USDZ.
+"""Builds OmniEmu's Xbox-layout gamepad model and exports it as USDZ.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_gamepad.py \
-        -- Sources/Mamer/Resources/pad_xbox.usdz
+        -- Sources/OmniEmu/Resources/pad_xbox.usdz
 
 The outline, control layout and trigger profile follow photos of Xbox One
 and Series controllers; manufacturer logos are left off. Every rebindable

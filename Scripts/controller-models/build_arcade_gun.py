@@ -3,7 +3,7 @@ panel, and exports them as USDZ.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_arcade_gun.py \
-        -- Sources/Mamer/Resources/gun_arcade.usdz
+        -- Sources/OmniEmu/Resources/gun_arcade.usdz
 
 This is the gun of The House of the Dead, Virtua Cop and other Sega cabinets.
 Outlines are traced from a photo of its replacement shell, left side, turned

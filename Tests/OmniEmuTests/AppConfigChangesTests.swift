@@ -1,0 +1,170 @@
+import XCTest
+@testable import OmniEmu
+
+final class AppConfigChangesTests: XCTestCase {
+    private func config() -> AppConfig {
+        AppConfig(
+            emulators: [
+                EmulatorConfig(
+                    id: "mame",
+                    displayName: "MAME",
+                    executable: "/apps/mame",
+                    mediaDirectories: [MediaDirectoryConfig(path: "/Volumes/games/roms")],
+                    artworkDirectories: ["/Volumes/games/art"]
+                ),
+            ],
+            disabledEmulatorIDs: [],
+            cabinetScreenIndex: 0,
+            downloadArtwork: false,
+            thumbnailSystems: [:],
+            recoil: nil,
+            sindenBorder: nil,
+            paths: AppPaths(
+                supportDirectory: URL(fileURLWithPath: "/tmp/support"),
+                cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
+            ),
+            configDirectory: URL(fileURLWithPath: "/tmp/support")
+        )
+    }
+
+    // MARK: - Same settings
+
+    func testMatchesComparesWhatIsStored() {
+        XCTAssertTrue(AppConfigChanges.matches(config(), config()))
+        var next = config()
+        next.gameTileCaptions.showYear.toggle()
+        XCTAssertFalse(AppConfigChanges.matches(config(), next))
+        next = config()
+        next.paths.cacheDirectory = URL(fileURLWithPath: "/tmp/elsewhere")
+        XCTAssertFalse(AppConfigChanges.matches(config(), next))
+    }
+
+    // MARK: - Game sources
+
+    func testArgumentsAndNamesRebuildTheProvidersWithoutARescan() {
+        var next = config()
+        next.emulators[0].extraArgs = ["-window"]
+        next.emulators[0].displayName = "My MAME"
+
+        XCTAssertTrue(AppConfigChanges.gameSourcesChanged(config(), next))
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
+    }
+
+    func testCopyingGamesRebuildsNothing() {
+        var off = config()
+        off.platforms = [PlatformConfig(key: "psx", gameDirectories: ["/sets"])]
+        var on = off
+        on.platforms[0].copiesRemoteGames = true
+        XCTAssertFalse(AppConfigChanges.matches(off, on), "still a change to save")
+        XCTAssertFalse(AppConfigChanges.gameSourcesChanged(off, on))
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: off, next: on))
+        XCTAssertTrue(on.copiesRemoteGames(ofConsole: "psx"))
+        XCTAssertFalse(on.copiesRemoteGames(ofConsole: "ps2"))
+    }
+
+    func testPlatformFoldersAndPicksRescan() {
+        var folders = config()
+        folders.platforms = [PlatformConfig(key: "arcade", gameDirectories: ["/sets"])]
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: folders))
+        var picks = config()
+        picks.consoleEmulators = ["psx": "libretro"]
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: picks))
+    }
+
+    func testAimCalibrationAndRecoilReachMAME() {
+        var calibrated = config()
+        calibrated.gunCalibration = [1: GunCalibrationConfig(xMin: 10, xMax: 4000, yMin: 20, yMax: 3900)]
+        var recoilOn = config()
+        recoilOn.recoil = RecoilConfig(enabled: true)
+
+        XCTAssertTrue(AppConfigChanges.mameLaunchSettingsChanged(config(), calibrated))
+        XCTAssertTrue(AppConfigChanges.mameLaunchSettingsChanged(config(), recoilOn))
+        XCTAssertFalse(AppConfigChanges.mameLaunchSettingsChanged(config(), config()))
+    }
+
+    // MARK: - Library rescan
+
+    func testUnrelatedSettingsDoNotRescan() {
+        var next = config()
+        next.recoil = RecoilConfig(enabled: true)
+        next.sindenBorder = SindenBorderConfig(enabled: true)
+        next.cabinetScreenIndex = 1
+        next.pinSystemCursor.toggle()
+        next.gunCalibration = [1: GunCalibrationConfig()]
+
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
+    }
+
+    func testGameSourceChangeRescans() {
+        var next = config()
+        next.emulators[0].executable = "/apps/mame2"
+
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
+    }
+
+    func testEnablingArtworkDownloadsRescansToStartThem() {
+        var next = config()
+        next.downloadArtwork = true
+
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
+    }
+
+    func testThumbnailMapChangeRescansOnlyWhileDownloadsAreOn() {
+        var previous = config()
+        previous.downloadArtwork = true
+        var next = previous
+        next.thumbnailSystems = ["mame:arcade": "MAME"]
+        var nextOff = next
+        nextOff.downloadArtwork = false
+        var previousOff = previous
+        previousOff.downloadArtwork = false
+
+        XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: previous, next: next))
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: previousOff, next: nextOff))
+    }
+
+    func testPathChangeAloneDoesNotRescan() {
+        var next = config()
+        next.paths = AppPaths(
+            supportDirectory: URL(fileURLWithPath: "/tmp/elsewhere"),
+            cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
+        )
+
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: config(), next: next))
+    }
+
+    // MARK: - Live updates
+
+    func testRecoilRebuildsOnConfigOrPathChangeOnly() {
+        var port = config()
+        port.recoil = RecoilConfig(enabled: false, port: 9001)
+        var paths = config()
+        paths.paths = AppPaths(
+            supportDirectory: URL(fileURLWithPath: "/tmp/elsewhere"),
+            cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
+        )
+        var unrelated = config()
+        unrelated.cabinetScreenIndex = 3
+
+        XCTAssertTrue(AppConfigChanges.recoilChanged(config(), port))
+        XCTAssertTrue(AppConfigChanges.recoilChanged(config(), paths))
+        XCTAssertFalse(AppConfigChanges.recoilChanged(config(), unrelated))
+    }
+
+    func testNilRecoilAndDisabledRecoilAreTheSame() {
+        var disabled = config()
+        disabled.recoil = RecoilConfig(enabled: false)
+
+        XCTAssertFalse(AppConfigChanges.recoilChanged(config(), disabled))
+    }
+
+    func testSindenThicknessChangeIsDetectedFromNil() {
+        var thicker = config()
+        thicker.sindenBorder = SindenBorderConfig(enabled: false, borderThickness: 0.05)
+        var sameThickness = config()
+        sameThickness.sindenBorder = SindenBorderConfig(enabled: true)
+
+        XCTAssertTrue(AppConfigChanges.sindenThicknessChanged(config(), thicker))
+        XCTAssertFalse(AppConfigChanges.sindenThicknessChanged(config(), sameThickness))
+    }
+}

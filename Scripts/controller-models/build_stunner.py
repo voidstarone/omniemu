@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_stunner.py \
-        -- Sources/Mamer/Resources/gun_stunner.usdz
+        -- Sources/OmniEmu/Resources/gun_stunner.usdz
 
 Outlines are traced from a photo of the American gun's left side, in that
 photo's pixels; `PX` turns them into centimetres. The right side follows a

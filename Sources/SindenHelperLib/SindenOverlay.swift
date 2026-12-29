@@ -1,13 +1,13 @@
 import AppKit
 
-/// Command sent from Mamer to the Sinden helper process.
+/// Command sent from OmniEmu to the Sinden helper process.
 public enum SindenCommand: Equatable, Sendable {
     /// Shows the border. When `pid` names the emulator process, the helper
     /// also fits that process's window inside the border.
     case show(thickness: Double, pid: Int32?)
     case hide
     case quit
-    /// Posted by the helper once its observer is registered, so Mamer can
+    /// Posted by the helper once its observer is registered, so OmniEmu can
     /// repeat a show command that raced the helper's launch.
     case ready
 
@@ -38,10 +38,10 @@ public enum SindenCommand: Equatable, Sendable {
 
 /// Notification names the Sinden command channel uses.
 public enum SindenNotificationNames {
-    public static let show = "mamer.sinden.show"
-    public static let hide = "mamer.sinden.hide"
-    public static let quit = "mamer.sinden.quit"
-    public static let ready = "mamer.sinden.ready"
+    public static let show = "omniemu.sinden.show"
+    public static let hide = "omniemu.sinden.hide"
+    public static let quit = "omniemu.sinden.quit"
+    public static let ready = "omniemu.sinden.ready"
 }
 
 /// Posts Sinden commands over the distributed notification center.
@@ -130,7 +130,7 @@ public protocol SindenOverlayDisplaying: AnyObject {
     func hide()
 }
 
-/// Maps Mamer's commands onto the overlay and exits when the Mamer process
+/// Maps OmniEmu's commands onto the overlay and exits when the OmniEmu process
 /// goes away, so a crashed front end never leaves a stray border behind.
 @MainActor
 public final class SindenHelperService {
@@ -171,11 +171,11 @@ public final class SindenHelperService {
                 self?.handle(command)
             }
         }
-        // Tell Mamer the observer is live: a show command posted while the
-        // helper was still launching was dropped, and Mamer repeats it on
+        // Tell OmniEmu the observer is live: a show command posted while the
+        // helper was still launching was dropped, and OmniEmu repeats it on
         // this signal.
         poster.post(.ready)
-        // Re-parenting to launchd (pid 1) means Mamer died; clean up and
+        // Re-parenting to launchd (pid 1) means OmniEmu died; clean up and
         // leave so the border never outlives the front end.
         watchdog = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -213,7 +213,7 @@ public final class SindenHelperService {
         case .quit:
             shutdown()
         case .ready:
-            break // helper -> Mamer signal; never observed here
+            break // helper -> OmniEmu signal; never observed here
         }
     }
 

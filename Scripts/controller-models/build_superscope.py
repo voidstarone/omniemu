@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_superscope.py \
-        -- Sources/Mamer/Resources/gun_superscope.usdz
+        -- Sources/OmniEmu/Resources/gun_superscope.usdz
 
 Outlines are traced from a straight-on photo of the gun's left side, 1280
 pixels wide; the sight comes from a photo of the other side, mirrored and

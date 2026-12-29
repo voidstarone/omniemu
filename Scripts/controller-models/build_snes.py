@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_snes.py \
-        -- Sources/Mamer/Resources/pad_snes.usdz
+        -- Sources/OmniEmu/Resources/pad_snes.usdz
 
 Traced from a straight-on photo of the SNS-005, in that photo's pixels. The
 console's wordmark is left off. Units are centimetres.

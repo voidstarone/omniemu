@@ -1,4 +1,4 @@
-"""Shared Blender helpers for Mamer's controller models.
+"""Shared Blender helpers for OmniEmu's controller models.
 
 Model space, in centimetres: +x right, +y up, +z toward the viewer. `at`
 turns that into Blender's Z-up space so the Y-up export arrives in SceneKit

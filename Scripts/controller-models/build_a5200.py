@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_a5200.py \
-        -- Sources/Mamer/Resources/pad_a5200.usdz
+        -- Sources/OmniEmu/Resources/pad_a5200.usdz
 
 The key, band and corner positions were solved from four photos taken at
 different angles, using the controller's mirror symmetry, and scaled to its

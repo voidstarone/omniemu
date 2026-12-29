@@ -3,7 +3,7 @@ import Foundation
 /// Lists the joysticks an emulator would see, by asking the SDL 3 library
 /// that emulator ships: each build orders and names pads in its own way.
 /// Runs as a separate program because an emulator's library may be built
-/// for the other processor type, and so that Mamer never loads it itself.
+/// for the other processor type, and so that OmniEmu never loads it itself.
 ///
 /// Usage: pad-lister <libSDL3.dylib> prints a JSON array, in SDL's order.
 /// With `--watch` first it prints what the joysticks that are not gamepads,
@@ -26,7 +26,7 @@ struct ListedPad: Encodable {
     }
 }
 
-/// What one joystick is doing. Matches `JoystickReading` in Mamer.
+/// What one joystick is doing. Matches `JoystickReading` in OmniEmu.
 struct WatchedJoystick: Encodable, Equatable {
     struct Axis: Encodable, Equatable {
         /// Where the axis was when it first reported.
@@ -146,7 +146,7 @@ func watchJoysticks() -> Never {
         )
     }
 
-    /// SDL makes these gamepads, but nothing else in Mamer can read them.
+    /// SDL makes these gamepads, but nothing else in OmniEmu can read them.
     func isWiiRemote(_ id: ID) -> Bool { vendor(id) == 0x057e && [0x0306, 0x0330].contains(product(id)) }
 
     signal(SIGPIPE, SIG_DFL)

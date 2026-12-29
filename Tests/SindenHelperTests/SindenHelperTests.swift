@@ -29,7 +29,7 @@ final class SindenOverlayLayoutTests: XCTestCase {
 final class SindenCommandTests: XCTestCase {
     func testShowPayloadFormatsThicknessToFourDecimals() {
         let command = SindenCommand.show(thickness: 0.035, pid: nil)
-        XCTAssertEqual(command.notificationName, "mamer.sinden.show")
+        XCTAssertEqual(command.notificationName, "omniemu.sinden.show")
         XCTAssertEqual(command.userInfo["thickness"], "0.0350")
         XCTAssertNil(command.userInfo["pid"], "no pid when not fitting a window")
     }
@@ -40,8 +40,8 @@ final class SindenCommandTests: XCTestCase {
     }
 
     func testHideAndQuitPayloads() {
-        XCTAssertEqual(SindenCommand.hide.notificationName, "mamer.sinden.hide")
-        XCTAssertEqual(SindenCommand.quit.notificationName, "mamer.sinden.quit")
+        XCTAssertEqual(SindenCommand.hide.notificationName, "omniemu.sinden.hide")
+        XCTAssertEqual(SindenCommand.quit.notificationName, "omniemu.sinden.quit")
         XCTAssertTrue(SindenCommand.hide.userInfo.isEmpty)
         XCTAssertTrue(SindenCommand.quit.userInfo.isEmpty)
     }

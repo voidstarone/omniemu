@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_gb.py \
-        -- Sources/Mamer/Resources/pad_gb.usdz
+        -- Sources/OmniEmu/Resources/pad_gb.usdz
 
 Positions are measured on rectified photos of the launch model; the
 maker's wordmark is left off. Units are centimetres.

@@ -55,7 +55,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         let window = CalibrationWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         // A borderless window over the whole screen at screen-saver level,
         // not native full screen: a full-screen Space outlives orderOut and
-        // a helper that macOS declines to activate stays behind Mamer.
+        // a helper that macOS declines to activate stays behind OmniEmu.
         window.level = .screenSaver
         window.backgroundColor = .black
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -112,7 +112,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         app.activate()
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
-        // Mamer yields activation just after launching the helper; ask
+        // OmniEmu yields activation just after launching the helper; ask
         // again once that yield has landed so the window gets Esc.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
             guard let self, self.windowPresented else { return }
@@ -135,7 +135,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
 
     private func noteGun(pid: Int32, label: String) {
         guard seenPIDs.insert(pid).inserted else { return }
-        NSLog("Mamer calibrator: gun seen pid=%d label=%@", pid, label)
+        NSLog("OmniEmu calibrator: gun seen pid=%d label=%@", pid, label)
         updateState()
     }
 
@@ -151,7 +151,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             return
         }
         guard !round.isCompleted(pid) else {
-            NSLog("Mamer calibrator: %@ already calibrated, trigger ignored", label)
+            NSLog("OmniEmu calibrator: %@ already calibrated, trigger ignored", label)
             return
         }
         if let expected = nextPID(), expected != pid {
@@ -173,7 +173,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             updateState()
         } else if nextPID() == pid {
             skippedPIDs.insert(pid)
-            NSLog("Mamer calibrator: %@ skipped", monitor.label(forPID: pid))
+            NSLog("OmniEmu calibrator: %@ skipped", monitor.label(forPID: pid))
             updateState()
         } else {
             hide()
@@ -186,7 +186,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         let vendorID = monitor.vendorID(forPID: pid)
         guard let backend = registry.backend(vendorID: vendorID, productID: Int(pid)) else {
             failure = String(localized: "\(label): no on-gun calibration for this gun model.")
-            NSLog("Mamer calibrator: %@ (%04x:%04x) has no on-gun calibration backend", label, vendorID, pid)
+            NSLog("OmniEmu calibrator: %@ (%04x:%04x) has no on-gun calibration backend", label, vendorID, pid)
             updateState()
             return
         }
@@ -195,7 +195,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             session = try backend.makeSession(vendorID: vendorID, productID: Int(pid))
             try session.begin()
         } catch {
-            NSLog("Mamer calibrator: %@ cannot enter %@ calibration: %@", label, backend.name, "\(error)")
+            NSLog("OmniEmu calibrator: %@ cannot enter %@ calibration: %@", label, backend.name, "\(error)")
             failure = String(localized: "\(label): cannot talk to the gun (\(String(describing: error))).")
             updateState()
             return
@@ -204,7 +204,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         let run = ActiveRun(pid: pid, label: label, session: session)
         active = run
         armTimeout(run)
-        NSLog("Mamer calibrator: %@ starts %@ calibration", label, backend.name)
+        NSLog("OmniEmu calibrator: %@ starts %@ calibration", label, backend.name)
         recordShot(run)
     }
 
@@ -212,13 +212,13 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         do {
             try run.session.recordShot()
         } catch {
-            NSLog("Mamer calibrator: %@ shot not delivered: %@", run.label, "\(error)")
+            NSLog("OmniEmu calibrator: %@ shot not delivered: %@", run.label, "\(error)")
             abortActive(reason: "send failed")
             failure = String(localized: "\(run.label): the gun stopped answering (\(String(describing: error))). Nothing was saved.")
             updateState()
             return
         }
-        NSLog("Mamer calibrator: %@ shot %d of %d", run.label, run.session.shotsRecorded, run.session.targets.count)
+        NSLog("OmniEmu calibrator: %@ shot %d of %d", run.label, run.session.shotsRecorded, run.session.targets.count)
         if run.session.isComplete {
             finish(run)
         }
@@ -237,10 +237,10 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
             do {
                 try run.session.save()
                 saved = true
-                NSLog("Mamer calibrator: %@ calibration saved on the gun", run.label)
+                NSLog("OmniEmu calibrator: %@ calibration saved on the gun", run.label)
             } catch {
                 saved = false
-                NSLog("Mamer calibrator: %@ save failed: %@", run.label, "\(error)")
+                NSLog("OmniEmu calibrator: %@ save failed: %@", run.label, "\(error)")
                 self.failure = String(localized: "\(run.label): saving failed (\(String(describing: error))). Nothing was saved — shoot the bullseye to try again.")
             }
             try? await Task.sleep(nanoseconds: UInt64(timing.savingDisplay * 1_000_000_000))
@@ -272,7 +272,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
         run.session.abort()
         timeout?.cancel()
         active = nil
-        NSLog("Mamer calibrator: %@ calibration aborted (%@)", run.label, reason)
+        NSLog("OmniEmu calibrator: %@ calibration aborted (%@)", run.label, reason)
         updateState()
     }
 
@@ -305,7 +305,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     }
 
     private func flashWrongGun(label: String) {
-        NSLog("Mamer calibrator: %@ fired out of turn, ignored", label)
+        NSLog("OmniEmu calibrator: %@ fired out of turn, ignored", label)
         updateState(outOfTurnLabel: label)
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -587,7 +587,7 @@ final class GunTriggerMonitor {
             owner.handleValue(device: device, snapshot: snapshot)
         }
         guard session.open() == kIOReturnSuccess else {
-            NSLog("Mamer calibrator: open failed for %@", name)
+            NSLog("OmniEmu calibrator: open failed for %@", name)
             return
         }
         record.session = session
@@ -596,7 +596,7 @@ final class GunTriggerMonitor {
         let label = Self.label(forName: name, pid: pid)
         labels[pid] = label
         vendors[pid] = IOHIDDeviceInfo.vendorID(of: device)
-        NSLog("Mamer calibrator: gun attached %@ (pid=%d)", name, pid)
+        NSLog("OmniEmu calibrator: gun attached %@ (pid=%d)", name, pid)
         onGunSeen?(pid, label)
     }
 
@@ -605,7 +605,7 @@ final class GunTriggerMonitor {
         let record = records.remove(at: index)
         record.session?.close()
         record.session = nil
-        NSLog("Mamer calibrator: gun removed %@", record.name)
+        NSLog("OmniEmu calibrator: gun removed %@", record.name)
     }
 
     private func handleValue(device: IOHIDDevice, snapshot: HIDValueSnapshot) {

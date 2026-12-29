@@ -25,7 +25,7 @@ public struct GunState: Equatable, Sendable {
         self.y = y
     }
 
-    /// Reads an input report of the virtual gun stick the MamerGunHID
+    /// Reads an input report of the virtual gun stick the OmniEmuGunHID
     /// driver publishes: [1, x(2), y(2), rx(2), ry(2), buttons, d-pad].
     public init?(stickReport report: some Collection<UInt8>, layout: GunButtonLayout = .standard) {
         let bytes = Array(report)
@@ -51,12 +51,12 @@ public struct GunState: Equatable, Sendable {
         pad[.left] = does(.left)
     }
 
-    /// The same gun with its aim measured on a picture that covers
-    /// `extent` of the screen instead of all of it.
-    public func aimed(atPictureCovering extent: SIMD2<Double>) -> GunState {
+    /// The same gun with its aim measured on the picture instead of the
+    /// view that shows it.
+    public func aimed(at picture: PicturePlacement) -> GunState {
         var gun = self
-        gun.x /= extent.x
-        gun.y /= extent.y
+        gun.x = (gun.x - picture.center.x) / picture.extent.x
+        gun.y = (gun.y - picture.center.y) / picture.extent.y
         return gun
     }
 

@@ -3,7 +3,7 @@
 #
 # Xcode does this by itself when it builds an app, but only for the text of the
 # app's own target. The calibrator and the player's library have no catalog of
-# their own: they run inside Mamer.app and MamerPlayer.app and look their text
+# their own: they run inside OmniEmu.app and OmniEmuPlayer.app and look their text
 # up there.
 #
 # New text is added without translations; LocalizationTests fails until every
@@ -14,10 +14,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 derived="${1:-build/strings}"
-xcodebuild -project Mamer.xcodeproj -scheme Mamer -configuration Debug \
+xcodebuild -project OmniEmu.xcodeproj -scheme OmniEmu -configuration Debug \
     -derivedDataPath "$derived" build -quiet
 
-objects="$derived/Build/Intermediates.noindex/Mamer.build/Debug"
+objects="$derived/Build/Intermediates.noindex/OmniEmu.build/Debug"
 
 # sync <catalog> <target>...
 sync() {
@@ -34,5 +34,5 @@ sync() {
     xcrun xcstringstool sync "$catalog" "${arguments[@]}"
 }
 
-sync Sources/Mamer/Resources/Localizable.xcstrings Mamer gun-calibrator OnGunCalibrationLib
-sync Sources/MamerPlayer/Localizable.xcstrings MamerPlayer LibretroPlayerLib
+sync Sources/OmniEmu/Resources/Localizable.xcstrings OmniEmu gun-calibrator OnGunCalibrationLib
+sync Sources/OmniEmuPlayer/Localizable.xcstrings OmniEmuPlayer LibretroPlayerLib

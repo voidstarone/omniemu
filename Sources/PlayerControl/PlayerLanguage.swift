@@ -1,5 +1,5 @@
-/// Has the player shown in Mamer's language, which the user can set for
-/// Mamer alone. macOS itself reads the option, from any app's command line.
+/// Has the player shown in OmniEmu's language, which the user can set for
+/// OmniEmu alone. macOS itself reads the option, from any app's command line.
 public enum PlayerLanguage {
     public static let option = "-AppleLanguages"
 

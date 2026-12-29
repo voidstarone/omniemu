@@ -39,6 +39,13 @@ public protocol FileRelocating: Sendable {
     func renameFile(at source: URL, over destination: URL) throws
 }
 
+/// Moves files and folders to the Trash. Many network drives have none.
+public protocol FileTrashing: Sendable {
+    /// Whether the volume `url` is on has a Trash.
+    func hasTrash(for url: URL) -> Bool
+    func trashItem(at url: URL) throws
+}
+
 /// Copies one large file piece by piece.
 public protocol FileTransferring: Sendable {
     /// Writes what `source` holds to `destination`; `advanced` is told the
@@ -88,5 +95,5 @@ public protocol UserFolderLocating: Sendable {
 }
 
 /// Everything at once, for composition roots to hand out in parts.
-public typealias HostFileSystem = FileSystem & FileDescribing & FileRelocating & FileTransferring & FilePartReading
+public typealias HostFileSystem = FileSystem & FileDescribing & FileRelocating & FileTrashing & FileTransferring & FilePartReading
     & SymbolicLinking & TemporaryDirectoryProviding & VolumeListing & UserFolderLocating

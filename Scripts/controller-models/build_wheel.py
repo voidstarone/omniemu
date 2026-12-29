@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_wheel.py \
-        -- Sources/Mamer/Resources/pad_wheel.usdz
+        -- Sources/OmniEmu/Resources/pad_wheel.usdz
 
 It stands for every wheel the emulators offer, so it carries the controls of
 all of them. Proportions of the rim, spokes and buttons are measured on a

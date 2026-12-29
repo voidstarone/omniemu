@@ -3,7 +3,7 @@ sight attached, and exports it as USDZ.
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_menacer.py \
-        -- Sources/Mamer/Resources/gun_menacer.usdz
+        -- Sources/OmniEmu/Resources/gun_menacer.usdz
 
 Outlines are traced from a photo of the gun's left side, in that photo's
 pixels; `PX` turns them into centimetres. The gun points along -x with its

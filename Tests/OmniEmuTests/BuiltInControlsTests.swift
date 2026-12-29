@@ -1,0 +1,196 @@
+import XCTest
+import PlayerControl
+@testable import OmniEmu
+
+/// Setting controls for games the built-in player runs.
+@MainActor
+final class BuiltInControlsTests: XCTestCase {
+    private struct FakeFinder: PadFinder {
+        var pads: [ConnectedPad]
+        func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] { pads }
+    }
+
+    private struct UnaskedFinder: PadFinder {
+        func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] {
+            XCTFail("nobody chose a pad")
+            return []
+        }
+    }
+
+    private struct NoWatcher: JoystickWatcher {
+        func readings(seenBy emulator: PadEmulator, executable: String) -> AsyncStream<[JoystickReading]> {
+            AsyncStream { $0.finish() }
+        }
+    }
+
+    private final class SilentPads: PadPressMonitor {
+        var onChange: ((PadState) -> Void)?
+        func start() {}
+        func stop() {}
+    }
+
+    private final class ScriptedMouse: MouseCapture {
+        var onEnd: ((MouseInput?) -> Void)?
+        func start(in window: NSWindow?) {}
+        func stop() {}
+    }
+
+    private let playStation = PadLayoutScope.console(key: "psx")
+    private let store = PadLayoutStore(
+        paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")), fs: FakeFS()
+    )
+
+    private func presenter(_ emulators: [String], mouse: MouseCapture? = nil) throws -> PadLayoutPresenter {
+        let name = "BuiltInControlsTests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        defaults.set("psx", forKey: "controls.lastConsole")
+        return PadLayoutPresenter(
+            store: store, finder: FakeFinder(pads: [.keyboard]), watcher: NoWatcher(),
+            executables: Dictionary(uniqueKeysWithValues: emulators.map { ($0, "/\($0)") }), consoleNames: .standard,
+            emulatorSelection: ConsoleEmulatorSelection(
+                picks: [:], emulators: emulators.map { EmulatorConfig(id: $0, displayName: $0, executable: "/\($0)") }
+            ),
+            paneServices: .fake(monitor: SilentPads(), mouse: mouse ?? NoMouse(), defaults: defaults)
+        )
+    }
+
+    private func press(_ code: Int, in pane: ControlsPaneController) {
+        XCTAssertTrue(pane.keyChanged(KeyInput(code: code), flags: [], isDown: true))
+        _ = pane.keyChanged(KeyInput(code: code), flags: [], isDown: false)
+    }
+
+    /// A Mac with nothing but OmniEmu: once only the light guns were offered.
+    func testPlayStationKeysAreSetOnTheKeyboard() throws {
+        let pane = try XCTUnwrap(presenter([BackendID.libretro]).makeControlsPane())
+        _ = pane.view
+        let editor = try XCTUnwrap(pane.editor, "the keyboard is there without choosing it")
+        let cross = try XCTUnwrap(editor.inputs.first { $0.id == "button_cross" })
+        XCTAssertEqual(editor.controls(for: cross), [.key(KeyInput(code: 6))])
+
+        pane.select(cross)
+        press(49, in: pane)
+        XCTAssertEqual(store.bindings(for: playStation, player: 1, kind: .keyboard)["button_cross"], [.key(KeyInput(code: 49))])
+        XCTAssertEqual(pane.selectedInput?.id, "button_circle", "moves on")
+        XCTAssertFalse(pane.keyChanged(KeyInput(code: 48), flags: [], isDown: true), "Tab is the player's")
+
+        let game = TestPads.game(emulator: BackendID.libretro, console: "psx")
+        let players = PadLaunchLayoutsImpl(store: store, finder: UnaskedFinder())
+            .players(for: game, emulator: .builtInEightPlayers, executable: "")
+        let arguments = LibretroPadLayouts.arguments(for: players)
+        let layout = try XCTUnwrap(arguments.last.flatMap { PlayerInputLayout($0) })
+        XCTAssertEqual(layout.device, .keyboard)
+        XCTAssertEqual(layout.sources[0], [49])
+        XCTAssertEqual(layout.sources[8], [7])
+    }
+
+    func testThePlayerWithAPadCanTakeTheKeyboard() throws {
+        store.setPad(TestPads.dualSense.reference, forPlayer: 1)
+        let pane = try XCTUnwrap(presenter([BackendID.libretro]).makeControlsPane())
+        _ = pane.view
+        pane.show(connected: [TestPads.dualSense.reference, .keyboard])
+        pane.select(pane.editor?.inputs.first { $0.id == "button_cross" })
+        press(49, in: pane)
+        XCTAssertEqual(pane.player, 1)
+        XCTAssertEqual(store.pad(forPlayer: 1, playing: "psx"), .keyboard)
+        XCTAssertEqual(store.pad(forPlayer: 1), TestPads.dualSense.reference, "still theirs for other consoles")
+        XCTAssertEqual(
+            store.pad(forPlayer: 1, playing: "psx", emulator: .duckStation), TestPads.dualSense.reference,
+            "DuckStation takes no keyboard"
+        )
+    }
+
+    /// Editing DuckStation's controls does nothing for games it does not run.
+    func testControlsAreThoseOfTheEmulatorThatRunsTheConsole() throws {
+        let pane = try XCTUnwrap(presenter([BackendID.duckStation, BackendID.libretro]).makeControlsPane())
+        _ = pane.view
+        XCTAssertEqual(pane.editor?.controls(for: try XCTUnwrap(pane.editor?.inputs.first { $0.id == "button_cross" })).first?.rawValue, "key6")
+        let alone = try XCTUnwrap(presenter([BackendID.duckStation]).makeControlsPane())
+        _ = alone.view
+        XCTAssertNil(alone.editor, "no keyboard there")
+    }
+
+    func testAPadsLayoutReachesThePlayer() throws {
+        let pad = TestPads.player(2, TestPads.dualSense, console: "psx", changes: ["button_cross": [.east], "button_circle": [.south]])
+        let layout = try XCTUnwrap(LibretroPadLayouts.arguments(for: [pad]).last.flatMap { PlayerInputLayout($0) })
+        XCTAssertEqual(layout.player, 2)
+        XCTAssertEqual(layout.device, .gamepad(kind: "dualSense"))
+        XCTAssertEqual(layout.sources[0], [8])
+        XCTAssertEqual(layout.sources[8], [0])
+        XCTAssertEqual(layout.sources[19], [19])
+    }
+
+    func testEveryConsoleOfTheBuiltInPlayerCanBeBoundToKeys() {
+        for key in (LibretroSystem.standard + LibretroSystem.onDemand).map(\.console.key) {
+            guard let emulator = PadEmulator.emulator(id: BackendID.libretro, consoleKey: key) else { XCTFail(key); continue }
+            let controllers = emulator.takesOtherControllers ? ConsoleControllerCatalog.controllerKeys(forConsoleKey: key) : [key]
+            for controller in controllers {
+                let all = Set(ConsoleInputCatalog.inputs(forConsoleKey: controller).map(\.id))
+                let missing = all.subtracting(emulator.inputs(ofController: controller).map(\.id))
+                // The core has no control left for it beside a Nunchuk.
+                XCTAssertTrue(missing.allSatisfy { controller == "wii" && $0.hasPrefix("tilt.") }, "\(controller) \(missing)")
+                XCTAssertTrue(Set(LibretroPadLayouts.targets(forControllerKey: controller).keys).isSubset(of: all.union(knownExtras)), controller)
+            }
+        }
+    }
+
+    /// Inputs of a console's other controllers, which share its map.
+    private let knownExtras: Set<String> = [
+        "button_x", "button_y", "button_z", "button_mode", "paddle.left", "paddle.right", "driving.left", "driving.right", "button_paddle",
+    ]
+
+    func testUnchangedKeysWorkEveryButton() {
+        for emulator in PadEmulator.all where emulator.id == BackendID.libretro && emulator.readsKeyboard {
+            for key in emulator.consoleKeys {
+                let keys = ConsoleInputCatalog.defaultBindings(forConsoleKey: key, kind: .keyboard)
+                for input in emulator.inputs(ofController: key) where !input.id.hasPrefix("swing.") {
+                    XCTAssertNotEqual(keys[input.id] ?? [], [], "\(key) \(input.id)")
+                }
+            }
+        }
+    }
+
+    private func layout(_ controller: String, _ changes: PadBindings) throws -> PlayerInputLayout {
+        let bindings = ConsoleInputCatalog.defaultBindings(forConsoleKey: controller, kind: .keyboard).merging(changes) { $1 }
+        let player = PlayerPad(player: 1, controllerKey: controller, pad: .keyboard, index: 0, nameOrdinal: 1, bindings: bindings)
+        return try XCTUnwrap(LibretroPadLayouts.arguments(for: [player]).last.flatMap { PlayerInputLayout($0) })
+    }
+
+    func testTheMouseIsBoundBesideTheKeys() throws {
+        let sticks = try layout("ps2", [
+            "stick_right.left": [.mouse(.motion(.x, .negative))], "stick_right.right": [.mouse(.motion(.x, .positive))],
+            "trigger_right": [.mouse(.button(0))],
+        ])
+        XCTAssertEqual(sticks.sources[21], [MouseSource.left.number])
+        XCTAssertEqual(sticks.sources[20], [MouseSource.right.number])
+        XCTAssertEqual(sticks.sources[13], [MouseSource.button(0).number])
+        XCTAssertEqual(sticks.sources[0], [6], "keys stay")
+        XCTAssertTrue(sticks.usesMouseMotion)
+    }
+
+    func testMouseButtonsAreTakenForTheKeyboardsPlayer() throws {
+        let mouse = ScriptedMouse()
+        let pane = try XCTUnwrap(presenter([BackendID.libretro], mouse: mouse).makeControlsPane())
+        _ = pane.view
+        pane.select(pane.editor?.inputs.first { $0.id == "button_cross" })
+        mouse.onEnd?(.button(0))
+        XCTAssertEqual(store.bindings(for: playStation, player: 1, kind: .keyboard)["button_cross"], [.mouse(.button(0))])
+        XCTAssertEqual(PadKind.keyboard.label(for: .mouse(.button(0))), String(localized: "Left click", bundle: .omniEmu))
+    }
+
+    /// The core swings with the right stick while L3 is held.
+    func testASwingOfTheWiiRemoteTakesTwoControls() throws {
+        let wii = try layout("wii", ["swing.up": [.key(KeyInput(code: 17))]])
+        XCTAssertEqual(wii.sources[14], [17])
+        XCTAssertEqual(wii.sources[23], [34, 17], "with the pointer's own key")
+        XCTAssertEqual(LibretroSystem.system(forConsoleKey: "wii")?.options["dolphin_swing_modifier"], "L3")
+    }
+
+    func testKeysAreSavedByPlace() {
+        XCTAssertEqual(PadInput(rawValue: "key49"), .key(KeyInput(code: 49)))
+        XCTAssertEqual(PadInput.key(KeyInput(code: 49)).rawValue, "key49")
+        XCTAssertNil(KeyInput(rawValue: "key"))
+        XCTAssertEqual(KeyNamingImpl().name(of: KeyInput(code: 126)), "↑")
+        XCTAssertFalse(KeyNamingImpl().name(of: KeyInput(code: 6)).isEmpty)
+    }
+}

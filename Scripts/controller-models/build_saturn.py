@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_saturn.py \
-        -- Sources/Mamer/Resources/pad_saturn.usdz
+        -- Sources/OmniEmu/Resources/pad_saturn.usdz
 
 Traced from a near straight-on photo of the pad, with heights judged from
 three-quarter photos. Logos are left off. Units are centimetres.

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What Mamer can ask a running MamerPlayer to do. Sent as a distributed
+/// What OmniEmu can ask a running OmniEmuPlayer to do. Sent as a distributed
 /// notification addressed to one process; a frozen player receives it when
 /// it continues.
 public enum PlayerCommand: String, CaseIterable, Sendable {
@@ -12,7 +12,7 @@ public enum PlayerCommand: String, CaseIterable, Sendable {
     /// when the state cannot be written.
     case suspend
 
-    fileprivate static let notification = Notification.Name("com.tlee.Mamer.Player.command")
+    fileprivate static let notification = Notification.Name("com.tlee.OmniEmu.Player.command")
     fileprivate static let key = "command"
 
     public func send(to pid: Int32, through center: DistributedNotificationCenter) {

@@ -34,6 +34,14 @@ public final class LibretroSession {
         set { exchange.withControllers { $0.guns = newValue } }
     }
 
+    /// The keyboard and mouse, for cores that run a computer.
+    public var computer: ComputerInput {
+        get { exchange.withControllers { $0.computer } }
+        set { exchange.withControllers { $0.computer = newValue } }
+    }
+    /// The keys the core was told are down.
+    private var toldKeys: Set<UInt32> = []
+
     /// The port of the first gun; the second one's follows it.
     private let firstGunPort: Int
     private let allowsShortSaves: Bool
@@ -50,10 +58,13 @@ public final class LibretroSession {
     private let exchange = CoreExchange()
     private var isOpen = false
 
+    /// - Parameter launchFiles: makes what the core opens, where that is not
+    ///   the game.
     public init(
         options: PlayerOptions,
         disk: FileSystem & FileDescribing & TemporaryDirectoryProviding & SymbolicLinking,
-        unpacker: GameArchiveUnpacking
+        unpacker: GameArchiveUnpacking,
+        launchFiles: LaunchFileMaking? = nil
     ) throws {
         guard Self.active == nil else { throw LibretroError.anotherSessionRunning }
         firstGunPort = Self.firstGunPort(among: options.devices)
@@ -71,6 +82,8 @@ public final class LibretroSession {
                 try GameFile(
                     set: set, game: options.game, saves: options.savesDirectory, hidesCrosshairs: options.usesGuns, disk: disk
                 )
+            } else if let launchFiles {
+                try GameFile(game: options.game, files: launchFiles, saves: options.savesDirectory, disk: disk)
             } else {
                 try GameFile(game: options.game, extensions: Self.extensions(of: info), disk: disk, unpacker: unpacker)
             }
@@ -149,8 +162,21 @@ public final class LibretroSession {
     public func runFrame() -> [Int16] {
         guard isOpen else { return [] }
         environment.hardware?.makeCurrent()
+        tellKeys()
         core.run()
         return exchange.takeSound()
+    }
+
+    /// Tells the core which keys went up or down since the last frame.
+    private func tellKeys() {
+        guard let tell = environment.keyboardCallback else { return }
+        let held = computer.keys
+        guard held != toldKeys else { return }
+        let modifiers = ComputerKeys.modifiers(of: held)
+        for key in toldKeys.subtracting(held).sorted() { tell(false, key, 0, modifiers) }
+        // Shift and the like have the highest numbers, and must come first.
+        for key in held.subtracting(toldKeys).sorted(by: >) { tell(true, key, 0, modifiers) }
+        toldKeys = held
     }
 
     /// Writes the battery-backed memory out if the game changed it.
@@ -183,6 +209,9 @@ public final class LibretroSession {
         if let hardwareFrame { return PictureSnapshot.png(of: hardwareFrame, aspectRatio: aspectRatio, width: width) }
         return PictureSnapshot.png(of: frame, aspectRatio: aspectRatio, width: width)
     }
+
+    /// Changes core options while the game runs.
+    public func change(coreOptions: [String: String]) { environment.change(options: coreOptions) }
 
     /// Presses the console's reset button.
     public func reset() {
@@ -292,6 +321,10 @@ public final class LibretroSession {
                 return controllers.guns.indices.contains(gun) ? controllers.guns[gun].value(forID: id) : 0
             case RETRO_DEVICE_POINTER where gunsArePointers && index == 0:
                 return controllers.guns.indices.contains(port) ? controllers.guns[port].pointerValue(forID: id) : 0
+            case RETRO_DEVICE_KEYBOARD:
+                return controllers.computer.keys.contains(id) ? 1 : 0
+            case RETRO_DEVICE_MOUSE where port == 0:
+                return controllers.computer.mouseValue(forID: id)
             default:
                 return 0
             }

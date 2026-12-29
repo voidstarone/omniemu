@@ -3,14 +3,14 @@ import IOKit.hid
 import GunCalibrationLib
 
 // gun-buttons: interactive dev tool for identifying the buttons on a
-// light gun. Opens every Mamer gun device (physical RetroShooter and
-// RS3 Reaper guns, plus the MamerGunHID virtual mouse / joystick pairs),
+// light gun. Opens every OmniEmu gun device (physical RetroShooter and
+// RS3 Reaper guns, plus the OmniEmuGunHID virtual mouse / joystick pairs),
 // prompts to press a button, and prints the HID identity the code sees:
 // key names for keyboard usages, button numbers for button-page usages,
 // hat directions. Aim axes are suppressed — this tool identifies
 // buttons, not aim.
 //
-// Physical guns are opened even when the MamerGunHID system extension
+// Physical guns are opened even when the OmniEmuGunHID system extension
 // claims them: the extension only replaces event dispatch, and raw HID
 // clients still see the parsed element values (the same route the
 // player-switch classifier uses).
@@ -27,7 +27,7 @@ final class GunButtonProbe: @unchecked Sendable {
 
     /// Matches by vendor, not usage page: one vendor match catches every
     /// interface of the composite guns (mouse, keyboard, joystick) plus
-    /// the MamerGunHID virtual devices, which reuse vendor 0x0483.
+    /// the OmniEmuGunHID virtual devices, which reuse vendor 0x0483.
     /// addDevice then filters to known gun PIDs so real keyboards and
     /// mice never join the probe. Lazy so the handlers can capture self
     /// after full initialization.
@@ -349,7 +349,7 @@ let probe = GunButtonProbe()
 guard probe.start() else {
     exit(1)
 }
-print("Mamer gun button probe — press each button to identify it.")
+print("OmniEmu gun button probe — press each button to identify it.")
 print("Commands: l = list devices, o = output elements, w = write output report, q = quit. Ctrl-C also quits.")
 // Matching callbacks for already-attached devices arrive right after
 // the manager opens; wait a beat so the first listing is complete.

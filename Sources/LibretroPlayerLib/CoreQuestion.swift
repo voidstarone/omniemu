@@ -2,7 +2,7 @@ import CLibretro
 import FileAccess
 import Foundation
 
-/// Something Mamer wants to know from a core rather than play in it. The
+/// Something OmniEmu wants to know from a core rather than play in it. The
 /// answer goes to standard output.
 public struct CoreQuestion: Equatable, Sendable {
     public enum Topic: String, CaseIterable, Sendable {
@@ -41,7 +41,7 @@ public struct CoreQuestion: Equatable, Sendable {
             write(info.library_version.map { String(cString: $0) } ?? "")
         case .machines:
             let folder = disk.temporaryDirectory
-                .appendingPathComponent("MamerPlayer-\(UUID().uuidString)", isDirectory: true)
+                .appendingPathComponent("OmniEmuPlayer-\(UUID().uuidString)", isDirectory: true)
             try disk.createDirectory(at: folder, withIntermediateDirectories: true)
             defer { try? disk.removeItem(at: folder) }
             let command = try ArcadeLaunchFiles(disk: disk).command("mame -listxml", in: folder)

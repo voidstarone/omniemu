@@ -1,5 +1,5 @@
 #!/bin/bash
-# Archives a release of Mamer, which finds its updates by itself, where Xcode
+# Archives a release of OmniEmu, which finds its updates by itself, where Xcode
 # keeps its archives. The website's scripts/stage-release.sh then signs,
 # notarizes and publishes it.
 #
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FEED="https://mamer.ratbum.com/appcast.xml"
+FEED="https://omniemu.ratbum.com/appcast.xml"
 VERSION="${1:-}"
 
 if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
@@ -23,16 +23,16 @@ if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]; then
 fi
 
 BUILD="$(git -C "$ROOT" rev-list --count HEAD)"
-ARCHIVE="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/Mamer $VERSION ($BUILD).xcarchive"
+ARCHIVE="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/OmniEmu $VERSION ($BUILD).xcarchive"
 
-xcodebuild -project "$ROOT/Mamer.xcodeproj" -scheme Mamer \
+xcodebuild -project "$ROOT/OmniEmu.xcodeproj" -scheme OmniEmu \
     -configuration Release \
     -derivedDataPath "$ROOT/.build/release" \
     -archivePath "$ARCHIVE" \
     -allowProvisioningUpdates \
     MARKETING_VERSION="$VERSION" \
     CURRENT_PROJECT_VERSION="$BUILD" \
-    MAMER_UPDATE_FEED="$FEED" \
+    OMNIEMU_UPDATE_FEED="$FEED" \
     archive -quiet
 
 echo "Archived: $ARCHIVE"

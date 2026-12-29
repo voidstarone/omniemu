@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build Mamer.app from the Xcode project into dist/Mamer.app, and sign it
+# Build OmniEmu.app from the Xcode project into dist/OmniEmu.app, and sign it
 # with a stable identity. The result never updates itself; Scripts/release.sh
 # makes builds that do.
 #
@@ -16,9 +16,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT/.build"
 PRODUCTS="$BUILD_DIR/Build/Products/Release"
 DIST_DIR="$ROOT/dist"
-APP="$DIST_DIR/Mamer.app"
+APP="$DIST_DIR/OmniEmu.app"
 
-xcodebuild -project "$ROOT/Mamer.xcodeproj" -scheme Mamer \
+xcodebuild -project "$ROOT/OmniEmu.xcodeproj" -scheme OmniEmu \
     -configuration Release \
     -derivedDataPath "$BUILD_DIR" \
     -allowProvisioningUpdates \
@@ -26,7 +26,7 @@ xcodebuild -project "$ROOT/Mamer.xcodeproj" -scheme Mamer \
 
 rm -rf "$APP"
 mkdir -p "$DIST_DIR"
-cp -R "$PRODUCTS/Mamer.app" "$APP"
+cp -R "$PRODUCTS/OmniEmu.app" "$APP"
 
 # Sign with a stable identity. Ad-hoc signing gives the app a fresh cdhash
 # on every rebuild, so TCC sees a new app each time and re-prompts.

@@ -1,7 +1,7 @@
 import Foundation
 import GunIdentity
 
-/// Light gun hardware models Mamer can identify by USB product id. The
+/// Light gun hardware models OmniEmu can identify by USB product id. The
 /// classification derives from one descriptor table (`descriptors`), built
 /// on the `GunIdentity` module's product ids, so no two parts of the app
 /// disagree about which gun a device is.
@@ -19,18 +19,18 @@ public enum GunModel: String, Equatable, Sendable {
     /// keyboard stream by default, the joystick collection activates
     /// through the gun's own mode switch.
     case rs3Reaper
-    /// MamerGunHID virtual absolute mouse (PIDs 0x6001/0x6002), one per
+    /// OmniEmuGunHID virtual absolute mouse (PIDs 0x6001/0x6002), one per
     /// gun slot; this is the device MAME registers as a lightgun in
     /// virtual-HID mode.
     case virtualGunMouse
-    /// MamerGunHID virtual joystick (PIDs 0x6011/0x6012) published next
+    /// OmniEmuGunHID virtual joystick (PIDs 0x6011/0x6012) published next
     /// to each virtual mouse; carries the gun's buttons for games that
     /// read joysticks.
     case virtualGunStick
     /// Any other device; shown in listings but carries no profile.
     case unknown
 
-    /// Every device Mamer identifies, one row each. `classify`, the PID
+    /// Every device OmniEmu identifies, one row each. `classify`, the PID
     /// sets, `virtualSlot`, `virtualGunStickPID` and `productPlayer` all
     /// derive from this table: supporting a new product id means adding a
     /// row (and, for a new kind of gun, a case with its `displayName`).
@@ -92,11 +92,11 @@ public enum GunModel: String, Equatable, Sendable {
     public static let rs3ReaperPIDs: Set<Int32> = productIDs(of: .rs3Reaper)
     public static let virtualGunMousePIDs: Set<Int32> = productIDs(of: .virtualGunMouse)
     public static let virtualGunStickPIDs: Set<Int32> = productIDs(of: .virtualGunStick)
-    /// Every virtual mouse and stick the MamerGunHID dext publishes.
+    /// Every virtual mouse and stick the OmniEmuGunHID dext publishes.
     public static let virtualPIDs: Set<Int32> = virtualGunMousePIDs.union(virtualGunStickPIDs)
 
-    /// Physical guns Mamer treats as claimed (and hidden from the system
-    /// event stream) by the MamerGunHID system extension in virtual-HID
+    /// Physical guns OmniEmu treats as claimed (and hidden from the system
+    /// event stream) by the OmniEmuGunHID system extension in virtual-HID
     /// mode. Wider than what the dext really matches: see the open
     /// question on `PhysicalGunIdentity.rs3ReaperProductIDs`.
     public static let seizedPIDs: Set<Int32> = retroShooterPIDs.union(rs3ReaperPIDs)
@@ -111,8 +111,8 @@ public enum GunModel: String, Equatable, Sendable {
         switch self {
         case .retroShooter: return "Retro Shooter"
         case .rs3Reaper: return "RS3 Reaper"
-        case .virtualGunMouse: return "Mamer virtual gun mouse"
-        case .virtualGunStick: return "Mamer virtual gun stick"
+        case .virtualGunMouse: return "OmniEmu virtual gun mouse"
+        case .virtualGunStick: return "OmniEmu virtual gun stick"
         case .unknown: return "Unknown device"
         }
     }
@@ -125,7 +125,7 @@ public enum GunModel: String, Equatable, Sendable {
         self == .retroShooter || self == .rs3Reaper
     }
 
-    /// Gun slot (1 or 2) for MamerGunHID virtual devices, keyed by PID;
+    /// Gun slot (1 or 2) for OmniEmuGunHID virtual devices, keyed by PID;
     /// nil for physical devices. Slot assignment is deterministic by PID,
     /// so it survives replugs.
     public static func virtualSlot(pid: Int32) -> Int? {
@@ -151,7 +151,7 @@ public enum GunModel: String, Equatable, Sendable {
     }
 }
 
-/// One row of `GunModel.descriptors`: a USB identity and what Mamer knows
+/// One row of `GunModel.descriptors`: a USB identity and what OmniEmu knows
 /// about the device behind it.
 public struct GunDescriptor: Equatable, Sendable {
     public let vendorID: Int
@@ -160,7 +160,7 @@ public struct GunDescriptor: Equatable, Sendable {
     /// Player number the identity implies: the gun's player for physical
     /// guns, the gun slot for virtual devices.
     public let player: Int?
-    /// True for the devices the MamerGunHID dext publishes.
+    /// True for the devices the OmniEmuGunHID dext publishes.
     public let isVirtual: Bool
 
     public init(vendorID: Int, productID: Int32, model: GunModel, player: Int?, isVirtual: Bool) {
@@ -431,7 +431,7 @@ public enum RS3ReaperProfile {
             kind: .led,
             defaultInputs: ["Serial commands Z1–Z5 set the lit count"],
             mamePorts: [],
-            note: "Orange = bullets left, red = spent; driven by recoil output. Idle (no game): Mamer sends Z1/Z2 so the lit count shows the player number, and replays it on each trigger pull."
+            note: "Orange = bullets left, red = spent; driven by recoil output. Idle (no game): OmniEmu sends Z1/Z2 so the lit count shows the player number, and replays it on each trigger pull."
         ),
     ]
 

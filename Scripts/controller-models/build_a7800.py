@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_a7800.py \
-        -- Sources/Mamer/Resources/pad_a7800.usdz
+        -- Sources/OmniEmu/Resources/pad_a7800.usdz
 
 Corner positions were solved from two photos taken at different angles, using
 the joystick's mirror symmetry. Object names are the contract with the app.

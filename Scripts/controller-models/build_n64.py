@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_n64.py \
-        -- Sources/Mamer/Resources/pad_n64.usdz
+        -- Sources/OmniEmu/Resources/pad_n64.usdz
 
 The outline and control positions are traced from a straight-on photo of the
 grey NUS-005, in that photo's pixels; depths follow photos of its back. The

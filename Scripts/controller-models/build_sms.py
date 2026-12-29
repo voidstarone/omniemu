@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_sms.py \
-        -- Sources/Mamer/Resources/pad_sms.usdz
+        -- Sources/OmniEmu/Resources/pad_sms.usdz
 
 Traced from a three-quarter photo of the pad after straightening its face.
 The logo is left off. Units are centimetres.

@@ -12,17 +12,32 @@ final class LibretroEnvironment {
     /// Set when the core draws with the GPU.
     private(set) var hardware: HardwareRenderer?
 
+    /// Set when the core wants to hear of every key.
+    private(set) var keyboardCallback: retro_keyboard_event_t?
+
     private let systemDirectory: CString
     private let savesDirectory: CString
     /// The core's options at their default values.
     private var options: [String: CString] = [:]
-    /// Options Mamer sets; they win over the defaults.
-    private let overrides: [String: CString]
+    /// Options OmniEmu sets; they win over the defaults.
+    private var overrides: [String: CString]
+    /// Earlier values, which the core may still point to.
+    private var replaced: [CString] = []
+    /// The core has not heard yet that its options changed.
+    private var hasNewOptions = false
 
     init(systemDirectory: URL, savesDirectory: URL, coreOptions: [String: String] = [:]) {
         overrides = coreOptions.mapValues(CString.init)
         self.systemDirectory = CString(systemDirectory.path)
         self.savesDirectory = CString(savesDirectory.path)
+    }
+
+    /// Changes options of the running core, which asks before each frame.
+    func change(options: [String: String]) {
+        for (name, value) in options {
+            if let old = overrides.updateValue(CString(value), forKey: name) { replaced.append(old) }
+        }
+        hasNewOptions = true
     }
 
     func setInitialAVInfo(_ info: retro_system_av_info) {
@@ -53,7 +68,7 @@ final class LibretroEnvironment {
         case UInt32(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY):
             data.storeBytes(of: savesDirectory.pointer, as: UnsafePointer<CChar>?.self)
         case UInt32(RETRO_ENVIRONMENT_GET_LOG_INTERFACE):
-            mamer_core_log_install(data.assumingMemoryBound(to: retro_log_callback.self))
+            omniemu_core_log_install(data.assumingMemoryBound(to: retro_log_callback.self))
         case UInt32(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT):
             guard let format = CorePixelFormat(data.load(as: retro_pixel_format.self)) else { return false }
             pixelFormat = format
@@ -71,6 +86,8 @@ final class LibretroEnvironment {
             data.storeBytes(of: RETRO_HW_CONTEXT_OPENGL_CORE, as: retro_hw_context_type.self)
         case UInt32(RETRO_ENVIRONMENT_SET_HW_RENDER):
             return setHardware(data.assumingMemoryBound(to: retro_hw_render_callback.self))
+        case UInt32(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK):
+            keyboardCallback = data.load(as: retro_keyboard_callback.self).callback
         case UInt32(RETRO_ENVIRONMENT_SET_VARIABLES):
             setOptions(data.assumingMemoryBound(to: retro_variable.self))
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE):
@@ -82,7 +99,8 @@ final class LibretroEnvironment {
             variable.pointee.value = value?.pointer
             return value != nil
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE):
-            data.storeBytes(of: false, as: Bool.self)
+            data.storeBytes(of: hasNewOptions, as: Bool.self)
+            hasNewOptions = false
         default:
             return false
         }
@@ -93,7 +111,7 @@ final class LibretroEnvironment {
         guard let renderer = HardwareRenderer(request: request.pointee) else { return false }
         hardware = renderer
         request.pointee.get_current_framebuffer = framebufferCallback
-        request.pointee.get_proc_address = mamer_gl_proc_address
+        request.pointee.get_proc_address = omniemu_gl_proc_address
         return true
     }
 

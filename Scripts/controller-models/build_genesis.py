@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_genesis.py \
-        -- Sources/Mamer/Resources/pad_genesis.usdz
+        -- Sources/OmniEmu/Resources/pad_genesis.usdz
 
 Outline and control positions are traced from a straight-on photo of the
 Mega Drive pad, which shares the mould; colours and printing are those of the

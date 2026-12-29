@@ -8,6 +8,8 @@ final class CoreExchange: Sendable {
         var joypads: [JoypadState] = []
         var analogs: [AnalogState] = []
         var guns: [GunState] = []
+        /// The keyboard and mouse of a computer.
+        var computer = ComputerInput()
         /// The core asked for the sticks.
         var usesAnalog = false
     }

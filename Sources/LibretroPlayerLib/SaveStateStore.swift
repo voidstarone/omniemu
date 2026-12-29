@@ -2,14 +2,6 @@ import FileAccess
 import Foundation
 import PlayerControl
 
-/// One kept state.
-public struct SavedState: Equatable, Sendable {
-    public let file: URL
-    public let date: Date
-    /// A PNG of the game at that moment; it may be missing.
-    public var picture: URL { file.deletingPathExtension().appendingPathExtension("png") }
-}
-
 /// Reads and writes one game's save states.
 public struct SaveStateStore: Sendable {
     public let files: PlayerStateFiles
@@ -55,6 +47,9 @@ public struct SaveStateStore: Sendable {
             }
             .sorted { $0.date > $1.date }
     }
+
+    /// The kept state whose file has this name.
+    public func state(named name: String) -> SavedState? { all().first { $0.file.lastPathComponent == name } }
 
     public func delete(_ state: SavedState) throws {
         try disk.removeItem(at: state.file)

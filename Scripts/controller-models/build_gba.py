@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_gba.py \
-        -- Sources/Mamer/Resources/pad_gba.usdz
+        -- Sources/OmniEmu/Resources/pad_gba.usdz
 
 The outline and control positions are traced from a rectified photo; the
 maker's wordmarks are left off. Units are centimetres.

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# gun-watchdog: manual fallback for the Mamer gun watchdog daemon on
+# gun-watchdog: manual fallback for the OmniEmu gun watchdog daemon on
 # machines without the app. Kills scratch gunwarp tools unless gun cursor
 # control is explicitly enabled (the app writes the opt-in flag) AND at
 # least one Retro Shooter gun is plugged in. gunwarp warps the system
@@ -7,7 +7,7 @@
 # cursor at the screen edge forever.
 set -u
 
-FLAG=/var/tmp/com.tlee.Mamer.gun-cursor-enabled
+FLAG=/var/tmp/com.tlee.OmniEmu.gun-cursor-enabled
 
 while true; do
   enabled=0

@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_wii_classic.py \
-        -- Sources/Mamer/Resources/pad_wii_classic.usdz
+        -- Sources/OmniEmu/Resources/pad_wii_classic.usdz
 
 The face is traced from a straight-on photo; the shoulder buttons and the
 back are measured on photos of the back. The maker's wordmarks are left

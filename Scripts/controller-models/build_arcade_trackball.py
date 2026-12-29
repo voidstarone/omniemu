@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_arcade_trackball.py \
-        -- Sources/Mamer/Resources/pad_arcade_trackball.usdz
+        -- Sources/OmniEmu/Resources/pad_arcade_trackball.usdz
 
 The ball is the usual three inches across. Photos of Missile Command and
 Centipede cabinets show about a third of it above the panel, its ivory

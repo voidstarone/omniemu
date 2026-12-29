@@ -1,0 +1,77 @@
+import Foundation
+
+/// What OmniEmu, which owns the game's window, tells the player that draws
+/// the game in it.
+public enum HostMessage: Codable, Equatable, Sendable {
+    case view(PlayerViewport)
+    case input(HeldInput)
+    /// Points right and down since the last message.
+    case mouseMoved(x: Double, y: Double)
+    /// The same for one mouse, while they are told apart.
+    case oneMouseMoved(MouseID, x: Double, y: Double)
+    case paused(Bool)
+    /// Holds the game while a menu is open, whether or not it is paused.
+    case held(Bool)
+    case filter(PictureFilter)
+    case volume(Float)
+    case speed(ComputerSpeed)
+    /// Gives a player, counted from 1, something to play with; nil leaves
+    /// them to the settings.
+    case assign(InputDevice?, player: Int)
+    /// Gives a player, counted from 1, a mouse to themselves; nil leaves it to
+    /// the settings.
+    case assignMouse(MouseID?, player: Int)
+    case keepState
+    /// By the state's file name.
+    case loadState(String)
+    case deleteState(String)
+    case loadQuickState
+    case reset
+    /// Save and end.
+    case quit
+}
+
+/// The part of the window that shows the game.
+public struct PlayerViewport: Codable, Equatable, Sendable {
+    /// In points.
+    public var width: Double
+    public var height: Double
+    /// Pixels per point.
+    public var scale: Double
+    /// The display the window is on; nil when it is on none.
+    public var display: UInt32?
+
+    public init(width: Double, height: Double, scale: Double, display: UInt32?) {
+        self.width = width
+        self.height = height
+        self.scale = scale
+        self.display = display
+    }
+}
+
+/// What is held on the keyboard and the mouse, and where that points.
+public struct HeldInput: Codable, Equatable, Sendable {
+    /// By key position, so layouts do not depend on the language.
+    public var keys: Set<Int>
+    /// The same by keyboard; nil while they are not told apart.
+    public var keyboards: [KeyboardID: Set<Int>]?
+    public var mouseButtons: Set<Int>
+    /// The same by mouse; nil while they are not told apart.
+    public var mice: [MouseID: Set<Int>]?
+    /// Where the mouse points, -1...1 from left to right and top to bottom
+    /// of the whole view.
+    public var aimX: Double
+    public var aimY: Double
+
+    public init(
+        keys: Set<Int> = [], keyboards: [KeyboardID: Set<Int>]? = nil, mouseButtons: Set<Int> = [],
+        mice: [MouseID: Set<Int>]? = nil, aimX: Double = 0, aimY: Double = 0
+    ) {
+        self.keys = keys
+        self.keyboards = keyboards
+        self.mice = mice
+        self.mouseButtons = mouseButtons
+        self.aimX = aimX
+        self.aimY = aimY
+    }
+}

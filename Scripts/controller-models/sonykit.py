@@ -1,4 +1,4 @@
-"""Printing, symbols and controls shared by Mamer's PlayStation models.
+"""Printing, symbols and controls shared by OmniEmu's PlayStation models.
 
 Everything here works in model space, in centimetres. Symbols are drawn as
 thin raised strokes so they read as print and stay flat on their button.

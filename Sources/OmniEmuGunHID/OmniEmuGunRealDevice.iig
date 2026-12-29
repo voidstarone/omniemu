@@ -1,0 +1,45 @@
+#ifndef OmniEmuGunRealDevice_iig
+#define OmniEmuGunRealDevice_iig
+
+#include <HIDDriverKit/IOUserHIDEventService.iig>
+
+/// One physical RetroShooter gun, claimed at the IOHIDInterface level:
+/// Apple's USB HID driver keeps ownership of the USB interface and
+/// pipes, and our event service replaces AppleUserHIDEventDriver as the
+/// consumer of the gun's reports (the same replacement route used by
+/// HIDDriverKit sample replacements). Reports are parsed and forwarded
+/// to the gun's virtual device pair (absolute mouse + joystick) and are
+/// never dispatched into the system event stream, so the gun cannot
+/// move the system cursor.
+class OmniEmuGunRealDevice : public IOUserHIDEventService
+{
+public:
+    virtual bool init() override;
+    virtual void free() override;
+
+    virtual kern_return_t Start(IOService * provider) override;
+    virtual kern_return_t Stop(IOService * provider) override;
+
+    // Set just before Create() so a freshly created virtual device can
+    // pick up its slot/kind from handleStart, before the kernel reads
+    // the device description.
+    void setPendingSlot(uint32_t slot, uint32_t kind) LOCALONLY;
+    uint32_t pendingSlot() LOCALONLY;
+    uint32_t pendingKind() LOCALONLY;
+
+    // Overrides the base LOCALONLY handleReport.
+    void handleReport(
+        uint64_t timestamp,
+        uint8_t * report,
+        uint32_t reportLength,
+        IOHIDReportType reportType,
+        uint32_t reportID) override LOCALONLY;
+
+    // Decodes a rid 2 keyboard report into hat + stick button state.
+    void decodeKeyboardReport(const uint8_t * report) LOCALONLY;
+
+    // Sends the merged mouse + stick reports to the virtual pair.
+    void forwardReports(uint64_t timestamp) LOCALONLY;
+};
+
+#endif /* !OmniEmuGunRealDevice_iig */

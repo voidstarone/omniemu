@@ -1,0 +1,142 @@
+import AppKit
+import PlayerControl
+
+/// The windows of games in the built-in player, which runs them in a process
+/// of its own.
+@MainActor
+protocol PlayerWindowHosting: AnyObject {
+    /// The next game starts from cabinet mode and covers the screen.
+    var isInCabinet: Bool { get set }
+    /// The process of the game whose window the user is in.
+    var frontGamePID: Int32? { get }
+    /// Called when that changes.
+    var onFrontGameChange: (() -> Void)? { get set }
+    /// A game could not start, for the reason given.
+    var onLaunchFailed: ((_ title: String, _ reason: String) -> Void)? { get set }
+    func hostsGame(ofProcess pid: Int32) -> Bool
+    func gameStarted(pid: Int32, connection: PlayerConnecting)
+    func gameEnded(pid: Int32)
+}
+
+/// One game's window.
+@MainActor
+protocol PlayerWindowShowing: AnyObject {
+    var isInFront: Bool { get }
+    var onFrontChange: (() -> Void)? { get set }
+    var onQuit: (() -> Void)? { get set }
+    func receive(_ report: PlayerReport)
+    func show()
+    func close()
+}
+
+@MainActor
+final class PlayerWindowsImpl: PlayerWindowHosting {
+    typealias WindowMaker = (PlayerDescription, PlayerWindowStyle, @escaping (HostMessage) -> Void) -> PlayerWindowShowing
+
+    /// How long a game gets to save and end before the user may cut it off
+    /// by quitting again.
+    static let timeToSave: TimeInterval = 5
+
+    private struct Game {
+        let pid: Int32
+        let connection: PlayerConnecting
+        let isInCabinet: Bool
+        var window: PlayerWindowShowing?
+        var quitAskedAt: Date?
+    }
+
+    var isInCabinet = false
+    var onFrontGameChange: (() -> Void)?
+    var onLaunchFailed: ((String, String) -> Void)?
+    private var game: Game?
+    private let makeWindow: WindowMaker
+    private let forceQuit: (Int32) -> Void
+    private let now: () -> Date
+
+    init(makeWindow: @escaping WindowMaker, forceQuit: @escaping (Int32) -> Void, now: @escaping () -> Date) {
+        self.makeWindow = makeWindow
+        self.forceQuit = forceQuit
+        self.now = now
+    }
+
+    var frontGamePID: Int32? { game?.window?.isInFront == true ? game?.pid : nil }
+
+    func hostsGame(ofProcess pid: Int32) -> Bool { game?.pid == pid }
+
+    func gameStarted(pid: Int32, connection: PlayerConnecting) {
+        game = Game(pid: pid, connection: connection, isInCabinet: isInCabinet)
+        connection.listen { [weak self] in self?.receive($0, from: pid) }
+    }
+
+    func gameEnded(pid: Int32) {
+        guard let ended = game, ended.pid == pid else { return }
+        game = nil
+        ended.window?.close()
+    }
+
+    private func receive(_ report: PlayerReport, from pid: Int32) {
+        if case .failed(let title, let reason) = report {
+            onLaunchFailed?(title, reason)
+            return
+        }
+        guard let game, game.pid == pid else { return }
+        if case .started(let description) = report {
+            open(description, for: game)
+        } else {
+            game.window?.receive(report)
+        }
+    }
+
+    private func open(_ description: PlayerDescription, for game: Game) {
+        guard game.window == nil else { return }
+        let style = PlayerWindowStyle(for: description, isInCabinet: game.isInCabinet)
+        let window = makeWindow(description, style) { [connection = game.connection] in connection.send($0) }
+        window.onFrontChange = { [weak self] in self?.onFrontGameChange?() }
+        window.onQuit = { [weak self] in self?.quit(pid: game.pid) }
+        self.game?.window = window
+        window.show()
+    }
+
+    private func quit(pid: Int32) {
+        guard let game, game.pid == pid else { return }
+        if let askedAt = game.quitAskedAt {
+            if now().timeIntervalSince(askedAt) >= Self.timeToSave { forceQuit(pid) }
+        } else {
+            self.game?.quitAskedAt = now()
+            game.connection.send(.quit)
+        }
+    }
+}
+
+/// Lets a game in OmniEmu's window pass for an app of its own, as games in
+/// other emulators are.
+@MainActor
+final class GameWindowFrontmostAppObserverImpl: FrontmostAppObserver {
+    private let apps: FrontmostAppObserver
+    private let windows: PlayerWindowHosting
+    private let ownPID: Int32
+
+    init(apps: FrontmostAppObserver, windows: PlayerWindowHosting, ownPID: Int32) {
+        self.apps = apps
+        self.windows = windows
+        self.ownPID = ownPID
+    }
+
+    var onChange: (() -> Void)?
+
+    var frontmostPID: Int32? {
+        let pid = apps.frontmostPID
+        return pid == ownPID ? windows.frontGamePID ?? pid : pid
+    }
+
+    func start() {
+        apps.onChange = { [weak self] in self?.onChange?() }
+        windows.onFrontGameChange = { [weak self] in self?.onChange?() }
+        apps.start()
+    }
+
+    func stop() {
+        windows.onFrontGameChange = nil
+        apps.stop()
+    }
+}

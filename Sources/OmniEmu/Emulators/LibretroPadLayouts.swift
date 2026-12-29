@@ -1,0 +1,72 @@
+import Foundation
+import PlayerControl
+
+/// Puts the players' layouts in the built-in player's terms.
+enum LibretroPadLayouts {
+    /// The libretro controls that work each input of a console controller. An
+    /// input that is missing cannot be worked in the console's core.
+    ///
+    /// Where a core's source was not listed in `LibretroCorePads`, it reads
+    /// the pad by position, as the catalog's own layout does (checked for
+    /// Beetle PSX, PCEE2, RPCS3, Flycast, PPSSPP, FinalBurn Neo and MAME).
+    static func targets(forControllerKey key: String) -> [String: Set<RetroPad>] {
+        if let dolphin = LibretroDolphinPads.targets[key] { return dolphin }
+        if let core = LibretroSystem.system(forConsoleKey: key)?.core,
+           let known = LibretroCorePads.all.first(where: { $0.fileName == core.name })?.consoles[key] {
+            return known.targets.mapValues { [$0] }
+        }
+        return ConsoleInputCatalog.defaultBindings(forConsoleKey: key).compactMapValues { inputs in
+            let controls = inputs.compactMap(\.padControl)
+            // Joysticks without steps in between are d-pads.
+            return (controls.first { $0.push?.part == .dpad } ?? controls.first).map { [RetroPad($0)] }
+        }
+    }
+
+    static func arguments(for players: [PlayerPad]) -> [String] {
+        players.flatMap { layout(of: $0).arguments }
+    }
+
+    /// The core options these layouts work best with.
+    static func options(for players: [PlayerPad]) -> [String: String] {
+        let pointsByKey = players.contains { player in
+            player.pad.reference.isKeyboard && player.bindings.contains { $0.key.hasPrefix("pointer.") && !$0.value.isEmpty }
+        }
+        return pointsByKey ? LibretroDolphinPads.steadyPointerOptions : [:]
+    }
+
+    private static func layout(of player: PlayerPad) -> PlayerInputLayout {
+        var sources: [Int: Set<Int>] = [:]
+        for (input, targets) in targets(forControllerKey: player.controllerKey) {
+            let numbers = player.inputs(for: input).compactMap(number)
+            for target in targets { sources[target.rawValue, default: []].formUnion(numbers) }
+        }
+        let reference = player.pad.reference
+        return PlayerInputLayout(
+            player: player.player,
+            device: reference.isKeyboard ? .keyboard : .gamepad(kind: reference.family.rawValue),
+            keyboard: reference.keyboardID,
+            sources: sources
+        )
+    }
+
+    private static func number(of input: PadInput) -> Int? {
+        switch input {
+        case .control(let control): RetroPad(control).rawValue
+        case .key(let key): key.code
+        case .mouse(let mouse): mouse.source.number
+        case .joystick: nil
+        }
+    }
+}
+
+private extension MouseInput {
+    var source: MouseSource {
+        switch self {
+        case .button(let button): .button(button)
+        case .motion(.x, .negative): .left
+        case .motion(.x, .positive): .right
+        case .motion(.y, .negative): .up
+        case .motion(.y, .positive): .down
+        }
+    }
+}

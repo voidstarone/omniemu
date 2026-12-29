@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_ps3.py \
-        -- Sources/Mamer/Resources/pad_ps3.usdz
+        -- Sources/OmniEmu/Resources/pad_ps3.usdz
 
 Layout is traced from photos through a fitted camera. Logos are left off,
 so the PS button is a plain dome lettered PS.

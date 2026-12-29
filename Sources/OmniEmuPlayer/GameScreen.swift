@@ -1,0 +1,116 @@
+import AppKit
+import IOSurface
+import LibretroPlayerLib
+import PlayerControl
+import QuartzCore
+
+/// This player's part of the window that OmniEmu shows the game in: what is
+/// drawn there, and what the keyboard and the mouse do.
+@MainActor
+final class GameScreen {
+    enum SetupError: LocalizedError {
+        case notShared
+
+        var errorDescription: String? { "macOS does not let OmniEmu show the game" }
+    }
+
+    /// For the window.
+    let sharedLayer: SharedLayer
+    var filter: PictureFilter {
+        get { renderer.filter }
+        set { renderer.filter = newValue }
+    }
+    /// In points.
+    private var size = CGSize.zero
+    private var scale: CGFloat = 1
+    private var held = KeysAndMouse()
+    /// The mouse as a light gun: left button fires, right one reloads.
+    private(set) var mouseGun = GunState()
+    private var message: CATextLayer?
+    private let renderer: MetalRenderer
+    private let seat: PlayerSeat
+    /// Holds on to what the window shows.
+    private let sharing: LayerSharing
+
+    init(renderer: MetalRenderer, seat: PlayerSeat, sharing: LayerSharing) throws {
+        guard let id = sharing.share(renderer.layer) else { throw SetupError.notShared }
+        self.renderer = renderer
+        self.seat = seat
+        self.sharing = sharing
+        sharedLayer = seat.layer(contextID: id)
+    }
+
+    // MARK: - From the window
+
+    func resize(to viewport: PlayerViewport) {
+        size = seat.frame(in: CGRect(x: 0, y: 0, width: viewport.width, height: viewport.height)).size
+        scale = viewport.scale
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        renderer.layer.frame = CGRect(origin: .zero, size: size)
+        renderer.resize(to: CGSize(width: size.width * scale, height: size.height * scale), scale: scale)
+        CATransaction.commit()
+    }
+
+    func take(_ input: HeldInput) {
+        held.keys = input.keys
+        held.keyboards = input.keyboards
+        held.hold(input.mice)
+        held.mouseButtons = input.mouseButtons
+        mouseGun = seat.mouseGun(input)
+    }
+
+    func moveMouse(x: Double, y: Double) { held.motion.move(x: x, y: y) }
+    func move(_ mouse: MouseID, x: Double, y: Double) { held.move(mouse, x: x, y: y) }
+
+    /// What is held, and how the mouse moved since the last frame.
+    func nextFrameInput() -> KeysAndMouse {
+        held.nextFrame()
+        return held
+    }
+
+    // MARK: - The picture
+
+    func show(_ frame: VideoFrame, aspectRatio: Double) {
+        if isPlaced { renderer.draw(frame, aspectRatio: aspectRatio) }
+    }
+
+    func show(_ surface: IOSurfaceRef, aspectRatio: Double) {
+        if isPlaced { renderer.draw(surface, aspectRatio: aspectRatio) }
+    }
+
+    /// The window tells its size only once it is open.
+    private var isPlaced: Bool { size.width > 0 && size.height > 0 }
+
+    func picturePlacement(aspectRatio: Double) -> PicturePlacement {
+        renderer.placement(aspectRatio: aspectRatio, in: size)
+    }
+
+    /// Where a shot drops a coin; nil without a cabinet around the game.
+    var coinTarget: PicturePlacement? { renderer.coinTarget(in: size) }
+    var isCoinButtonLit: Bool {
+        get { renderer.isCoinButtonLit }
+        set { renderer.isCoinButtonLit = newValue }
+    }
+
+    /// Shows a short note over the game.
+    func flash(_ text: String, for duration: Duration = .seconds(2)) {
+        message?.removeFromSuperlayer()
+        let note = CATextLayer()
+        note.string = text
+        note.fontSize = 22
+        note.alignmentMode = .center
+        note.cornerRadius = 8
+        note.foregroundColor = NSColor.white.cgColor
+        note.backgroundColor = NSColor.black.withAlphaComponent(0.7).cgColor
+        note.contentsScale = scale
+        let width = max(520, note.preferredFrameSize().width + 32)
+        note.frame = CGRect(x: (size.width - width) / 2, y: 40, width: width, height: 32)
+        renderer.layer.addSublayer(note)
+        message = note
+        Task { [weak note] in
+            try? await Task.sleep(for: duration)
+            note?.removeFromSuperlayer()
+        }
+    }
+}

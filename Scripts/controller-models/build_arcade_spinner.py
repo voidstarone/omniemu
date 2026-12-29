@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_arcade_spinner.py \
-        -- Sources/Mamer/Resources/pad_arcade_spinner.usdz
+        -- Sources/OmniEmu/Resources/pad_arcade_spinner.usdz
 
 The knob's shape follows a photo of an aluminium spinner on a home cabinet:
 a thin flange, a neck with a set screw and a wider, softly domed cap. Its

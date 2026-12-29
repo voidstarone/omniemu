@@ -14,7 +14,7 @@ extension XCTestCase {
     /// An empty folder on the real disk, deleted after the test.
     func scratchFolder() throws -> URL {
         let url = RealDisk.files.temporaryDirectory
-            .appendingPathComponent("mamer-test-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("omniemu-test-\(UUID().uuidString)", isDirectory: true)
         try RealDisk.files.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? RealDisk.files.removeItem(at: url) }
         return url

@@ -25,7 +25,7 @@ final class SindenHotKey {
             0,
             &hotKeyRef
         ) == noErr else {
-            NSLog("Mamer helper: failed to register Cmd+Shift+B hotkey")
+            NSLog("OmniEmu helper: failed to register Cmd+Shift+B hotkey")
             return false
         }
 

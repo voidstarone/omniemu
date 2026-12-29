@@ -67,12 +67,12 @@ public enum GunWatchdogCore {
     }
 }
 
-/// The explicit cursor-control opt-in flag the Mamer app writes and the
+/// The explicit cursor-control opt-in flag the OmniEmu app writes and the
 /// gun watchdog daemon watches. Lives in `/var/tmp` so both the app and
 /// the root LaunchDaemon can touch it without any TCC grant. Contents
 /// "1" = enabled; anything else or a missing file = disabled.
 public struct GunCursorFlagStore: Sendable {
-    public static let path = "/var/tmp/com.tlee.Mamer.gun-cursor-enabled"
+    public static let path = "/var/tmp/com.tlee.OmniEmu.gun-cursor-enabled"
 
     private let files: FileSystem
     private let file: URL

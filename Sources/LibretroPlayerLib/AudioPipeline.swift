@@ -24,19 +24,19 @@ public final class AudioPipeline: @unchecked Sendable {
     public init(outputRate: Double) {
         self.outputRate = outputRate
         targetFrames = outputRate * Self.targetLatency
-        guard let ring = mamer_audio_ring_create(Int(targetFrames * 3)) else {
+        guard let ring = omniemu_audio_ring_create(Int(targetFrames * 3)) else {
             fatalError("out of memory for the audio buffer")
         }
         self.ring = ring
         // Starting at the target keeps the first frames from underrunning.
         let silence = [Float](repeating: 0, count: Int(targetFrames) * 2)
-        _ = mamer_audio_ring_write(ring, silence, Int(targetFrames))
+        _ = omniemu_audio_ring_write(ring, silence, Int(targetFrames))
     }
 
-    deinit { mamer_audio_ring_destroy(ring) }
+    deinit { omniemu_audio_ring_destroy(ring) }
 
     /// Frames waiting to be played.
-    public var bufferedFrames: Int { mamer_audio_ring_count(ring) }
+    public var bufferedFrames: Int { omniemu_audio_ring_count(ring) }
 
     /// Queues interleaved stereo samples. `inputRate` is the rate the core
     /// produces them at right now, its speed included.
@@ -58,11 +58,11 @@ public final class AudioPipeline: @unchecked Sendable {
             position -= 1
             previous = next
         }
-        _ = mamer_audio_ring_write(ring, output, output.count / 2)
+        _ = omniemu_audio_ring_write(ring, output, output.count / 2)
     }
 
     /// Realtime-safe. Missing frames play as silence.
     public func read(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
-        _ = mamer_audio_ring_read(ring, left, right, frames)
+        _ = omniemu_audio_ring_read(ring, left, right, frames)
     }
 }

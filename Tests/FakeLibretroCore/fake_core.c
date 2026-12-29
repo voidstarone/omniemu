@@ -5,7 +5,10 @@
 // A game starting with "BAD" is refused; one starting with "END" asks to
 // quit on its first frame. With a device in the second port, the second row
 // shows it and its light gun: device, x, y, button bits. The state is the
-// save memory; a reset clears it.
+// save memory; a reset clears it. One starting with "KEY" shows a computer's
+// input in the second row: the key told last with the modifiers above it, how
+// many keys are down, whether that key is, and the mouse's x with its left
+// button above it.
 #include "libretro.h"
 
 #include <string.h>
@@ -25,6 +28,19 @@ static unsigned char save_memory[16];
 static bool ends_at_once;
 static bool option_ok;
 static unsigned gun_port_device;
+static bool has_keyboard;
+static unsigned last_key, keys_down;
+
+static void key_event(bool down, unsigned key, uint32_t character, uint16_t modifiers) {
+    (void)character;
+    last_key = key | (unsigned)modifiers << 16;
+    keys_down += down ? 1 : -1;
+}
+
+static void read_option(void) {
+    struct retro_variable option = {"fake_speed", NULL};
+    option_ok = environment(RETRO_ENVIRONMENT_GET_VARIABLE, &option) && strcmp(option.value, "normal") == 0;
+}
 
 EXPORT void retro_set_environment(retro_environment_t callback) {
     environment = callback;
@@ -64,14 +80,19 @@ EXPORT void retro_get_system_av_info(struct retro_system_av_info *info) {
 EXPORT bool retro_load_game(const struct retro_game_info *game) {
     if (game == NULL || game->size < 3 || memcmp(game->data, "BAD", 3) == 0) return false;
     ends_at_once = memcmp(game->data, "END", 3) == 0;
+    has_keyboard = memcmp(game->data, "KEY", 3) == 0;
+    last_key = keys_down = 0;
+    struct retro_keyboard_callback keyboard = {key_event};
+    if (has_keyboard && !environment(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &keyboard)) return false;
     enum retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
-    struct retro_variable option = {"fake_speed", NULL};
-    option_ok = environment(RETRO_ENVIRONMENT_GET_VARIABLE, &option) && strcmp(option.value, "normal") == 0;
+    read_option();
     return environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);
 }
 EXPORT void retro_unload_game(void) {}
 
 EXPORT void retro_run(void) {
+    bool has_new_options = false;
+    if (environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &has_new_options) && has_new_options) read_option();
     input_poll();
     save_memory[0]++;
     if (ends_at_once) environment(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
@@ -91,6 +112,14 @@ EXPORT void retro_run(void) {
         row[3] = input_state(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_TRIGGER)
             | input_state(1, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN) << 1
             | input_state(2, RETRO_DEVICE_LIGHTGUN, 0, RETRO_DEVICE_ID_LIGHTGUN_START) << 2;
+    }
+    if (has_keyboard) {
+        uint32_t *row = pixels + PITCH_PIXELS;
+        row[0] = last_key;
+        row[1] = keys_down;
+        row[2] = input_state(0, RETRO_DEVICE_KEYBOARD, 0, last_key & 0xFFFF);
+        row[3] = (uint16_t)input_state(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X)
+            | input_state(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT) << 16;
     }
     video(pixels, WIDTH, HEIGHT, PITCH_PIXELS * sizeof(uint32_t));
 

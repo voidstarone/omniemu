@@ -91,6 +91,16 @@ public struct FileSystemImpl: HostFileSystem {
         }
     }
 
+    // MARK: - FileTrashing
+
+    public func hasTrash(for url: URL) -> Bool {
+        (try? manager.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: url, create: false)) != nil
+    }
+
+    public func trashItem(at url: URL) throws {
+        try manager.trashItem(at: url, resultingItemURL: nil)
+    }
+
     // MARK: - FileTransferring
 
     public func copyContents(of source: URL, to destination: URL, advanced: (Int) -> Void) throws {

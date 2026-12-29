@@ -12,6 +12,6 @@ static void core_log(enum retro_log_level level, const char *format, ...) {
     va_end(arguments);
 }
 
-void mamer_core_log_install(struct retro_log_callback *callback) {
+void omniemu_core_log_install(struct retro_log_callback *callback) {
     callback->log = core_log;
 }

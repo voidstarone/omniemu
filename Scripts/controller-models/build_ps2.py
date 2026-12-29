@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_ps2.py \
-        -- Sources/Mamer/Resources/pad_ps2.usdz
+        -- Sources/OmniEmu/Resources/pad_ps2.usdz
 
 Layout is traced from photos through a fitted camera. Logos are left off.
 """

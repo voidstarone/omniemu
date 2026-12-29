@@ -21,7 +21,7 @@ four points to itself and sends only the resulting X, Y, which many
 positions share. If a way to read the points turns up, solve for the pose in
 the source or tracker and pass it on in place of the typed-in position.
 
-Aim is the gun's own output (0..1023, 0..767), without the correction Mamer
+Aim is the gun's own output (0..1023, 0..767), without the correction OmniEmu
 adds on top.
 
 ## Per system

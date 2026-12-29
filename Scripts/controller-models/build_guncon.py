@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_guncon.py \
-        -- Sources/Mamer/Resources/gun_guncon.usdz
+        -- Sources/OmniEmu/Resources/gun_guncon.usdz
 
 The grey western gun. Outlines are in the pixels of a photo of its right
 side, mirrored and scaled to 1800 pixels wide; widths come from a

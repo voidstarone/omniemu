@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_pce.py \
-        -- Sources/Mamer/Resources/pad_pce.usdz
+        -- Sources/OmniEmu/Resources/pad_pce.usdz
 
 Shape and control positions are traced from a straight-on photo of the TurboDuo
 pad, which shares the TurboPad's moulding; printing and colours follow photos

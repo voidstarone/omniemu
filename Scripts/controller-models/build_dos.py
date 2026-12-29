@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_dos.py \
-        -- Sources/Mamer/Resources/pad_dos.usdz
+        -- Sources/OmniEmu/Resources/pad_dos.usdz
 
 The layout comes from an angled photo, flattened by solving for the camera
 that makes the rows of grip bumps concentric circles and the four buttons a

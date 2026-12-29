@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_ngpc.py \
-        -- Sources/Mamer/Resources/pad_ngpc.usdz
+        -- Sources/OmniEmu/Resources/pad_ngpc.usdz
 
 Traced from a straight-on photo of the front, in that photo's pixels; the
 handheld is 13 cm wide. The colour is the launch Platinum Blue.

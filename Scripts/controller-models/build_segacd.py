@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_segacd.py \
-        -- Sources/Mamer/Resources/pad_segacd.usdz
+        -- Sources/OmniEmu/Resources/pad_segacd.usdz
 
 Traced from photos of the US and European six-button pads after undoing their
 perspective. Logos are left off. Units are centimetres.

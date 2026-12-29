@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_lightphaser.py \
-        -- Sources/Mamer/Resources/gun_lightphaser.usdz
+        -- Sources/OmniEmu/Resources/gun_lightphaser.usdz
 
 Outlines are traced from a photo of the gun's left side, in that photo's
 pixels; `PX` turns them into centimetres. The shapes of the cross-sections

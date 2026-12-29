@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_sg1000.py \
-        -- Sources/Mamer/Resources/pad_sg1000.usdz
+        -- Sources/OmniEmu/Resources/pad_sg1000.usdz
 
 Traced from a three-quarter photo of the joystick after straightening its
 face; the stick's height comes from the same photo. The logo is left off.

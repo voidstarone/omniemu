@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_gamecube.py \
-        -- Sources/Mamer/Resources/pad_gamecube.usdz
+        -- Sources/OmniEmu/Resources/pad_gamecube.usdz
 
 Traced from straight-on photos of the front, back and both sides of a
 DOL-003, in the pixels of the front view. The console's wordmark is left

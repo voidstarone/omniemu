@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_rs3_reaper.py \
-        -- Sources/Mamer/Resources/gun_rs3_reaper.usdz
+        -- Sources/OmniEmu/Resources/gun_rs3_reaper.usdz
 
 Outlines are traced from a photo of the gun's left side, in that photo's
 pixels; `px` turns them into centimetres. The gun points along -x with its

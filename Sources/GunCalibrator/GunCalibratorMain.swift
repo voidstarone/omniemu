@@ -4,11 +4,11 @@ import OnGunCalibrationLib
 
 /// Gun calibration helper. Two ways to run it:
 ///
-/// - No arguments, or `--helper [--screen N]`: helper mode. Mamer launches
+/// - No arguments, or `--helper [--screen N]`: helper mode. OmniEmu launches
 ///   it from inside the app bundle with `--helper --screen N` (so the first
 ///   request cannot be lost before the helper listens) and drives later
 ///   requests over the distributed notification center; it exits when
-///   Mamer goes away.
+///   OmniEmu goes away.
 /// - With a subcommand: standalone command-line tool (see `CalibratorCLI`).
 @main
 @MainActor
@@ -52,7 +52,7 @@ enum GunCalibratorMain {
 
         let closed = GunCalibrationClosedNotifier(center: signals)
         overlay.onDismiss = { [weak overlay] in
-            // Mamer stops forwarding Esc, and after a save follows up with
+            // OmniEmu stops forwarding Esc, and after a save follows up with
             // aim fine-tuning (MAME + emulators).
             closed.post(saved: overlay?.savedAny == true)
         }

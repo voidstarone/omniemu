@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_arcade.py \
-        -- Sources/Mamer/Resources/pad_arcade.usdz
+        -- Sources/OmniEmu/Resources/pad_arcade.usdz
 
 The parts and what they are measured from are in arcadekit.py.
 """

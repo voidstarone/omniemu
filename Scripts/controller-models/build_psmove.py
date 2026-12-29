@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_psmove.py \
-        -- Sources/Mamer/Resources/gun_psmove.usdz
+        -- Sources/OmniEmu/Resources/gun_psmove.usdz
 
 Traced from straight-on photos of the front, the left side and the back, in
 the front photo's pixels; `PX` turns them into centimetres. The controller

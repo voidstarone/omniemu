@@ -3,7 +3,7 @@
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python-exit-code 1 \
         --python Scripts/controller-models/build_negcon.py \
-        -- Sources/Mamer/Resources/pad_negcon.usdz
+        -- Sources/OmniEmu/Resources/pad_negcon.usdz
 
 Outline and control positions are traced from a photo taken from the front.
 The halves are separate parts, since twisting them is a control of its own.

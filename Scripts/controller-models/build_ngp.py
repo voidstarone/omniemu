@@ -2,7 +2,7 @@
 
     /Applications/Blender.app/Contents/MacOS/Blender --background \
         --factory-startup --python Scripts/controller-models/build_ngp.py \
-        -- Sources/Mamer/Resources/pad_ngp.usdz
+        -- Sources/OmniEmu/Resources/pad_ngp.usdz
 
 Traced from a straight-on photo of the front, in that photo's pixels; the
 handheld is 12.2 cm wide. The colour is the launch Carbon Black, without the

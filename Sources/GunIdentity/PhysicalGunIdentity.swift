@@ -2,15 +2,15 @@ import Foundation
 
 /// USB identity of the physical RetroShooter light guns: the one place the
 /// Swift targets (app, calibration libraries, watchdog daemon, CLI tools)
-/// read vendor and product ids from. The MamerGunHID driver extension
-/// cannot import Swift, so it keeps its own copy in MamerGunHIDShared.h
+/// read vendor and product ids from. The OmniEmuGunHID driver extension
+/// cannot import Swift, so it keeps its own copy in OmniEmuGunHIDShared.h
 /// and Info.plist; `GunIdentityDriftTests` asserts the two agree.
 ///
 /// Pure data: Foundation only, no IOKit, no dependencies, so every target
 /// (including the root watchdog daemon) can link it.
 public enum PhysicalGunIdentity {
     /// USB vendor id of the RetroShooter guns (STMicroelectronics, the
-    /// guns' microcontroller vendor). The MamerGunHID virtual mouse and
+    /// guns' microcontroller vendor). The OmniEmuGunHID virtual mouse and
     /// stick reuse it (`VirtualGunIdentity.vendorID`).
     public static let vendorID = 0x0483
 
@@ -38,14 +38,14 @@ public enum PhysicalGunIdentity {
     // this module existed; they are kept apart on purpose (no behaviour
     // change) and the disagreements are listed as open questions.
 
-    /// The guns the MamerGunHID driver extension claims: its
-    /// `MamerGunRealDevice` personalities and slot map know only the two
+    /// The guns the OmniEmuGunHID driver extension claims: its
+    /// `OmniEmuGunRealDevice` personalities and slot map know only the two
     /// verified cabinet PIDs.
     public static let dextClaimedProductIDs: Set<Int> = [
         reaperPlayer1ProductID, reaperPlayer2ProductID,
     ]
 
-    /// What Mamer classifies as an RS3 Reaper (`GunModel.rs3ReaperPIDs`,
+    /// What OmniEmu classifies as an RS3 Reaper (`GunModel.rs3ReaperPIDs`,
     /// `GunModel.seizedPIDs`, the recoil driver's serial scan) and what
     /// the watchdog daemon counts as "a gun is plugged in": the verified
     /// cabinet PIDs plus the manual's numbering.
@@ -71,6 +71,13 @@ public enum PhysicalGunIdentity {
             (0..<vendorToolPlayerCount).map { base + $0 }
         }
     )
+
+    /// Whether a device is one of the guns, whichever of its interfaces it is:
+    /// they also register as keyboards, and their driver adds mice.
+    @Sendable public static func isGun(vendorID: Int, productID: Int) -> Bool {
+        vendorID == self.vendorID
+            && (onGunCalibrationProductIDs.contains(productID) || VirtualGunIdentity.mouseProductIDs.contains(productID))
+    }
 
     // MARK: - Player
 
