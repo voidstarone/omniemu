@@ -1,0 +1,240 @@
+package com.omniemu.android
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.omniemu.android.mac.LinkState
+import com.omniemu.android.mac.Mac
+import com.omniemu.android.mac.MacLink
+import com.omniemu.android.mac.Pictures
+import com.omniemu.android.protocol.Game
+import com.omniemu.android.protocol.GameOptions
+import com.omniemu.android.protocol.GamePage
+import com.omniemu.android.protocol.PlayState
+import com.omniemu.android.protocol.SavedState
+import com.omniemu.android.stream.GameStream
+import com.omniemu.android.stream.StreamState
+import com.omniemu.android.stream.TouchGun
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** Why there is no game. */
+sealed interface Failure {
+    /** In the Mac's words. */
+    data class Told(val reason: String) : Failure
+    data object EndedRightAway : Failure
+    data object NothingArrives : Failure
+    data object NoAnswer : Failure
+    data object NoPicture : Failure
+}
+
+/** The menu over a running game. */
+sealed interface MenuState {
+    /** @property options null until the Mac told them */
+    data class Main(val options: GameOptions?) : MenuState
+    data class States(val options: GameOptions) : MenuState
+    data class AsksToLoad(val state: SavedState, val options: GameOptions) : MenuState
+    data object Waits : MenuState
+
+    /** @property text null when it went wrong */
+    data class Says(val text: String?, val options: GameOptions?) : MenuState
+}
+
+data class AppState(
+    val onlyLightGunGames: Boolean = false,
+    /** Whose page is open. */
+    val game: Game? = null,
+    val page: GamePage? = null,
+    val isStarting: Boolean = false,
+    val failure: Failure? = null,
+    val bill: String? = null,
+    val menu: MenuState? = null,
+)
+
+class AppViewModel(
+    private val link: MacLink,
+    val pictures: Pictures,
+    val stream: GameStream,
+    private val stopping: CoroutineContext,
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(AppState())
+    private var starting: Job? = null
+    private var asking: Job? = null
+    private var wasPlayed = false
+
+    val state: StateFlow<AppState> = mutableState.asStateFlow()
+    val linkState: StateFlow<LinkState> = link.state
+    val play: StateFlow<PlayState> = link.play
+    val gun = TouchGun()
+
+    /** There is another Mac to go back to. */
+    val canChooseMac: Boolean get() = link.macsFound > 1
+
+    init {
+        stream.start()
+        viewModelScope.launch { stream.state.collect(::streamChanged) }
+        viewModelScope.launch { link.play.collect(::showBill) }
+        viewModelScope.launch {
+            var revision: String? = null
+            link.state.collect { state ->
+                if (state !is LinkState.Ready || state.revision == revision) return@collect
+                revision = state.revision
+                pictures.forget()
+            }
+        }
+    }
+
+    /** While the app is in front. */
+    suspend fun followMac() = link.run()
+
+    fun leaveFront() {
+        if (stream.state.value is StreamState.Playing) openMenu()
+    }
+
+    override fun onCleared() {
+        // Waits for its threads, which the main one must not. The scope of this model is over already.
+        CoroutineScope(stopping).launch { stream.stop() }
+    }
+
+    // MARK: - The library
+
+    fun choose(mac: Mac) = link.choose(mac)
+    fun searchAgain() = link.searchAgain()
+    fun showOnlyLightGunGames(only: Boolean) = mutableState.update { it.copy(onlyLightGunGames = only) }
+
+    fun open(game: Game) {
+        mutableState.update { it.copy(game = game, page = null) }
+        viewModelScope.launch {
+            val answer = link.connection?.get("/game/${game.token}")?.takeIf { it.isOK } ?: return@launch
+            mutableState.update { if (it.game == game) it.copy(page = GamePage.parse(answer.text)) else it }
+        }
+    }
+
+    /** What it says stays while it goes. */
+    fun closePage() = mutableState.update { it.copy(game = null) }
+
+    // MARK: - Starting a game
+
+    fun play(players: Int) {
+        val game = mutableState.value.game ?: return
+        starting?.cancel()
+        wasPlayed = false
+        mutableState.update { it.copy(isStarting = true, failure = null, bill = null) }
+        starting = viewModelScope.launch {
+            link.play(game.token, players)
+            if (link.play.value == PlayState.Failed("")) return@launch fail(Failure.NoAnswer)
+            fail(waitForFailure())
+        }
+    }
+
+    /** Should it come, it is shown all the same. */
+    fun stopWaiting() {
+        starting?.cancel()
+        mutableState.update { it.copy(isStarting = false) }
+    }
+
+    fun dismissNotice() = mutableState.update { it.copy(failure = null, bill = null) }
+
+    /** Cancelled when the game comes. */
+    private suspend fun waitForFailure(): Failure {
+        var waited = 0L
+        while (true) {
+            when (val play = link.play.value) {
+                is PlayState.Failed -> return Failure.Told(play.reason)
+                is PlayState.Copying -> waited = 0 // takes as long as it takes
+                PlayState.Idle -> if (waited > ENDED_AFTER_MS) return Failure.EndedRightAway
+                else -> if (waited > NOTHING_AFTER_MS) return Failure.NothingArrives
+            }
+            delay(LOOK_EVERY_MS)
+            waited += LOOK_EVERY_MS
+        }
+    }
+
+    private fun fail(failure: Failure) = mutableState.update { it.copy(isStarting = false, failure = failure) }
+
+    private fun streamChanged(stream: StreamState) {
+        link.isResting = stream is StreamState.Playing
+        when (stream) {
+            is StreamState.Playing -> {
+                if (!wasPlayed) begin()
+            }
+            StreamState.Waiting -> closeMenu()
+            StreamState.Failed -> {
+                starting?.cancel()
+                closeMenu()
+                fail(Failure.NoPicture)
+            }
+        }
+    }
+
+    private fun begin() {
+        starting?.cancel()
+        wasPlayed = true
+        gun.isShut = false
+        stream.gun = gun.takeIf { mutableState.value.game?.isLightGun == true }
+        mutableState.update { it.copy(isStarting = false, failure = null, bill = null) }
+    }
+
+    /** The Mac keeps telling the last game's cost, which is shown once. */
+    private suspend fun showBill(play: PlayState) {
+        if (play !is PlayState.Spent || !wasPlayed) return
+        stream.state.first { it !is StreamState.Playing }
+        wasPlayed = false
+        mutableState.update { it.copy(bill = play.bill) }
+    }
+
+    // MARK: - The menu over a game
+
+    fun openMenu() {
+        if (mutableState.value.menu != null) return
+        hold(true)
+        mutableState.update { it.copy(menu = MenuState.Main(null)) }
+        ask(posts = false, "/menu") { options -> options?.let(MenuState::Main) }
+    }
+
+    fun closeMenu() {
+        asking?.cancel()
+        mutableState.update { it.copy(menu = null) }
+        hold(false)
+    }
+
+    fun showMenu(menu: MenuState) = mutableState.update { it.copy(menu = menu) }
+
+    fun saveState() = change("/menu/save")
+    fun loadState(state: SavedState) = change("/menu/load/${state.token}")
+    fun exitGame() = stream.quitGame()
+
+    private fun hold(isHeld: Boolean) {
+        stream.isPaused = isHeld
+        gun.isShut = isHeld
+    }
+
+    private fun change(path: String) {
+        showMenu(MenuState.Waits)
+        ask(posts = true, path) { MenuState.Says(it?.said, it) }
+    }
+
+    /** @param then what to show; null leaves the menu as it is */
+    private fun ask(posts: Boolean, path: String, then: (GameOptions?) -> MenuState?) {
+        asking?.cancel()
+        asking = viewModelScope.launch {
+            val connection = link.connection
+            val answer = if (posts) connection?.post(path) else connection?.get(path)
+            val menu = then(answer?.takeIf { it.isOK }?.let { GameOptions.parse(it.text) }) ?: return@launch
+            mutableState.update { if (it.menu == null) it else it.copy(menu = menu) }
+        }
+    }
+
+    private companion object {
+        const val LOOK_EVERY_MS = 100L
+        const val ENDED_AFTER_MS = 5_000L
+        const val NOTHING_AFTER_MS = 25_000L
+    }
+}

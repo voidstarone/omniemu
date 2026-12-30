@@ -1,0 +1,46 @@
+<resources>
+    <string name="app_name" translatable="false">OmniEmu</string>
+    <string name="all_games">All Games</string>
+    <string name="light_gun_games">Light Gun Games</string>
+    <string name="play">Play</string>
+    <string name="enlarge_cover">Enlarge Cover</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="back">Back</string>
+
+    <string name="searching">Looking for OmniEmu…</string>
+    <string name="searching_hint">Open OmniEmu on your Mac and turn on Library &gt; Show Library on TV. The Mac and this device have to be on the same network.</string>
+    <string name="choose_mac">Choose a Mac</string>
+    <string name="search_again">Search Again</string>
+    <string name="connecting">Connecting…</string>
+    <string name="allow_title">Allow This Device</string>
+    <string name="allow_text">Click Allow in OmniEmu on “%1$s”, if it shows the code %2$s.</string>
+    <string name="refused_title">Not Allowed</string>
+    <string name="refused_text">This device was not allowed on “%1$s”. To be asked again, quit OmniEmu there and open it again.</string>
+
+    <string name="starting">Starting…</string>
+    <string name="copying">Copying the game to the Mac: %1$d%%</string>
+    <string name="failed_title">The Game Did Not Start</string>
+    <string name="failed_ended">It ended right away.</string>
+    <string name="failed_nothing">It runs on the Mac, but nothing arrives here. Allow OmniEmu on the Mac in System Settings &gt; Privacy &amp; Security &gt; Local Network.</string>
+    <string name="failed_no_answer">The Mac did not answer.</string>
+    <string name="failed_picture">This device could not show the picture.</string>
+    <string name="game_over">Game Over</string>
+
+    <string name="resume">Resume</string>
+    <string name="save_state">Save State</string>
+    <string name="load_state">Load State</string>
+    <string name="load_state_more">Load State…</string>
+    <string name="load_question">Load This State?</string>
+    <string name="load_warning">What you played since then is lost.</string>
+    <string name="load">Load</string>
+    <string name="no_states">This game cannot save states.</string>
+    <string name="exit_game">Exit Game</string>
+    <string name="paused">Paused</string>
+    <string name="one_moment">One Moment…</string>
+    <string name="did_not_work">That Did Not Work</string>
+    <string name="menu">Menu</string>
+    <string name="gun_start">Start</string>
+    <string name="gun_reload">Reload</string>
+    <string name="no_signal">Nothing comes from the Mac</string>
+</resources>
