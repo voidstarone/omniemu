@@ -1,8 +1,10 @@
 #!/bin/bash
 # Puts a disk image from Scripts/package-release.sh on GitHub as OmniEmu's
 # latest release, with the signed appcast.xml by which copies of OmniEmu find it.
+# Then updates the website, if its folder is on this Mac.
 #
 # Usage: Scripts/publish-release.sh <version> <release notes, a Markdown file>
+#        OMNIEMU_SITE=folder says where the website is, if not in ../mamer-web
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,6 +13,7 @@ VERSION="${1:-}"
 NOTES="${2:-}"
 IMAGE="$ROOT/dist/OmniEmu-$VERSION.dmg"
 TAG="v$VERSION"
+SITE="${OMNIEMU_SITE:-$ROOT/../mamer-web}"
 
 die() { echo "error: $*" >&2; exit 1; }
 [ -n "$VERSION" ] && [ -f "$NOTES" ] || { echo "usage: Scripts/publish-release.sh <version> <notes.md>" >&2; exit 64; }
@@ -45,3 +48,10 @@ gh release create "$TAG" "$IMAGE" "$WORK/updates/appcast.xml" -R "$REPO" \
 curl -fsSL --retry 5 --retry-all-errors "$FEED" | cmp - "$WORK/updates/appcast.xml" ||
     die "copies of OmniEmu do not see the new appcast.xml at $FEED"
 echo "Published, and found at $FEED"
+
+if [ -x "$SITE/scripts/update-release.sh" ]; then
+    "$SITE/scripts/update-release.sh" ||
+        die "$TAG is out, but the website does not offer it; run $SITE/scripts/update-release.sh"
+else
+    echo "warning: no website in $SITE, so it was not updated" >&2
+fi
