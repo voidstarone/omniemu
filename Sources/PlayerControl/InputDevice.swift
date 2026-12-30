@@ -1,6 +1,9 @@
 /// One of the connected gamepads. macOS tells no more about a pad than its
 /// kind, so those of a kind are numbered.
 public struct GamepadID: Codable, Hashable, Sendable {
+    /// The kind of all driving wheels.
+    public static let wheelKind = "wheel"
+
     /// As `PlayerInputLayout.Device.gamepad` names it.
     public var kind: String
     /// Counted from 1 among the pads of its kind.

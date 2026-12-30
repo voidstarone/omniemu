@@ -25,6 +25,7 @@ public struct SoloCabinetArt: CabinetArt {
     /// they are in the picture.
     private let slot: CoinSlotArt?
     public var slotPicture: String? { slot?.name }
+    public var hasWheel: Bool { false }
     /// Words are never wider than the screen either.
     let marquee: MarqueePlace
 

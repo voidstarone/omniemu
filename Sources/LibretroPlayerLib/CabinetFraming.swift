@@ -57,6 +57,8 @@ public protocol CabinetArt: Sendable {
     /// The name of the file with a coin slot, when the cabinet's picture has
     /// none.
     var slotPicture: String? { get }
+    /// Whether it is driven, so that real wheels go to the first players.
+    var hasWheel: Bool { get }
     /// Nil when the cabinet has no place for a player there.
     /// - Parameter coinSlots: how many the game has use for, on a cabinet
     ///   without slots of its own.

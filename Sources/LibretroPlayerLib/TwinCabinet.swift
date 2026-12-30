@@ -19,6 +19,7 @@ public struct TwinCabinetArt: CabinetArt {
     public var slotPicture: String? { nil }
     /// In the order they are drawn in.
     let movingParts: [any MovingPart]
+    public var hasWheel: Bool { movingParts.contains { $0 is SteeringWheelPart } }
     /// How much of the height must be in view, for the controls to be.
     let leastHeight: Double
 
@@ -43,7 +44,7 @@ public struct TwinCabinetArt: CabinetArt {
             ),
             SteeringWheelPart(
                 name: "twin_racer_wheel", offset: 4.8, drop: 4.7, size: 4.4, depth: 3.55, tilt: 24 * .pi / 180,
-                cameraDistance: 34, lock: 135 * .pi / 180
+                cameraDistance: 34, lock: DrivingWheel.lock * .pi / 180
             ),
         ],
         leastHeight: 10.7

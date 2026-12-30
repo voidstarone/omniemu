@@ -107,9 +107,11 @@ do {
     if let speed = options.speedControl?.coreOptions(for: settings.speed) { options.coreOptions.merge(speed) { $1 } }
     if let screens = options.screenControl?.coreOptions(for: settings.screens) { options.coreOptions.merge(screens) { $1 } }
     let devices = DeviceInput(
-        gamepads: GamepadInput(), layouts: options.inputLayouts, playerCount: options.playerCount,
+        gamepads: JoinedGamepads([GamepadInput(), WheelInput()]),
+        layouts: options.inputLayouts, playerCount: options.playerCount,
         takesMouse: !options.usesGuns, keyboard: options.keyboard, settings: settings,
-        hardware: DeviceWatcherImpl(lister: InputListerImpl(ignoring: PhysicalGunIdentity.isGun)), mice: options.mice
+        hardware: DeviceWatcherImpl(lister: InputListerImpl(ignoring: PhysicalGunIdentity.isGun)), mice: options.mice,
+        wheelsFirst: options.cabinet?.art.hasWheel == true
     )
     if options.multitaps?.isOff == false {
         devices.waitForPads()

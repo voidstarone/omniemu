@@ -30,21 +30,26 @@ public struct DeviceSeating: Equatable, Sendable {
     ///   - choices: by player, counted from 1.
     ///   - mice: connected ones by player; they count for those who use a mouse.
     ///   - keyboard: nobody plays with one that is the computer's own.
+    ///   - wheelsFirst: for games that are driven; the settings only know pads.
     public init(
         playerCount: Int, gamepads: [GamepadID], choices: [Int: InputDevice], layouts: [PlayerInputLayout],
         keyboard: KeyboardRole = .gamepad, connectedKeyboards: [KeyboardID] = [],
-        mice: [Int: MouseID] = [:]
+        mice: [Int: MouseID] = [:], wheelsFirst: Bool = false
     ) {
         var pads: [Int: GamepadID] = [:]
         for (player, choice) in choices.sorted(by: { $0.key < $1.key }) {
             if case .gamepad(let id) = choice, gamepads.contains(id), !pads.values.contains(id) { pads[player] = id }
         }
+        if wheelsFirst {
+            let wheels = gamepads.filter { $0.kind == GamepadID.wheelKind && !pads.values.contains($0) }
+            for (wheel, player) in zip(wheels, (1...).lazy.filter { choices[$0] == nil }) { pads[player] = wheel }
+        }
         let free = gamepads.filter { !pads.values.contains($0) }
         var kinds: [Int: String] = [:]
-        for layout in layouts where choices[layout.player] == nil {
+        for layout in layouts where choices[layout.player] == nil && pads[layout.player] == nil {
             if case .gamepad(let kind) = layout.device { kinds[layout.player - 1] = kind }
         }
-        let taken = Set(choices.keys.map { $0 - 1 })
+        let taken = Set(choices.keys.map { $0 - 1 }).union(pads.keys.map { $0 - 1 })
         for (id, player) in zip(free, PadSeating.players(ofPads: free.map(\.kind), choices: kinds, taken: taken)) {
             pads[player + 1] = id
         }

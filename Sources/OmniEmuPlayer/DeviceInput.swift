@@ -16,6 +16,8 @@ final class DeviceInput {
     private let keyboard: KeyboardRole
     private let settings: PlayerSettings
     private let hardware: DeviceWatching
+    /// For games that are driven.
+    private let wheelsFirst: Bool
     /// Those players have by OmniEmu's settings.
     private let mice: [Int: MouseID]
     private var seating: DeviceSeating
@@ -23,8 +25,9 @@ final class DeviceInput {
     init(
         gamepads: GamepadReading, layouts: [PlayerInputLayout], playerCount: Int, takesMouse: Bool,
         keyboard: KeyboardRole, settings: PlayerSettings, hardware: DeviceWatching,
-        mice: [Int: MouseID]
+        mice: [Int: MouseID], wheelsFirst: Bool
     ) {
+        self.wheelsFirst = wheelsFirst
         self.hardware = hardware
         self.mice = mice
         self.keyboard = keyboard
@@ -102,7 +105,8 @@ final class DeviceInput {
     private func seatEveryone() {
         seating = DeviceSeating(
             playerCount: playerCount, gamepads: gamepads.connected.map(\.id), choices: choices, layouts: layouts,
-            keyboard: keyboard, connectedKeyboards: hardware.connected.map(\.id), mice: ownMice
+            keyboard: keyboard, connectedKeyboards: hardware.connected.map(\.id), mice: ownMice,
+            wheelsFirst: wheelsFirst
         )
         onChange?()
     }
