@@ -27,7 +27,8 @@ final class LibraryStatusRowTests: XCTestCase {
         let panel = GameInfoPanelController(
             overrides: overrides, metadataEditor: editor, gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
             fileRevealer: NoRevealing(), systemMappingsProvider: { MAMEMappingConfig() },
-            copiesRemoteGames: { _ in platformCopies }, isRemote: { $0.path.hasPrefix("/share") },
+            copiesRemoteGames: { _ in platformCopies }, needsLocalGames: { $0 == "xbox" },
+            isRemote: { $0.path.hasPrefix("/share") },
             links: RecordingLinks(), files: fs
         )
         defer { panel.window?.close() }
@@ -45,6 +46,16 @@ final class LibraryStatusRowTests: XCTestCase {
         platformCopies = false
         panel.present(game: game)
         XCTAssertEqual(panel.copyCheckbox.state, .off)
+
+        let halo = GameDefinition.fixture(shortName: "halo", title: "Halo", mediaPath: "/share/halo.iso", consoleKey: "xbox")
+        var refused = GameInfoOverrides()
+        refused.copiesToLocal = false
+        overrides.set(refused, for: halo.id)
+        panel.present(game: halo)
+        XCTAssertEqual(panel.copyCheckbox.state, .on, "whatever was chosen before")
+        XCTAssertFalse(panel.copyCheckbox.isEnabled)
+        panel.present(game: game)
+        XCTAssertTrue(panel.copyCheckbox.isEnabled)
 
         panel.present(game: .fixture(shortName: "tank", title: "Tank", mediaPath: "/local/tank.zip"))
         XCTAssertEqual(panel.copyRow?.isHidden, true)

@@ -60,6 +60,8 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private(set) var marqueeRow: NSGridRow?
     /// What the game's platform does unless the box says otherwise.
     private let copiesRemoteGames: (_ consoleKey: String) -> Bool
+    /// Whether they are copied whatever the user chooses.
+    private let needsLocalGames: (_ consoleKey: String) -> Bool
     private let isRemote: @Sendable (URL) -> Bool
     private let links: LinkOpening
     /// The custom title; its placeholder is the game's own title.
@@ -118,6 +120,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         globalPortsProvider: @escaping () -> MAMEPortOverrides = { MAMEPortOverrides() },
         padLayouts: PadLayoutPresenter? = nil,
         copiesRemoteGames: @escaping (_ consoleKey: String) -> Bool = { _ in false },
+        needsLocalGames: @escaping (_ consoleKey: String) -> Bool = { _ in false },
         isRemote: @escaping @Sendable (URL) -> Bool,
         links: LinkOpening,
         files: FileSystem,
@@ -127,6 +130,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         self.files = files
         self.links = links
         self.copiesRemoteGames = copiesRemoteGames
+        self.needsLocalGames = needsLocalGames
         self.isRemote = isRemote
         self.padLayouts = padLayouts
         self.fileRevealer = fileRevealer
@@ -256,7 +260,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private func populateCopying(_ url: URL?) {
         guard let game else { return }
         let own = overrides.overrides(for: game.id).copiesToLocal
-        copyCheckbox.state = own ?? copiesRemoteGames(game.consoleKey) ? .on : .off
+        let isLocked = needsLocalGames(game.consoleKey)
+        copyCheckbox.state = isLocked || own ?? copiesRemoteGames(game.consoleKey) ? .on : .off
+        copyCheckbox.isEnabled = !isLocked
+        copyCheckbox.toolTip = isLocked ? GameInfoText.needsLocalGames : String(localized: "The copy is deleted when OmniEmu quits.")
         copyRow?.isHidden = true
         guard let url else { return }
         BackgroundDiskWork.run { [isRemote] in isRemote(url) } then: { [weak self] isRemote in
@@ -501,7 +508,6 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
 
         copyCheckbox.target = self
         copyCheckbox.action = #selector(copyToggled)
-        copyCheckbox.toolTip = String(localized: "The copy is deleted when OmniEmu quits.")
 
         linkedCheckbox.target = self
         linkedCheckbox.action = #selector(linkedToggled)

@@ -59,8 +59,14 @@ final class PlatformGamesView: NSView {
     func reload(enabled: Bool) {
         games.isEnabled = enabled
         reloadFolders()
-        copyCheckbox.isEnabled = enabled
+        reloadCopying()
+    }
+
+    /// Another emulator may not leave the choice, or give it back.
+    func reloadCopying() {
+        copyCheckbox.isEnabled = draft.selectedPlatform != nil && !draft.needsLocalGames
         copyCheckbox.state = draft.copiesRemoteGames ? .on : .off
+        copyCheckbox.toolTip = draft.needsLocalGames ? GameInfoText.needsLocalGames : nil
     }
 
     /// The storage folder, and the default folders with it, may be elsewhere now.

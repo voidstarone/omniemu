@@ -88,6 +88,9 @@ struct GameInfoMediaMenu: Equatable {
 
 /// AppKit-free copy shown in the Get Info panel.
 enum GameInfoText {
+    /// Why copying cannot be turned off.
+    static let needsLocalGames = String(localized: "The built-in player cannot open this platform's games on network drives, so they are always copied.")
+
     static func subtitle(for game: GameDefinition) -> String {
         [game.systemTitle, game.emulatorID, game.isManual ? String(localized: "added by hand") : nil]
             .compactMap { $0 }.joined(separator: " · ")

@@ -192,8 +192,13 @@ final class PlatformsDraft {
     }
 
     var copiesRemoteGames: Bool {
-        get { selectedPlatform?.copiesRemoteGames ?? false }
+        get { needsLocalGames || selectedPlatform?.copiesRemoteGames ?? false }
         set { selectedIndex.map { platforms[$0].copiesRemoteGames = newValue } }
+    }
+
+    /// Whether they are copied whatever the user chooses.
+    var needsLocalGames: Bool {
+        selectedKey.map { LibretroSystem.needsLocalGames(ofConsole: $0, runBy: selection.emulatorID(for: $0)) } ?? false
     }
 
     // MARK: - Emulator of the selected platform

@@ -36,6 +36,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
     var globalPorts: MAMEPortOverrides
     /// What a platform does with games on network drives, for Get Info.
     var copiesRemoteGames: (_ consoleKey: String) -> Bool = { _ in false }
+    var needsLocalGames: (_ consoleKey: String) -> Bool = { _ in false }
     /// Opens the pad layout editor from Get Info.
     private let padLayouts: PadLayoutPresenter?
     /// Artwork and metadata actions behind the Get Info panel.
@@ -128,6 +129,7 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
                 },
                 padLayouts: padLayouts,
                 copiesRemoteGames: { [weak self] in self?.copiesRemoteGames($0) ?? false },
+                needsLocalGames: { [weak self] in self?.needsLocalGames($0) ?? false },
                 isRemote: isRemoteGame,
                 links: links,
                 files: files

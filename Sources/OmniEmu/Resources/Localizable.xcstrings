@@ -43836,6 +43836,52 @@
         }
       }
     },
+    "The built-in player cannot open this platform's games on network drives, so they are always copied." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der eingebaute Player kann die Spiele dieser Plattform nicht von Netzlaufwerken öffnen, daher werden sie immer kopiert."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The built-in player cannot open this platform's games on network drives, so they are always copied."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El reproductor integrado no puede abrir los juegos de esta plataforma en unidades de red, así que siempre se copian."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le lecteur intégré ne peut pas ouvrir les jeux de cette plateforme sur les disques réseau : ils sont donc toujours copiés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il lettore integrato non può aprire i giochi di questa piattaforma sulle unità di rete, quindi vengono sempre copiati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵プレーヤーはネットワークドライブ上のこのプラットフォームのゲームを開けないため、常にコピーします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O player integrado não consegue abrir os jogos desta plataforma em unidades de rede, por isso eles são sempre copiados."
+          }
+        }
+      }
+    },
     "The coin slots of arcade cabinets show this price." : {
       "localizations" : {
         "de" : {
@@ -50659,48 +50705,48 @@
         }
       }
     },
-    "You need two files. One is a text file such as keys.txt with the key the console decrypts its games with: 32 hexadecimal digits on a line. The other is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again." : {
+    "You need two files that OmniEmu can't distribute. The first is a text file, such as keys.txt, with the key the console decrypts its games with, known as xex2_key: 32 hexadecimal digits on one line. The second is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again. The macXenos app needs neither file; you can choose it as the emulator instead." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du brauchst zwei Dateien. Die eine ist eine Textdatei wie keys.txt mit dem Schlüssel, mit dem die Konsole ihre Spiele entschlüsselt: 32 Hexadezimalziffern in einer Zeile. Die andere ist Apples Metal Shader Converter: Installiere ihn mit einem kostenlosen Apple Account von Apples Website und klicke dann auf „Erneut suchen“."
+            "value" : "Du brauchst zwei Dateien, die OmniEmu nicht weitergeben darf. Die erste ist eine Textdatei wie keys.txt mit dem Schlüssel, mit dem die Konsole ihre Spiele entschlüsselt, bekannt als xex2_key: 32 Hexadezimalziffern in einer Zeile. Die zweite ist Apples Metal Shader Converter: Installiere ihn mit einem kostenlosen Apple Account von Apples Website und klicke dann auf „Erneut suchen“. Die App macXenos braucht keine der beiden Dateien; du kannst stattdessen sie als Emulator wählen."
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You need two files. One is a text file such as keys.txt with the key the console decrypts its games with: 32 hexadecimal digits on a line. The other is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again."
+            "value" : "You need two files that OmniEmu can't distribute. The first is a text file, such as keys.txt, with the key the console decrypts its games with, known as xex2_key: 32 hexadecimal digits on one line. The second is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again. The macXenos app needs neither file; you can choose it as the emulator instead."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Necesitas dos archivos. Uno es un archivo de texto como keys.txt con la clave con la que la consola descifra sus juegos: 32 dígitos hexadecimales en una línea. El otro es Metal Shader Converter de Apple: instálalo desde el sitio de Apple con una cuenta de Apple gratuita y haz clic en «Buscar de nuevo»."
+            "value" : "Necesitas dos archivos que OmniEmu no puede distribuir. El primero es un archivo de texto, como keys.txt, con la clave con la que la consola descifra sus juegos, conocida como xex2_key: 32 dígitos hexadecimales en una sola línea. El segundo es Metal Shader Converter de Apple: instálalo desde el sitio de Apple con una cuenta de Apple gratuita y haz clic en «Buscar de nuevo». La app macXenos no necesita ninguno de los dos; puedes elegirla como emulador en su lugar."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il vous faut deux fichiers. Le premier est un fichier texte comme keys.txt avec la clé avec laquelle la console déchiffre ses jeux : 32 chiffres hexadécimaux sur une ligne. Le second est Metal Shader Converter d’Apple : installez-le depuis le site d’Apple avec un compte Apple gratuit, puis cliquez sur « Rechercher à nouveau »."
+            "value" : "Il vous faut deux fichiers qu’OmniEmu ne peut pas distribuer. Le premier est un fichier texte, comme keys.txt, avec la clé avec laquelle la console déchiffre ses jeux, connue sous le nom de xex2_key : 32 chiffres hexadécimaux sur une seule ligne. Le second est Metal Shader Converter d’Apple : installez-le depuis le site d’Apple avec un compte Apple gratuit, puis cliquez sur « Rechercher à nouveau ». L’app macXenos n’a besoin d’aucun des deux ; vous pouvez la choisir comme émulateur à la place."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ti servono due file. Uno è un file di testo come keys.txt con la chiave con cui la console decifra i suoi giochi: 32 cifre esadecimali su una riga. L’altro è Metal Shader Converter di Apple: installalo dal sito di Apple con un Apple Account gratuito, poi fai clic su “Cerca di nuovo”."
+            "value" : "Ti servono due file che OmniEmu non può distribuire. Il primo è un file di testo, come keys.txt, con la chiave con cui la console decifra i suoi giochi, nota come xex2_key: 32 cifre esadecimali su una sola riga. Il secondo è Metal Shader Converter di Apple: installalo dal sito di Apple con un Apple Account gratuito, poi fai clic su “Cerca di nuovo”. L’app macXenos non ha bisogno di nessuno dei due; puoi scegliere quella come emulatore."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "2 つのファイルが必要です。1 つは、本体がゲームの復号に使うキーを 16 進数 32 桁で 1 行に書いた、keys.txt などのテキストファイルです。もう 1 つは Apple の Metal Shader Converter です。無料の Apple Account で Apple のサイトからインストールし、「もう一度検索」をクリックしてください。"
+            "value" : "OmniEmu では配布できない 2 つのファイルが必要です。1 つ目は、本体がゲームの復号に使うキー（xex2_key と呼ばれるもの）を 16 進数 32 桁で 1 行に書いた、keys.txt などのテキストファイルです。2 つ目は Apple の Metal Shader Converter です。無料の Apple Account で Apple のサイトからインストールし、「もう一度検索」をクリックしてください。macXenos アプリにはどちらも不要なので、代わりにそれをエミュレータとして選ぶこともできます。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Você precisa de dois arquivos. Um é um arquivo de texto como keys.txt com a chave com que o console descriptografa os jogos: 32 dígitos hexadecimais em uma linha. O outro é o Metal Shader Converter da Apple: instale-o do site da Apple com uma Conta Apple gratuita e clique em “Buscar de Novo”."
+            "value" : "Você precisa de dois arquivos que o OmniEmu não pode distribuir. O primeiro é um arquivo de texto, como keys.txt, com a chave com que o console descriptografa os jogos, conhecida como xex2_key: 32 dígitos hexadecimais em uma só linha. O segundo é o Metal Shader Converter da Apple: instale-o do site da Apple com uma Conta Apple gratuita e clique em “Buscar de Novo”. O app macXenos não precisa de nenhum dos dois; você pode escolhê-lo como emulador."
           }
         }
       }

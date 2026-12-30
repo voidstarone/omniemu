@@ -63,7 +63,17 @@ struct PlatformConfig: Codable, Hashable, Sendable {
 extension AppConfig {
     /// Whether a platform's games are copied off network drives.
     func copiesRemoteGames(ofConsole key: String) -> Bool {
-        platforms.first { $0.key == key }?.copiesRemoteGames ?? false
+        needsLocalGames(ofConsole: key) || platforms.first { $0.key == key }?.copiesRemoteGames ?? false
+    }
+
+    /// Whether they are copied whatever the user chose.
+    func needsLocalGames(ofConsole key: String) -> Bool {
+        LibretroSystem.needsLocalGames(ofConsole: key, runBy: emulatorSelection.emulatorID(for: key))
+    }
+
+    /// The same for one game, with what Get Info says about it.
+    func copiesRemoteGame(ofConsole key: String, own: Bool?) -> Bool {
+        needsLocalGames(ofConsole: key) || own ?? copiesRemoteGames(ofConsole: key)
     }
 
     /// Keys of the platforms the library shows: set up and not hidden.

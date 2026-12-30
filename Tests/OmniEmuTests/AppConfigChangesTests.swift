@@ -65,6 +65,21 @@ final class AppConfigChangesTests: XCTestCase {
         XCTAssertFalse(on.copiesRemoteGames(ofConsole: "ps2"))
     }
 
+    func testXboxGamesAreAlwaysCopiedForTheBuiltInPlayer() {
+        var config = config()
+        config.emulators.append(EmulatorConfig(id: BackendID.libretro, displayName: "", executable: "", mediaDirectories: []))
+        config.platforms = [PlatformConfig(key: "xbox"), PlatformConfig(key: "psx")]
+        config.consoleEmulators = ["xbox": BackendID.libretro, "psx": BackendID.libretro]
+        XCTAssertTrue(config.copiesRemoteGames(ofConsole: "xbox"))
+        XCTAssertTrue(config.copiesRemoteGame(ofConsole: "xbox", own: false), "Get Info cannot turn it off")
+        XCTAssertFalse(config.copiesRemoteGame(ofConsole: "psx", own: nil))
+        XCTAssertTrue(config.copiesRemoteGame(ofConsole: "psx", own: true))
+        config.platforms[1].copiesRemoteGames = true
+        XCTAssertTrue(config.copiesRemoteGame(ofConsole: "psx", own: nil))
+        XCTAssertFalse(config.copiesRemoteGame(ofConsole: "psx", own: false))
+        XCTAssertFalse(LibretroSystem.needsLocalGames(ofConsole: "xbox", runBy: "another"), "only our core cannot")
+    }
+
     func testHidingAPlatformRebuildsNothingAndIsStored() throws {
         var shown = config()
         shown.platforms = [PlatformConfig(key: "psx", gameDirectories: ["/sets"]), PlatformConfig(key: "ps2")]

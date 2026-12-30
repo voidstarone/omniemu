@@ -37,6 +37,8 @@ final class ConsoleKeysTests: XCTestCase {
         let text = "# keys\r\n\(spaced) # the console's\n\ndisc = \(code)\n\(hex(console))\nnot a key\n0123\n\(hex(otherDisc))00\n"
         XCTAssertEqual(ConsoleKeyList(text: Data(text.utf8)).keys, [console, disc])
         XCTAssertEqual(ConsoleKeyList(text: Data([0xFF, 0x00, 0xFE])).keys, [])
+        let values = console.map { String(format: "0x%02X,", $0) }.joined(separator: " ")
+        XCTAssertEqual(ConsoleKeyList(text: Data(values.utf8)).keys, [console], "as source code lists it, on one line")
         XCTAssertEqual(ConsoleKeyList(dump: Data(count: 3), keyWithHash: "").keys, [], "shorter than a key")
     }
 

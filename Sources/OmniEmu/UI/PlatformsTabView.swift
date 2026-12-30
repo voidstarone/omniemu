@@ -251,6 +251,7 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
             forRowIndexes: IndexSet(integersIn: 0..<table.numberOfRows),
             columnIndexes: IndexSet(integersIn: 0..<table.numberOfColumns)
         )
+        gamesView.reloadCopying()
         reloadScan()
         delegate?.platformsTabChanged()
     }

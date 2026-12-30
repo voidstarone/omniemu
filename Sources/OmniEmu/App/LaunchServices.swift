@@ -154,8 +154,8 @@ struct LaunchServicesFactory {
             localGames: localGames,
             tidyFolders: TidyGameFolderImpl(disk: files),
             copiesToLocal: { [currentConfig = hooks.currentConfig, infoOverrides = stores.infoOverrides] game in
-                infoOverrides.overrides(for: game.id).copiesToLocal
-                    ?? currentConfig()?.copiesRemoteGames(ofConsole: game.consoleKey) ?? false
+                let own = infoOverrides.overrides(for: game.id).copiesToLocal
+                return currentConfig()?.copiesRemoteGame(ofConsole: game.consoleKey, own: own) ?? own ?? false
             },
             readsOwnFolder: { $0.consoleKey == "ps3" }
         )
@@ -586,6 +586,9 @@ struct LaunchServicesFactory {
         libraryController.tileCaptions = config.gameTileCaptions
         libraryController.copiesRemoteGames = { [currentConfig = hooks.currentConfig] in
             currentConfig()?.copiesRemoteGames(ofConsole: $0) ?? false
+        }
+        libraryController.needsLocalGames = { [currentConfig = hooks.currentConfig] in
+            currentConfig()?.needsLocalGames(ofConsole: $0) ?? false
         }
         libraryController.onLaunch = { [weak launchService] game, lightGuns in
             _ = launchService?.launch(game, lightGuns: lightGuns, context: .desktop)

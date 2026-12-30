@@ -114,6 +114,24 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(tab.draft.platforms.filter(\.copiesRemoteGames).map(\.key), ["psx"])
     }
 
+    func testCopyingIsLockedOnWhereTheCoreNeedsIt() {
+        let draft = PlatformsDraft(application: ConfigSurroundings.fixture.application)
+        draft.load(platforms: platforms, emulators: emulators, picks: ["xbox": BackendID.libretro])
+        draft.addPlatform("xbox")
+        let view = PlatformGamesView(draft: draft) {}
+        view.reload(enabled: true)
+        XCTAssertEqual(view.copyCheckbox.state, .on)
+        XCTAssertFalse(view.copyCheckbox.isEnabled)
+        XCTAssertNotNil(view.copyCheckbox.toolTip)
+        XCTAssertEqual(draft.selectedPlatform?.copiesRemoteGames, false, "the user's own choice stays")
+
+        draft.addPlatform("psx")
+        view.reload(enabled: true)
+        XCTAssertEqual(view.copyCheckbox.state, .off)
+        XCTAssertTrue(view.copyCheckbox.isEnabled)
+        XCTAssertNil(view.copyCheckbox.toolTip)
+    }
+
     /// Clicks the way the table gets it from its window.
     private func clickTick(row: Int, in tab: PlatformsTabView, _ window: NSWindow) throws {
         tab.table.scrollRowToVisible(row)

@@ -55,6 +55,9 @@ struct LibretroSystem: Equatable, Sendable {
     /// How the core's states tell when the console loads or plays a film; nil
     /// where that is not known.
     var discActivity: DiscActivityKind?
+    /// The core cannot open games on network drives, so they are always
+    /// copied to this Mac.
+    var needsLocalGames = false
     /// What the core opens in games that are folders; the first one found.
     var entryFiles: [String] = []
     /// A folder with all of these is opened itself, whatever else is in it.
@@ -89,6 +92,12 @@ struct LibretroSystem: Equatable, Sendable {
     func isComplete(with installed: [LibretroFirmware], for region: GameRegion? = nil) -> Bool {
         let parts = Set(installed.filter { $0.fits(region) }.map(\.part))
         return firmware.allSatisfy { parts.contains($0.part) }
+    }
+
+    /// Whether a console's games have to be on this Mac with the emulator
+    /// that runs them.
+    static func needsLocalGames(ofConsole key: String, runBy emulatorID: String?) -> Bool {
+        emulatorID == BackendID.libretro && system(forConsoleKey: key)?.needsLocalGames == true
     }
 
     /// Whether a game has to wait for the BIOS files.
@@ -260,6 +269,9 @@ struct LibretroSystem: Equatable, Sendable {
             $0.playerCount = 4
             $0.folderNames = ["xbox", "microsoftxbox", "originalxbox", "xboxoriginal", "xboxclassic"]
             $0.states = .never
+            // The core locks the disc, which network drives refuse, and then
+            // starts the console without one.
+            $0.needsLocalGames = true
             // The player draws with OpenGL; the core would ask for Vulkan first.
             $0.options = ["xemu_renderer": "opengl"]
             $0.firmwareGuide = "https://xemu.app/docs/required-files/"
@@ -282,8 +294,8 @@ struct LibretroSystem: Equatable, Sendable {
             $0.scannedTypes = [""]
             $0.states = .never
             $0.entryFiles = [Xbox360GameScannerImpl.program]
-            // Nobody explains how to read the key from one's own console, so
-            // the guide is for the other file.
+            // The hint names the key but not where to find it; the guide is
+            // for the other file.
             $0.firmwareGuide = "https://developer.apple.com/metal/shader-converter/"
             $0.firmwareGuideTitle = String(localized: "Get Apple's Metal Shader Converter")
             // Apple's installer puts it there.
@@ -298,7 +310,7 @@ struct LibretroSystem: Equatable, Sendable {
                     fileName: "macxenos/libmetalirconverter.dylib", containingText: "IRCompilerAllocCompileAndLink", part: "converter"
                 ),
             ]
-            $0.firmwareHint = String(localized: "You need two files. One is a text file such as keys.txt with the key the console decrypts its games with: 32 hexadecimal digits on a line. The other is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again.")
+            $0.firmwareHint = String(localized: "You need two files that OmniEmu can't distribute. The first is a text file, such as keys.txt, with the key the console decrypts its games with, known as xex2_key: 32 hexadecimal digits on one line. The second is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again. The macXenos app needs neither file; you can choose it as the emulator instead.")
         },
         make("ps3", .rpcs3, ["iso"]) {
             $0.playerCount = 7
