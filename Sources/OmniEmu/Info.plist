@@ -34,6 +34,8 @@
 	<string>OmniEmu shows your games on a TV in your home and plays them there.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>OmniEmuGunDriverIdentifier</key>
+	<string>$(OMNIEMU_ID_PREFIX).OmniEmuGunHID</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>

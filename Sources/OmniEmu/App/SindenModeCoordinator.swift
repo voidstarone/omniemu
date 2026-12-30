@@ -25,8 +25,14 @@ final class SindenModeCoordinator {
     /// Launch step: creates the border helper client at the configured
     /// thickness and shows the mode in the menu.
     func start(with config: AppConfig) {
-        overlay = makeOverlay(AppConfigChanges.sinden(config).borderThickness)
+        startOverlay(for: config)
         showStatus(for: config)
+    }
+
+    /// Only with light guns: without them nothing asks for a border.
+    private func startOverlay(for config: AppConfig) {
+        guard overlay == nil, config.usesLightGuns else { return }
+        overlay = makeOverlay(AppConfigChanges.sinden(config).borderThickness)
     }
 
     /// The one Sinden mode switch behind the Game menu and cabinet toggles.
@@ -51,6 +57,7 @@ final class SindenModeCoordinator {
         if AppConfigChanges.sindenThicknessChanged(previous, next) {
             overlay?.updateThickness(AppConfigChanges.sinden(next).borderThickness)
         }
+        startOverlay(for: next)
         showStatus(for: next)
     }
 
@@ -58,7 +65,7 @@ final class SindenModeCoordinator {
     /// overlays fullscreen games and fits windowed ones; without a process
     /// it goes around the screen.
     func gameDidLaunch(_ game: GameDefinition, pid: Int32?, config: AppConfig?) {
-        if game.isLightGun, SindenModeToggle.isEnabled(config?.sindenBorder) {
+        if game.isLightGun, let config, AppConfigChanges.sinden(config).enabled {
             overlay?.show(pid: pid)
         }
     }
@@ -73,7 +80,7 @@ final class SindenModeCoordinator {
     }
 
     private func refreshOverlay(for config: AppConfig) {
-        if SindenModeToggle.isEnabled(config.sindenBorder) {
+        if AppConfigChanges.sinden(config).enabled {
             overlay?.show(pid: nil)
         } else {
             overlay?.hide()
@@ -81,6 +88,6 @@ final class SindenModeCoordinator {
     }
 
     private func showStatus(for config: AppConfig) {
-        status.showSindenMode(enabled: SindenModeToggle.isEnabled(config.sindenBorder))
+        status.showSindenMode(enabled: AppConfigChanges.sinden(config).enabled)
     }
 }

@@ -171,6 +171,7 @@ struct LaunchServicesFactory {
             emulatorSelection: config.emulatorSelection,
             paneServices: controlsPaneServices
         )
+        features.follow(.lightGuns, as: padLayouts) { [weak padLayouts] in padLayouts?.offersLightGuns = $0 }
         let pictures = GamePictureLibrary(finder: metadata, paths: config.paths, fs: files)
         let boxStills = BoxStillsImpl()
         let platformBIOS = makePlatformBIOS()
@@ -480,8 +481,8 @@ struct LaunchServicesFactory {
     private func makeCursors() -> MultiCursorController {
         MultiCursorController(
             deviceTracker: CursorDeviceTracker(
-                pinSystemCursor: config.pinSystemCursor,
-                ignoreRealGunPIDs: config.gunDaemonEnabled,
+                pinSystemCursor: config.pinsSystemCursor,
+                ignoreRealGunPIDs: config.usesGunDriver,
                 classifier: GunPlayerClassifier(
                     store: GunPlayerStore(directory: config.paths.supportDirectory, fileSystem: files)
                 ),
@@ -496,9 +497,9 @@ struct LaunchServicesFactory {
         // Mirror the explicit cursor-control opt-in into the flag file the
         // gun watchdog daemon watches. The daemon allows the gunwarp cursor
         // tool only while this is on AND a gun is plugged in.
-        GunCursorFlagStore(files: files).sync(enabled: config.gunDaemonEnabled && config.gunCursorEnabled)
-        let pipeline = GunPipeline(watchdog: watchdog, makeDriver: { GunDaemonClient() })
-        pipeline.setEnabled(config.gunDaemonEnabled)
+        GunCursorFlagStore(files: files).sync(enabled: config.gunsMoveSystemCursor)
+        let pipeline = GunPipeline(watchdog: watchdog, makeDriver: { [bundle = host.bundle] in GunDaemonClient(bundle: bundle) })
+        pipeline.setEnabled(config.usesGunDriver)
         return pipeline
     }
 
@@ -513,9 +514,11 @@ struct LaunchServicesFactory {
             playerForPID: { pid in GunModel.productPlayer(pid: pid) },
             makeSerial: host.devices.makeSerialPort
         )
-        cursors.onGunAttached = { gunSerial.gunAttached($0) }
-        cursors.onGunDetached = { gunSerial.gunDetached($0) }
-        cursors.onGunTriggerPressed = { gunSerial.triggerPulled($0) }
+        features.follow(.lightGuns, as: cursors) { [weak cursors] isOn in
+            cursors?.onGunAttached = isOn ? { gunSerial.gunAttached($0) } : nil
+            cursors?.onGunDetached = isOn ? { gunSerial.gunDetached($0) } : nil
+            cursors?.onGunTriggerPressed = isOn ? { gunSerial.triggerPulled($0) } : nil
+        }
         return gunSerial
     }
 
@@ -698,7 +701,7 @@ struct LaunchServicesFactory {
             screenIndex: config.cabinetScreenIndex,
             mameDirectory: config.availableExecutables(fs: files)[BackendID.mame]?.deletingLastPathComponent(),
             manualSindenBorderToggle: { toggleSindenMode() },
-            gunDaemonEnabled: config.gunDaemonEnabled,
+            gunDaemonEnabled: config.usesGunDriver,
             gunCalibration: config.gunCalibration,
             controlChoices: controlChoices.visible(hiding: config.hiddenControlChoiceIDs),
             tileCaptions: config.gameTileCaptions,

@@ -23,6 +23,7 @@ final class FeatureTogglesTests: XCTestCase {
     func testFeaturesStartAtTheirDefault() {
         let toggles = FeatureTogglesImpl()
         XCTAssertFalse(toggles.isOn(.cabinetMode))
+        XCTAssertFalse(toggles.isOn(.lightGuns))
         XCTAssertTrue(toggles.isOn(other))
     }
 
@@ -56,6 +57,22 @@ final class FeatureTogglesTests: XCTestCase {
         choices.set(.cabinetMode, isOn: true)
         choices.set(.cabinetMode, isOn: false)
         XCTAssertEqual(try JSONDecoder().decode([String: Bool].self, from: JSONEncoder().encode(choices)), ["fromTheFuture": true])
+    }
+
+    func testTheGameMenuIsThereOnlyWithLightGuns() throws {
+        final class Host: MenuBarHosting {
+            var mainMenu: NSMenu?
+            var windowsMenu: NSMenu?
+        }
+        let menu = AppMainMenu(), host = Host(), none = #selector(NSObject.description)
+        menu.install(actions: AppMainMenu.Actions(
+            target: self, showAbout: none, checkForUpdates: none, showPreferences: none, toggleSindenMode: none,
+            rescanLibrary: none, fetchMetadata: none, fetchAllMetadata: none, toggleTVLibrary: none, openDonationPage: none
+        ), in: host)
+        let item = try XCTUnwrap(host.mainMenu?.items.first { $0.submenu?.title == "Game" })
+        XCTAssertTrue(item.isHidden)
+        menu.showLightGuns(offered: true)
+        XCTAssertFalse(item.isHidden)
     }
 
     func testTheViewMenuOffersCabinetModeOnlyWhileItIsOn() throws {

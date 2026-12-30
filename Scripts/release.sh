@@ -34,6 +34,7 @@ xcodebuild -project "$ROOT/OmniEmu.xcodeproj" -scheme OmniEmu \
     CURRENT_PROJECT_VERSION="$BUILD" \
     OMNIEMU_UPDATE_FEED="$FEED" \
     OMNIEMU_BUILD_KIND= \
+    OMNIEMU_GUN_BUILD= \
     archive -quiet
 
 if ! "$ROOT/Scripts/check-bundle.sh" "$ARCHIVE"; then

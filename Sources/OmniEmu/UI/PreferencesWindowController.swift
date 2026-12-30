@@ -33,6 +33,11 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
             }
         }
     }
+    /// The gun settings are there only along with light guns.
+    var offersLightGuns: Bool {
+        get { featuresTab.offersLightGuns }
+        set { featuresTab.offersLightGuns = newValue }
+    }
     private let metadataSourcesTab: MetadataSourcesTabView
     /// Nil for a build that does not update itself.
     private let updatesTab: UpdatesTabView?

@@ -4,7 +4,7 @@ import XCTest
 final class CabinetEntryPolicyTests: XCTestCase {
     func testFirstEntryWithoutCalibrationCalibratesFirst() {
         XCTAssertEqual(
-            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: false, hasAimCalibration: false, skippingCalibration: false),
+            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: false, needsAimCalibration: true, skippingCalibration: false),
             .calibrateThenEnter
         )
     }
@@ -13,32 +13,32 @@ final class CabinetEntryPolicyTests: XCTestCase {
     /// instead of reopening the overlay.
     func testSkippingCalibrationEntersTheCabinetDirectly() {
         XCTAssertEqual(
-            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: false, hasAimCalibration: false, skippingCalibration: true),
+            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: false, needsAimCalibration: true, skippingCalibration: true),
             .toggle
         )
     }
 
     func testEntryWithSavedCalibrationTogglesDirectly() {
         XCTAssertEqual(
-            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: false, hasAimCalibration: true, skippingCalibration: false),
+            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: false, needsAimCalibration: false, skippingCalibration: false),
             .toggle
         )
     }
 
     func testLeavingTheCabinetNeverCalibrates() {
         XCTAssertEqual(
-            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: true, hasAimCalibration: false, skippingCalibration: false),
+            CabinetEntryPolicy.toggleAction(isOffered: true, cabinetActive: true, needsAimCalibration: true, skippingCalibration: false),
             .toggle
         )
     }
 
     func testTurnedOffItCanOnlyBeLeft() {
         XCTAssertEqual(
-            CabinetEntryPolicy.toggleAction(isOffered: false, cabinetActive: false, hasAimCalibration: false, skippingCalibration: true),
+            CabinetEntryPolicy.toggleAction(isOffered: false, cabinetActive: false, needsAimCalibration: true, skippingCalibration: true),
             .stay
         )
         XCTAssertEqual(
-            CabinetEntryPolicy.toggleAction(isOffered: false, cabinetActive: true, hasAimCalibration: true, skippingCalibration: false),
+            CabinetEntryPolicy.toggleAction(isOffered: false, cabinetActive: true, needsAimCalibration: false, skippingCalibration: false),
             .toggle
         )
     }

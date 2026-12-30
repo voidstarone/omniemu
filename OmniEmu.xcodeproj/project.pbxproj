@@ -79,7 +79,6 @@
 		0E68870147CF329CEA04B53E /* TVPlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30A3980DE17DE254DCADE08 /* TVPlay.swift */; };
 		0EB0409950DCB6F9887164D7 /* MoltenVKFramework.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5206D77C7591ED20A9527140 /* MoltenVKFramework.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		0EFC0000016D683CC8117593 /* pad_dualsense.usdz in Resources */ = {isa = PBXBuildFile; fileRef = BC8C36D01B005DF096845F69 /* pad_dualsense.usdz */; };
-		0F0F16C455F3E98F47C0E76F /* com.tlee.OmniEmuGunHID.dext in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 537C070B4D949401AA629F85 /* com.tlee.OmniEmuGunHID.dext */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0F4DAD4ECD212ED50CB7EC5B /* PerformanceTuningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6C947C66FAB80443EFA3B8A /* PerformanceTuningTests.swift */; };
 		0F63B11DE35A91AE0C02794F /* pad_arcade_twin_sticks.usdz in Resources */ = {isa = PBXBuildFile; fileRef = 842C7D349320BE61DEAEF09F /* pad_arcade_twin_sticks.usdz */; };
 		0FA9F8EDFA82DFC1A853B714 /* PointerAxis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609F381C0AC775152A45C70C /* PointerAxis.swift */; };
@@ -1539,17 +1538,6 @@
 				34BD50C8F78AFB96D6711F60 /* libMoltenVKDriver.dylib in Embed Frameworks */,
 			);
 			name = "Embed Frameworks";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		33DE2CB84F2F1A1E3581B819 /* Embed System Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(SYSTEM_EXTENSIONS_FOLDER_PATH)";
-			dstSubfolderSpec = 16;
-			files = (
-				0F0F16C455F3E98F47C0E76F /* com.tlee.OmniEmuGunHID.dext in Embed System Extensions */,
-			);
-			name = "Embed System Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		387A0F6AD9A61184FBF6EFB5 /* Embed Dependencies */ = {
@@ -4599,10 +4587,10 @@
 				C63B421A61720F11C4DC9CE3 /* Sources */,
 				A92781EED250A8027E2A301F /* Resources */,
 				8E46215B01269CF645054801 /* Frameworks */,
-				33DE2CB84F2F1A1E3581B819 /* Embed System Extensions */,
 				612B81299E0201CECBA9873E /* Embed Frameworks */,
 				7F0BBC8A0B6E0371BD1D733B /* Embed Dependencies */,
 				387A0F6AD9A61184FBF6EFB5 /* Embed Dependencies */,
+				2CB5486C04D6E04E3126CC37 /* Embed gun driver */,
 				4FD66E1D90A01E03672BFB4C /* Embed gun watchdog launchd plist */,
 				460A8EFF8FCEB501B30E0ADB /* Check that no core, keys, firmware or games are in the app */,
 			);
@@ -5223,6 +5211,25 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		2CB5486C04D6E04E3126CC37 /* Embed gun driver */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed gun driver";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "driver=\"$OMNIEMU_ID_PREFIX.OmniEmuGunHID.dext\"\nextensions=\"$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/SystemExtensions\"\nrm -rf \"$extensions\"\nmkdir -p \"$extensions\"\n# A link to the driver while archiving.\nditto \"$(realpath \"$BUILD_DIR/$CONFIGURATION-driverkit/$driver\")\" \"$extensions/$driver\"\n";
+		};
 		460A8EFF8FCEB501B30E0ADB /* Check that no core, keys, firmware or games are in the app */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -6752,7 +6759,7 @@
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmu.Player;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmu.Player";
 				PRODUCT_NAME = OmniEmuPlayer;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -6946,8 +6953,8 @@
 				INFOPLIST_FILE = Sources/OmniEmuGunHID/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "";
 				OTHER_LDFLAGS = "$(inherited) -framework DriverKit -framework HIDDriverKit -framework USBDriverKit";
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmuGunHID;
-				PRODUCT_NAME = com.tlee.OmniEmuGunHID;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmuGunHID";
+				PRODUCT_NAME = "$(OMNIEMU_ID_PREFIX).OmniEmuGunHID";
 				SDKROOT = driverkit;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = driverkit;
@@ -7074,16 +7081,17 @@
 				);
 				MARKETING_VERSION = 1.0;
 				OMNIEMU_BUILD_KIND = "";
+				OMNIEMU_GUN_BUILD = "";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmu;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmu";
 				PRODUCT_MODULE_NAME = OmniEmu;
 				PRODUCT_NAME = OmniEmu;
 				SDKROOT = macosx;
 				SKIP_INSTALL = NO;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(OMNIEMU_BUILD_KIND)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(OMNIEMU_BUILD_KIND) $(OMNIEMU_GUN_BUILD)";
 			};
 			name = Debug;
 		};
@@ -7204,7 +7212,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = "-Wl,-reexport_library,$(SRCROOT)/Vendor/MoltenVK/libMoltenVKDriver.dylib";
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmu.MoltenVK;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmu.MoltenVK";
 				PRODUCT_NAME = MoltenVK;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -7226,8 +7234,8 @@
 				INFOPLIST_FILE = Sources/OmniEmuGunHID/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "";
 				OTHER_LDFLAGS = "$(inherited) -framework DriverKit -framework HIDDriverKit -framework USBDriverKit";
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmuGunHID;
-				PRODUCT_NAME = com.tlee.OmniEmuGunHID;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmuGunHID";
+				PRODUCT_NAME = "$(OMNIEMU_ID_PREFIX).OmniEmuGunHID";
 				SDKROOT = driverkit;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = driverkit;
@@ -7289,6 +7297,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
+				OMNIEMU_ID_PREFIX = com.tlee;
 				OMNIEMU_UPDATE_FEED = "";
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -7329,7 +7338,7 @@
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmu.Player;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmu.Player";
 				PRODUCT_NAME = OmniEmuPlayer;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
@@ -7386,6 +7395,7 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
+				OMNIEMU_ID_PREFIX = com.tlee;
 				OMNIEMU_UPDATE_FEED = "";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = macosx;
@@ -7439,16 +7449,17 @@
 				);
 				MARKETING_VERSION = 1.0;
 				OMNIEMU_BUILD_KIND = "";
+				OMNIEMU_GUN_BUILD = "";
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmu;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmu";
 				PRODUCT_MODULE_NAME = OmniEmu;
 				PRODUCT_NAME = OmniEmu;
 				SDKROOT = macosx;
 				SKIP_INSTALL = NO;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(OMNIEMU_BUILD_KIND)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) $(OMNIEMU_BUILD_KIND) $(OMNIEMU_GUN_BUILD)";
 			};
 			name = Release;
 		};
@@ -7541,7 +7552,7 @@
 				);
 				MARKETING_VERSION = 1.0;
 				OTHER_LDFLAGS = "-Wl,-reexport_library,$(SRCROOT)/Vendor/MoltenVK/libMoltenVKDriver.dylib";
-				PRODUCT_BUNDLE_IDENTIFIER = com.tlee.OmniEmu.MoltenVK;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(OMNIEMU_ID_PREFIX).OmniEmu.MoltenVK";
 				PRODUCT_NAME = MoltenVK;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;

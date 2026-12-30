@@ -19,11 +19,11 @@ enum CabinetEntryPolicy {
     static func toggleAction(
         isOffered: Bool,
         cabinetActive: Bool,
-        hasAimCalibration: Bool,
+        needsAimCalibration: Bool,
         skippingCalibration: Bool
     ) -> ToggleAction {
         guard isOffered || cabinetActive else { return .stay }
-        if cabinetActive || hasAimCalibration || skippingCalibration {
+        if cabinetActive || !needsAimCalibration || skippingCalibration {
             return .toggle
         }
         return .calibrateThenEnter

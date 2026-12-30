@@ -35,7 +35,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunRealDevice</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -79,7 +79,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunRealDevice</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -123,7 +123,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunHIDSwallow</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -151,7 +151,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunHIDSwallow</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -174,7 +174,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunHIDSwallow</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -197,7 +197,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunHIDSwallow</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -225,7 +225,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunHIDSwallow</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -248,7 +248,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunHIDSwallow</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOUserServerOneProcess</key>
 			<true/>
 			<key>ProductID</key>
@@ -263,7 +263,7 @@
 			<key>IOClass</key>
 			<string>IOUserService</string>
 			<key>IOMatchCategory</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>IOProviderClass</key>
 			<string>IOUserResources</string>
 			<key>IOResourceMatch</key>
@@ -271,7 +271,7 @@
 			<key>IOUserClass</key>
 			<string>OmniEmuGunHIDRoot</string>
 			<key>IOUserServerName</key>
-			<string>com.tlee.OmniEmuGunHID</string>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 		</dict>
 	</dict>
 	<key>OSBundleUsageDescription</key>

@@ -88,6 +88,22 @@ final class InstantSettingsTests: XCTestCase {
         }
     }
 
+    func testTheFeaturesTabMentionsGunsOnlyAlongWithThem() throws {
+        let features = try tab("Features")
+        func shown() -> [String] {
+            (views(NSButton.self, in: features).map { ($0 as NSView, $0.title) }
+                + views(NSTextField.self, in: features).map { ($0 as NSView, $0.stringValue) })
+                .filter { !$0.0.isHiddenOrHasHiddenAncestor }.map(\.1)
+        }
+        func mentionsGuns() -> Bool {
+            shown().contains { text in ["gun", "recoil", "sinden"].contains { text.localizedCaseInsensitiveContains($0) } }
+        }
+        XCTAssertFalse(mentionsGuns())
+        XCTAssertTrue(shown().contains("Arcade"))
+        controller.offersLightGuns = true
+        XCTAssertTrue(mentionsGuns())
+    }
+
     func testAnEditKeepsTheFeaturesOfTheConfig() throws {
         controller.currentConfig.features.set(.cabinetMode, isOn: true)
         try checkbox("Show year under game titles").performClick(nil)

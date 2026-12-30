@@ -16,7 +16,7 @@ final class AppCoordinatorsTests: XCTestCase {
     }
 
     private func config(sinden: SindenBorderConfig? = nil, recoil: RecoilConfig? = nil) -> AppConfig {
-        AppConfig(
+        var config = AppConfig(
             emulators: [],
             disabledEmulatorIDs: [],
             cabinetScreenIndex: 0,
@@ -30,6 +30,8 @@ final class AppCoordinatorsTests: XCTestCase {
             ),
             configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
+        config.features.set(.lightGuns, isOn: true)
+        return config
     }
 
     // MARK: - Sinden mode

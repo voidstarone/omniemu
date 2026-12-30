@@ -94,14 +94,19 @@ enum AppConfigChanges {
         Dictionary(config.emulatorsWithPlatformFolders.map { ($0.id, $0.artworkDirectories) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// A nil recoil config means disabled.
+    /// A nil recoil config means disabled, and so does light guns being off.
     static func recoil(_ config: AppConfig) -> RecoilConfig {
-        config.recoil ?? RecoilConfig(enabled: false)
+        var recoil = config.recoil ?? RecoilConfig(enabled: false)
+        recoil.enabled = recoil.enabled && config.usesLightGuns
+        return recoil
     }
 
-    /// A nil Sinden config means the mode is off.
+    /// A nil Sinden config means the mode is off, and so does light guns
+    /// being off.
     static func sinden(_ config: AppConfig) -> SindenBorderConfig {
-        config.sindenBorder ?? SindenBorderConfig(enabled: false)
+        var sinden = config.sindenBorder ?? SindenBorderConfig(enabled: false)
+        sinden.enabled = sinden.enabled && config.usesLightGuns
+        return sinden
     }
 
     static func recoilConfigsMatch(_ lhs: RecoilConfig, _ rhs: RecoilConfig) -> Bool {
@@ -124,6 +129,15 @@ enum AppConfigChanges {
                 && left.lightgunExtraArgs == right.lightgunExtraArgs
         }
     }
+}
+
+/// The gun settings as they apply. The stored ones stay as the user left
+/// them while the feature is off.
+extension AppConfig {
+    var usesLightGuns: Bool { features.isOn(.lightGuns) }
+    var usesGunDriver: Bool { usesLightGuns && gunDaemonEnabled }
+    var gunsMoveSystemCursor: Bool { usesGunDriver && gunCursorEnabled }
+    var pinsSystemCursor: Bool { usesLightGuns && pinSystemCursor }
 }
 
 /// Decides whether a Preferences save rescans the library:

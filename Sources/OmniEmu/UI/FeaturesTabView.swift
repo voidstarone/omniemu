@@ -36,6 +36,11 @@ final class FeaturesTabView: NSView {
     private let coinCurrencyPopUp = NSPopUpButton()
     private let coinPricing: CoinPricing
     private let mamePortEditor = MAMEPortOverridesEditorView()
+    /// What is shown only while light guns are offered.
+    private var lightGunRows: [NSView] = []
+    var offersLightGuns = false {
+        didSet { showLightGunRows() }
+    }
     /// Called with the cabinet screen index when the user asks to calibrate
     /// the guns; the window controller spawns the helper process.
     var onCalibrateGuns: ((Int) -> Void)?
@@ -123,26 +128,26 @@ final class FeaturesTabView: NSView {
         librarySeparator.boxType = .separator
         librarySeparator.translatesAutoresizingMaskIntoConstraints = false
 
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Recoil feedback")), to: stack)
-        PrefsLayout.addFullWidth(recoilEnabledButton, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Host"), controls: [recoilHostField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Port"), controls: [recoilPortField]), to: stack)
-        PrefsLayout.addFullWidth(recoilNote, to: stack)
-        PrefsLayout.addFullWidth(recoilSeparator, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Sinden border")), to: stack)
-        PrefsLayout.addFullWidth(sindenEnabledButton, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Thickness"), controls: [sindenThicknessField]), to: stack)
-        PrefsLayout.addFullWidth(sindenNote, to: stack)
+        addLightGunRow(PrefsLayout.sectionLabel(String(localized: "Recoil feedback")), to: stack)
+        addLightGunRow(recoilEnabledButton, to: stack)
+        addLightGunRow(PrefsLayout.labeledRow(String(localized: "Host"), controls: [recoilHostField]), to: stack)
+        addLightGunRow(PrefsLayout.labeledRow(String(localized: "Port"), controls: [recoilPortField]), to: stack)
+        addLightGunRow(recoilNote, to: stack)
+        addLightGunRow(recoilSeparator, to: stack)
+        addLightGunRow(PrefsLayout.sectionLabel(String(localized: "Sinden border")), to: stack)
+        addLightGunRow(sindenEnabledButton, to: stack)
+        addLightGunRow(PrefsLayout.labeledRow(String(localized: "Thickness"), controls: [sindenThicknessField]), to: stack)
+        addLightGunRow(sindenNote, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Arcade")), to: stack)
         PrefsLayout.addFullWidth(
             PrefsLayout.labeledRow(String(localized: "Price of a coin"), controls: [coinPriceField, coinCurrencyPopUp]), to: stack
         )
         PrefsLayout.addFullWidth(PrefsLayout.hintLabel(String(localized: "The coin slots of a two-player cabinet show this price. After the game, OmniEmu tells you what you would have spent at the arcade.")), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Light gun calibration")), to: stack)
-        PrefsLayout.addFullWidth(calibrateGunsButton, to: stack)
-        PrefsLayout.addFullWidth(calibrateNote, to: stack)
-        PrefsLayout.addFullWidth(calibrateMAMEAimButton, to: stack)
-        PrefsLayout.addFullWidth(calibrateAimNote, to: stack)
+        addLightGunRow(PrefsLayout.sectionLabel(String(localized: "Light gun calibration")), to: stack)
+        addLightGunRow(calibrateGunsButton, to: stack)
+        addLightGunRow(calibrateNote, to: stack)
+        addLightGunRow(calibrateMAMEAimButton, to: stack)
+        addLightGunRow(calibrateAimNote, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Fight sticks")), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Player 1 joystick"), controls: [fightP1JoyField]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Player 2 joystick"), controls: [fightP2JoyField]), to: stack)
@@ -157,26 +162,27 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Library")), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Full-screen display"), controls: [cabinetScreenField]), to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "System cursor")), to: stack)
-        PrefsLayout.addFullWidth(pinCursorButton, to: stack)
+        addLightGunRow(PrefsLayout.sectionLabel(String(localized: "System cursor")), to: stack)
+        addLightGunRow(pinCursorButton, to: stack)
         let pinCursorNote = NSTextField(wrappingLabelWithString: String(localized: "Guns are absolute mice, so macOS moves the system pointer with every aim report. With this on, OmniEmu warps the pointer to the screen edge whenever a gun moves; the trackpad still works normally between gun reports."))
         pinCursorNote.font = .systemFont(ofSize: 11)
         pinCursorNote.textColor = .secondaryLabelColor
         pinCursorNote.translatesAutoresizingMaskIntoConstraints = false
-        PrefsLayout.addFullWidth(pinCursorNote, to: stack)
-        PrefsLayout.addFullWidth(gunDaemonButton, to: stack)
+        addLightGunRow(pinCursorNote, to: stack)
+        addLightGunRow(gunDaemonButton, to: stack)
         let gunDaemonNote = NSTextField(wrappingLabelWithString: String(localized: "The OmniEmuGunHID system extension claims the real guns as USB HID devices and publishes virtual absolute mice and joysticks for MAME, PCSX2 and DuckStation. The real guns never touch the system pointer. Needs the system extension approved in System Settings. Turn off to calibrate the guns."))
         gunDaemonNote.font = .systemFont(ofSize: 11)
         gunDaemonNote.textColor = .secondaryLabelColor
         gunDaemonNote.translatesAutoresizingMaskIntoConstraints = false
-        PrefsLayout.addFullWidth(gunDaemonNote, to: stack)
-        PrefsLayout.addFullWidth(gunCursorButton, to: stack)
+        addLightGunRow(gunDaemonNote, to: stack)
+        addLightGunRow(gunCursorButton, to: stack)
         let gunCursorNote = NSTextField(wrappingLabelWithString: String(localized: "Explicit opt-in: lets the gunwarp tool warp the system cursor to the gun's aim. The watchdog daemon kills the tool the moment a gun is unplugged or this is off, so it can never pin the cursor. Needs Gun daemon above."))
         gunCursorNote.font = .systemFont(ofSize: 11)
         gunCursorNote.textColor = .secondaryLabelColor
         gunCursorNote.translatesAutoresizingMaskIntoConstraints = false
-        PrefsLayout.addFullWidth(gunCursorNote, to: stack)
+        addLightGunRow(gunCursorNote, to: stack)
 
+        showLightGunRows()
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
@@ -189,6 +195,15 @@ final class FeaturesTabView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) not supported")
+    }
+
+    private func addLightGunRow(_ view: NSView, to stack: NSStackView) {
+        PrefsLayout.addFullWidth(view, to: stack)
+        lightGunRows.append(view)
+    }
+
+    private func showLightGunRows() {
+        lightGunRows.forEach { $0.isHidden = !offersLightGuns }
     }
 
     private func configureCheckbox(_ button: NSButton, title: String) {

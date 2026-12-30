@@ -20,6 +20,9 @@ settings:
     # Where OmniEmu finds its updates. Only Scripts/release.sh sets it, so
     # that a build of one's own is never replaced by a release.
     OMNIEMU_UPDATE_FEED: ""
+    # What the ids of the app, its player and the gun driver begin with. Each
+    # developer team needs its own; see docs/building-with-light-guns.md.
+    OMNIEMU_ID_PREFIX: com.tlee
 
 targets:
   OmniEmu:
@@ -46,8 +49,10 @@ targets:
       - target: GunCalibrationLib
       - target: GunWatchdogLib
       - target: PlayerControl
+      # Embedded by the script below.
       - target: OmniEmuGunHID
-        embed: true
+        link: false
+        embed: false
       - target: OmniEmuGunWatchdog
         embed: true
       - target: sinden-helper
@@ -71,6 +76,17 @@ targets:
         embed: true
       - sdk: libsqlite3.tbd
     postBuildScripts:
+      # Xcode's own phase looks for the driver under its name in this file, and
+      # so misses it when OMNIEMU_ID_PREFIX is another.
+      - name: Embed gun driver
+        basedOnDependencyAnalysis: false
+        script: |
+          driver="$OMNIEMU_ID_PREFIX.OmniEmuGunHID.dext"
+          extensions="$TARGET_BUILD_DIR/$WRAPPER_NAME/Contents/Library/SystemExtensions"
+          rm -rf "$extensions"
+          mkdir -p "$extensions"
+          # A link to the driver while archiving.
+          ditto "$(realpath "$BUILD_DIR/$CONFIGURATION-driverkit/$driver")" "$extensions/$driver"
       - name: Embed gun watchdog launchd plist
         basedOnDependencyAnalysis: false
         script: |
@@ -88,10 +104,13 @@ targets:
         PRODUCT_MODULE_NAME: OmniEmu
         # Only Scripts/make-app.sh --private sets it, to OMNIEMU_PRIVATE.
         OMNIEMU_BUILD_KIND: ""
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(OMNIEMU_BUILD_KIND)"
+        # Only Scripts/make-app.sh --guns sets it, to OMNIEMU_LIGHT_GUNS, which
+        # turns light guns on by default.
+        OMNIEMU_GUN_BUILD: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(OMNIEMU_BUILD_KIND) $(OMNIEMU_GUN_BUILD)"
         EXECUTABLE_NAME: OmniEmu
         SKIP_INSTALL: NO
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmu
+        PRODUCT_BUNDLE_IDENTIFIER: "$(OMNIEMU_ID_PREFIX).OmniEmu"
         ASSETCATALOG_COMPILER_APPICON_NAME: OmniEmu
         INFOPLIST_FILE: Sources/OmniEmu/Info.plist
         CODE_SIGN_ENTITLEMENTS: Sources/OmniEmu/OmniEmu.entitlements
@@ -284,8 +303,8 @@ targets:
       base:
         # The embedded extension file must be named <bundle-id>.dext for
         # OSSystemExtensionRequest to match it.
-        PRODUCT_NAME: com.tlee.OmniEmuGunHID
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmuGunHID
+        PRODUCT_NAME: "$(OMNIEMU_ID_PREFIX).OmniEmuGunHID"
+        PRODUCT_BUNDLE_IDENTIFIER: "$(OMNIEMU_ID_PREFIX).OmniEmuGunHID"
         INFOPLIST_FILE: Sources/OmniEmuGunHID/Info.plist
         CODE_SIGN_ENTITLEMENTS: Sources/OmniEmuGunHID/OmniEmuGunHID.entitlements
         CODE_SIGN_STYLE: Automatic
@@ -385,7 +404,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: MoltenVK
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmu.MoltenVK
+        PRODUCT_BUNDLE_IDENTIFIER: "$(OMNIEMU_ID_PREFIX).OmniEmu.MoltenVK"
         DEFINES_MODULE: NO
         GENERATE_INFOPLIST_FILE: YES
         MARKETING_VERSION: "1.0"
@@ -447,7 +466,7 @@ targets:
       base:
         PRODUCT_NAME: OmniEmuPlayer
         INFOPLIST_KEY_CFBundleDisplayName: OmniEmu Player
-        PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmu.Player
+        PRODUCT_BUNDLE_IDENTIFIER: "$(OMNIEMU_ID_PREFIX).OmniEmu.Player"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.games

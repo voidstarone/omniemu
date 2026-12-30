@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openDonationPage: #selector(openDonationPage(_:))
         ), in: assembler.menuHost)
         assembler.features.follow(.cabinetMode, as: menu) { [weak menu] in menu?.showCabinetMode(offered: $0) }
+        assembler.features.follow(.lightGuns, as: menu) { [weak menu] in menu?.showLightGuns(offered: $0) }
         Task { await start() }
     }
 
@@ -408,7 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let action = CabinetEntryPolicy.toggleAction(
             isOffered: assembler.features.isOn(.cabinetMode),
             cabinetActive: cabinetController.isActive,
-            hasAimCalibration: config.gunCalibration != nil,
+            needsAimCalibration: config.usesLightGuns && config.gunCalibration == nil,
             skippingCalibration: skippingCalibration
         )
         switch action {
@@ -463,9 +464,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The one Sinden mode switch behind the Game menu and cabinet toggles.
-    /// Returns the new state, or nil before the config has loaded.
+    /// Returns the new state, or nil before the config has loaded and
+    /// while light guns are turned off.
     private func flipSindenMode() -> Bool? {
-        guard let config else { return nil }
+        guard let config, config.usesLightGuns else { return nil }
         let updated = sinden.toggle(config)
         self.config = updated
         preferencesController?.configChangedElsewhere(updated)

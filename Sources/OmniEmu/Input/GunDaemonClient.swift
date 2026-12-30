@@ -35,7 +35,19 @@ protocol GunDriverActivating: AnyObject {
 /// helper process is involved. The request is idempotent once approved.
 @MainActor
 final class GunDaemonClient: NSObject, GunDriverActivating {
-    static let dextIdentifier = "com.tlee.OmniEmuGunHID"
+    /// Differs between builds, as each developer team needs ids of its own.
+    static let dextIdentifierKey = "OmniEmuGunDriverIdentifier"
+
+    private let dextIdentifier: String
+
+    init(dextIdentifier: String) {
+        self.dextIdentifier = dextIdentifier
+    }
+
+    /// The driver that comes with the app in `bundle`.
+    convenience init(bundle: Bundle) {
+        self.init(dextIdentifier: bundle.object(forInfoDictionaryKey: Self.dextIdentifierKey) as? String ?? "")
+    }
 
     private(set) var state: GunDriverState = .notRequested {
         didSet {
@@ -47,7 +59,7 @@ final class GunDaemonClient: NSObject, GunDriverActivating {
 
     func start() {
         let request = OSSystemExtensionRequest.activationRequest(
-            forExtensionWithIdentifier: Self.dextIdentifier,
+            forExtensionWithIdentifier: dextIdentifier,
             queue: .main
         )
         request.delegate = self

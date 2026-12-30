@@ -84,6 +84,22 @@ final class BuiltInControlsTests: XCTestCase {
         XCTAssertEqual(layout.sources[8], [7])
     }
 
+    func testGunsAreOfferedOnlyAlongWithLightGuns() throws {
+        let presenter = try presenter([BackendID.libretro])
+        let game = TestPads.game(emulator: BackendID.libretro, console: "psx")
+        XCTAssertTrue(presenter.canEdit(game), "it has pads as well")
+        func offersGun() throws -> Bool {
+            let pane = try XCTUnwrap(presenter.makeControlsPane())
+            func popups(in view: NSView) -> [NSPopUpButton] {
+                (view as? NSPopUpButton).map { [$0] } ?? view.subviews.flatMap(popups)
+            }
+            return popups(in: pane.view).flatMap(\.itemTitles).contains { $0.contains("GunCon") }
+        }
+        XCTAssertFalse(try offersGun())
+        presenter.offersLightGuns = true
+        XCTAssertTrue(try offersGun())
+    }
+
     func testThePlayerWithAPadCanTakeTheKeyboard() throws {
         store.setPad(TestPads.dualSense.reference, forPlayer: 1)
         let pane = try XCTUnwrap(presenter([BackendID.libretro]).makeControlsPane())

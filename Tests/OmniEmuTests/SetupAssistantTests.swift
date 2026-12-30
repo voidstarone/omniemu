@@ -108,14 +108,14 @@ final class SetupAssistantTests: XCTestCase {
     private func makeAssistant(
         fs: FileSystem = FakeFS(),
         outcome: SetupOutcome,
-        harness: LightGunSetupHarness = LightGunSetupHarness(),
+        harness: LightGunSetupHarness? = LightGunSetupHarness(),
         intro: TimeInterval? = nil
     ) -> SetupAssistantWindowController {
         SetupAssistantWindowController(
             config: baseConfig(),
             fs: fs,
             choices: SetupChoices(detect: { [] }, installers: EmulatorInstallerCatalog(all: []), cores: FakeSetupCores()),
-            lightGuns: harness.controller,
+            lightGuns: harness?.controller,
             motion: SetupAssistantWindowController.Motion(intro: intro, isReduced: true),
             presentSaveFailure: { outcome.reported = $0 },
             onComplete: { outcome.completed = $0 }
@@ -139,6 +139,23 @@ final class SetupAssistantTests: XCTestCase {
 
         for _ in 0 ..< 5 { assistant.goBack() }
         XCTAssertEqual(assistant.step, .welcome, "the intro plays once")
+    }
+
+    @MainActor
+    func testWithoutLightGunsTheirScreenIsLeftOut() {
+        let outcome = SetupOutcome()
+        let assistant = makeAssistant(outcome: outcome, harness: nil)
+        var steps = [assistant.step]
+        while assistant.step != .ready {
+            assistant.goForward()
+            steps.append(assistant.step)
+        }
+        XCTAssertEqual(steps, [.welcome, .emulators, .ready])
+        assistant.goBack()
+        XCTAssertEqual(assistant.step, .emulators)
+        goToTheEnd(assistant)
+        assistant.goForward()
+        XCTAssertEqual(outcome.completed?.setupCompleted, true)
     }
 
     @MainActor

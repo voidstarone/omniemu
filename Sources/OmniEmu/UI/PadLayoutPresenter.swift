@@ -8,6 +8,8 @@ final class PadLayoutPresenter {
     private let finder: PadFinder
     private let watcher: JoystickWatcher
     private let paneServices: ControlsPaneServices
+    /// Whether the buttons of light guns can be set, next to those of pads.
+    var offersLightGuns = false
     /// Executables of the set-up emulators, by `BackendID`.
     var executables: [String: String]
     /// What the consoles and their controllers are called.
@@ -42,15 +44,19 @@ final class PadLayoutPresenter {
     }
 
     private func takesGuns(consoleKey key: String) -> Bool {
-        GunEmulator.all.contains { executables[$0.id] != nil && $0.consoleKeys.contains(key) }
+        offersLightGuns && GunEmulator.all.contains { executables[$0.id] != nil && $0.consoleKeys.contains(key) }
     }
 
     private func padEmulator(for game: GameDefinition) -> PadEmulator? {
         PadEmulator.emulator(id: game.emulatorID, consoleKey: game.consoleKey)
     }
 
+    private func gunKeys(for game: GameDefinition) -> [String] {
+        offersLightGuns ? GunEmulator.gunKeys(for: game) : []
+    }
+
     func canEdit(_ game: GameDefinition) -> Bool {
-        executables[game.emulatorID] != nil && (padEmulator(for: game) != nil || !GunEmulator.gunKeys(for: game).isEmpty)
+        executables[game.emulatorID] != nil && (padEmulator(for: game) != nil || !gunKeys(for: game).isEmpty)
     }
 
     /// One line on how a game's layout relates to its system's.
@@ -75,7 +81,7 @@ final class PadLayoutPresenter {
     func editGame(_ game: GameDefinition, on window: NSWindow, onClose: @escaping () -> Void) {
         guard canEdit(game), let subject = subject(
             game.padLayoutScope, title: game.displayTitle, emulator: padEmulator(for: game),
-            guns: GunEmulator.gunKeys(for: game)
+            guns: gunKeys(for: game)
         ) else { return }
         let pane = makePane([subject])
         window.beginSheet(NSWindow(contentViewController: GameControlsSheetController(pane: pane, onClose: onClose)))

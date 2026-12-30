@@ -58,9 +58,9 @@ extension LaunchServices {
 
     @MainActor
     private func applyGuns(_ config: AppConfig) {
-        gunPipeline.setEnabled(config.gunDaemonEnabled)
-        cabinetController.gunDaemonEnabled = config.gunDaemonEnabled
-        cursors.configure(pinSystemCursor: config.pinSystemCursor, ignoreRealGunPIDs: config.gunDaemonEnabled)
+        gunPipeline.setEnabled(config.usesGunDriver)
+        cabinetController.gunDaemonEnabled = config.usesGunDriver
+        cursors.configure(pinSystemCursor: config.pinsSystemCursor, ignoreRealGunPIDs: config.usesGunDriver)
     }
 
     @MainActor

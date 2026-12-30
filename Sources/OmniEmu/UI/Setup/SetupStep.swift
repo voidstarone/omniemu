@@ -2,10 +2,13 @@
 enum SetupStep: Int, CaseIterable {
     case intro, welcome, emulators, lightGuns, ready
 
-    var next: SetupStep? { SetupStep(rawValue: rawValue + 1) }
+    /// The first later screen that is shown.
+    func next(where isShown: (SetupStep) -> Bool) -> SetupStep? {
+        Self.allCases.first { $0.rawValue > rawValue && isShown($0) }
+    }
 
     /// Nil on the first screen with something to read: the intro plays once.
-    var previous: SetupStep? {
-        self == .intro || self == .welcome ? nil : SetupStep(rawValue: rawValue - 1)
+    func previous(where isShown: (SetupStep) -> Bool) -> SetupStep? {
+        Self.allCases.last { $0.rawValue < rawValue && $0 != .intro && isShown($0) }
     }
 }

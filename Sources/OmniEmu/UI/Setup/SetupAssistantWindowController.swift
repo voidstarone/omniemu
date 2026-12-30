@@ -25,7 +25,8 @@ final class SetupAssistantWindowController: NSWindowController {
     private let baseConfig: AppConfig
     private let fs: FileSystem
     private let choices: SetupChoices
-    private let lightGuns: LightGunSetupController
+    /// Nil leaves out the light gun screen.
+    private let lightGuns: LightGunSetupController?
     private let motion: Motion
     /// Tells the user the setup could not be saved; injectable so tests do
     /// not block on a modal alert.
@@ -46,7 +47,7 @@ final class SetupAssistantWindowController: NSWindowController {
         config: AppConfig,
         fs: FileSystem,
         choices: SetupChoices,
-        lightGuns: LightGunSetupController,
+        lightGuns: LightGunSetupController?,
         motion: Motion,
         presentSaveFailure: @escaping @MainActor (Error) -> Void = SetupAssistantWindowController.presentSaveFailureAlert,
         onComplete: @escaping @MainActor (AppConfig) -> Void
@@ -118,7 +119,7 @@ final class SetupAssistantWindowController: NSWindowController {
 
     private func makePanels() -> [SetupStep: SetupPanelView] {
         let panels: [SetupStep: SetupPanelView] = [
-            .welcome: SetupPanelView(title: String(localized: "Welcome to OmniEmu!"), content: SetupPanelView.body(Self.welcomeText), hasBack: false),
+            .welcome: SetupPanelView(title: String(localized: "Welcome to OmniEmu!"), content: SetupPanelView.body(Self.welcomeText(offersLightGuns: lightGuns != nil)), hasBack: false),
             .emulators: SetupPanelView(title: String(localized: "Emulators and Cores"), content: makeEmulatorsContent()),
             .lightGuns: SetupPanelView(title: String(localized: "Light Guns"), content: lightGunsView),
             .ready: SetupPanelView(title: String(localized: "Let’s Go!"), content: readyText, next: String(localized: "Go"), tint: .green),
@@ -148,8 +149,9 @@ final class SetupAssistantWindowController: NSWindowController {
         choicesView.onLocate = { [weak self] in self?.locate($0) }
         choices.onChange = { [weak self] in self?.renderChoices() }
         renderChoices()
-        lightGunsView.onEnabledChanged = { [weak self] in self?.lightGuns.setUserEnabled($0) }
-        lightGunsView.onAction = { [weak self] in self?.lightGuns.perform($0) }
+        guard let lightGuns else { return }
+        lightGunsView.onEnabledChanged = { [weak lightGuns] in lightGuns?.setUserEnabled($0) }
+        lightGunsView.onAction = { [weak lightGuns] in lightGuns?.perform($0) }
         lightGuns.onChange = { [weak self] in self?.render($0) }
         render(lightGuns.status)
     }
@@ -180,9 +182,9 @@ final class SetupAssistantWindowController: NSWindowController {
         // Approvals in System Settings and guns being plugged in arrive
         // without notification: poll only while the screen is shown.
         if step == .lightGuns {
-            lightGuns.startMonitoring()
+            lightGuns?.startMonitoring()
         } else {
-            lightGuns.stopMonitoring()
+            lightGuns?.stopMonitoring()
         }
     }
 
@@ -193,20 +195,22 @@ final class SetupAssistantWindowController: NSWindowController {
         if step == .intro { goForward() }
     }
 
+    private func isShown(_ step: SetupStep) -> Bool { step != .lightGuns || lightGuns != nil }
+
     func goForward() {
         switch step {
         case .intro: break
         case .welcome: choices.refresh()
         case .emulators: choices.startDownloads()
-        case .lightGuns: guard lightGuns.status.canFinish else { return }
+        case .lightGuns: guard lightGuns?.status.canFinish != false else { return }
         case .ready: return finish()
         }
-        guard let next = step.next else { return }
+        guard let next = step.next(where: isShown) else { return }
         show(next, kind: step == .intro ? .fade : .push, from: step == .intro ? nil : .fromRight)
     }
 
     func goBack() {
-        step.previous.map { show($0, kind: .push, from: .fromLeft) }
+        step.previous(where: isShown).map { show($0, kind: .push, from: .fromLeft) }
     }
 
     private func locate(_ id: SetupChoiceRow.ID) {
@@ -226,9 +230,9 @@ final class SetupAssistantWindowController: NSWindowController {
     /// and show the assistant again on the next launch.
     private func finish() {
         // A gun plugged in since then has to be set up first.
-        lightGuns.refresh()
-        guard lightGuns.status.canFinish else { return show(.lightGuns, kind: .push, from: .fromLeft) }
-        let updated = choices.apply(to: baseConfig, lightGunsEnabled: lightGuns.status.enabled)
+        lightGuns?.refresh()
+        guard lightGuns?.status.canFinish != false else { return show(.lightGuns, kind: .push, from: .fromLeft) }
+        let updated = choices.apply(to: baseConfig, lightGunsEnabled: lightGuns?.status.enabled ?? false)
         do {
             try updated.save(fs: fs)
         } catch {
@@ -254,17 +258,18 @@ final class SetupAssistantWindowController: NSWindowController {
 
     // MARK: - Wording
 
-    private static let welcomeText = """
-    An exciting world of video games is within your grasp. To help you get started, we’d like to ask you a few quick \
-    questions which will guide you through the following…
+    private static func welcomeText(offersLightGuns: Bool) -> String {
+        """
+        An exciting world of video games is within your grasp. To help you get started, we’d like to ask you a few quick \
+        questions which will guide you through the following…
 
-    • Choose the emulators and cores your games run on.
-    • Set up light guns, if you have any.
+        • Choose the emulators and cores your games run on.\(offersLightGuns ? "\n• Set up light guns, if you have any." : "")
 
-    OmniEmu does not include games or BIOS files. The game folders of the emulators on this Mac are picked up by themselves.
+        OmniEmu does not include games or BIOS files. The game folders of the emulators on this Mac are picked up by themselves.
 
-    Click on the ‘Next’ button to begin!
-    """
+        Click on the ‘Next’ button to begin!
+        """
+    }
 
     private static let emulatorsText = """
     OmniEmu plays games in the emulators on this Mac and, thanks to the work of great open source projects, in cores of \

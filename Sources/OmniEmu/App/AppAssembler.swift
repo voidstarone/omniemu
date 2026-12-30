@@ -145,7 +145,7 @@ final class AppAssemblerImpl: AppAssembling {
     }
 
     func syncGunCursor(with config: AppConfig) {
-        GunCursorFlagStore(files: host.files).sync(enabled: config.gunDaemonEnabled && config.gunCursorEnabled)
+        GunCursorFlagStore(files: host.files).sync(enabled: config.gunsMoveSystemCursor)
     }
 
     // MARK: - Services
@@ -232,15 +232,19 @@ final class AppAssemblerImpl: AppAssembling {
                 cores: libretroCores(for: config),
                 consoleNames: host.consoleNaming.names(for: config)
             ),
-            lightGuns: LightGunSetupController(
-                detector: ConnectedGunDetectorImpl(),
-                inputMonitoring: InputMonitoringPermissionImpl(),
-                driver: GunDaemonClient(),
-                watchdog: watchdog,
-                settings: SystemSettingsOpenerImpl(links: host.desktop.links)
-            ),
+            lightGuns: features.isOn(.lightGuns) ? makeLightGunSetup() : nil,
             motion: .standard(isReduced: host.desktop.accessibility.reducesMotion),
             onComplete: onComplete
+        )
+    }
+
+    private func makeLightGunSetup() -> LightGunSetupController {
+        LightGunSetupController(
+            detector: ConnectedGunDetectorImpl(),
+            inputMonitoring: InputMonitoringPermissionImpl(),
+            driver: GunDaemonClient(bundle: host.bundle),
+            watchdog: watchdog,
+            settings: SystemSettingsOpenerImpl(links: host.desktop.links)
         )
     }
 
@@ -273,6 +277,7 @@ final class AppAssemblerImpl: AppAssembling {
         )
         preferences.emulatorInstallers = emulatorInstallers
         features.follow(.cabinetMode, as: preferences) { [weak preferences] in preferences?.offersCabinetMode = $0 }
+        features.follow(.lightGuns, as: preferences) { [weak preferences] in preferences?.offersLightGuns = $0 }
         return preferences
     }
 

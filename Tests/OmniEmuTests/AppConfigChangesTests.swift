@@ -3,7 +3,7 @@ import XCTest
 
 final class AppConfigChangesTests: XCTestCase {
     private func config() -> AppConfig {
-        AppConfig(
+        var config = AppConfig(
             emulators: [
                 EmulatorConfig(
                     id: "mame",
@@ -25,6 +25,8 @@ final class AppConfigChangesTests: XCTestCase {
             ),
             configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
+        config.features.set(.lightGuns, isOn: true)
+        return config
     }
 
     // MARK: - Same settings
@@ -86,6 +88,27 @@ final class AppConfigChangesTests: XCTestCase {
         var picks = config()
         picks.consoleEmulators = ["psx": "libretro"]
         XCTAssertTrue(LibraryRescanPolicy.shouldRescan(previous: config(), next: picks))
+    }
+
+    func testGunSettingsRestWhileLightGunsAreOff() {
+        var on = config()
+        on.recoil = RecoilConfig(enabled: true)
+        on.sindenBorder = SindenBorderConfig(enabled: true)
+        on.gunDaemonEnabled = true
+        on.gunCursorEnabled = true
+        var off = on
+        off.features.set(.lightGuns, isOn: false)
+
+        func inUse(_ config: AppConfig) -> [Bool] {
+            [
+                AppConfigChanges.recoil(config).enabled, AppConfigChanges.sinden(config).enabled,
+                config.usesGunDriver, config.gunsMoveSystemCursor, config.pinsSystemCursor,
+            ]
+        }
+        XCTAssertEqual(inUse(on), Array(repeating: true, count: 5))
+        XCTAssertEqual(inUse(off), Array(repeating: false, count: 5))
+        XCTAssertTrue(off.gunDaemonEnabled, "still what the user chose")
+        XCTAssertTrue(AppConfigChanges.recoilChanged(on, off), "the service stops")
     }
 
     func testAimCalibrationAndRecoilReachMAME() {

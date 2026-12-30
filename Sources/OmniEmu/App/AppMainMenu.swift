@@ -6,6 +6,12 @@ protocol RecoilStatusDisplay: AnyObject {
     func showRecoilStatus(_ text: String)
 }
 
+/// Shows the Game menu, which is all about light guns, only along with them.
+@MainActor
+protocol LightGunDisplay: AnyObject {
+    func showLightGuns(offered: Bool)
+}
+
 /// Shows the Sinden mode state in the Game menu.
 @MainActor
 protocol SindenStatusDisplay: AnyObject {
@@ -22,7 +28,7 @@ protocol CabinetModeDisplay: AnyObject {
 /// `install` runs, status updates are dropped (there is no item to show
 /// them on yet).
 @MainActor
-final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDisplay {
+final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDisplay, LightGunDisplay {
     /// The app-level actions the menu items send.
     struct Actions {
         /// Unowned: menu items hold their target weakly, so the caller
@@ -44,6 +50,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
     private var recoilStatusItem: NSMenuItem?
     private var sindenStatusItem: NSMenuItem?
     private var cabinetItem: NSMenuItem?
+    private var gameItem: NSMenuItem?
 
     /// Nonisolated so the app delegate can create it as a stored default.
     nonisolated init() {}
@@ -54,7 +61,10 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
         mainMenu.addItem(submenuItem(Self.makeEditMenu()))
         mainMenu.addItem(submenuItem(makeViewMenu()))
         mainMenu.addItem(submenuItem(Self.makeLibraryMenu(actions)))
-        mainMenu.addItem(submenuItem(makeGameMenu(actions)))
+        let gameItem = submenuItem(makeGameMenu(actions))
+        gameItem.isHidden = true
+        mainMenu.addItem(gameItem)
+        self.gameItem = gameItem
         let windowMenu = makeWindowMenu()
         mainMenu.addItem(submenuItem(windowMenu))
         mainMenu.addItem(submenuItem(Self.makeHelpMenu(actions)))
@@ -80,6 +90,10 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
     /// A hidden item's keys do nothing either.
     func showCabinetMode(offered: Bool) {
         cabinetItem?.isHidden = !offered
+    }
+
+    func showLightGuns(offered: Bool) {
+        gameItem?.isHidden = !offered
     }
 
     private func submenuItem(_ submenu: NSMenu) -> NSMenuItem {
