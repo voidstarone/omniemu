@@ -435,6 +435,19 @@ final class LibretroProviderTests: XCTestCase {
         ])
     }
 
+    func testOnlyGamesWithAScreenSwitchHaveOne() throws {
+        func flag(_ title: String) throws -> String? {
+            let gun = try XCTUnwrap(LibretroLightGun.gun(consoleKey: "arcade", title: title))
+            XCTAssertEqual(gun.key, ConsoleGunCatalog.arcadeKey)
+            XCTAssertEqual(gun.options, ["mame_lightgun_mode": "lightgun"])
+            return gun.playerFlag
+        }
+        for title in ["The House of the Dead 2 (USA)", "Confidential Mission (GDS-0001)", "Locked 'n Loaded (World)"] {
+            XCTAssertEqual(try flag(title), "--screen-switch", title)
+        }
+        for title in ["The House of the Dead (Revision A)", "Virtua Cop 2", "Time Crisis"] { XCTAssertNil(try flag(title), title) }
+    }
+
     func testGunButtonsFollowTheLayoutUnderTheirPlayerNames() throws {
         func buttons(_ console: String, _ title: String, _ layout: GunLayout? = nil) throws -> [String] {
             let gun = try XCTUnwrap(LibretroLightGun.gun(consoleKey: console, title: title))

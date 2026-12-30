@@ -266,6 +266,10 @@ final class VideoFrameTests: XCTestCase {
     }
 }
 
+private extension GunState {
+    func isAtSlot(_ slots: [PicturePlacement]) -> Bool { slots.contains { $0.contains(self) } }
+}
+
 final class GunStateTests: XCTestCase {
     private func value(_ gun: GunState, _ id: Int32) -> Int16 { gun.value(forID: UInt32(id)) }
 
@@ -334,6 +338,35 @@ final class GunStateTests: XCTestCase {
             XCTAssertFalse(closed(GunState()))
             XCTAssertTrue(closed(held))
         }
+    }
+
+    func testShotsAtTheCabinetPressTheScreenSwitch() throws {
+        let cabinet = try XCTUnwrap(CabinetArts.art(named: "upright")?.framing(for: .sole, coinSlots: 2))
+        let view = CGSize(width: 1920, height: 1080)
+        let picture = cabinet.placement(aspectRatio: 4.0 / 3, in: view)
+        let slots = cabinet.coinSlots(aspectRatio: 4.0 / 3, in: view).map(\.target)
+        var coins = CoinSlots(coins: 0, bootDelay: 0)
+        func pressed(x: Double, y: Double, _ pull: WritableKeyPath<GunState, Bool>? = \.trigger) -> Bool {
+            var gun = GunState(x: x, y: y)
+            if let pull { gun[keyPath: pull] = true }
+            var aims = [gun]
+            coins.take(&aims, at: slots)
+            var input = ControllerInput(guns: aims.map { $0.aimed(at: picture) }, pads: [JoypadState()], analogs: [])
+            var adapter = GunKind.screenSwitch.makeAdapter()
+            adapter.adapt(&input)
+            XCTAssertEqual(value(input.guns[0], RETRO_DEVICE_ID_LIGHTGUN_TRIGGER) == 1, pull != nil && !aims[0].isAtSlot(slots))
+            return value(input.guns[0], RETRO_DEVICE_ID_LIGHTGUN_AUX_A) == 1
+        }
+        let beside = picture.center.x + picture.extent.x + 0.03
+        let above = picture.center.y - picture.extent.y - 0.03
+        XCTAssertTrue(pressed(x: beside, y: 0), "at the frame's side")
+        XCTAssertTrue(pressed(x: -beside, y: 0))
+        XCTAssertTrue(pressed(x: 0, y: above), "at the marquee")
+        XCTAssertFalse(pressed(x: 0, y: 0), "in the game")
+        XCTAssertTrue(pressed(x: 0, y: 0, \.offscreenShot), "the magazine button works wherever the gun points")
+        XCTAssertFalse(pressed(x: beside, y: 0, nil), "aiming alone is no shot")
+        let slot = try XCTUnwrap(slots.first)
+        XCTAssertFalse(pressed(x: slot.center.x, y: slot.center.y), "that is a coin")
     }
 
     func testMagazineShootsOffScreenOnEveryCore() {

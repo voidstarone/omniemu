@@ -42,8 +42,11 @@ public struct GunKind: Equatable, Sendable {
     public static let gunCon2 = GunKind(flag: "--guncon2") { GunCon2AdapterImpl() }
     public static let wiiRemote = GunKind(flag: "--wii-remotes", readsPointer: true) { WiiRemoteAdapterImpl() }
     public static let move = GunKind(flag: "--moves") { MoveAdapterImpl() }
+    /// Those of arcade boards that do not go by the aim to tell a shot outside
+    /// the picture, but have a switch for it.
+    public static let screenSwitch = GunKind(flag: "--screen-switch") { ScreenSwitchAdapterImpl() }
 
-    static let flagged = [zapper, gunCon2, wiiRemote, move]
+    static let flagged = [zapper, gunCon2, wiiRemote, move, screenSwitch]
 }
 
 /// The guns' own d-pads play along with the first pad, as most consoles'
@@ -80,6 +83,18 @@ struct GunCon2AdapterImpl: GunAdapting {
         for index in input.guns.indices {
             input.guns[index].hasOffscreenButton = true
             if triggers[index].calibrates(&input.guns[index]) { input.pads[index][.r3] = true }
+        }
+    }
+}
+
+/// MAME has the switch as the gun's second button, which nobody would press
+/// after shooting beside the screen. So a shot there presses it.
+struct ScreenSwitchAdapterImpl: GunAdapting {
+    func adapt(_ input: inout ControllerInput) {
+        PlainGunAdapterImpl().adapt(&input)
+        for index in input.guns.indices {
+            let gun = input.guns[index]
+            if gun.isOffscreen, gun.trigger || gun.offscreenShot { input.guns[index].auxiliaryA = true }
         }
     }
 }

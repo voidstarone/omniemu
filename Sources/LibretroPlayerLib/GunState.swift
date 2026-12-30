@@ -60,7 +60,7 @@ public struct GunState: Equatable, Sendable {
         return gun
     }
 
-    private var isOffscreen: Bool { offscreenShot || abs(x) > 1 || abs(y) > 1 }
+    var isOffscreen: Bool { offscreenShot || abs(x) > 1 || abs(y) > 1 }
 
     /// The answer to a core's light gun query. Not every core knows the
     /// reload button, so an off-screen shot is also plain aim and trigger.

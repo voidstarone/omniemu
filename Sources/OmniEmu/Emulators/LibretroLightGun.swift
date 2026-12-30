@@ -150,19 +150,33 @@ struct LibretroLightGun: Equatable, Sendable {
 
     /// MAME draws its own crosshairs, which the player blanks. The magazine
     /// button is the game's third button in MAME; on a gun it also reloads.
-    private static let arcade = LibretroLightGun(
-        key: ConsoleGunCatalog.arcadeKey, games: [MAMELauncher.arcadeConsoleKey: .others],
-        devices: [:],
-        options: ["mame_lightgun_mode": "lightgun"],
-        actions: ["button_2": "a", "button_3": "b", "button_coin": "select"],
-        constantActions: ["offscreen": .faceWest],
-        // Not every gun's rear barrel button is heard on the TV.
-        spareButtons: ["button_coin": [.leftShoulder, .dpadRight]]
+    private static func arcadeGun(for games: Games, playerFlag: String? = nil) -> LibretroLightGun {
+        LibretroLightGun(
+            key: ConsoleGunCatalog.arcadeKey, games: [MAMELauncher.arcadeConsoleKey: games],
+            devices: [:],
+            options: ["mame_lightgun_mode": "lightgun"],
+            playerFlag: playerFlag,
+            actions: ["button_2": "a", "button_3": "b", "button_coin": "select"],
+            constantActions: ["offscreen": .faceWest],
+            // Not every gun's rear barrel button is heard on the TV.
+            spareButtons: ["button_coin": [.leftShoulder, .dpadRight]]
+        )
+    }
+    private static let arcade = arcadeGun(for: .others)
+    /// The games whose second button in MAME is no button on the gun, but the
+    /// switch that tells the board of a shot outside the screen. From the
+    /// ports "hotd2", "lostwsga" and "lockload" in MAME's source.
+    private static let arcadeWithScreenSwitch = arcadeGun(
+        for: .titled([
+            "the house of the dead 2", "confidential mission", "death crimson ox", "lupin the third - the shooting",
+            "the maze of the kings", "the lost world: jurassic park", "locked 'n loaded", "gun hard",
+        ]),
+        playerFlag: "--screen-switch"
     )
 
     static let all = [
         zapper, superScope, snesJustifiers, menacer, phaser, genesisJustifiers, gunCon, playStationJustifier, gunCon2, stunner,
-        dreamcastGun, wiiRemote, move, arcade,
+        dreamcastGun, wiiRemote, move, arcade, arcadeWithScreenSwitch,
     ]
 
     /// The gun `title` was made for; nil on consoles without one.
