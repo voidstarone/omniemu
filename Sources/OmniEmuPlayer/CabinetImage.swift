@@ -9,6 +9,8 @@ struct CabinetPicture {
     let image: CGImage
     /// Of a coin slot, when `image` has none.
     let slot: CGImage?
+    /// Of what moves, by name.
+    let parts: [String: CGImage]
 }
 
 /// What is printed on a cabinet.

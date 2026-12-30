@@ -465,6 +465,9 @@ final class GamePlayer: NSObject {
         if options.arcadeSet != nil, coinMeter.count(pads.map { $0[.select] }) { reportCoins() }
         session.joypads = pads
         session.analogs = analogs
+        screen.controls.follow(
+            CabinetControls(pad: pads.first ?? JoypadState(), analog: analogs.first ?? AnalogState()), for: 1 / session.framesPerSecond
+        )
     }
 
     private func saveBatteryIfDue(now: TimeInterval) {

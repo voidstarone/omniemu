@@ -95,6 +95,11 @@ final class GameScreen {
         get { renderer.coinSlotGlow }
         set { renderer.coinSlotGlow = newValue }
     }
+    /// How the player holds the controls that the cabinet shows.
+    var controls: CabinetControls {
+        get { renderer.controls }
+        set { renderer.controls = newValue }
+    }
     /// Nil without a cabinet that has coin slots.
     var coinPanel: CoinPanel? { renderer.coinPanel }
     func show(coinPrint: CGImage) { renderer.show(coinPrint: coinPrint) }

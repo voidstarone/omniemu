@@ -35,7 +35,22 @@ final class MetalRenderer {
         init(_ cut: CabinetCut) { (width, start, blend) = (Float(cut.width), Float(cut.start), Float(cut.blend)) }
     }
 
+    /// A corner of a `CabinetPartPlacement` for the shader.
+    private struct Corner {
+        /// Its last number is the distance, by which the GPU shrinks the rest.
+        var position: SIMD4<Float>
+        var uv: SIMD2<Float>
+
+        init(_ corner: CabinetPartPlacement.Corner) {
+            let distance = Float(corner.distance), place = SIMD2<Float>(corner.place) * distance
+            position = SIMD4(place.x, -place.y, 0, distance)
+            uv = SIMD2(corner.source)
+        }
+    }
+
     var filter = PictureFilter.pixels
+    /// How the player holds what is on the cabinet.
+    var controls = CabinetControls()
     /// How the cabinet's coin slots are lit, by player.
     var coinSlotGlow: [CoinSlots.Glow] = []
     /// What is printed on each coin slot, above them, and on the marquee.
@@ -60,6 +75,8 @@ final class MetalRenderer {
         let framing: any CabinetFraming
         let texture: MTLTexture
         let slot: MTLTexture?
+        let parts: [String: MTLTexture]
+        let partPipeline: MTLRenderPipelineState
         let pipeline: MTLRenderPipelineState
         let glowPipeline: MTLRenderPipelineState
     }
@@ -107,11 +124,16 @@ final class MetalRenderer {
             target.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         }
         let pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        descriptor.vertexFunction = library.makeFunction(name: PictureShaders.part)
+        let partPipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        descriptor.vertexFunction = library.makeFunction(name: "quad_vertex")
         descriptor.fragmentFunction = library.makeFunction(name: PictureShaders.glow)
         framing = cabinet.framing
         self.cabinet = try Cabinet(
             framing: cabinet.framing, texture: texture,
-            slot: cabinet.slot.flatMap { Self.texture(of: $0, device: device, queue: queue) }, pipeline: pipeline,
+            slot: cabinet.slot.flatMap { Self.texture(of: $0, device: device, queue: queue) },
+            parts: cabinet.parts.compactMapValues { Self.texture(of: $0, device: device, queue: queue) },
+            partPipeline: partPipeline, pipeline: pipeline,
             glowPipeline: device.makeRenderPipelineState(descriptor: descriptor)
         )
     }
@@ -246,6 +268,14 @@ final class MetalRenderer {
             encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
             encoder.setFragmentTexture(print, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+        encoder.setRenderPipelineState(cabinet.partPipeline)
+        for part in framing.parts(controls: controls, in: view) {
+            guard let picture = cabinet.parts[part.picture] else { continue }
+            let corners = part.corners.map(Corner.init)
+            encoder.setVertexBytes(corners, length: MemoryLayout<Corner>.stride * corners.count, index: 0)
+            encoder.setFragmentTexture(picture, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: corners.count)
         }
         encoder.setRenderPipelineState(cabinet.glowPipeline)
         for (slot, glow) in zip(slots, coinSlotGlow) {

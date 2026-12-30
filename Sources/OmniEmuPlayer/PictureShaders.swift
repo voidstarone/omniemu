@@ -7,6 +7,7 @@ import PlayerControl
 enum PictureShaders {
     static let cabinet = "cabinet_fragment"
     static let glow = "glow_fragment"
+    static let part = "part_vertex"
     static func function(for filter: PictureFilter) -> String { "\(filter.rawValue)_fragment" }
 
     static let source = common + "\n" + TubeShaders.source
@@ -26,6 +27,13 @@ enum PictureShaders {
             out.position = float4((u.center + (corner * 2 - 1) * u.extent) * float2(1, -1), 0, 1);
             out.uv = corner;
             return out;
+        }
+
+        struct Corner { float4 position; float2 uv; };
+
+        // Something on the cabinet that is not flat in front of the camera.
+        vertex Vertex part_vertex(uint id [[vertex_id]], constant Corner *corners [[buffer(0)]]) {
+            return { corners[id].position, corners[id].uv };
         }
 
         // Pixels keep hard edges, blended only where one straddles two

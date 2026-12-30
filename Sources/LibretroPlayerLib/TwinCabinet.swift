@@ -17,6 +17,8 @@ public struct TwinCabinetArt: CabinetArt {
     let marqueeOffset: Double
     public let coinPanel: CoinPanel?
     public var slotPicture: String? { nil }
+    /// In the order they are drawn in.
+    let movingParts: [any MovingPart]
     /// How much of the height must be in view, for the controls to be.
     let leastHeight: Double
 
@@ -28,13 +30,23 @@ public struct TwinCabinetArt: CabinetArt {
             offsets: [-0.86, 0.86], drop: 4.55, lens: CGSize(width: 0.72, height: 1.12), lensShift: 0.07,
             reach: CGSize(width: 0.85, height: 1.25), heading: CGRect(x: -1.45, y: 3.58, width: 2.9, height: 0.16)
         ),
-        leastHeight: 10.7
+        movingParts: [], leastHeight: 10.7
     )
-    /// See Scripts/cabinet-art/build_twin_racer.py.
+    /// See Scripts/cabinet-art/build_twin_racer.py and build_twin_racer_parts.py.
     static let twinRacer = TwinCabinetArt(
         name: "twin_racer", size: CGSize(width: 19.2, height: 16), screen: CGSize(width: 7.6, height: 5.7),
         screenOffset: 4.8, screenDrop: -0.75, marquee: MarqueePlace(drop: -4.97, height: 0.6, width: 5.2), marqueeOffset: 4.89,
-        coinPanel: nil, leastHeight: 10.7
+        coinPanel: nil,
+        movingParts: [
+            GearStickPart(
+                name: "twin_racer_stick", offset: 4.8, frame: CGRect(x: 2.4, y: 3.95, width: 1.15, height: 1.6), poses: 7
+            ),
+            SteeringWheelPart(
+                name: "twin_racer_wheel", offset: 4.8, drop: 4.7, size: 4.4, depth: 3.55, tilt: 24 * .pi / 180,
+                cameraDistance: 34, lock: 135 * .pi / 180
+            ),
+        ],
+        leastHeight: 10.7
     )
     static let all = [twinShooter, twinRacer]
 
@@ -99,6 +111,25 @@ struct TwinCabinetFramingImpl: CabinetFraming {
             x: side * twin.marqueeOffset - size.width / 2, y: twin.marquee.drop - size.height / 2,
             width: size.width, height: size.height
         ), in: view)
+    }
+
+    var partPictures: [String] { twin.movingParts.map { $0.picture(player: player) } }
+
+    func parts(controls: CabinetControls, in view: CGSize) -> [CabinetPartPlacement] {
+        let scale = scale(in: view), middle = middle(in: view)
+        return twin.movingParts.map { part in
+            let shape = part.shape(controls: controls, player: player), source = shape.source
+            let sources: [SIMD2<Double>] = [
+                SIMD2(source.minX, source.minY), SIMD2(source.maxX, source.minY),
+                SIMD2(source.minX, source.maxY), SIMD2(source.maxX, source.maxY),
+            ]
+            return CabinetPartPlacement(picture: part.picture(player: player), corners: zip(shape.corners, sources).map {
+                CabinetPartPlacement.Corner(
+                    place: SIMD2((middle + $0.place.x * scale) / view.width * 2 - 1, $0.place.y * scale / view.height * 2),
+                    distance: $0.distance, source: $1
+                )
+            })
+        }
     }
 
     /// Of the picture's middle, that this player is at.

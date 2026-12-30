@@ -98,6 +98,9 @@ struct SoloCabinetFramingImpl: CabinetFraming {
     let slotCount: Int
 
     var art: any CabinetArt { solo }
+    var partPictures: [String] { [] }
+
+    func parts(controls: CabinetControls, in view: CGSize) -> [CabinetPartPlacement] { [] }
 
     func placement(aspectRatio: Double, in view: CGSize) -> PicturePlacement {
         guard view.width > 0, view.height > 0 else { return PicturePlacement(extent: SIMD2(1, 1)) }

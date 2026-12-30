@@ -9,6 +9,9 @@ Shaped after photos of an OutRun 2 twin: red mouldings at the sides, a black
 hood around the screen, a yellow marquee lit from behind, and a dashboard
 with a wheel and a gear stick. The lettering and the emblems are our own.
 `TwinCabinetArt.twinRacer` in LibretroPlayerLib holds the same sizes.
+
+The wheels are left out, but for their shadows, and the gear sticks stand
+still: build_twin_racer_parts.py renders those, for the player to move.
 """
 
 import math
@@ -30,6 +33,8 @@ LEFT, RIGHT, BOTTOM, TOP = -4.78, 4.78, -9.2, 3.62  # of the map of a body
 DASH = -3.08  # where the dashboard starts
 MARQUEE = (3.66, 4.60)
 WHEEL = (0.0, -5.45)  # as seen
+WHEEL_DEPTH, WHEEL_TILT = 3.55, math.radians(-24)
+STICK_LEAN = math.radians(16)  # from the middle to either gear
 RED = np.array((0.46, 0.010, 0.012))
 
 
@@ -247,16 +252,15 @@ def label(words, x, y, z, size, paint_material, parent, font="Arial Bold.ttf"):
         made.parent = parent
 
 
-def wheel(center, turn):
+def wheel(center, number):
+    """Returns what turns. The number is the player's."""
     leather = material("leather", (0.017, 0.0165, 0.017), 0.58)
     grain(leather, 55, 0.45, 0.012)
     metal = material("spokes", (0.055, 0.055, 0.058), 0.46, metallic=0.6)
     grain(metal, 40, 0.15, 0.008)
     dark = material("hub", (0.013, 0.013, 0.014), 0.5)
     steel = material("bolts", (0.42, 0.41, 0.40), 0.40, metallic=1)
-    x, y, z = PICTURE.seen_at(center + WHEEL[0], WHEEL[1], 3.55)
-    base = holder("wheel", (x, y, z), math.radians(-24))
-    base.rotation_euler.z = turn
+    base = holder("wheel", PICTURE.seen_at(center + WHEEL[0], WHEEL[1], WHEEL_DEPTH), WHEEL_TILT)
     ring("rim", 1.80, 0.165, leather, base)
     # Thicker where the hands go.
     for side in (-1, 1):
@@ -290,12 +294,16 @@ def wheel(center, turn):
     for i in range(6):
         angle = math.tau * (i + 0.5) / 6
         disc("bolt", 0.040, 0.05, steel, base, 0.475 * math.cos(angle), 0.475 * math.sin(angle), 0.13, 0.01)
+    label(number, 0.0, 0.0, 0.196, 0.42, material("horn ink", (0.02, 0.02, 0.02), 0.5), base, "Arial Black.ttf")
+    turning = [made for made in base.children_recursive if not made.hide_render]
     bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.40, depth=1.6, location=(0, 0, -0.9))
     attach("column", dark, base)
+    return turning
 
 
 def controls(center):
-    """What lies on the dashboard beside the wheel."""
+    """What lies on the dashboard beside the wheel. Returns the gear stick,
+    which leans around its foot."""
     def on_dash(x, y, lift=0.0):
         return PICTURE.seen_at(center + x, y, float(dash_depth(np.array(y))) - 0.08 + lift)
 
@@ -329,15 +337,19 @@ def controls(center):
     box("slot", (-0.075, -0.42, 0.02), (0.075, 0.42, 0.04), black, 0.01).parent = base
     for words, y in (("+", 0.45), ("-", -0.47)):
         label(words, 0.24, y - 0.02, 0.036, 0.22, ink, base)
+    lever = holder("lever", (0, 0.02, 0), 0)
+    lever.parent = base
     chrome = material("stick", (0.42, 0.41, 0.40), 0.36, metallic=1)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.055, depth=0.95, location=(0, 0.02, 0.48))
-    attach("stick", chrome, base)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.055, depth=0.95, location=(0, 0, 0.48))
+    attach("stick", chrome, lever)
     knob = material("knob", (0.016, 0.016, 0.017), 0.42)
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.215, location=(0, 0.02, 1.02), segments=64, ring_count=32)
-    attach("knob", knob, base)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.215, location=(0, 0, 1.02), segments=64, ring_count=32)
+    attach("knob", knob, lever)
+    return lever
 
 
-def cabinet(center, seed, step, turn):
+def cabinet(center, seed, step, number):
+    """Returns its wheel's objects and its gear stick."""
     x, y = grid(step)
     z, _, _ = heights(x, y, step)
     color, rough = paint(seed)
@@ -348,8 +360,10 @@ def cabinet(center, seed, step, turn):
     marquee(center, seed)
     topper(center, seed + 40)
     strip(center)
-    wheel(center, turn)
-    controls(center)
+    turning = wheel(center, number)
+    for made in turning:
+        made.visible_camera = False
+    return turning, controls(center)
 
 
 def room():
@@ -369,14 +383,16 @@ def room():
     bpy.context.scene.world = world
 
 
-def main():
-    target, percent, samples = arguments(sys.argv)
+def assemble(percent):
+    """Returns what moves on each cabinet, from the left."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     step = 0.0125 if percent > 50 else 0.02
-    cabinet(-CENTER, 21, step, 0.05)
-    cabinet(CENTER, 57, step, -0.03)
+    moving = cabinet(-CENTER, 21, step, "1"), cabinet(CENTER, 57, step, "2")
     room()
-    PICTURE.render(target, percent, samples)
+    return moving
 
 
-main()
+if __name__ == "__main__":
+    TARGET, PERCENT, SAMPLES = arguments(sys.argv)
+    assemble(PERCENT)
+    PICTURE.render(TARGET, PERCENT, SAMPLES)

@@ -42,6 +42,10 @@ public protocol CabinetFraming: PictureFraming {
     /// Where the words on the marquee go, whose print is `shape` times as wide
     /// as high, part of them perhaps outside the view.
     func marquee(shape: Double, aspectRatio: Double, in view: CGSize) -> PicturePlacement
+    /// The files with the parts that move, for those who play here.
+    var partPictures: [String] { get }
+    /// Where those parts go, in the order to draw them in.
+    func parts(controls: CabinetControls, in view: CGSize) -> [CabinetPartPlacement]
 }
 
 /// A picture of a cabinet, and what is where on it.

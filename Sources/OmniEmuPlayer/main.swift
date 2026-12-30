@@ -85,7 +85,12 @@ if options.linked != nil, !isFollower, let executable = Bundle.main.executableUR
 private let cabinetImages = CabinetImageLoaderImpl(bundle: .main)
 private let cabinet = options.cabinet.flatMap { framing in
     cabinetImages.image(named: framing.art.name).map {
-        CabinetPicture(framing: framing, image: $0, slot: framing.art.slotPicture.flatMap(cabinetImages.image))
+        CabinetPicture(
+            framing: framing, image: $0, slot: framing.art.slotPicture.flatMap(cabinetImages.image),
+            parts: Dictionary(uniqueKeysWithValues: framing.partPictures.compactMap { name in
+                cabinetImages.image(named: name).map { (name, $0) }
+            })
+        )
     }
 }
 

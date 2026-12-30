@@ -296,29 +296,13 @@ class Picture:
         camera.data.lens = 36 * DISTANCE / self.width
         camera.location = (0, self.view_up, DISTANCE)
         bpy.context.collection.objects.link(camera)
-
-        scene = bpy.context.scene
-        scene.camera = camera
-        render = scene.render
-        render.engine = "CYCLES"
-        render.resolution_x, render.resolution_y = round(self.width * PIXELS), round(self.height * PIXELS)
-        render.resolution_percentage = percent
+        border = None
         if part:
             left, right, low, high = part
-            render.use_border = render.use_crop_to_border = True
-            render.border_min_x, render.border_max_x = (0.5 + x / self.width for x in (left, right))
-            render.border_min_y, render.border_max_y = (0.5 + (y - self.view_up) / self.height for y in (low, high))
-        render.image_settings.file_format = "PNG"
-        render.image_settings.color_mode = "RGB"
-        render.filepath = target
-        scene.view_settings.view_transform = "AgX"
-        scene.view_settings.exposure = 0.85
-        scene.view_settings.look = "AgX - Medium High Contrast"
-        scene.cycles.samples = samples
-        scene.cycles.use_denoising = True
-        # On the CPU: compiling the GPU kernels took longer than the render.
-        scene.cycles.device = "CPU"
-        bpy.ops.render.render(write_still=True)
+            border = (
+                *(0.5 + x / self.width for x in (left, right)), *(0.5 + (y - self.view_up) / self.height for y in (low, high)),
+            )
+        expose(camera, (self.width, self.height), target, percent, samples, border)
 
     def render(self, target, percent, samples):
         source = target + ".raw.png"
@@ -347,6 +331,33 @@ class Picture:
         pixels[..., :3] *= (1 - open_)[..., None] / np.maximum(alpha, 1e-6)[..., None]
         pixels[..., 3] = alpha
         save(target, pixels)
+
+
+def expose(camera, size, target, percent, samples, border=None, clear=False):
+    """Renders what `camera` sees, `size` units large, or the part of it
+    within `border`: left, right, low and high from 0 to 1. `clear` leaves out
+    what is behind everything."""
+    scene = bpy.context.scene
+    scene.camera = camera
+    render = scene.render
+    render.engine = "CYCLES"
+    render.resolution_x, render.resolution_y = (round(length * PIXELS) for length in size)
+    render.resolution_percentage = percent
+    render.use_border = render.use_crop_to_border = border is not None
+    if border:
+        render.border_min_x, render.border_max_x, render.border_min_y, render.border_max_y = border
+    render.film_transparent = clear
+    render.image_settings.file_format = "PNG"
+    render.image_settings.color_mode = "RGBA" if clear else "RGB"
+    render.filepath = target
+    scene.view_settings.view_transform = "AgX"
+    scene.view_settings.exposure = 0.85
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
+    # On the CPU: compiling the GPU kernels took longer than the render.
+    scene.cycles.device = "CPU"
+    bpy.ops.render.render(write_still=True)
 
 
 def load(source):
