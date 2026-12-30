@@ -11,9 +11,9 @@ struct CabinetPicture {
     let slot: CGImage?
 }
 
-/// What is printed on a cabinet for the game played in it.
+/// What is printed on a cabinet.
 struct CabinetPrints {
-    let title: CGImage?
+    let marquee: CGImage?
     /// Above the coin slots.
     let heading: CGImage?
 }

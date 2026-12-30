@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cabinet_art import (  # noqa: E402
     HALF_H, HALF_W, LIGHTS_OUT, Picture, arguments, blur, box, cover, grain, light, material, noise,
-    screen_distance, shaded, sheet, text, textured,
+    screen_distance, sheet, text, textured,
 )
 
 CENTER = 4.8  # of each screen, from the middle
@@ -143,7 +143,8 @@ def palm(x, y, at, base, size, lean=0.0):
 
 
 def marquee(center, seed):
-    """Lit from behind by a tube: yellow, white in the middle, palms."""
+    """Lit from behind by a tube: yellow, white in the middle, palms. Blank
+    between those, for the player to print on."""
     low, high = MARQUEE
     half, step = 4.02, 0.008
     x, y = np.meshgrid(np.arange(-half, half, step), np.arange(low, high, step))
@@ -163,15 +164,6 @@ def marquee(center, seed):
     lamp = (0.55 + 0.45 * np.exp(-((up - 0.5) / 0.42) ** 2)) * (0.66 + 0.34 * np.clip((half - np.abs(x)) / 1.4, 0, 1))
     lamp *= 1 + 0.04 * noise(shape, (60, 300), seed + 2)
     sheet("marquee", x + center, y, np.full(shape, 0.62), textured("marquee print", print_ * lamp[..., None], None, glow=0.26))
-
-    halo = material("halo", (0.98, 0.95, 0.78), 0.5, glow=0.25)
-    ink = material("title edge", (0.030, 0.022, 0.020), 0.5, glow=0.1)
-    face = shaded("title", (0.70, 0.045, 0.012), (0.95, 0.45, 0.02), -0.25, 0.25, glow=0.24)
-    blue = shaded("numeral", (0.015, 0.08, 0.42), (0.05, 0.42, 0.75), -0.28, 0.28, glow=0.24)
-    middle = (low + high) / 2 + 0.01
-    for words, at, tone, size in (("OUTRUN", -0.32, face, 0.62), ("2", 1.36, blue, 0.74)):
-        for fatten, z, layer in ((0.085, 0.632, halo), (0.045, 0.642, ink), (0, 0.652, tone)):
-            text(words, center + at, middle, z, size, layer, "Arial Black.ttf", 0.16, 1.08, fatten)
 
     # Its black frame, between red caps wider than the body.
     black = material("marquee frame", (0.018, 0.018, 0.019), 0.5)
@@ -295,7 +287,6 @@ def wheel(center, turn):
         bpy.ops.object.shade_flat()
     disc("hub", 0.60, 0.20, dark, base, z=0.02, bevel=0.06)
     disc("horn", 0.36, 0.10, material("horn", (0.60, 0.40, 0.02), 0.45), base, z=0.14, bevel=0.03)
-    label("2", 0.0, 0.0, 0.196, 0.42, material("horn ink", (0.02, 0.02, 0.02), 0.5), base, "Arial Black.ttf")
     for i in range(6):
         angle = math.tau * (i + 0.5) / 6
         disc("bolt", 0.040, 0.05, steel, base, 0.475 * math.cos(angle), 0.475 * math.sin(angle), 0.13, 0.01)

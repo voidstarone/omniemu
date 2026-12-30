@@ -81,6 +81,9 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     private(set) var customTitle: String?
     /// The user's Get Info sort title; layered like `customTitle`.
     private(set) var customSortTitle: String?
+    /// The user's words for the marquee of the game's cabinet; layered like
+    /// `customTitle`.
+    private(set) var marqueeText: String?
 
     /// Runs once for each of two players, on the boards of its
     /// `LinkedCabinet`. Chosen for each launch, never persisted.
@@ -251,6 +254,14 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         return copy
     }
 
+    /// This game with `text` on its cabinet's marquee; the usual words when
+    /// it is nil, empty or blank.
+    func withMarquee(_ text: String?) -> GameDefinition {
+        var copy = self
+        copy.marqueeText = Self.nonBlank(text)
+        return copy
+    }
+
     private static func nonBlank(_ text: String?) -> String? {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
         return trimmed
@@ -279,6 +290,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             players: players,
             controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride
         ).titled(overrides.customTitle ?? customTitle, sortTitle: overrides.sortTitle ?? customSortTitle)
+            .withMarquee(overrides.marqueeText ?? marqueeText)
         // Booting last: rebuilding the copy resets the default file.
         guard let path = overrides.mediaPath, let choice = choice(at: path) else { return layered }
         return layered.booting(choice)
@@ -311,7 +323,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     }
 
     /// A copy with the layerable fields replaced; identity, media,
-    /// launch data and the user's titles are kept.
+    /// launch data and the user's own texts are kept.
     private func replacing(
         year: String?,
         publisher: String?,
@@ -351,7 +363,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             isFavorite: isFavorite,
             isManual: isManual,
             available: available
-        ).titled(customTitle, sortTitle: customSortTitle)
+        ).titled(customTitle, sortTitle: customSortTitle).withMarquee(marqueeText)
     }
 
     init(

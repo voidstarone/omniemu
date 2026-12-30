@@ -876,6 +876,19 @@ final class LibretroProviderTests: XCTestCase {
         }
     }
 
+    func testThePlayerIsToldTheUsersWordsForTheMarquee() {
+        let launcher = provider().launcher
+        cores.installed = ["mame"]
+        let game = GameDefinition.fixture(
+            shortName: "arcade/tmnt", emulatorID: BackendID.libretro, launchName: "tmnt", consoleKey: "arcade"
+        )
+        XCTAssertTrue(launcher.launch(game, lightGuns: false))
+        XCTAssertEqual(process.arguments?.contains("--marquee"), false, "the player has usual ones")
+        XCTAssertTrue(launcher.launch(game.withMarquee("Tom's Arcade"), lightGuns: false))
+        let arguments = process.arguments ?? []
+        XCTAssertTrue(zip(arguments, arguments.dropFirst()).contains { $0 == ("--marquee", "Tom's Arcade") })
+    }
+
     func testAGameOfAnotherCoreLaunchesFromItsDiscWithThatCoresOptions() throws {
         let game = GameDefinition.fixture(
             shortName: "arcade/outr2", emulatorID: BackendID.libretro, mediaPath: "/share/roms/outr2.zip",

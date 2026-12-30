@@ -230,7 +230,7 @@ def shell(center, base, label, seed, step):
 
 
 def sign():
-    """The marquee: a print lit from behind by a tube, in an aluminium frame."""
+    """The marquee, blank for the player to print on: a print lit from behind by a tube, in an aluminium frame."""
     low, high, half = 4.72, 5.66, 9.5
     step = 0.01
     x, y = np.meshgrid(np.arange(-half, half, step), np.arange(low, high, step))
@@ -243,14 +243,6 @@ def sign():
     lamp = 0.42 + 0.58 * np.exp(-((y - (low + high) / 2) / 0.42) ** 2)
     lamp = lamp * (0.62 + 0.38 * np.clip((half - np.abs(x)) / 2.2, 0, 1)) * (1 + 0.04 * noise(x.shape, (60, 500), 9))
     sheet("sign", x, y, np.full(x.shape, 0.55), textured("sign print", print_ * lamp[..., None], None, glow=0.27))
-
-    halo = material("halo", (0.98, 0.88, 0.55), 0.5, glow=0.27)
-    ink = material("title edge", (0.42, 0.035, 0.008), 0.5, glow=0.25)
-    blue = shaded("title", (0.10, 0.30, 0.72), (0.045, 0.03, 0.36), -0.33, 0.33, glow=0.27)
-    gold = shaded("numeral", (0.95, 0.50, 0.02), (0.96, 0.74, 0.08), -0.33, 0.33, glow=0.27)
-    for words, at, face in (("TIME CRISIS", -0.62, blue), ("II", 2.74, gold)):
-        for fatten, z, layer in ((0.15, 0.565, halo), (0.06, 0.58, ink), (0, 0.595, face)):
-            text(words, at, 5.19, z, 0.9, layer, "Arial Black.ttf", 0.22, 1.12, fatten)
 
     metal = material("aluminium", (0.50, 0.49, 0.47), 0.48, metallic=1)
     grain(metal, 30, 0.15, 0.01)

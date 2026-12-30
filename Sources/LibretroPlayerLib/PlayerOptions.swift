@@ -24,7 +24,7 @@ public struct PlayerOptions: Equatable, Sendable {
                            [--saves <directory>] [--states <directory>] [--system <directory>]
                            [--device <port>=<libretro device>]... [--option <key>=<value>]...
                            [--console <key>] [--title <name>] [--players <number>]
-                           [--set <arcade set> [--set-folder <directory>]... [--set-disc]] [--coins <number>] [--coin-delay <seconds>] [--coin-price <text>] [--coin-switches <number>]
+                           [--set <arcade set> [--set-folder <directory>]... [--set-disc]] [--coins <number>] [--coin-delay <seconds>] [--coin-price <text>] [--coin-switches <number>] [--marquee <text>]
                            [--guns] [\(GunKind.flagged.compactMap(\.flag).joined(separator: " | "))]
                            [--gun-button <gun>:<action>=<buttons>]...
                            [--input <player>:<keyboard | pad-kind>:<control>=<sources>;...]...
@@ -117,6 +117,8 @@ public struct PlayerOptions: Equatable, Sendable {
     /// How many the board has; nil when that is not known.
     private var coinSwitches: Int?
     private var cabinetName: String?
+    /// The words on its marquee.
+    public var marqueeText = MarqueePlace.usualText
     /// The console played on, which picture settings are kept for.
     public var console = ""
     /// The game's name, where its file does not tell it.
@@ -265,6 +267,9 @@ public struct PlayerOptions: Equatable, Sendable {
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 guard let number = Int(value), number >= 0 else { throw ParseError.malformed("\(argument) \(value)") }
                 coinSwitches = number
+            case "--marquee":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                marqueeText = value
             case "--follow": follows = true
             case "--cabinet":
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }

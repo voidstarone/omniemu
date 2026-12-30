@@ -41,7 +41,7 @@ final class SoloCabinetTests: XCTestCase {
         XCTAssertEqual(try framing(.timeCrisis).artPlacement(aspectRatio: 1, in: view).cut.width, 0, "it has one width")
     }
 
-    func testTheCoinSlotAndTheNameAreInViewAndOffTheScreen() throws {
+    func testTheCoinSlotAndTheMarqueeAreInViewAndOffTheScreen() throws {
         for (art, view) in SoloCabinetArt.all.flatMap({ art in views.map { (art, $0) } }) {
             for ratio in ratios {
                 let framing = try framing(art)
@@ -52,15 +52,25 @@ final class SoloCabinetTests: XCTestCase {
                     XCTAssertGreaterThan(slot.target.center.y - slot.target.extent.y, screen.center.y + screen.extent.y)
                 }
                 for shape in [2.0, 30] {
-                    let title = framing.title(shape: shape, aspectRatio: ratio, in: view)
-                    XCTAssertEqual(title == nil, art.name == "time_crisis", "has its name on it")
-                    guard let title else { continue }
-                    XCTAssertGreaterThan(title.center.y - title.extent.y, -1)
-                    XCTAssertLessThan(title.center.y + title.extent.y, screen.center.y - screen.extent.y)
-                    XCTAssertEqual(title.extent.x * view.width / (title.extent.y * view.height), shape, accuracy: 1e-6)
+                    let words = framing.marquee(shape: shape, aspectRatio: ratio, in: view)
+                    XCTAssertGreaterThan(words.center.y - words.extent.y, -1)
+                    XCTAssertLessThan(words.center.y + words.extent.y, screen.center.y - screen.extent.y)
+                    XCTAssertEqual(words.extent.x * view.width / (words.extent.y * view.height), shape, accuracy: 1e-6)
                 }
             }
         }
+    }
+
+    func testTheMarqueeSaysOmniEmuUnlessToldOtherwise() throws {
+        func text(_ more: String...) throws -> String {
+            try PlayerOptions(
+                arguments: ["--core", "/c", "--game", "/g/Pong.zip", "--cabinet", "upright"] + more, support: URL(fileURLWithPath: "/")
+            ).marqueeText
+        }
+        XCTAssertEqual(try text(), "OMNIEMU")
+        XCTAssertEqual(try text("--title", "Pong"), "OMNIEMU")
+        XCTAssertEqual(try text("--marquee", "Tom's Arcade"), "Tom's Arcade")
+        XCTAssertThrowsError(try text("--marquee"))
     }
 
     func testEveryPlayerHasASlotAsFarAsThereIsRoom() throws {

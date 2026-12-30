@@ -8,8 +8,8 @@ own, and renders it with a see-through screen for the player to draw behind.
 It is as wide as a 16:9 game needs. For the others the player takes a piece
 out at each side of the middle (`SoloCabinetArt.upright` in LibretroPlayerLib
 says where), so nothing between the speakers and the screen's corners may change
-from left to right, nor may the light. The marquee is blank: the player prints
-the game's name on it. The panel is blank too, as the player puts
+from left to right, nor may the light. The marquee is blank, as on every
+cabinet: the player prints the words on it. The panel is blank too, as the player puts
 build_coin_slot.py's slot there once for everybody who can play.
 """
 
@@ -35,7 +35,7 @@ def print_panel(x, y, color):
 
 
 def print_marquee(x, up):
-    """Dark in the middle, for the name, between the same stripes."""
+    """Dark in the middle, for the words, between the same stripes."""
     print_ = np.empty(x.shape + (3,))
     print_[:] = (0.030, 0.022, 0.050)
     for i, tone in enumerate(STRIPES):

@@ -51,6 +51,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// Shown for games with a `LinkedCabinet` only, and with cabinet mode.
     let linkedCheckbox = NSButton(checkboxWithTitle: String(localized: "Two players side by side in cabinet mode"), target: nil, action: nil)
     private(set) var linkedRow: NSGridRow?
+    /// The words on the marquee; shown for games played in a cabinet only.
+    let marqueeField = NSTextField()
+    private(set) var marqueeRow: NSGridRow?
     /// What the game's platform does unless the box says otherwise.
     private let copiesRemoteGames: (_ consoleKey: String) -> Bool
     private let isRemote: @Sendable (URL) -> Bool
@@ -93,6 +96,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         static let customTitle = NSUserInterfaceItemIdentifier("gameInfo.customTitle")
         static let sortTitle = NSUserInterfaceItemIdentifier("gameInfo.sortTitle")
         static let year = NSUserInterfaceItemIdentifier("gameInfo.year")
+        static let marquee = NSUserInterfaceItemIdentifier("gameInfo.marquee")
         static let match = NSUserInterfaceItemIdentifier("gameInfo.match")
         static let mappingPrefix = "gameInfo.mapping."
 
@@ -153,6 +157,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         populateHeader(game)
         populateTitles(game, override: override)
         populateMedia(game, override: override)
+        populateMarquee(game, override: override)
         populateYearGenre(game, override: override)
         populateControllers(game, override: override)
         populateArtwork(game, override: override)
@@ -172,6 +177,11 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         customTitleField.placeholderString = game.title
         sortTitleField.stringValue = override.sortTitle ?? ""
         sortTitleField.placeholderString = game.displayTitle
+    }
+
+    private func populateMarquee(_ game: GameDefinition, override: GameInfoOverrides) {
+        marqueeField.stringValue = override.marqueeText ?? ""
+        marqueeRow?.isHidden = !ArcadeCabinet.surrounds(game)
     }
 
     private func populateMedia(_ game: GameDefinition, override: GameInfoOverrides) {
@@ -443,6 +453,14 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             help: String(localized: "What the library sorts the game by. Leave empty to sort by its title.")
         ) { [weak self] in self?.saveSortTitle() }
 
+        configureTitleField(
+            marqueeField,
+            id: FieldID.marquee,
+            accessibilityLabel: String(localized: "Cabinet sign"),
+            help: String(localized: "The words above the screen of the game's cabinet. Leave empty for OMNIEMU.")
+        ) { [weak self] in self?.saveMarquee() }
+        marqueeField.placeholderString = "OMNIEMU"
+
         yearField.translatesAutoresizingMaskIntoConstraints = false
         yearField.widthAnchor.constraint(equalToConstant: 100).isActive = true
         yearField.delegate = self
@@ -548,6 +566,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [fieldLabel(String(localized: "File")), fileRow],
             [NSGridCell.emptyContentView, copyCheckbox],
             [NSGridCell.emptyContentView, linkedCheckbox],
+            [fieldLabel(String(localized: "Cabinet sign")), marqueeField],
             [fieldLabel(String(localized: "Year")), yearField],
             [fieldLabel(String(localized: "Genre")), genrePopup],
             [genreHint],
@@ -587,6 +606,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         mediaRow = grid.cell(for: mediaPopup)?.row
         copyRow = grid.cell(for: copyCheckbox)?.row
         linkedRow = grid.cell(for: linkedCheckbox)?.row
+        marqueeRow = grid.cell(for: marqueeField)?.row
         contentView.addSubview(grid)
 
         NSLayoutConstraint.activate([
@@ -684,6 +704,11 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         defer { isLoading = false }
         populateHeader(retitled)
         populateTitles(retitled, override: override)
+    }
+
+    private func saveMarquee() {
+        let text = GameInfoText.marqueeOverride(fromText: marqueeField.stringValue)
+        save { $0.marqueeText = text }
     }
 
     private func saveYear() {

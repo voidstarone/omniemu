@@ -39,9 +39,9 @@ public protocol CabinetFraming: PictureFraming {
     /// Where the words above the slots go, part of them perhaps outside the
     /// view; nil without slots.
     func coinHeading(aspectRatio: Double, in view: CGSize) -> PicturePlacement?
-    /// Where the game's name goes, whose print is `shape` times as wide as
-    /// high; nil on a cabinet that has a name on it.
-    func title(shape: Double, aspectRatio: Double, in view: CGSize) -> PicturePlacement?
+    /// Where the words on the marquee go, whose print is `shape` times as wide
+    /// as high, part of them perhaps outside the view.
+    func marquee(shape: Double, aspectRatio: Double, in view: CGSize) -> PicturePlacement
 }
 
 /// A picture of a cabinet, and what is where on it.
@@ -57,6 +57,25 @@ public protocol CabinetArt: Sendable {
     /// - Parameter coinSlots: how many the game has use for, on a cabinet
     ///   without slots of its own.
     func framing(for seat: PlayerSeat, coinSlots: Int) -> (any CabinetFraming)?
+}
+
+/// The place on a cabinet's marquee for words, in the units of the script that
+/// renders it.
+struct MarqueePlace: Sendable {
+    /// What a marquee says when the user chose nothing else.
+    static let usualText = "OMNIEMU"
+
+    /// How far its middle is below that of the picture.
+    let drop: Double
+    let height: Double
+    /// As wide as the words may be. Longer ones are made smaller.
+    let width: Double
+
+    /// Around the marquee's middle, for a print `shape` times as wide as high.
+    func size(shape: Double, within limit: Double = .infinity) -> CGSize {
+        let width = min(height * shape, width, limit)
+        return CGSize(width: width, height: width / shape)
+    }
 }
 
 /// Every cabinet there is a picture of.

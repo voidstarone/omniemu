@@ -25,25 +25,26 @@ public struct SoloCabinetArt: CabinetArt {
     /// they are in the picture.
     private let slot: CoinSlotArt?
     public var slotPicture: String? { slot?.name }
-    /// The middle and the height of the game's name; it may be as wide as the
-    /// screen. Nil when the picture has a name on it.
-    let title: (drop: Double, height: Double)?
+    /// Words are never wider than the screen either.
+    let marquee: MarqueePlace
 
     /// Played alone. See Scripts/cabinet-art/build_time_crisis.py.
-    static let timeCrisis = SoloCabinetArt(name: "time_crisis", width: 17, aspectRatios: 4.0 / 3 ... 4.0 / 3, title: nil, slot: nil)
+    static let timeCrisis = SoloCabinetArt(
+        name: "time_crisis", width: 17, aspectRatios: 4.0 / 3 ... 4.0 / 3, wordWidth: 5, slot: nil
+    )
     /// Fits every game. See Scripts/cabinet-art/build_upright.py.
     static let upright = SoloCabinetArt(
-        name: "upright", width: 18, aspectRatios: 3.0 / 4 ... 16.0 / 9, title: (drop: -4.17, height: 0.5), slot: .usual
+        name: "upright", width: 18, aspectRatios: 3.0 / 4 ... 16.0 / 9, wordWidth: .infinity, slot: .usual
     )
     static let all = [timeCrisis, upright]
 
     /// All have the shape that Scripts/cabinet-art/upright.py gives them.
     private init(
-        name: String, width: Double, aspectRatios: ClosedRange<Double>, title: (drop: Double, height: Double)?, slot: CoinSlotArt?
+        name: String, width: Double, aspectRatios: ClosedRange<Double>, wordWidth: Double, slot: CoinSlotArt?
     ) {
         self.name = name
         self.aspectRatios = aspectRatios
-        self.title = title
+        marquee = MarqueePlace(drop: -4.17, height: 0.5, width: wordWidth)
         self.slot = slot
         size = CGSize(width: width, height: 11.8)
         screenDrop = -0.1
@@ -138,11 +139,9 @@ struct SoloCabinetFramingImpl: CabinetFraming {
         solo.panel(slots: slotCount, width: screenWidth(aspectRatio) + solo.hoodWidth * 2)
     }
 
-    func title(shape: Double, aspectRatio: Double, in view: CGSize) -> PicturePlacement? {
-        solo.title.map { title in
-            let width = min(title.height * shape, screenWidth(aspectRatio))
-            return place(centered(CGSize(width: width, height: width / shape), drop: title.drop), aspectRatio, in: view)
-        }
+    func marquee(shape: Double, aspectRatio: Double, in view: CGSize) -> PicturePlacement {
+        let size = solo.marquee.size(shape: shape, within: screenWidth(aspectRatio))
+        return place(centered(size, drop: solo.marquee.drop), aspectRatio, in: view)
     }
 
     /// A game of a shape the cabinet cannot take gets black bars.

@@ -372,52 +372,6 @@
         }
       }
     },
-    "%@ games are encrypted, and OmniEmu does not come with the keys. Please use the ones from a console you own." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@-Spiele sind verschlüsselt, und OmniEmu enthält die Schlüssel nicht. Bitte verwende die einer Konsole, die dir gehört."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ games are encrypted, and OmniEmu does not come with the keys. Please use the ones from a console you own."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los juegos de %@ están cifrados y OmniEmu no incluye las claves. Usa las de una consola que tengas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les jeux %@ sont chiffrés, et OmniEmu n’est pas fourni avec les clés. Utilisez celles d’une console qui vous appartient."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I giochi per %@ sono cifrati e OmniEmu non include le chiavi. Usa quelle di una console che possiedi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ のゲームは暗号化されていますが、OmniEmu にキーは含まれていません。ご自身がお持ちの本体のキーを使ってください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os jogos de %@ são criptografados, e o OmniEmu não inclui as chaves. Use as de um console que você possui."
-          }
-        }
-      }
-    },
     "%@ Menu" : {
       "localizations" : {
         "de" : {
@@ -1082,6 +1036,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jogos: %@"
+          }
+        }
+      }
+    },
+    "%@ games are encrypted, and OmniEmu does not come with the keys. Please use the ones from a console you own." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-Spiele sind verschlüsselt, und OmniEmu enthält die Schlüssel nicht. Bitte verwende die einer Konsole, die dir gehört."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ games are encrypted, and OmniEmu does not come with the keys. Please use the ones from a console you own."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los juegos de %@ están cifrados y OmniEmu no incluye las claves. Usa las de una consola que tengas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les jeux %@ sont chiffrés, et OmniEmu n’est pas fourni avec les clés. Utilisez celles d’une console qui vous appartient."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giochi per %@ sono cifrati e OmniEmu non include le chiavi. Usa quelle di una console che possiedi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のゲームは暗号化されていますが、OmniEmu にキーは含まれていません。ご自身がお持ちの本体のキーを使ってください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os jogos de %@ são criptografados, e o OmniEmu não inclui as chaves. Use as de um console que você possui."
           }
         }
       }
@@ -4424,52 +4424,6 @@
         }
       }
     },
-    "Add the keys" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schlüssel hinzufügen"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add the keys"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade las claves"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter les clés"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi le chiavi"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キーを追加"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicione as chaves"
-          }
-        }
-      }
-    },
     "ALL DONE" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4931,6 +4885,98 @@
         }
       }
     },
+    "Add the core" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Core hinzufügen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the core"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade el núcleo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter le cœur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi il core"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コアを追加"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicione o núcleo"
+          }
+        }
+      }
+    },
+    "Add the keys" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel hinzufügen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the keys"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade las claves"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter les clés"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi le chiavi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーを追加"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicione as chaves"
+          }
+        }
+      }
+    },
     "Add to Favorites" : {
       "localizations" : {
         "de" : {
@@ -5025,6 +5071,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conteúdo adicional (DLC) de %1$@ instalado (%2$@)."
+          }
+        }
+      }
+    },
+    "Added. Still missing: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzugefügt. Es fehlt noch: %@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added. Still missing: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadido. Todavía falta: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouté. Il manque encore : %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiunto. Manca ancora: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加しました。まだ足りないもの: %@。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionado. Ainda falta: %@."
           }
         }
       }
@@ -9619,6 +9711,52 @@
         }
       }
     },
+    "Cabinet sign" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatenschild"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cabinet sign"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letrero del mueble"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enseigne de la borne"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Insegna del cabinato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "筐体の看板"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letreiro do gabinete"
+          }
+        }
+      }
+    },
     "Cache directory" : {
       "localizations" : {
         "de" : {
@@ -9902,6 +10040,7 @@
       }
     },
     "Capture" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19983,6 +20122,52 @@
         }
       }
     },
+    "GamePad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        }
+      }
+    },
     "GameTDB PS3 titles" : {
       "localizations" : {
         "de" : {
@@ -23770,52 +23955,6 @@
         }
       }
     },
-    "Looking for the keys…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schlüssel werden gesucht …"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Looking for the keys…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscando las claves…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recherche des clés…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ricerca delle chiavi…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キーを探しています…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Procurando as chaves…"
-          }
-        }
-      }
-    },
     "LT" : {
       "shouldTranslate" : false
     },
@@ -25747,6 +25886,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Procurando a BIOS…"
+          }
+        }
+      }
+    },
+    "Looking for the keys…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel werden gesucht …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for the keys…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando las claves…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche des clés…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricerca delle chiavi…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーを探しています…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurando as chaves…"
           }
         }
       }
@@ -29187,6 +29372,7 @@
       }
     },
     "Non-commercial use only" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30108,6 +30294,104 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O OmniEmu não conseguiu trazer sua biblioteca do Mamer"
+          }
+        }
+      }
+    },
+    "OmniEmu does not include a core for %@ games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu enthält keinen Core für %@-Spiele. Wähle unter Einstellungen > Plattformen einen anderen Emulator, oder sieh dort nach, wohin ein selbst gebauter Core gehört."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu does not include a core for %@ games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu no incluye un núcleo para los juegos de %@. Elige otro emulador en Preferencias > Plataformas, o mira allí dónde poner un núcleo que hayas compilado tú."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu n’inclut pas de cœur pour les jeux %@. Choisissez un autre émulateur dans Préférences > Plateformes, ou voyez-y où placer un cœur que vous avez compilé vous-même."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu non include un core per i giochi %@. Scegli un altro emulatore in Preferenze > Piattaforme, oppure guarda lì dove mettere un core compilato da te."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu には %@ のゲーム用のコアは含まれていません。「環境設定」>「プラットフォーム」で別のエミュレータを選ぶか、ご自身でビルドしたコアの置き場所をそこで確認してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O OmniEmu não inclui um núcleo para jogos de %@. Escolha outro emulador em Preferências > Plataformas ou veja lá onde colocar um núcleo que você mesmo compilou."
+          }
+        }
+      }
+    },
+    "OmniEmu does not include or offer a core for %@ games. If you have built one yourself, put %@, and the folder of libraries that belongs to it, in this folder:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu enthält keinen Core für %1$@-Spiele und bietet auch keinen an. Wenn du selbst einen gebaut hast, lege %2$@ und den zugehörigen Bibliotheksordner in diesen Ordner:\n%3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OmniEmu does not include or offer a core for %1$@ games. If you have built one yourself, put %2$@, and the folder of libraries that belongs to it, in this folder:\n%3$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu does not include or offer a core for %1$@ games. If you have built one yourself, put %2$@, and the folder of libraries that belongs to it, in this folder:\n%3$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu no incluye ni ofrece un núcleo para los juegos de %1$@. Si has compilado uno tú, pon %2$@ y su carpeta de bibliotecas en esta carpeta:\n%3$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu n’inclut ni ne propose de cœur pour les jeux %1$@. Si vous en avez compilé un vous-même, placez %2$@ et son dossier de bibliothèques dans ce dossier :\n%3$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu non include né offre un core per i giochi %1$@. Se ne hai compilato uno tu, metti %2$@ e la relativa cartella di librerie in questa cartella:\n%3$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu には %1$@ のゲーム用のコアは含まれておらず、提供もしていません。ご自身でビルドした場合は、%2$@ と付属のライブラリフォルダを次のフォルダに入れてください。\n%3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O OmniEmu não inclui nem oferece um núcleo para jogos de %1$@. Se você mesmo compilou um, coloque %2$@ e a pasta de bibliotecas dele nesta pasta:\n%3$@"
           }
         }
       }
@@ -37638,6 +37922,52 @@
         }
       }
     },
+    "Screens" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirme"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantallas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrans"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telas"
+          }
+        }
+      }
+    },
     "Screenshot" : {
       "localizations" : {
         "de" : {
@@ -43420,6 +43750,98 @@
         }
       }
     },
+    "TV" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernseher"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléviseur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テレビ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV"
+          }
+        }
+      }
+    },
+    "TV and GamePad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernseher und GamePad"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV and GamePad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisor y GamePad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléviseur et GamePad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisore e GamePad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テレビとGamePad"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV e GamePad"
+          }
+        }
+      }
+    },
     "Thanks to %@ for making %@, and to %@ for building and hosting it." : {
       "localizations" : {
         "de" : {
@@ -43468,6 +43890,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Agradecemos a %1$@ por criar %2$@ e a %3$@ por compilá-lo e hospedá-lo."
+          }
+        }
+      }
+    },
+    "Thanks to %@ for making %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Danke an %1$@ für %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Thanks to %1$@ for making %2$@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks to %1$@ for making %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gracias a %1$@ por crear %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merci à %1$@ pour la création de %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grazie a %1$@ per aver creato %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ を制作した %1$@ に感謝します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agradecemos a %1$@ por criar %2$@."
           }
         }
       }
@@ -44002,98 +44476,6 @@
         }
       }
     },
-    "The console's key is installed. You can add more keys at any time." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Schlüssel der Konsole ist installiert. Du kannst jederzeit weitere Schlüssel hinzufügen."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The console's key is installed. You can add more keys at any time."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La clave de la consola está instalada. Puedes añadir más claves cuando quieras."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La clé de la console est installée. Vous pouvez ajouter d’autres clés à tout moment."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La chiave della console è installata. Puoi aggiungere altre chiavi in qualsiasi momento."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "本体のキーはインストール済みです。キーはいつでも追加できます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A chave do console está instalada. Você pode adicionar mais chaves a qualquer momento."
-          }
-        }
-      }
-    },
-    "The console's key is not in that file." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Schlüssel der Konsole ist nicht in dieser Datei."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The console's key is not in that file."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La clave de la consola no está en ese archivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La clé de la console n’est pas dans ce fichier."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La chiave della console non è in quel file."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "そのファイルには本体のキーがありません。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A chave do console não está nesse arquivo."
-          }
-        }
-      }
-    },
     "The DOS game catalogs could not be downloaded." : {
       "localizations" : {
         "de" : {
@@ -44136,52 +44518,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível baixar os catálogos de jogos de DOS."
-          }
-        }
-      }
-    },
-    "The light gun in Cabinet Mode, converted from the original 3D model" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Lightgun im Automatenmodus, aus dem originalen 3D-Modell konvertiert"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The light gun in Cabinet Mode, converted from the original 3D model"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La pistola de luz del modo arcade, convertida a partir del modelo 3D original"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le pistolet optique du mode borne, converti à partir du modèle 3D d’origine"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La pistola ottica della modalità cabinato, convertita dal modello 3D originale"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャビネットモードのガン（元の3Dモデルから変換）"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A pistola de luz do Modo Gabinete, convertida do modelo 3D original"
           }
         }
       }
@@ -44412,6 +44748,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As entradas de moedas de um gabinete para dois jogadores mostram este preço. Depois do jogo, o OmniEmu informa quanto você teria gastado no fliperama."
+          }
+        }
+      }
+    },
+    "The console's key is installed. You can add more keys at any time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel der Konsole ist installiert. Du kannst jederzeit weitere Schlüssel hinzufügen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The console's key is installed. You can add more keys at any time."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave de la consola está instalada. Puedes añadir más claves cuando quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé de la console est installée. Vous pouvez ajouter d’autres clés à tout moment."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chiave della console è installata. Puoi aggiungere altre chiavi in qualsiasi momento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本体のキーはインストール済みです。キーはいつでも追加できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chave do console está instalada. Você pode adicionar mais chaves a qualquer momento."
+          }
+        }
+      }
+    },
+    "The console's key is not in that file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel der Konsole ist nicht in dieser Datei."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The console's key is not in that file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave de la consola no está en ese archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé de la console n’est pas dans ce fichier."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chiave della console non è in quel file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのファイルには本体のキーがありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chave do console não está nesse arquivo."
           }
         }
       }
@@ -45385,6 +45813,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O título mostrado na biblioteca. Deixe vazio para usar o do próprio jogo."
+          }
+        }
+      }
+    },
+    "The words above the screen of the game's cabinet. Leave empty for OMNIEMU." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Text über dem Bildschirm des Spielautomaten. Leer lassen für OMNIEMU."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The words above the screen of the game's cabinet. Leave empty for OMNIEMU."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El texto que aparece sobre la pantalla del mueble del juego. Déjalo vacío para usar OMNIEMU."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le texte au-dessus de l’écran de la borne du jeu. Laissez vide pour afficher OMNIEMU."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il testo sopra lo schermo del cabinato del gioco. Lascia vuoto per usare OMNIEMU."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームの筐体の画面の上に表示される文字です。空欄にすると OMNIEMU になります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O texto acima da tela do gabinete do jogo. Deixe vazio para usar OMNIEMU."
           }
         }
       }
@@ -52001,432 +52475,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "★ Favoritos"
-          }
-        }
-      }
-    },
-    "Add the core" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Core hinzufügen"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add the core"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade el núcleo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter le cœur"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi il core"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コアを追加"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicione o núcleo"
-          }
-        }
-      }
-    },
-    "Added. Still missing: %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hinzugefügt. Es fehlt noch: %@."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Added. Still missing: %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadido. Todavía falta: %@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouté. Il manque encore : %@."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiunto. Manca ancora: %@."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "追加しました。まだ足りないもの: %@。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionado. Ainda falta: %@."
-          }
-        }
-      }
-    },
-    "OmniEmu does not include a core for %@ games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu enthält keinen Core für %@-Spiele. Wähle unter Einstellungen > Plattformen einen anderen Emulator, oder sieh dort nach, wohin ein selbst gebauter Core gehört."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu does not include a core for %@ games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu no incluye un núcleo para los juegos de %@. Elige otro emulador en Preferencias > Plataformas, o mira allí dónde poner un núcleo que hayas compilado tú."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu n’inclut pas de cœur pour les jeux %@. Choisissez un autre émulateur dans Préférences > Plateformes, ou voyez-y où placer un cœur que vous avez compilé vous-même."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu non include un core per i giochi %@. Scegli un altro emulatore in Preferenze > Piattaforme, oppure guarda lì dove mettere un core compilato da te."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu には %@ のゲーム用のコアは含まれていません。「環境設定」>「プラットフォーム」で別のエミュレータを選ぶか、ご自身でビルドしたコアの置き場所をそこで確認してください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O OmniEmu não inclui um núcleo para jogos de %@. Escolha outro emulador em Preferências > Plataformas ou veja lá onde colocar um núcleo que você mesmo compilou."
-          }
-        }
-      }
-    },
-    "OmniEmu does not include or offer a core for %@ games. If you have built one yourself, put %@, and the folder of libraries that belongs to it, in this folder:\n%@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu enthält keinen Core für %1$@-Spiele und bietet auch keinen an. Wenn du selbst einen gebaut hast, lege %2$@ und den zugehörigen Bibliotheksordner in diesen Ordner:\n%3$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "OmniEmu does not include or offer a core for %1$@ games. If you have built one yourself, put %2$@, and the folder of libraries that belongs to it, in this folder:\n%3$@"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu does not include or offer a core for %1$@ games. If you have built one yourself, put %2$@, and the folder of libraries that belongs to it, in this folder:\n%3$@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu no incluye ni ofrece un núcleo para los juegos de %1$@. Si has compilado uno tú, pon %2$@ y su carpeta de bibliotecas en esta carpeta:\n%3$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu n’inclut ni ne propose de cœur pour les jeux %1$@. Si vous en avez compilé un vous-même, placez %2$@ et son dossier de bibliothèques dans ce dossier :\n%3$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu non include né offre un core per i giochi %1$@. Se ne hai compilato uno tu, metti %2$@ e la relativa cartella di librerie in questa cartella:\n%3$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu には %1$@ のゲーム用のコアは含まれておらず、提供もしていません。ご自身でビルドした場合は、%2$@ と付属のライブラリフォルダを次のフォルダに入れてください。\n%3$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O OmniEmu não inclui nem oferece um núcleo para jogos de %1$@. Se você mesmo compilou um, coloque %2$@ e a pasta de bibliotecas dele nesta pasta:\n%3$@"
-          }
-        }
-      }
-    },
-    "Thanks to %@ for making %@." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Danke an %1$@ für %2$@."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Thanks to %1$@ for making %2$@."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thanks to %1$@ for making %2$@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gracias a %1$@ por crear %2$@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Merci à %1$@ pour la création de %2$@."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grazie a %1$@ per aver creato %2$@."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%2$@ を制作した %1$@ に感謝します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agradecemos a %1$@ por criar %2$@."
-          }
-        }
-      }
-    },
-    "Screens" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bildschirme"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Screens"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pantallas"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Écrans"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schermi"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画面"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Telas"
-          }
-        }
-      }
-    },
-    "TV" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fernseher"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TV"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Televisor"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Téléviseur"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Televisore"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "テレビ"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TV"
-          }
-        }
-      }
-    },
-    "GamePad" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GamePad"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GamePad"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GamePad"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GamePad"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GamePad"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GamePad"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GamePad"
-          }
-        }
-      }
-    },
-    "TV and GamePad" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fernseher und GamePad"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TV and GamePad"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Televisor y GamePad"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Téléviseur et GamePad"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Televisore e GamePad"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "テレビとGamePad"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TV e GamePad"
           }
         }
       }

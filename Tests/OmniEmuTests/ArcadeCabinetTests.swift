@@ -13,6 +13,17 @@ final class ArcadeCabinetTests: XCTestCase {
         XCTAssertNil(art("smb", console: "nes"), "no arcade game")
     }
 
+    func testTheUsersWordsForTheMarqueeStayWithTheGame() {
+        var overrides = GameInfoOverrides()
+        overrides.marqueeText = "Tom's Arcade"
+        let game = GameDefinition.fixture(launchName: "pacman", consoleKey: "arcade")
+        XCTAssertNil(game.marqueeText)
+        let own = game.applying(overrides)
+        XCTAssertEqual(own.marqueeText, "Tom's Arcade")
+        XCTAssertEqual(own.filling(from: GameMetadata(year: "1999")).playedLinked().marqueeText, "Tom's Arcade")
+        XCTAssertNil(game.withMarquee("  ").marqueeText)
+    }
+
     func testMAMETellsHowManyCoinSwitchesThereAre() throws {
         let list = try XCTUnwrap(MAMEListXMLParser.parseMachines(from: Data("""
             <mame><machine name="tmnt"><input players="4" coins="4"/></machine>

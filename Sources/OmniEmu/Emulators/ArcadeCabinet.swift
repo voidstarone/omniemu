@@ -7,8 +7,14 @@ struct ArcadeCabinet: Equatable, Sendable {
     let art: String
 
     private static let own = [ArcadeCabinet(sets: ["timecris", "timecrisa", "timecrisj"], art: "time_crisis")]
-    /// Fits any game's picture, and has its name put on.
+    /// Fits any game's picture.
     private static let usual = "upright"
+
+    /// Whether the user sees a cabinet around the game: other emulators than
+    /// the built-in player draw none.
+    static func surrounds(_ game: GameDefinition) -> Bool {
+        game.emulatorID == BackendID.libretro && art(for: game) != nil
+    }
 
     /// Nil for a game that is not from an arcade.
     static func art(for game: GameDefinition) -> String? {

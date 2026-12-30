@@ -143,7 +143,7 @@ do {
     )
     if let cabinet {
         screen.show(CabinetPrints(
-            title: MarqueePrintImpl().image(title: options.title),
+            marquee: MarqueePrintImpl().image(text: options.marqueeText),
             heading: cabinet.framing.art.coinPanel.flatMap { coinPrinter.heading(size: $0.heading.size) }
         ))
     }

@@ -323,6 +323,7 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher, St
                     + (ArcadeCabinet.art(for: game).map {
                         ["--cabinet", $0] + (game.coinSwitches.map { ["--coin-switches", String($0)] } ?? [])
                             + (coinPrice.map { ["--coin-price", $0.price.text] } ?? [])
+                            + (game.marqueeText.map { ["--marquee", $0] } ?? [])
                     } ?? [])
                     + (tray.tvAddress.map { [TVStream.option, $0] } ?? [])
                     + (tray.coins > 0 ? ["--coins", String(tray.coins)] : [])

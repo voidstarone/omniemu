@@ -135,6 +135,12 @@ enum GameInfoText {
         return String(localized: "Detected: \(labels)")
     }
 
+    /// Empty text brings back the usual words.
+    static func marqueeOverride(fromText text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
     /// Empty text clears the year override.
     static func yearOverride(fromText text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)

@@ -35,6 +35,9 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
     /// Whether cabinet mode runs a game with a `LinkedCabinet` once for
     /// each of two players; nil does.
     var playsLinked: Bool?
+    /// The words on the marquee of the game's cabinet; nil shows the usual
+    /// ones.
+    var marqueeText: String?
     /// Slots to show no picture in, whatever the sources have; never an
     /// empty set.
     var emptyMediaSlots: Set<MediaSlot>?

@@ -41,7 +41,7 @@ final class MetalRenderer {
     /// What is printed on each coin slot, above them, and on the marquee.
     private var coinPrint: MTLTexture?
     private var headingPrint: MTLTexture?
-    private var titlePrint: MTLTexture?
+    private var marqueePrint: MTLTexture?
 
     let layer = CAMetalLayer()
     private let target: PictureTarget
@@ -126,7 +126,7 @@ final class MetalRenderer {
     func show(coinPrint image: CGImage) { coinPrint = Self.texture(of: image, device: device, queue: queue) }
 
     func show(_ prints: CabinetPrints) {
-        titlePrint = prints.title.flatMap { Self.texture(of: $0, device: device, queue: queue) }
+        marqueePrint = prints.marquee.flatMap { Self.texture(of: $0, device: device, queue: queue) }
         headingPrint = prints.heading.flatMap { Self.texture(of: $0, device: device, queue: queue) }
     }
 
@@ -237,8 +237,8 @@ final class MetalRenderer {
         var prints: [(MTLTexture?, PicturePlacement?)] = slots.map { (cabinet.slot, $0.picture) }
         prints += slots.map { (coinPrint, $0.lens) }
         prints.append((headingPrint, framing.coinHeading(aspectRatio: aspectRatio, in: view)))
-        prints.append((titlePrint, titlePrint.flatMap {
-            framing.title(shape: Double($0.width) / Double($0.height), aspectRatio: aspectRatio, in: view)
+        prints.append((marqueePrint, marqueePrint.map {
+            framing.marquee(shape: Double($0.width) / Double($0.height), aspectRatio: aspectRatio, in: view)
         }))
         for case let (print?, place?) in prints {
             uniforms.center = SIMD2(place.center)

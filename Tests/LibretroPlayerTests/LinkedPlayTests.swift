@@ -166,6 +166,28 @@ final class LinkedPlayTests: XCTestCase {
         }
     }
 
+    func testTheMarqueeIsAboveTheScreens() throws {
+        for (art, view) in TwinCabinetArt.all.flatMap({ art in [halfView(1920, 1080), halfView(1920, 1200)].map { (art, $0) } }) {
+            let halves = try [PlayerSeat.left, .right].map { try XCTUnwrap(art.framing(for: $0, coinSlots: 2)) }
+            for shape in [2.0, 8, 60] {
+                let words = halves.map { $0.marquee(shape: shape, aspectRatio: 4.0 / 3, in: view) }
+                for (half, place) in zip(halves, words) {
+                    let screen = half.placement(aspectRatio: 4.0 / 3, in: view)
+                    XCTAssertGreaterThan(place.center.y - place.extent.y, -1, art.name)
+                    XCTAssertLessThan(place.center.y + place.extent.y, screen.center.y - screen.extent.y, art.name)
+                    XCTAssertEqual(place.extent.x * view.width / (place.extent.y * view.height), shape, accuracy: 1e-6)
+                }
+                XCTAssertEqual(words[0].center.x, -words[1].center.x, accuracy: 1e-9)
+                XCTAssertEqual(words[0].extent, words[1].extent)
+                if art.name == "twin_shooter" {
+                    XCTAssertEqual(words[0].center.x, 1, accuracy: 1e-9, "one across both halves")
+                } else {
+                    XCTAssertLessThan(abs(words[0].center.x) + words[0].extent.x, 1, "one for each player")
+                }
+            }
+        }
+    }
+
     func testTheHeadingIsAcrossBothHalves() throws {
         let view = halfView(1920, 1080)
         XCTAssertEqual(try framing(.twinShooter, .left).coinHeading(aspectRatio: 4.0 / 3, in: view)?.center.x, 1)

@@ -80,6 +80,42 @@ final class LibraryStatusRowTests: XCTestCase {
         XCTAssertEqual(panel.linkedRow?.isHidden, true)
     }
 
+    func testGetInfoSetsTheWordsOnTheCabinet() throws {
+        let fs = FakeFS()
+        let directory = URL(fileURLWithPath: "/omniemu-tests", isDirectory: true)
+        let paths = AppPaths(supportDirectory: directory, cacheDirectory: directory)
+        let overrides = GameInfoOverridesStore(paths: paths, fs: fs)
+        let panel = GameInfoPanelController(
+            overrides: overrides, metadataEditor: NoMetadataEditing(), gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
+            fileRevealer: NoRevealing(), systemMappingsProvider: { MAMEMappingConfig() },
+            copiesRemoteGames: { _ in false }, isRemote: { _ in false }, links: RecordingLinks(), files: fs
+        )
+        defer { panel.window?.close() }
+        let game = GameDefinition.fixture(
+            shortName: "arcade/pong", title: "Pong", emulatorID: BackendID.libretro, launchName: "pong", consoleKey: "arcade"
+        )
+        func type(_ text: String) {
+            panel.marqueeField.stringValue = text
+            panel.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: panel.marqueeField))
+        }
+
+        panel.present(game: game)
+        XCTAssertEqual(panel.marqueeRow?.isHidden, false)
+        XCTAssertEqual(panel.marqueeField.placeholderString, "OMNIEMU")
+        type(" Tom's Arcade ")
+        XCTAssertEqual(overrides.overrides(for: game.id).marqueeText, "Tom's Arcade")
+        XCTAssertEqual(GameInfoOverridesStore(paths: paths, fs: fs).overrides(for: game.id).marqueeText, "Tom's Arcade")
+        panel.present(game: game)
+        XCTAssertEqual(panel.marqueeField.stringValue, "Tom's Arcade")
+        type("  ")
+        XCTAssertNil(overrides.overrides(for: game.id).marqueeText)
+
+        for other in [("smb", BackendID.libretro, "nes"), ("pong", BackendID.mame, "arcade")] {
+            panel.present(game: .fixture(shortName: other.0, emulatorID: other.1, consoleKey: other.2))
+            XCTAssertEqual(panel.marqueeRow?.isHidden, true, "no cabinet around it")
+        }
+    }
+
     func testEscapeDropsTheSelectionAndTheMenuSaysWhatItFetches() throws {
         let fs = FakeFS()
         let directory = URL(fileURLWithPath: "/omniemu-tests", isDirectory: true)
