@@ -10,7 +10,7 @@ import Foundation
 /// so stored libraries and fresh scans go through the same rules. Media the
 /// user dragged in (`isManual`) is never grouped: it lists as dropped.
 enum GameGrouping {
-    static func grouped(_ games: [GameDefinition]) -> [GameDefinition] {
+    static func grouped(_ games: [GameDefinition], places: MediaPlaces = MediaPlaces()) -> [GameDefinition] {
         var members: [String: [GameDefinition]] = [:]
         var order: [String] = []
         for game in games {
@@ -20,7 +20,7 @@ enum GameGrouping {
             }
             members[key, default: []].append(game)
         }
-        return order.compactMap { members[$0].flatMap(listing) }
+        return order.compactMap { members[$0].flatMap { listing($0, places: places) } }
     }
 
     /// Games sharing this key are one game. Never crosses backends or
@@ -58,8 +58,9 @@ enum GameGrouping {
     }
 
     /// The one listing for a group: the leading member's identity, every
-    /// member's files as choices.
-    private static func listing(_ members: [GameDefinition]) -> GameDefinition? {
+    /// member's files as choices. It boots the leading member's own file, or
+    /// the same version of the game where that is easier to read.
+    private static func listing(_ members: [GameDefinition], places: MediaPlaces) -> GameDefinition? {
         guard let lead = members.min(by: leads) else { return nil }
         var seen: Set<String> = []
         let media = members
@@ -69,7 +70,30 @@ enum GameGrouping {
         // A dragged-in disc keeps its marker: the user chose that disc.
         let keepsTitle = usesCloneFamilies(lead) || lead.isManual
         let title = keepsTitle ? lead.title : DiscNaming.removingDiscTag(lead.title)
-        return lead.grouping(media, title: title)
+        guard !lead.isManual, let nearer = nearer(than: lead, in: media, places: places) else { return lead.grouping(media, title: title) }
+        var listing = lead.booting(nearer).grouping(media, title: title)
+        listing.available = true
+        return listing
+    }
+
+    /// The same version as `lead`, or for a set the same set, in a
+    /// place that is easier to read; nil when it is best where it is.
+    private static func nearer(than lead: GameDefinition, in media: [GameMedia], places: MediaPlaces) -> GameMedia? {
+        func stem(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent.lowercased() }
+        let own = lead.ownMedia, version = GameVersion(file: own.url)
+        let isSet = usesCloneFamilies(lead)
+        let same = media.filter { choice in
+            guard places.reach(of: choice.url) < places.reach(of: own.url) else { return false }
+            return isSet
+                ? choice.launchName == own.launchName
+                : GameVersion(file: choice.url) == version
+        }
+        // One of the same name shares its saves, too.
+        return same.min { a, b in
+            let reaches = (places.reach(of: a.url), places.reach(of: b.url))
+            if reaches.0 != reaches.1 { return reaches.0 < reaches.1 }
+            return stem(a.url) == stem(own.url) && stem(b.url) != stem(own.url)
+        }
     }
 
     /// The default member: a parent set before its clones, the first disc
@@ -87,5 +111,32 @@ enum GameGrouping {
             return aDisc < bDisc
         }
         return a.mediaURL.path.localizedStandardCompare(b.mediaURL.path) == .orderedAscending
+    }
+}
+
+extension GameDefinition {
+    /// The discs that can be put in while the game runs, by number: those of
+    /// the same region, and of the same edition where there are several. Empty
+    /// for a game on one disc.
+    /// - Parameter file: what is started.
+    func discs(startingFrom file: URL) -> [Int: URL] {
+        func edition(_ name: URL) -> String { DiscNaming.removingDiscTag(name.deletingPathExtension().lastPathComponent) }
+        func region(_ name: URL) -> String? { DiscNaming.region(in: edition(name)) }
+        guard let first = DiscNaming.discNumber(in: file.lastPathComponent) else { return [:] }
+        let others = mediaChoices.filter { $0.disc != nil && $0.disc != first && region($0.url) == region(file) }
+        var discs = Dictionary(grouping: others) { $0.disc ?? 0 }.compactMapValues { copies in
+            (copies.first { edition($0.url) == edition(file) } ?? copies.first)?.url
+        }
+        guard !discs.isEmpty else { return [:] }
+        discs[first] = file
+        return discs
+    }
+
+    /// What all discs of the game go by, fit for a file name; nil for a game
+    /// on one disc.
+    var discSetName: String? {
+        guard Set(mediaChoices.compactMap(\.disc)).count > 1 else { return nil }
+        let name = GameGrouping.normalizedTitle(title)
+        return name.isEmpty ? nil : name
     }
 }

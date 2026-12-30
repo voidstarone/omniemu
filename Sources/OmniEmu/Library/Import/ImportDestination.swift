@@ -80,13 +80,15 @@ extension EmulatorBackend {
 
 extension AppConfig {
     /// Takes in what storing a dropped game settled: the console is listed,
-    /// has the default folder back when it had none, and an emulator.
+    /// has the default folder back when it had none, and an emulator. A hidden
+    /// one shows again, or the game would seem lost.
     mutating func settle(console key: String, usesDefaultFolder: Bool, emulatorID: String?) {
         if !platforms.contains(where: { $0.key == key }) {
             platforms.append(PlatformConfig(key: key, usesDefaultFolder: usesDefaultFolder))
         } else if usesDefaultFolder, let index = platforms.firstIndex(where: { $0.key == key }) {
             platforms[index].usesDefaultFolder = true
         }
+        if let index = platforms.firstIndex(where: { $0.key == key }) { platforms[index].isShown = true }
         if let emulatorID { consoleEmulators[key] = emulatorID }
     }
 

@@ -76,7 +76,7 @@ final class BuiltInControlsTests: XCTestCase {
 
         let game = TestPads.game(emulator: BackendID.libretro, console: "psx")
         let players = PadLaunchLayoutsImpl(store: store, finder: UnaskedFinder())
-            .players(for: game, emulator: .builtInEightPlayers, executable: "")
+            .players(for: game, emulator: TestPads.builtInPlayStation, executable: "")
         let arguments = LibretroPadLayouts.arguments(for: players)
         let layout = try XCTUnwrap(arguments.last.flatMap { PlayerInputLayout($0) })
         XCTAssertEqual(layout.device, .keyboard)
@@ -127,10 +127,22 @@ final class BuiltInControlsTests: XCTestCase {
             for controller in controllers {
                 let all = Set(ConsoleInputCatalog.inputs(forConsoleKey: controller).map(\.id))
                 let missing = all.subtracting(emulator.inputs(ofController: controller).map(\.id))
-                // The core has no control left for it beside a Nunchuk.
-                XCTAssertTrue(missing.allSatisfy { controller == "wii" && $0.hasPrefix("tilt.") }, "\(controller) \(missing)")
+                XCTAssertTrue(missing.allSatisfy { isBeyondTheCore($0, of: controller) }, "\(controller) \(missing)")
                 XCTAssertTrue(Set(LibretroPadLayouts.targets(forControllerKey: controller).keys).isSubset(of: all.union(knownExtras)), controller)
             }
+        }
+    }
+
+    private func isBeyondTheCore(_ input: String, of controller: String) -> Bool {
+        switch controller {
+        // Dolphin's has no control left for it beside a Nunchuk.
+        case "wii": return input.hasPrefix("tilt.")
+        // MAME's knows eight buttons and two pedals.
+        case ConsoleControllerCatalog.arcadeWheelKey, ConsoleControllerCatalog.arcadeClutchWheelKey:
+            return ["button_9", "button_10", "pedal_clutch"].contains(input)
+        // Knobs turn one way only.
+        case ConsoleControllerCatalog.arcadeSpinnerKey: return ["spinner.up", "spinner.down"].contains(input)
+        default: return false
         }
     }
 
@@ -144,6 +156,8 @@ final class BuiltInControlsTests: XCTestCase {
             for key in emulator.consoleKeys {
                 let keys = ConsoleInputCatalog.defaultBindings(forConsoleKey: key, kind: .keyboard)
                 for input in emulator.inputs(ofController: key) where !input.id.hasPrefix("swing.") {
+                    // The 5200's right fire buttons double the left ones.
+                    if key == "a5200", input.id.hasPrefix("button_fire"), input.id.hasSuffix("right") { continue }
                     XCTAssertNotEqual(keys[input.id] ?? [], [], "\(key) \(input.id)")
                 }
             }

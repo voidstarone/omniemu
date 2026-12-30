@@ -180,7 +180,7 @@ final class HomeViewTests: XCTestCase {
             artworkLoader: ArtworkImageLoader(resolver: ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)),
             metadataEditor: NoMetadataEditing(), gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
             systemMappings: MAMEMappingConfig(), fileRevealer: NoFileRevealer(), isRemoteGame: { _ in false },
-            home: .fixture(paths: paths, fs: fs), viewModeMemory: memory,
+            home: .fixture(paths: paths, fs: fs), consoles: .fixture(paths: paths, fs: fs), viewModeMemory: memory,
             accessibility: FakeAccessibility(), links: RecordingLinks(), files: fs, notifications: NotificationCenter()
         )
     }
@@ -300,6 +300,10 @@ final class HomeViewTests: XCTestCase {
         XCTAssertEqual(LibraryViewModeMemoryImpl(defaults: defaults).mode, .home)
         LibraryViewModeMemoryImpl(defaults: defaults).mode = .grid
         XCTAssertEqual(LibraryViewModeMemoryImpl(defaults: defaults).mode, .grid)
+
+        XCTAssertEqual(LibraryViewModeMemoryImpl(defaults: defaults).tileScale, 1)
+        LibraryViewModeMemoryImpl(defaults: defaults).tileScale = 9
+        XCTAssertEqual(LibraryViewModeMemoryImpl(defaults: defaults).tileScale, GameTileScale.range.upperBound)
     }
 
     // MARK: - Filters
@@ -328,7 +332,7 @@ final class HomeViewTests: XCTestCase {
         XCTAssertEqual(back.state, .off)
     }
 
-    func testTheToolbarHidesTheFiltersAndSearchBringsThemBack() throws {
+    func testTheToolbarHidesTheFiltersAndSearchLeavesThemHidden() throws {
         let memory = FixedViewMode(.grid)
         let library = makeLibrary(memory)
         defer { library.tearDown() }
@@ -353,8 +357,8 @@ final class HomeViewTests: XCTestCase {
 
         library.focusSearch(nil)
         window.layoutIfNeeded()
-        XCTAssertTrue(memory.showsFilters)
-        XCTAssertEqual(grid.frame.minX, 250)
+        XCTAssertFalse(memory.showsFilters)
+        XCTAssertEqual(grid.frame.minX, 0)
         XCTAssertTrue(window.firstResponder is NSTextView, "the search field is being edited")
     }
 }

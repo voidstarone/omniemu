@@ -11,6 +11,8 @@ protocol HomeActions: AnyObject {
     func canReveal(_ game: GameDefinition) -> Bool
     func reveal(_ game: GameDefinition)
     func remove(_ game: GameDefinition)
+    /// False when files cannot be taken now.
+    func importGames(_ files: [URL]) -> Bool
 }
 
 /// State of the Home view: its shelves, and the page of the game that was
@@ -57,6 +59,8 @@ final class HomeModel {
     var launchesDirectly = false
     /// Covers on pages are boxes that can be turned round.
     var showsBoxesIn3D = true
+    /// Size of what is on the shelves, relative to the usual one.
+    var tileScale: CGFloat = 1
     /// False while a game needs the memory more.
     private(set) var showsPictures = true
     /// Goes up when covers should be looked up again.
@@ -69,17 +73,19 @@ final class HomeModel {
     @ObservationIgnored let pictures: GamePictureLibrary
     @ObservationIgnored let boxStills: BoxStills
     @ObservationIgnored private let boxScans: BoxScanFinding
+    @ObservationIgnored let setupPrompts: ConsoleSetupPrompts
     @ObservationIgnored weak var actions: HomeActions?
     /// Called when a page opens or starts to close.
     @ObservationIgnored var onPageChange: (() -> Void)?
     /// Called when a page comes on screen or has left it.
     @ObservationIgnored var onPagePresenceChange: (() -> Void)?
-    @ObservationIgnored private let history: PlayHistoryReading
+    @ObservationIgnored let history: PlayHistoryReading
     @ObservationIgnored private let info: (GameDefinition) -> GameMetadata
     @ObservationIgnored private let hasSavedPlace: (GameDefinition) -> Bool
     @ObservationIgnored private let accessibility: AccessibilityReading
     private var games: [String: GameDefinition] = [:]
     @ObservationIgnored private var order: [GameDefinition] = []
+    @ObservationIgnored private var emptyConsoles: [ConsoleCatalog.Console] = []
     @ObservationIgnored private let heldPictures = NSHashTable<AnyObject>.weakObjects()
 
     init(
@@ -87,6 +93,7 @@ final class HomeModel {
         pictures: GamePictureLibrary,
         boxStills: BoxStills,
         boxScans: BoxScanFinding,
+        setupPrompts: ConsoleSetupPrompts,
         history: PlayHistoryReading,
         info: @escaping (GameDefinition) -> GameMetadata,
         hasSavedPlace: @escaping (GameDefinition) -> Bool,
@@ -96,6 +103,7 @@ final class HomeModel {
         self.pictures = pictures
         self.boxStills = boxStills
         self.boxScans = boxScans
+        self.setupPrompts = setupPrompts
         self.history = history
         self.info = info
         self.hasSavedPlace = hasSavedPlace
@@ -126,13 +134,19 @@ final class HomeModel {
     /// Arcade games never came in a box.
     func showsBox(for game: GameDefinition) -> Bool { packaging(for: game, cover: nil) != .bare }
 
-    func boxScans(for game: GameDefinition) async -> BoxScans? { await boxScans.boxScans(for: game) }
+    /// - Parameter backLayout: of the packaging the game is shown in.
+    func boxScans(for game: GameDefinition, backLayout: BoxBackLayout?) async -> BoxScans? {
+        await boxScans.boxScans(for: game, backLayout: backLayout)
+    }
 
     // MARK: - Content
 
     /// A page stays open while its game is still among them.
-    func show(_ games: [GameDefinition], withShelves showsShelves: Bool = true) {
+    /// - Parameter emptyConsoles: Get a shelf although they have no games.
+    func show(_ games: [GameDefinition], emptyConsoles: [ConsoleCatalog.Console] = [], withShelves showsShelves: Bool = true) {
         self.showsShelves = showsShelves
+        self.emptyConsoles = emptyConsoles
+        if showsShelves { setupPrompts.reload() }
         order = games
         self.games = Dictionary(games.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         arrange()
@@ -176,7 +190,7 @@ final class HomeModel {
     private func arrange() {
         lastPlayed = history.lastPlayed
         // Hidden shelves would load pictures for nobody.
-        shelves = showsShelves ? HomeShelf.shelves(for: order, lastPlayed: lastPlayed) : []
+        shelves = showsShelves ? HomeShelf.shelves(for: order, lastPlayed: lastPlayed, emptyConsoles: emptyConsoles) : []
     }
 
     // MARK: - Pages

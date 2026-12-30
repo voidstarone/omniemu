@@ -55,6 +55,16 @@ final class MAMELauncherShimTests: XCTestCase {
             .appendingPathComponent("\(shortName).zip")
     }
 
+
+    /// MAME starts the first copy it finds, wherever the listed one is.
+    func testTheFolderOfTheChosenCopyIsSearchedFirst() {
+        let arguments = MAMELauncher.arguments(
+            game: .fixture(shortName: "pong", mediaPath: "/games/roms/pong.zip"), lightGuns: false, shimRomPath: nil,
+            romPath: ["/Volumes/share/roms", "/games/roms/", "/other"], extraArgs: [], lightgunExtraArgs: [], ctrlrApplicable: { _ in false }
+        )
+        XCTAssertEqual(arguments, ["-rompath", "/games/roms/;/Volumes/share/roms;/other", "pong"])
+    }
+
     func testBuildArgumentsPrependsShimBeforeConfiguredRomPaths() {
         let launcher = MAMELauncher(executable: "/usr/bin/mame", romPath: ["/roms", "/more/roms"], wiiRemotes: NoWiiRemotes(), processLauncher: FakeProcessLauncher(), inheritedEnvironment: [:], fileSystem: FakeFS())
         let args = launcher.buildArguments(

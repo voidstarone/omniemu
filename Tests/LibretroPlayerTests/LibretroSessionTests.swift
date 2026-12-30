@@ -140,6 +140,26 @@ final class LibretroSessionTests: XCTestCase {
         XCTAssertThrowsError(try session.state())
     }
 
+    func testAnotherDiscIsPutInWhileTheGameRuns() throws {
+        let session = try makeSession(options(game: "DISC"))
+        defer { try? session.close() }
+        func byte(_ place: Int) throws -> UInt8 { try session.state()[place] }
+        let drive = try XCTUnwrap(session.discDrive)
+        drive.open()
+        XCTAssertEqual(try byte(1), 1)
+        XCTAssertFalse(drive.replaceDisc(with: URL(fileURLWithPath: "/g/x.cue")))
+        XCTAssertTrue(drive.replaceDisc(with: URL(fileURLWithPath: "/g/b.cue")))
+        drive.close()
+        XCTAssertEqual(try byte(1), 0)
+        XCTAssertEqual(try byte(2), UInt8(ascii: "b"))
+        try session.close()
+        XCTAssertNil(session.discDrive)
+
+        let cartridge = try makeSession(options())
+        defer { try? cartridge.close() }
+        XCTAssertNil(cartridge.discDrive)
+    }
+
     func testCoreOptionsOverrideDefaults() throws {
         var options = try options()
         options.coreOptions = ["fake_speed": "fast"]

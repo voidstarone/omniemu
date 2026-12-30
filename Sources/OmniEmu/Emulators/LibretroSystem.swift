@@ -7,6 +7,9 @@ struct LibretroSystem: Equatable, Sendable {
     let console: ConsoleCatalog.Console
     let core: LibretroCoreID
     let extensions: Set<String>
+    /// File types only the console's own scanner tells from other files, ""
+    /// being none.
+    var scannedTypes: Set<String> = []
     /// Folder names collections use for the console's games. Disc images
     /// look alike from outside, so for them the folder decides.
     var folderNames: Set<String> = []
@@ -21,29 +24,46 @@ struct LibretroSystem: Equatable, Sendable {
     var launchFiles: LaunchFileKind?
     /// What the Mac's keyboard and mouse are to the games.
     var keyboard = KeyboardRole.gamepad
-    /// How the core starts the console's games by set name; nil for one that
+    /// How the core finds the console's games by set name; nil for one that
     /// opens files.
-    var arcade: ArcadeTraits?
+    var setLookup: SetLookup?
+    /// The core tells itself which sets are games, and has coin slots.
+    var isArcade = false
     /// Saves may be shorter than the core announces at first.
     var hasShortSaves = false
     /// What is plugged into the console, libretro device id by port.
     var devices: [Int: Int] = [:]
+    /// As many as have a place, on multitaps too.
+    var playerCount = 2
+    /// When `multitaps` go in; nil without any.
+    var multitapPolicy: MultitapPolicy?
     /// What gives players 3 and up a place, for cores that do not see to it
     /// themselves. They number the players in order.
     var multitaps: [MultitapPlug] = []
     /// Libretro device id by `ConsoleControllerCatalog` key, for consoles
     /// whose players choose what they hold.
     var controllers: [String: Int] = [:]
-    /// Core options that differ from the core's defaults.
+    /// Core options that differ from the core's defaults, whatever the
+    /// performance preset; that sets the ones for looks and speed.
     var options: [String: String] = [:]
     /// When the core can save the running game's state.
     var states = StateSupport.always
     /// How the core is told a computer's speed; nil for a console.
     var speedControl: SpeedControl?
+    /// How the core is told which screens to show; nil for a console with one.
+    var screenControl: ScreenControl?
+    /// How the core's states tell when the console loads or plays a film; nil
+    /// where that is not known.
+    var discActivity: DiscActivityKind?
     /// What the core opens in games that are folders; the first one found.
     var entryFiles: [String] = []
-    /// The console's own BIOS files, by region; one of them is enough.
+    /// A folder with all of these is opened itself, whatever else is in it.
+    var openFolderParts: [String] = []
+    /// The console's own BIOS files, by region; one of each part is enough.
     var firmware: [LibretroFirmware] = []
+    /// The only file types that need them, where most games do not; nil for
+    /// every other type.
+    var firmwareOnlyTypes: Set<String>?
     /// Where other emulators keep the same BIOS files.
     var firmwareFolders: [String] = []
     /// Tells the user what to provide, where a list of files would not.
@@ -51,25 +71,63 @@ struct LibretroSystem: Equatable, Sendable {
     /// Address of a page on how to get the files: from one's own console,
     /// or from its maker. Never one that hands out copies.
     var firmwareGuide: String?
+    /// What the page is about, where it is not the console.
+    var firmwareGuideTitle: String?
     /// The console's maker lets everyone download the files.
     var isFirmwareFreeFromMaker = false
 
-    /// A core that is a whole arcade: it finds a game by its set's name in
-    /// folders, tells itself which sets are games, and has coin slots.
-    struct ArcadeTraits: Equatable, Sendable {
+    /// A core that finds a game by its set's name in folders.
+    struct SetLookup: Equatable, Sendable {
         /// Other consoles whose BIOS sets its games need as well.
-        let supportConsoleKeys: [String]
+        var supportConsoleKeys: [String] = []
     }
 
     /// Players whose choice of controller counts: as many as a Wii has.
     static let choosingPlayers = 4
+
+    /// Whether one version of every BIOS part is among `installed`.
+    func isComplete(with installed: [LibretroFirmware], for region: GameRegion? = nil) -> Bool {
+        let parts = Set(installed.filter { $0.fits(region) }.map(\.part))
+        return firmware.allSatisfy { parts.contains($0.part) }
+    }
+
+    /// Whether a game has to wait for the BIOS files.
+    func needsFirmware(for game: URL) -> Bool {
+        needsFirmware(forType: game.pathExtension)
+    }
+
+    /// The same by file type.
+    func needsFirmware(forType type: String) -> Bool {
+        let type = type.lowercased()
+        return !firmware.isEmpty && firmwareOnlyTypes?.contains(type) != false
+    }
 
     /// Whether a file beside the games goes by a BIOS file's name.
     func isFirmware(_ file: URL) -> Bool {
         firmware.contains { ($0.fileName as NSString).lastPathComponent == file.lastPathComponent.lowercased() }
     }
 
-    private static let dolphinOptions = ["dolphin_efb_scale": "3", "dolphin_osd_enabled": "disabled"]
+    private static let mameOptions = [
+        // Its settings are in a file OmniEmu writes for the launch.
+        "mame_read_config": "enabled",
+        "mame_mame_paths_enable": "enabled",
+        // The player does not turn pictures, so MAME must.
+        "mame_rotation_mode": "internal",
+    ]
+
+    // FinalBurn Neo's license forbids asking for donations in anything that
+    // uses it, which OmniEmu does. Only Scripts/make-app.sh --private has it.
+    #if OMNIEMU_PRIVATE
+    private static let neoGeoCore = LibretroCoreID.finalBurnNeo
+    private static let neoGeoSetLookup: SetLookup? = nil
+    private static let neoGeoOptions: [String: String] = [:]
+    #else
+    private static let neoGeoCore = LibretroCoreID.mame
+    private static let neoGeoSetLookup: SetLookup? = SetLookup()
+    private static let neoGeoOptions = mameOptions
+    #endif
+
+    private static let dolphinOptions = ["dolphin_osd_enabled": "disabled"]
 
     /// Sega's multitap, with six-button pads. The first leaves the second port
     /// to the fifth player.
@@ -79,15 +137,22 @@ struct LibretroSystem: Equatable, Sendable {
 
     /// The consoles whose cores are small and fetched during setup.
     static let standard: [LibretroSystem] = [
-        make("nes", .nestopia, ["nes", "unf", "unif"]),
-        make("snes", .snes9x, ["sfc", "smc"]) {
+        // The core knows which games take the adapter for four.
+        make("nes", .nestopia, ["nes", "unf", "unif"]) { $0.playerCount = 4 },
+        make("snes", .ares, ["sfc", "smc"]) {
+            $0.playerCount = 5
             // Games look for it in the second port.
             $0.multitaps = [MultitapPlug(firstPlayer: 3, devices: [1: 0x101])]
+            $0.multitapPolicy = .whenNeeded
         },
         // .bin is left out: it is mostly disc tracks.
-        make("genesis", .genesisPlusGX, ["md", "gen", "smd"]) { $0.multitaps = teamPlayers },
-        make("gb", .gambatte, ["gb"]),
-        make("gbc", .gambatte, ["gbc"]),
+        make("genesis", .ares, ["md", "gen", "smd"]) {
+            $0.playerCount = 8
+            $0.multitaps = teamPlayers
+            $0.multitapPolicy = .onRequest
+        },
+        make("gb", .gambatte, ["gb"]) { $0.playerCount = 1 },
+        make("gbc", .gambatte, ["gbc"]) { $0.playerCount = 1 },
     ].compactMap { $0 }
 
     /// Consoles whose cores are fetched once there are games for them: some
@@ -96,16 +161,20 @@ struct LibretroSystem: Equatable, Sendable {
         // The core's GPU renderer draws nothing on macOS; Angrylion draws
         // on the CPU, exactly as the console did.
         make("n64", .mupen64PlusNext, ["n64", "z64", "v64"]) {
+            $0.playerCount = 4
             $0.folderNames = ["n64", "nintendo64"]
             $0.options = ["mupen64plus-rdp-plugin": "angrylion", "mupen64plus-rsp-plugin": "cxd4"]
         },
         // SwanStation is faster but aims both guns at one spot.
         make("psx", .beetlePSX, ["cue", "chd", "pbp"]) {
+            $0.playerCount = 8
             $0.folderNames = ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
             // DualShocks that start digital, as real ones do; games that
             // read the sticks turn them on.
             $0.devices = [0: 517, 1: 517]
             $0.options = ["beetle_psx_hw_analog_toggle": "enabled"]
+            $0.discActivity = .beetlePSX
+            $0.multitapPolicy = .whenNeeded
             $0.multitaps = [
                 MultitapPlug(
                     firstPlayer: 3, devices: [2: 517, 3: 517, 4: 517], options: ["beetle_psx_hw_enable_multitap_port1": "enabled"]
@@ -123,8 +192,10 @@ struct LibretroSystem: Equatable, Sendable {
             $0.firmwareFolders = ["~/Library/Application Support/DuckStation/bios"]
         },
         make("saturn", .beetleSaturn, ["cue", "chd"]) {
+            $0.playerCount = 12
             $0.folderNames = ["saturn", "segasaturn"]
             // Six players on each.
+            $0.multitapPolicy = .whenNeeded
             $0.multitaps = [
                 MultitapPlug(firstPlayer: 3, options: ["beetle_saturn_multitap_port1": "enabled"]),
                 MultitapPlug(firstPlayer: 8, options: ["beetle_saturn_multitap_port2": "enabled"]),
@@ -136,6 +207,7 @@ struct LibretroSystem: Equatable, Sendable {
             ]
         },
         make("dreamcast", .flycast, ["gdi", "cdi", "chd"]) {
+            $0.playerCount = 4
             $0.folderNames = ["dreamcast", "segadreamcast"]
             // Flycast leaves the ports empty until told.
             $0.devices = [0: 1, 1: 1, 2: 1, 3: 1]
@@ -143,16 +215,18 @@ struct LibretroSystem: Equatable, Sendable {
             $0.options = ["reicast_per_content_vmus": "All VMUs"]
         },
         make("psp", .ppsspp, ["iso", "cso", "pbp", "chd"]) {
+            $0.playerCount = 1
             $0.folderNames = ["psp", "playstationportable", "sonypsp"]
         },
         make("ps2", .pcee2, ["iso", "chd", "cso", "zso", "cue"]) {
+            $0.playerCount = 8
             $0.folderNames = ["ps2", "playstation2", "sonyplaystation2"]
             $0.options = [
                 // The core's usual choice, Vulkan, needs a library macOS lacks.
                 "pcsx2_renderer": "metal",
-                "pcsx2_upscale_multiplier": "3",
                 "pcsx2_osd_messages": "disabled",
             ]
+            $0.multitapPolicy = .whenNeeded
             $0.multitaps = [
                 MultitapPlug(firstPlayer: 3, options: ["pcsx2_multitap": "port1"]),
                 MultitapPlug(firstPlayer: 6, options: ["pcsx2_multitap": "both"]),
@@ -166,10 +240,12 @@ struct LibretroSystem: Equatable, Sendable {
             $0.firmwareFolders = ["~/Library/Application Support/PCSX2/bios"]
         },
         make("gamecube", .dolphin, ["iso", "gcm", "rvz", "gcz", "ciso"]) {
+            $0.playerCount = 4
             $0.folderNames = ["gamecube", "nintendogamecube", "ngc", "gc"]
             $0.options = dolphinOptions
         },
         make("wii", .dolphin, ["iso", "wbfs", "rvz", "wia", "gcz", "ciso", "wad"]) {
+            $0.playerCount = 4
             $0.folderNames = ["wii", "nintendowii"]
             $0.options = dolphinOptions.merging(LibretroDolphinPads.wiiOptions) { $1 }
             $0.controllers = [
@@ -180,7 +256,48 @@ struct LibretroSystem: Equatable, Sendable {
                 ConsoleControllerCatalog.gameCubeOnWiiKey: 1537,
             ]
         },
+        make("xbox", .xemu, ["iso", "xiso"]) {
+            $0.playerCount = 4
+            $0.folderNames = ["xbox", "microsoftxbox", "originalxbox", "xboxoriginal", "xboxclassic"]
+            $0.states = .never
+            // The player draws with OpenGL; the core would ask for Vulkan first.
+            $0.options = ["xemu_renderer": "opengl"]
+            $0.firmwareGuide = "https://xemu.app/docs/required-files/"
+            $0.firmware = [
+                LibretroFirmware(fileName: "xemu/mcpx_1.0.bin", md5: "d49c52a4102f6df7bcf8d0617ac475ed", size: 512, part: "boot"),
+                LibretroFirmware(
+                    fileName: "xemu/Complex_4627v1.03.bin", md5: "39cee882148a87f93cb440b99dde3ceb", size: 1 << 20, part: "bios"
+                ),
+            ]
+            $0.firmwareHint = String(localized: "You need two files: the console's boot ROM, mcpx_1.0.bin (512 bytes), and the BIOS “COMPLEX 4627” 1.03, Complex_4627v1.03.bin (1 MB). A console's unchanged BIOS does not start games. OmniEmu checks the contents, so any names will do.")
+        },
+        make(MacXenosProvider.console.key, .macXenos, ["iso", "zar"]) {
+            $0.playerCount = 4
+            $0.folderNames = ["xbox360", "microsoftxbox360", "x360"]
+            // Packages the console downloaded.
+            $0.scannedTypes = [""]
+            $0.states = .never
+            $0.entryFiles = [Xbox360GameScannerImpl.program]
+            // Nobody explains how to read the key from one's own console, so
+            // the guide is for the other file.
+            $0.firmwareGuide = "https://developer.apple.com/metal/shader-converter/"
+            $0.firmwareGuideTitle = String(localized: "Get Apple's Metal Shader Converter")
+            // Apple's installer puts it there.
+            $0.firmwareFolders = ["/usr/local/lib"]
+            $0.firmware = [
+                LibretroFirmware(
+                    fileName: "macxenos/keys.txt", keyWithHash: "a0bd3f5f56adf2b0238a2702c0c0cd8548fb34b3dc19345943dc011010723fe4"
+                ),
+                // Apple's agreement makes whoever passes it on liable. The
+                // core checks Apple's signature.
+                LibretroFirmware(
+                    fileName: "macxenos/libmetalirconverter.dylib", containingText: "IRCompilerAllocCompileAndLink", part: "converter"
+                ),
+            ]
+            $0.firmwareHint = String(localized: "You need two files. One is a text file such as keys.txt with the key the console decrypts its games with: 32 hexadecimal digits on a line. The other is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again.")
+        },
         make("ps3", .rpcs3, ["iso"]) {
+            $0.playerCount = 7
             $0.folderNames = ["ps3", "playstation3", "sonyplaystation3"]
             $0.states = .never
             $0.entryFiles = [
@@ -197,26 +314,69 @@ struct LibretroSystem: Equatable, Sendable {
             $0.firmwareFolders = ["~/Library/Application Support/rpcs3"]
             $0.firmwareHint = String(localized: "You need the PlayStation 3 system software, a file called PS3UPDAT.PUP. If RPCS3 has it installed, OmniEmu copies it from there.")
         },
-        make("pce", .beetlePCEFast, ["pce"]),
+        // Games are folders; packages have to be unpacked first.
+        make(PS4GameScannerImpl.console.key, .shadPS4, []) {
+            $0.playerCount = 4
+            $0.folderNames = ["ps4", "playstation4", "sonyplaystation4"]
+            $0.states = .never
+            $0.entryFiles = ["eboot.bin"]
+        },
+        make(CemuProvider.console.key, .cemu, WiiUGameScannerImpl.fileExtensions) {
+            $0.playerCount = 5
+            $0.folderNames = ["wiiu", "nintendowiiu"]
+            $0.states = .never
+            $0.screenControl = .cemu
+            // Decrypting tools put a game's files beside the encrypted ones.
+            $0.openFolderParts = WiiUTitleFolder.parts
+            $0.entryFiles = [WiiUTitleFolder.contentsList]
+            $0.firmware = [
+                LibretroFirmware(
+                    fileName: "cemu/keys.txt", keyWithHash: "3b4011e584ae694f59f49df13aa5f471a4230ff7c2c7078361b7d624b8eeaa9b",
+                    dumpSize: 1024
+                ),
+            ]
+            $0.firmwareOnlyTypes = ["wud", "wux"]
+            $0.firmwareFolders = ["~/Library/Application Support/Cemu"]
+            $0.firmwareGuide = "https://wiiu.hacks.guide/aroma/nand-backup.html"
+            $0.firmwareHint = String(localized: "Only encrypted games need this: disc images (.wud, .wux) and downloads with a title.tmd. Drag in your console's otp.bin, or a keys.txt with its common key. Disc images also need the disc's own key; add those in a keys.txt, one per line.")
+        },
+        // The core always has the multitap.
+        make("pce", .beetlePCEFast, ["pce"]) { $0.playerCount = 5 },
+        make("pcenginecd", .beetlePCEFast, ["cue", "chd"]) {
+            $0.playerCount = 5
+            $0.folderNames = [
+                "pcenginecd", "pcecd", "tgcd", "tg16cd", "turbografxcd", "turbografx16cd", "pcenginecdturbografxcd", "necpcenginecdturbografxcd",
+            ]
+            // The last system card also runs the games made for earlier ones.
+            $0.firmware = [LibretroFirmware(fileName: "syscard3.pce", md5: "38179df8f4ac870017db21ebcbf53114", size: 256 * 1024)]
+            $0.firmwareGuide = "https://docs.libretro.com/library/beetle_pce_fast/"
+        },
         make("a2600", .stella, ["a26"]),
+        make("a5200", .a5200, ["a52"]) {
+            // The keypad on the pad instead of a keyboard on the screen.
+            $0.devices = [0: 0x101]
+            // The core's own BIOS, so none has to be provided.
+            $0.options = ["a5200_bios": "internal"]
+        },
         make("a7800", .proSystem, ["a78"]),
-        make("neogeo", .finalBurnNeo, []) {
+        // Stands in for the console's boot ROM by itself.
+        make("lynx", .handy, ["lnx", "lyx"]) { $0.playerCount = 1 },
+        make("neogeo", neoGeoCore, []) {
             $0.folderNames = ["neogeo", "snkneogeo", "neogeoaes", "neogeomvs", "aes", "mvs"]
             $0.usesROMSets = true
             $0.firmwareGuide = "https://retrohandheldhq.com/posts/neo-geo-bios/"
-            $0.firmware = [LibretroFirmware(fileName: "fbneo/neogeo.zip", archiveContaining: "sm1.sm1")]
+            $0.setLookup = neoGeoSetLookup
+            $0.options = neoGeoOptions
+            $0.firmware = [LibretroFirmware(fileName: "\(neoGeoCore.name)/neogeo.zip", archiveContaining: "sm1.sm1")]
         },
         make(MAMELauncher.arcadeConsoleKey, .mame, []) {
+            // The core reads eight pads.
+            $0.playerCount = 8
             $0.folderNames = ["arcade", "mame"]
             $0.usesROMSets = true
-            $0.arcade = ArcadeTraits(supportConsoleKeys: ["neogeo"])
-            $0.options = [
-                // Its settings are in a file OmniEmu writes for the launch.
-                "mame_read_config": "enabled",
-                "mame_mame_paths_enable": "enabled",
-                // The player does not turn pictures, so MAME must.
-                "mame_rotation_mode": "internal",
-            ]
+            $0.isArcade = true
+            $0.setLookup = SetLookup(supportConsoleKeys: ["neogeo"])
+            $0.options = mameOptions
         },
         make(DOSGameScannerImpl.console.key, .dosboxPure, []) {
             $0.folderNames = ["dos", "msdos", "ibmpc"]
@@ -233,26 +393,28 @@ struct LibretroSystem: Equatable, Sendable {
                 "dosbox_pure_voodoo_perf": "1",
             ]
         },
-        make("ngp", .beetleNeoPop, ["ngp"]),
-        make("ngpc", .beetleNeoPop, ["ngc"]),
+        make("ngp", .beetleNeoPop, ["ngp"]) { $0.playerCount = 1 },
+        make("ngpc", .beetleNeoPop, ["ngc"]) { $0.playerCount = 1 },
         make("gba", .mGBA, ["gba"]) {
+            $0.playerCount = 1
             $0.folderNames = ["gba", "gameboyadvance"]
             $0.hasShortSaves = true
         },
-        make("sms", .genesisPlusGX, ["sms"]) {
+        make("sms", .gearsystem, ["sms"]) {
             $0.folderNames = ["sms", "mastersystem", "segamastersystem"]
         },
-        make("gamegear", .genesisPlusGX, ["gg"]) {
+        make("gamegear", .gearsystem, ["gg"]) {
+            $0.playerCount = 1
             $0.folderNames = ["gamegear", "segagamegear", "gg"]
         },
-        make("sg1000", .genesisPlusGX, ["sg"]) {
+        make("sg1000", .gearsystem, ["sg"]) {
             $0.folderNames = ["sg1000", "segasg1000"]
         },
-        make("segacd", .genesisPlusGX, ["cue", "chd", "iso"]) {
+        make("segacd", .ares, ["cue", "chd", "iso"]) {
+            $0.playerCount = 8
             $0.folderNames = ["segacd", "megacd", "segamegacd", "segacdmegacd", "megacdsegacd"]
             $0.multitaps = teamPlayers
-            // The console's own memory holds only a few games' saves.
-            $0.options = ["genesis_plus_gx_system_bram": "per game", "genesis_plus_gx_cart_bram": "per game"]
+            $0.multitapPolicy = .onRequest
             $0.firmwareGuide = "https://retrohandheldhq.com/posts/sega-cd-bios/"
             $0.firmware = [
                 ("bios_CD_U.bin", "2efd74e3232ff260e371b99f84024f7f", "USA", GameRegion.usa),

@@ -43,13 +43,27 @@ final class GameLibrary {
         }
     }
 
+    /// The consoles the user wants to see; nil for all. The games of others
+    /// stay in `entries`, so scans, metadata and file checks go on covering
+    /// them.
+    var shownConsoles: Set<String>? {
+        didSet {
+            guard shownConsoles != oldValue else { return }
+            refreshShownEntries()
+            notifyObservers()
+        }
+    }
+
     nonisolated static let defaultScanTimeout: TimeInterval = 30
 
     /// Provider output plus favorite flags; what the cache persists. Info
     /// overrides are layered on top in memory so clearing an override
     /// restores the metadata value without a rescan.
     private var baseEntries: [GameDefinition] = []
+    /// Every game, also those of consoles that are not shown.
     private(set) var entries: [GameDefinition] = []
+    /// The games the user gets to see.
+    private(set) var shownEntries: [GameDefinition] = []
     /// Present exactly while a scan is running.
     private var scanState: LibraryScanState?
     /// The providers the running scan loads, in order.
@@ -79,9 +93,10 @@ final class GameLibrary {
     /// 8: and PlayStation ones a limit on it; 9: also in the built-in
     /// player, and saved data follows games to it; 10: the built-in player
     /// runs every console it can unless the user picked another emulator, and
-    /// a file lists once; 11: disc games list from folders inside folders),
+    /// a file lists once; 11: disc games list from folders inside folders;
+    /// 12: a copy on this Mac is preferred to one on a share),
     /// so a library stored under the old rules rescans at launch.
-    nonisolated static let scanRevision = 11
+    nonisolated static let scanRevision = 12
     /// Scan revision for entries whose rules are not known.
     nonisolated static let unknownScanRevision = 0
 
@@ -160,16 +175,23 @@ final class GameLibrary {
             let filled = fetchedMetadata.map { game.filling(from: $0.metadata(for: game.id)) } ?? game
             return filled.applying(infoOverrides.overrides(for: game.id)).named(by: consoleNames)
         })
+        refreshShownEntries()
     }
+
+    private func refreshShownEntries() {
+        shownEntries = shownConsoles == nil ? entries : entries.filter { shows(consoleKey: $0.consoleKey) }
+    }
+
+    func shows(consoleKey: String) -> Bool { shownConsoles?.contains(consoleKey) ?? true }
 
     private func loadStoredEntries() {
         guard let stored = repository.load() else { return }
         hasStoredLibrary = true
         storedScanRevision = repository.storedScanRevision() ?? Self.unknownScanRevision
-        let mounted = fs.mountedVolumeRoots()
+        let places = fs.mediaPlaces
         // A library stored under an older title order is put in order once.
         baseEntries = GameTitleOrder.sorted(
-            Self.markAvailability(applyFavorites(LibraryScanMerger.listed(stored)), mountedRoots: mounted)
+            Self.markAvailability(applyFavorites(LibraryScanMerger.listed(stored, places: places)), mountedRoots: places.mounted)
         )
         refreshEntries()
     }
@@ -339,7 +361,7 @@ final class GameLibrary {
             fresh: state.accumulated(providerIDs: scanProviders.map(\.id)).filter { removedGames?.holds($0) != true },
             previous: baseEntries.filter(isListed),
             unfinishedEmulatorIDs: unfinished,
-            mountedRoots: fs.mountedVolumeRoots(),
+            places: fs.mediaPlaces,
             favoriteIDs: favorites.names,
             runner: consoleEmulators.emulatorID(for:)
         )
@@ -482,8 +504,8 @@ final class GameLibrary {
 
     /// Drops entries whose id was already seen, keeping the first
     /// occurrence (see `LibraryScanMerger.deduped`).
-    nonisolated static func deduped(_ games: [GameDefinition]) -> [GameDefinition] {
-        LibraryScanMerger.deduped(games)
+    nonisolated static func deduped(_ games: [GameDefinition], places: MediaPlaces = MediaPlaces()) -> [GameDefinition] {
+        LibraryScanMerger.deduped(games, places: places)
     }
 
     private func applyFavorites(_ games: [GameDefinition]) -> [GameDefinition] {
@@ -512,7 +534,7 @@ final class GameLibrary {
     // MARK: - Filtering
 
     var counts: Counts {
-        LibraryFilter.counts(for: entries)
+        LibraryFilter.counts(for: shownEntries)
     }
 
     /// Pure aggregate so the sidebar counts can be tested without a library
@@ -524,7 +546,14 @@ final class GameLibrary {
     /// The filter facet stacks (console, genre, controller, players,
     /// decade), with per-option counts over the playable entries.
     var filterFacets: [FilterFacet] {
-        LibraryFilter.facets(for: entries, configuredConsoles: configuredConsoles)
+        LibraryFilter.facets(
+            for: shownEntries, configuredConsoles: configuredConsoles.filter { shows(consoleKey: $0.key) }
+        )
+    }
+
+    /// Every console, shown or not, with how many games it has.
+    var everyConsole: [FilterFacet.Option] {
+        LibraryFilter.consoleOptions(for: entries.filter { !$0.isBios }, configuredConsoles: configuredConsoles)
     }
 
     nonisolated static func facets(
@@ -536,6 +565,11 @@ final class GameLibrary {
 
     /// Applies a `FilterState` from either library screen.
     func filtered(_ filter: FilterState) -> [GameDefinition] {
+        LibraryFilter.filtered(entries: shownEntries, filter: filter)
+    }
+
+    /// The same over every console's games, shown or not.
+    func filteredFromEveryConsole(_ filter: FilterState) -> [GameDefinition] {
         LibraryFilter.filtered(entries: entries, filter: filter)
     }
 

@@ -38,6 +38,8 @@ struct GameInfoOverrides: Codable, Equatable, Sendable {
     /// Slots to show no picture in, whatever the sources have; never an
     /// empty set.
     var emptyMediaSlots: Set<MediaSlot>?
+    /// Slots whose picture the user took the spine off; never an empty set.
+    var splitMediaSlots: Set<MediaSlot>?
 
     var isEmpty: Bool {
         self == GameInfoOverrides()

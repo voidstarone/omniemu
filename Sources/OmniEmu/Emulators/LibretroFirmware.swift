@@ -10,6 +10,8 @@ struct LibretroFirmware: Equatable, Sendable {
         case archive(member: String)
         case header(String)
         case folder(member: String)
+        case text(String)
+        case keys(hash: String, dumpSize: Int?)
     }
 
     /// Relative to the system folder.
@@ -21,9 +23,13 @@ struct LibretroFirmware: Equatable, Sendable {
     let region: String?
     /// The same for telling whether it fits a game; empty for every region.
     let regions: Set<GameRegion>
+    /// Files of one part are versions of each other. A console starts with
+    /// one of every part its files name; most have a single part.
+    let part: String
     private let contents: Contents
 
-    init(fileName: String, md5: String, size: Int = 512 * 1024, region: String? = nil, regions: Set<GameRegion> = []) {
+    init(fileName: String, md5: String, size: Int = 512 * 1024, region: String? = nil, regions: Set<GameRegion> = [], part: String = "") {
+        self.part = part
         self.region = region
         self.regions = regions
         self.fileName = fileName
@@ -36,6 +42,7 @@ struct LibretroFirmware: Equatable, Sendable {
     init(fileName: String, containing marker: String, size: Int) {
         region = nil
         regions = []
+        part = ""
         self.fileName = fileName
         self.size = size
         contents = .marker(marker)
@@ -48,6 +55,7 @@ struct LibretroFirmware: Equatable, Sendable {
         size = nil
         region = nil
         regions = []
+        part = ""
         contents = .archive(member: member)
     }
 
@@ -58,6 +66,7 @@ struct LibretroFirmware: Equatable, Sendable {
         size = nil
         region = nil
         regions = []
+        part = ""
         contents = .header(header)
     }
 
@@ -67,12 +76,58 @@ struct LibretroFirmware: Equatable, Sendable {
         size = nil
         region = nil
         regions = []
+        part = ""
         contents = .folder(member: member)
     }
 
-    /// The file that tells such a folder is complete.
-    var folderMember: String? {
-        if case .folder(let member) = contents { member } else { nil }
+    /// A text file with `text` in it, of any length.
+    init(fileName: String, containingText text: String, part: String = "") {
+        self.part = part
+        self.fileName = fileName
+        size = nil
+        region = nil
+        regions = []
+        contents = .text(text)
+    }
+
+    /// A list of keys with the one of that SHA-256 in it. The user may bring it
+    /// as a text file, or as a dump of `dumpSize` bytes from the console.
+    init(fileName: String, keyWithHash hash: String, dumpSize: Int? = nil, part: String = "") {
+        self.part = part
+        self.fileName = fileName
+        size = nil
+        region = nil
+        regions = []
+        contents = .keys(hash: hash, dumpSize: dumpSize)
+    }
+
+    /// Whether more can be added to it once it is there.
+    var isKeyList: Bool {
+        if case .keys = contents { true } else { false }
+    }
+
+    /// The keys in a file of the user's; nil for one without any, and for
+    /// what is no list of keys.
+    func keys(in data: Data) -> ConsoleKeyList? {
+        guard case .keys(let hash, let dumpSize) = contents, data.count <= ConsoleKeyList.maximumSize else { return nil }
+        let list = data.count == dumpSize ? ConsoleKeyList(dump: data, keyWithHash: hash) : ConsoleKeyList(text: data)
+        return list.keys.isEmpty ? nil : list
+    }
+
+    var isFolder: Bool {
+        switch contents {
+        case .folder: true
+        case .md5, .marker, .archive, .header, .text, .keys: false
+        }
+    }
+
+    /// Whether `folder` is this one, with everything in it.
+    func isComplete(_ folder: URL, on files: FileSystem) -> Bool {
+        switch contents {
+        case .folder(let member):
+            files.fileExists(atPath: folder.appendingPathComponent(member).path)
+        case .md5, .marker, .archive, .header, .text, .keys: false
+        }
     }
 
     var isArchive: Bool {
@@ -82,8 +137,12 @@ struct LibretroFirmware: Equatable, Sendable {
     /// Whether a file is worth reading. One the user picked may be called
     /// anything.
     func mayBe(_ file: URL, size fileSize: Int, isPicked: Bool) -> Bool {
-        guard folderMember == nil else { return false }
+        guard !isFolder else { return false }
         if let size { return fileSize == size }
+        if case .keys(_, let dumpSize) = contents, isPicked {
+            return fileSize == dumpSize
+                || (fileSize <= ConsoleKeyList.maximumSize && ConsoleKeyList.fileTypes.contains(file.pathExtension.lowercased()))
+        }
         return isPicked
             ? file.pathExtension.lowercased() == (fileName as NSString).pathExtension.lowercased()
             : file.lastPathComponent.lowercased() == (fileName as NSString).lastPathComponent.lowercased()
@@ -97,7 +156,7 @@ struct LibretroFirmware: Equatable, Sendable {
     var isFallback: Bool {
         switch contents {
         case .marker, .header: true
-        case .md5, .archive, .folder: false
+        case .md5, .archive, .folder, .text, .keys: false
         }
     }
 
@@ -108,8 +167,9 @@ struct LibretroFirmware: Equatable, Sendable {
         case .archive(let member): return data.starts(with: Data("PK".utf8)) && data.range(of: Data(member.utf8)) != nil
         case .md5(let md5): return Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined() == md5
         case .header(let header): return data.starts(with: Data(header.utf8))
+        case .keys(let hash, _): return keys(in: data)?.contains(hash: hash) == true
         case .folder: return false
-        case .marker(let marker): return data.range(of: Data(marker.utf8)) != nil
+        case .marker(let text), .text(let text): return data.range(of: Data(text.utf8)) != nil
         }
     }
 }
@@ -117,9 +177,9 @@ struct LibretroFirmware: Equatable, Sendable {
 /// The BIOS files in the player's system folder. OmniEmu ships and downloads
 /// none: it copies the user's own.
 protocol LibretroFirmwareStore: Sendable {
-    /// One of the versions is there.
+    /// One version of every part is there.
     func isReady(_ system: LibretroSystem) -> Bool
-    /// One of the versions that are there runs games of `region`.
+    /// The same, of versions that run games of `region`.
     func isReady(_ system: LibretroSystem, for region: GameRegion?) -> Bool
     /// The BIOS files among `picked` files and folders, with what they are.
     /// Blocks on disk I/O.
@@ -130,7 +190,7 @@ protocol LibretroFirmwareStore: Sendable {
     /// The versions of `system`'s files that are there.
     func installed(for system: LibretroSystem) -> [LibretroFirmware]
     /// Copies the BIOS files among `picked` files and folders; false when
-    /// there is none. Blocks on disk I/O.
+    /// there is none. Others may still be missing. Blocks on disk I/O.
     func add(_ picked: [URL], for system: LibretroSystem) -> Bool
 }
 
@@ -146,7 +206,7 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
     let files: FileSystem & FileDescribing & FileRelocating
 
     func isReady(_ system: LibretroSystem) -> Bool {
-        system.firmware.isEmpty || system.firmware.contains(where: isInstalled)
+        isReady(system, for: nil)
     }
 
     func collect(for system: LibretroSystem, near directories: [URL]) {
@@ -161,13 +221,16 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
     }
 
     func isReady(_ system: LibretroSystem, for region: GameRegion?) -> Bool {
-        system.firmware.isEmpty || installed(for: system).contains { $0.fits(region) }
+        system.isComplete(with: installed(for: system), for: region)
     }
 
     func add(_ picked: [URL], for system: LibretroSystem) -> Bool {
-        copy(for: system, from: Self.places(of: picked))
+        let places = Self.places(of: picked)
+        let hasAddedKeys = system.firmware.filter(\.isKeyList).map { addKeys(to: $0, from: places) }.contains(true)
+        copy(for: system, from: places)
+        let found = recognized(in: picked, for: system)
         // One that was there already counts too.
-        return isReady(system) && !recognized(in: picked, for: system).isEmpty
+        return hasAddedKeys || (!found.isEmpty && (isReady(system) || found.contains { isInstalled($0.firmware) }))
     }
 
     func recognized(in picked: [URL], for system: LibretroSystem) -> [RecognizedFirmware] {
@@ -189,6 +252,28 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
         picked.flatMap { [$0, $0.appendingPathComponent("bios", isDirectory: true)] }
     }
 
+    /// Adds the keys in the user's files to the ones that are there: every disc
+    /// has its own. False when that still leaves out the console's.
+    private func addKeys(to firmware: LibretroFirmware, from places: [URL]) -> Bool {
+        let picked = places.flatMap { candidates(at: $0, for: [firmware]) }
+            .compactMap { (try? files.readData(from: $0)).flatMap(firmware.keys) }
+        guard !picked.isEmpty else { return false }
+        let file = url(of: firmware)
+        var all = (try? files.readData(from: file)).flatMap(firmware.keys) ?? ConsoleKeyList(text: Data())
+        let known = all
+        picked.forEach { all.add($0) }
+        guard firmware.matches(all.text) else { return false }
+        guard all != known else { return true }
+        do {
+            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.writeData(all.text, to: file, options: .atomic)
+            return true
+        } catch {
+            NSLog("OmniEmu: cannot add keys to %@: %@", file.path, error.localizedDescription)
+            return false
+        }
+    }
+
     /// `places` are files, or folders to look for files in.
     private func copy(for system: LibretroSystem, from places: [URL]) {
         system.firmware.filter { !isInstalled($0) }.forEach { copyFolder($0, from: places) }
@@ -199,11 +284,11 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
 
     /// The first complete copy of a folder that is in `places` or is one.
     private func folder(_ firmware: LibretroFirmware, in places: [URL]) -> URL? {
-        guard let member = firmware.folderMember else { return nil }
+        guard firmware.isFolder else { return nil }
         let name = (firmware.fileName as NSString).lastPathComponent
         return places.lazy
             .flatMap { [$0.appendingPathComponent(name, isDirectory: true), $0] }
-            .first { files.fileExists(atPath: $0.appendingPathComponent(member).path) }
+            .first { firmware.isComplete($0, on: files) }
     }
 
     private func copyFolder(_ firmware: LibretroFirmware, from places: [URL]) {
@@ -227,7 +312,7 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
     }
 
     private func copy(_ firmware: [LibretroFirmware], from places: [URL]) {
-        var missing = firmware.filter { $0.folderMember == nil && !isInstalled($0) }
+        var missing = firmware.filter { !$0.isFolder && !isInstalled($0) }
         var searched: Set<URL> = []
         for place in places where !missing.isEmpty && searched.insert(place).inserted {
             for file in candidates(at: place, for: missing) {
@@ -239,7 +324,7 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
                         at: destination.deletingLastPathComponent(),
                         withIntermediateDirectories: true
                     )
-                    try files.writeData(contents, to: destination, options: .atomic)
+                    try files.writeData(match.keys(in: contents)?.text ?? contents, to: destination, options: .atomic)
                     // Another version may go by the same file name.
                     missing.removeAll { $0.fileName == match.fileName }
                 } catch {
@@ -270,7 +355,9 @@ struct LibretroFirmwareStoreImpl: LibretroFirmwareStore {
 
     private func isInstalled(_ firmware: LibretroFirmware) -> Bool {
         let file = url(of: firmware)
-        return files.fileExists(atPath: (firmware.folderMember.map(file.appendingPathComponent) ?? file).path)
+        // The core makes an empty list itself.
+        if firmware.isKeyList { return (try? files.readData(from: file)).map(firmware.matches) ?? false }
+        return firmware.isFolder ? firmware.isComplete(file, on: files) : files.fileExists(atPath: file.path)
     }
 
     private func url(of firmware: LibretroFirmware) -> URL {

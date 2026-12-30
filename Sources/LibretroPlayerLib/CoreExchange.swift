@@ -10,6 +10,8 @@ final class CoreExchange: Sendable {
         var guns: [GunState] = []
         /// The keyboard and mouse of a computer.
         var computer = ComputerInput()
+        /// Nil for a console without a touch screen.
+        var touch: TouchState?
         /// The core asked for the sticks.
         var usesAnalog = false
     }

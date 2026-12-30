@@ -1,21 +1,36 @@
 import AppKit
 import PlayerControl
 
+/// Finds the save states of a game in the built-in player.
+@MainActor
+protocol PlayerStatesFinding: AnyObject {
+    /// Nil while it does not run.
+    func states(ofProcess pid: Int32) -> SavedStateControlling?
+}
+
 /// The windows of games in the built-in player, which runs them in a process
 /// of its own.
 @MainActor
-protocol PlayerWindowHosting: AnyObject {
+protocol PlayerWindowHosting: GameOverlayPlacing, PlayerStatesFinding, PlayerTelling {
     /// The next game starts from cabinet mode and covers the screen.
     var isInCabinet: Bool { get set }
+    /// The next game is played on the TV and has no window here.
+    var isOnTV: Bool { get set }
     /// The process of the game whose window the user is in.
     var frontGamePID: Int32? { get }
     /// Called when that changes.
     var onFrontGameChange: (() -> Void)? { get set }
     /// A game could not start, for the reason given.
     var onLaunchFailed: ((_ title: String, _ reason: String) -> Void)? { get set }
+    /// The players of the running game have put this many coins in so far.
+    var onCoins: ((Int) -> Void)? { get set }
+    /// The user asked the game to quit, from its window or its menu.
+    var onQuitAsked: (() -> Void)? { get set }
     func hostsGame(ofProcess pid: Int32) -> Bool
     func gameStarted(pid: Int32, connection: PlayerConnecting)
     func gameEnded(pid: Int32)
+    /// Nothing happens while no game runs.
+    func tellGame(_ message: HostMessage)
 }
 
 /// One game's window.
@@ -24,6 +39,12 @@ protocol PlayerWindowShowing: AnyObject {
     var isInFront: Bool { get }
     var onFrontChange: (() -> Void)? { get set }
     var onQuit: (() -> Void)? { get set }
+    var states: SavedStateControlling { get }
+    /// What the in-game overlay covers; nil where that is the whole screen.
+    var overlayHost: (any GameOverlayHostWindow)? { get }
+    /// Called when that changes, or when the window moves, changes size,
+    /// comes to the front, or goes into the Dock or back.
+    var onOverlayHostChange: (() -> Void)? { get set }
     func receive(_ report: PlayerReport)
     func show()
     func close()
@@ -41,13 +62,18 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
         let pid: Int32
         let connection: PlayerConnecting
         let isInCabinet: Bool
+        let isOnTV: Bool
         var window: PlayerWindowShowing?
         var quitAskedAt: Date?
     }
 
     var isInCabinet = false
+    var isOnTV = false
     var onFrontGameChange: (() -> Void)?
     var onLaunchFailed: ((String, String) -> Void)?
+    var onCoins: ((Int) -> Void)?
+    var onQuitAsked: (() -> Void)?
+    var onOverlayPlaceChange: (() -> Void)?
     private var game: Game?
     private let makeWindow: WindowMaker
     private let forceQuit: (Int32) -> Void
@@ -63,8 +89,21 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
 
     func hostsGame(ofProcess pid: Int32) -> Bool { game?.pid == pid }
 
+    func states(ofProcess pid: Int32) -> SavedStateControlling? { game?.pid == pid ? game?.window?.states : nil }
+
+    func tell(_ message: HostMessage, toProcess pid: Int32) {
+        if game?.pid == pid { game?.connection.send(message) }
+    }
+
+    func tellGame(_ message: HostMessage) { game?.connection.send(message) }
+
+    func overlayPlace(forGame pid: Int32) -> GameOverlayPlace? {
+        guard let game, game.pid == pid else { return nil }
+        return game.window?.overlayHost.map(GameOverlayPlace.window)
+    }
+
     func gameStarted(pid: Int32, connection: PlayerConnecting) {
-        game = Game(pid: pid, connection: connection, isInCabinet: isInCabinet)
+        game = Game(pid: pid, connection: connection, isInCabinet: isInCabinet, isOnTV: isOnTV)
         connection.listen { [weak self] in self?.receive($0, from: pid) }
     }
 
@@ -80,19 +119,22 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
             return
         }
         guard let game, game.pid == pid else { return }
-        if case .started(let description) = report {
-            open(description, for: game)
-        } else {
-            game.window?.receive(report)
+        switch report {
+        case .started(let description): open(description, for: game)
+        case .coins(let coins): onCoins?(coins)
+        default: game.window?.receive(report)
         }
     }
 
     private func open(_ description: PlayerDescription, for game: Game) {
         guard game.window == nil else { return }
-        let style = PlayerWindowStyle(for: description, isInCabinet: game.isInCabinet)
-        let window = makeWindow(description, style) { [connection = game.connection] in connection.send($0) }
+        let send: (HostMessage) -> Void = { [connection = game.connection] in connection.send($0) }
+        let window = game.isOnTV
+            ? TVGameImpl(description, send: send)
+            : makeWindow(description, PlayerWindowStyle(for: description, isInCabinet: game.isInCabinet), send)
         window.onFrontChange = { [weak self] in self?.onFrontGameChange?() }
         window.onQuit = { [weak self] in self?.quit(pid: game.pid) }
+        window.onOverlayHostChange = { [weak self] in self?.onOverlayPlaceChange?() }
         self.game?.window = window
         window.show()
     }
@@ -105,6 +147,7 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
             self.game?.quitAskedAt = now()
             game.connection.send(.quit)
         }
+        onQuitAsked?()
     }
 }
 

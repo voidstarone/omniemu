@@ -15,6 +15,14 @@ final class GameSessionCoordinator {
     private let history: PlayRecording
     private let memory: GameMemoryRelieving
     private let playerWindows: PlayerWindowHosting
+    private let tv: TVPlayRecording
+    private let coinPrice: CoinPriceReading
+    private let savings: ArcadeSavingsRecording
+    private let donations: DonationPrompt
+    /// Put into the running arcade game so far.
+    private var coins = 0
+    /// A Neo Geo at home takes them for nothing.
+    private var isPaidFor = false
     private var copySheet: LocalCopySheet?
     private let app: AppActivating
     private let showEmulator: @MainActor (_ consoleKey: String) -> Void
@@ -30,11 +38,19 @@ final class GameSessionCoordinator {
         history: PlayRecording,
         memory: GameMemoryRelieving,
         playerWindows: PlayerWindowHosting,
+        tv: TVPlayRecording,
+        coinPrice: CoinPriceReading,
+        savings: ArcadeSavingsRecording,
+        donations: DonationPrompt,
         app: AppActivating,
         showEmulator: @escaping @MainActor (_ consoleKey: String) -> Void
     ) {
         self.showEmulator = showEmulator
         self.app = app
+        self.tv = tv
+        self.coinPrice = coinPrice
+        self.savings = savings
+        self.donations = donations
         self.aimCorrectionSync = aimCorrectionSync
         self.currentConfig = currentConfig
         self.gunSerial = gunSerial
@@ -48,11 +64,13 @@ final class GameSessionCoordinator {
     }
 
     func attach(to launchService: GameLaunchService) {
+        playerWindows.onCoins = { [weak self] in self?.coinsCounted($0) }
+        playerWindows.onQuitAsked = { [weak self] in self?.overlay.gameWillQuit() }
         launchService.onWillLaunch = { [weak self] game, context in
             self?.gameWillLaunch(game, context: context)
         }
-        launchService.onDidLaunch = { [weak self] game, _, pid in
-            self?.gameDidLaunch(game, pid: pid)
+        launchService.onDidLaunch = { [weak self] game, context, pid in
+            self?.gameDidLaunch(game, context: context, pid: pid)
         }
         launchService.onLaunchBlocked = { [weak self] reason, context in
             self?.launchBlocked(reason, context: context)
@@ -71,12 +89,26 @@ final class GameSessionCoordinator {
         switch context {
         case .desktop: showAlert(message, details: reason)
         case .cabinet: cabinetController.flashMarquee("\(message): \(reason)")
+        case .tv: tv.failed("\(message): \(reason)")
         }
     }
 
+    /// Saved coin by coin, as OmniEmu may quit before the game's end is seen.
+    private func coinsCounted(_ total: Int) {
+        let new = total - coins
+        coins = total
+        guard new > 0, isPaidFor else { return }
+        Task { [savings, price = coinPrice.price] in await savings.add(coins: new, at: price) }
+    }
+
     private func gameWillLaunch(_ game: GameDefinition, context: GameLaunchService.Context) {
+        coins = 0
+        isPaidFor = LibretroSystem.system(forConsoleKey: game.consoleKey)?.isArcade != false
         playerWindows.isInCabinet = context == .cabinet
+        playerWindows.isOnTV = context.isOnTV
         playerWindows.onLaunchFailed = { [weak self] in self?.gameFailed(title: $0, reason: $1, context: context) }
+        // The guns, pads and windows here stay with the Mac.
+        if case .tv = context { return }
         // The driver forgets aim corrections when its process restarts;
         // resend so stick/pad aim matches the barrel.
         aimCorrectionSync.sync(currentConfig()?.gunCalibration)
@@ -86,7 +118,7 @@ final class GameSessionCoordinator {
             gunSerial.suspend(for: "game launch")
         }
         switch context {
-        case .desktop:
+        case .desktop, .tv:
             break
         case .cabinet:
             // Release the seized pad so the emulator's SDL can open it as
@@ -99,12 +131,14 @@ final class GameSessionCoordinator {
         switch context {
         case .desktop: showAlert(problem.message, otherEmulatorFor: problem.consoleKey)
         case .cabinet: cabinetController.flashMarquee(problem.message)
+        case .tv: tv.failed(problem.message)
         }
     }
 
     private func showCopying(
         _ game: GameDefinition, context: GameLaunchService.Context, progress: LocalCopyProgress?, cancel: @escaping () -> Void
     ) {
+        if case .tv = context { return tv.preparing(progress?.fraction) }
         guard let progress else {
             copySheet?.close()
             copySheet = nil
@@ -122,11 +156,14 @@ final class GameSessionCoordinator {
         case .cabinet:
             // Launching another game or leaving the cabinet gives it up.
             cabinetController.flashMarquee(String(localized: "Copying: \(Int(progress.fraction * 100))%"))
+        case .tv:
+            break
         }
     }
 
-    private func gameDidLaunch(_ game: GameDefinition, pid: Int32) {
+    private func gameDidLaunch(_ game: GameDefinition, context: GameLaunchService.Context, pid: Int32) {
         history.recordPlay(of: game.id)
+        if case .tv = context { return tv.launched(TVRunningGame(game: game, pid: pid)) }
         memory.gameDidStart()
         // The border helper would take the library for the window of a game
         // that OmniEmu shows itself. Those with guns cover the screen.
@@ -135,6 +172,12 @@ final class GameSessionCoordinator {
     }
 
     private func gameEnded(_ game: GameDefinition, context: GameLaunchService.Context) {
+        // Whatever the user does on the Mac meanwhile goes on.
+        let tookCoins = isPaidFor && coins > 0
+        // Told after two-player cabinets only: the others just add up.
+        let bill = game.isPlayedLinked ? ArcadeBill(coins: coins, price: coinPrice.price) : nil
+        coins = 0
+        if case .tv = context { return tv.ended(bill: bill) }
         memory.gameEnded()
         var unsavedGame: GameDefinition?
         overlay.onPlaceNotSaved = { unsavedGame = $0 }
@@ -150,11 +193,31 @@ final class GameSessionCoordinator {
         switch context {
         case .desktop:
             mainWindowController.window?.makeKeyAndOrderFront(nil)
-            if let notice { showAlert(notice, details: String(localized: "Launching it again starts it from the beginning.")) }
+            if let notice {
+                let advice = String(localized: "Launching it again starts it from the beginning.")
+                showAlert(notice, details: ([advice] + (bill.map { ["\($0.title). \($0.details)"] } ?? [])).joined(separator: "\n\n"))
+            } else if tookCoins {
+                tellCosts(bill)
+            }
         case .cabinet:
             // Game over: take the pad back for cabinet navigation.
             cabinetController.restoreAfterGame()
-            if let notice { cabinetController.flashMarquee(notice) }
+            if let notice = notice ?? bill?.title { cabinetController.flashMarquee(notice) }
+        case .tv:
+            break
+        }
+    }
+
+    /// What the game would have cost, and now and then a word on donations.
+    private func tellCosts(_ bill: ArcadeBill?) {
+        Task {
+            // Seen first, as asking counts even when nobody could see it.
+            guard let window = mainWindowController.window else { return }
+            if let sum = await donations.asking.sumToAskWith(at: coinPrice.price) {
+                donations.show(sum: sum, bill: bill, on: window)
+            } else if let bill {
+                showAlert(bill.title, details: bill.details)
+            }
         }
     }
 

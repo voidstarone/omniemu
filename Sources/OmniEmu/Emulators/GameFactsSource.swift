@@ -10,6 +10,8 @@ struct GameFacts: Equatable, Sendable {
     var genre: String?
     var players: Int?
     var playerLimit: Int?
+    /// How many coin switches an arcade machine has.
+    var coinSwitches: Int?
     /// Whether it is played with light guns; nil to go by its title.
     var isLightGun: Bool?
     /// The set it is a version of, and that one's title.

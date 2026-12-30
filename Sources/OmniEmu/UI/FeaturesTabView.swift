@@ -8,8 +8,9 @@ protocol FeaturesTabViewDelegate: AnyObject {
     func featuresTabRejectedCalibration(message: String)
 }
 
-/// Features tab: recoil, Sinden border, artwork downloads
-/// and the cabinet screen index. Owns its controls; the window controller reads the values
+/// Features tab: recoil, Sinden border, arcade
+/// coins, artwork downloads and the full-screen display.
+/// Owns its controls; the window controller reads the values
 /// back when building the saved config.
 @MainActor
 final class FeaturesTabView: NSView {
@@ -31,6 +32,9 @@ final class FeaturesTabView: NSView {
     private let fightP2JoyField = NSTextField()
     private let gamepadP1JoyField = NSTextField()
     private let gamepadP2JoyField = NSTextField()
+    private let coinPriceField = NSTextField()
+    private let coinCurrencyPopUp = NSPopUpButton()
+    private let coinPricing: CoinPricing
     private let mamePortEditor = MAMEPortOverridesEditorView()
     /// Called with the cabinet screen index when the user asks to calibrate
     /// the guns; the window controller spawns the helper process.
@@ -39,7 +43,8 @@ final class FeaturesTabView: NSView {
     /// at the screen edges and stores the bounds MAME maps to the screen).
     var onCalibrateMAMEAim: (() -> Void)?
 
-    init() {
+    init(coinPricing: CoinPricing) {
+        self.coinPricing = coinPricing
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
         PrefsLayout.configureField(recoilHostField, placeholder: "127.0.0.1", delegate: self)
@@ -50,6 +55,9 @@ final class FeaturesTabView: NSView {
         PrefsLayout.configureField(fightP2JoyField, placeholder: "2", delegate: self)
         PrefsLayout.configureField(gamepadP1JoyField, placeholder: "1", delegate: self)
         PrefsLayout.configureField(gamepadP2JoyField, placeholder: "2", delegate: self)
+        PrefsLayout.configureField(coinPriceField, delegate: self)
+        coinPriceField.setAccessibilityLabel(String(localized: "Price of a coin"))
+        configureCurrencies()
         configureCheckbox(recoilEnabledButton, title: String(localized: "Enable recoil feedback"))
         configureCheckbox(sindenEnabledButton, title: String(localized: "Enable Sinden border"))
         configureCheckbox(downloadArtworkButton, title: String(localized: "Also download missing artwork and metadata for older games"))
@@ -80,7 +88,7 @@ final class FeaturesTabView: NSView {
         calibrateGunsButton.action = #selector(calibrateGuns(_:))
         calibrateGunsButton.translatesAutoresizingMaskIntoConstraints = false
 
-        let calibrateNote = NSTextField(wrappingLabelWithString: String(localized: "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the cabinet display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving."))
+        let calibrateNote = NSTextField(wrappingLabelWithString: String(localized: "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the full-screen display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving."))
         calibrateNote.font = .systemFont(ofSize: 11)
         calibrateNote.textColor = .secondaryLabelColor
         calibrateNote.translatesAutoresizingMaskIntoConstraints = false
@@ -125,6 +133,11 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(sindenEnabledButton, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Thickness"), controls: [sindenThicknessField]), to: stack)
         PrefsLayout.addFullWidth(sindenNote, to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Arcade")), to: stack)
+        PrefsLayout.addFullWidth(
+            PrefsLayout.labeledRow(String(localized: "Price of a coin"), controls: [coinPriceField, coinCurrencyPopUp]), to: stack
+        )
+        PrefsLayout.addFullWidth(PrefsLayout.hintLabel(String(localized: "The coin slots of a two-player cabinet show this price. After the game, OmniEmu tells you what you would have spent at the arcade.")), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Light gun calibration")), to: stack)
         PrefsLayout.addFullWidth(calibrateGunsButton, to: stack)
         PrefsLayout.addFullWidth(calibrateNote, to: stack)
@@ -143,7 +156,7 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(librarySeparator, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Library")), to: stack)
         PrefsLayout.addFullWidth(downloadArtworkButton, to: stack)
-        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Cabinet screen"), controls: [cabinetScreenField]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Full-screen display"), controls: [cabinetScreenField]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "System cursor")), to: stack)
         PrefsLayout.addFullWidth(pinCursorButton, to: stack)
         let pinCursorNote = NSTextField(wrappingLabelWithString: String(localized: "Guns are absolute mice, so macOS moves the system pointer with every aim report. With this on, OmniEmu warps the pointer to the screen edge whenever a gun moves; the trackpad still works normally between gun reports."))
@@ -187,6 +200,33 @@ final class FeaturesTabView: NSView {
         button.translatesAutoresizingMaskIntoConstraints = false
     }
 
+    /// The Mac's currency first, then the others by name.
+    private func configureCurrencies() {
+        let choices: [(String, String?)] = [(String(localized: "Same as this Mac (\(coinPricing.macCurrency))"), nil)]
+            + coinPricing.currencies.map { ("\($0.name) (\($0.code))", $0.code) }
+        for (title, code) in choices {
+            let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            item.representedObject = code
+            coinCurrencyPopUp.menu?.addItem(item)
+        }
+        coinCurrencyPopUp.menu?.insertItem(.separator(), at: 1)
+        coinCurrencyPopUp.target = self
+        coinCurrencyPopUp.action = #selector(currencyChanged(_:))
+        coinCurrencyPopUp.setAccessibilityLabel(String(localized: "Currency"))
+    }
+
+    private var coinCurrency: String? { coinCurrencyPopUp.selectedItem?.representedObject as? String }
+
+    /// An empty field stands for a usual coin of the currency.
+    private func showUsualCoin() {
+        coinPriceField.placeholderString = coinPricing.input(coinPricing.price(for: CoinPriceChoice(currency: coinCurrency)).amount)
+    }
+
+    @objc private func currencyChanged(_ sender: NSPopUpButton) {
+        showUsualCoin()
+        delegate?.featuresTabChanged()
+    }
+
     // MARK: - Loading
 
     func load(config: AppConfig) {
@@ -210,6 +250,12 @@ final class FeaturesTabView: NSView {
         gamepadP1JoyField.stringValue = String(mappings.gamepad.player1Index)
         gamepadP2JoyField.stringValue = String(mappings.gamepad.player2Index)
         mamePortEditor.load(config.mamePortOverrides)
+        coinPriceField.stringValue = config.coinPrice.amount.map(coinPricing.input) ?? ""
+        let currency = coinCurrencyPopUp.itemArray.firstIndex {
+            !$0.isSeparatorItem && $0.representedObject as? String == config.coinPrice.currency
+        }
+        coinCurrencyPopUp.selectItem(at: currency ?? 0)
+        showUsualCoin()
         updateFeatureEnabledStates()
     }
 
@@ -238,7 +284,9 @@ final class FeaturesTabView: NSView {
                     player2: gamepadP2JoyField.stringValue
                 ),
             ]),
-            mamePorts: mamePortEditor.editedRows
+            mamePorts: mamePortEditor.editedRows,
+            coinPrice: coinPriceField.stringValue,
+            coinCurrency: coinCurrency
         )
     }
 

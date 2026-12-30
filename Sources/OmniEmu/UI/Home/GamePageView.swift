@@ -17,6 +17,7 @@ struct GamePageView: View {
     private struct BoxScanRequest: Equatable {
         let isShown: Bool
         let revision: Int
+        let backLayout: BoxBackLayout?
     }
 
     /// The page fades while its cover flies.
@@ -48,7 +49,7 @@ struct GamePageView: View {
         .onAppear { model.pageAppeared() }
         .task(id: model.artworkRevision) { await loadCover() }
         .task(id: model.mediaRevision) { await loadPictures() }
-        .task(id: BoxScanRequest(isShown: model.showsBox(for: game), revision: model.mediaRevision)) { await loadBoxScans() }
+        .task(id: boxScanRequest) { await loadBoxScans() }
         .onChange(of: model.showsPictures) { if !model.showsPictures { dropPictures() } }
         .onChange(of: currentCover, initial: true) { box.edge = BoxPictures.edge(of: currentCover) }
     }
@@ -88,10 +89,17 @@ struct GamePageView: View {
         cover = found
     }
 
+    private var boxScanRequest: BoxScanRequest {
+        BoxScanRequest(
+            isShown: model.showsBox(for: game), revision: model.mediaRevision,
+            backLayout: packaging.backLayout(coverAspect: GamePageLayout.aspect(of: currentCover?.size))
+        )
+    }
+
     private func loadBoxScans() async {
-        let request = BoxScanRequest(isShown: model.showsBox(for: game), revision: model.mediaRevision)
+        let request = boxScanRequest
         guard model.showsPictures, request.isShown, loadedScans != request else { return }
-        let scans = await model.boxScans(for: game)
+        let scans = await model.boxScans(for: game, backLayout: request.backLayout)
         guard !Task.isCancelled, model.showsPictures else { return }
         loadedScans = request
         withAnimation(.easeOut(duration: 0.25)) {
@@ -121,28 +129,10 @@ struct GamePageView: View {
         }
     }
 
-    /// Sharp at the top, softer behind the text, gone below it.
     private var backdropView: some View {
-        ZStack {
-            GameBackdropView(picture: backdrop, cover: currentCover)
-            GameBackdropView(picture: backdrop, cover: currentCover)
-                .blur(radius: 18)
-                .mask(LinearGradient(
-                    stops: [.init(color: .clear, location: 0.25), .init(color: .black, location: 0.6)],
-                    startPoint: .top, endPoint: .bottom
-                ))
-        }
-        .frame(width: layout.size.width, height: layout.backdropHeight)
-        .clipped()
-        .overlay(HomeColors.backdropShade)
-        .overlay(LinearGradient(
-            stops: [.init(color: .clear, location: 0.2), .init(color: HomeColors.backdropFog, location: 0.5)],
-            startPoint: .top, endPoint: .bottom
-        ))
-        .mask(LinearGradient(
-            stops: [.init(color: .black, location: 0.35), .init(color: .clear, location: 1)],
-            startPoint: .top, endPoint: .bottom
-        ))
+        GamePageBackdrop(
+            picture: backdrop, cover: currentCover, size: CGSize(width: layout.size.width, height: layout.backdropHeight)
+        )
         .animation(.easeOut(duration: 0.3), value: backdrop)
         .accessibilityHidden(true)
     }
@@ -211,6 +201,36 @@ struct GamePageView: View {
                 }
             }
         }
+    }
+}
+
+/// Sharp at the top, softer behind the text, gone below it.
+struct GamePageBackdrop: View {
+    let picture: NSImage?
+    let cover: NSImage?
+    let size: CGSize
+
+    var body: some View {
+        ZStack {
+            GameBackdropView(picture: picture, cover: cover)
+            GameBackdropView(picture: picture, cover: cover)
+                .blur(radius: 18)
+                .mask(LinearGradient(
+                    stops: [.init(color: .clear, location: 0.25), .init(color: .black, location: 0.6)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .overlay(HomeColors.backdropShade)
+        .overlay(LinearGradient(
+            stops: [.init(color: .clear, location: 0.2), .init(color: HomeColors.backdropFog, location: 0.5)],
+            startPoint: .top, endPoint: .bottom
+        ))
+        .mask(LinearGradient(
+            stops: [.init(color: .black, location: 0.35), .init(color: .clear, location: 1)],
+            startPoint: .top, endPoint: .bottom
+        ))
     }
 }
 

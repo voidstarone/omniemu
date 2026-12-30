@@ -8,7 +8,9 @@
 // save memory; a reset clears it. One starting with "KEY" shows a computer's
 // input in the second row: the key told last with the modifiers above it, how
 // many keys are down, whether that key is, and the mouse's x with its left
-// button above it.
+// button above it. One starting with "DIS" is on a disc: save memory byte 1
+// tells whether the drive is open and byte 2 the first letter of the disc's
+// file; one named "x" cannot be read.
 #include "libretro.h"
 
 #include <string.h>
@@ -35,6 +37,25 @@ static void key_event(bool down, unsigned key, uint32_t character, uint16_t modi
     (void)character;
     last_key = key | (unsigned)modifiers << 16;
     keys_down += down ? 1 : -1;
+}
+
+static char inserted;
+
+static bool set_eject_state(bool ejected) {
+    save_memory[1] = ejected;
+    if (!ejected) save_memory[2] = inserted;
+    return true;
+}
+static bool get_eject_state(void) { return save_memory[1]; }
+static unsigned get_image_index(void) { return 0; }
+static bool set_image_index(unsigned index) { return index == 0; }
+static unsigned get_num_images(void) { return 1; }
+
+static bool replace_image_index(unsigned index, const struct retro_game_info *disc) {
+    const char *name = strrchr(disc->path, '/');
+    if (index != 0 || !save_memory[1] || !name || name[1] == 'x') return false;
+    inserted = name[1];
+    return true;
 }
 
 static void read_option(void) {
@@ -84,6 +105,10 @@ EXPORT bool retro_load_game(const struct retro_game_info *game) {
     last_key = keys_down = 0;
     struct retro_keyboard_callback keyboard = {key_event};
     if (has_keyboard && !environment(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &keyboard)) return false;
+    struct retro_disk_control_callback drive = {
+        set_eject_state, get_eject_state, get_image_index, set_image_index, get_num_images, replace_image_index
+    };
+    if (memcmp(game->data, "DIS", 3) == 0 && !environment(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE, &drive)) return false;
     enum retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
     read_option();
     return environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);

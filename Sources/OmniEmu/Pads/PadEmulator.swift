@@ -47,7 +47,7 @@ struct PadEmulator: Sendable {
 
     static let mame = PadEmulator(
         id: BackendID.mame, consoleKeys: ["arcade"], playerCount: 8,
-        joystickControllerKeys: arcadeKnobs.union(["arcade", ConsoleControllerCatalog.arcadeWheelKey]),
+        joystickControllerKeys: Set(ConsoleControllerCatalog.controllerKeys(forConsoleKey: "arcade")),
         readsWiiRemotes: true,
         mouse: MouseSupport(controllerKeys: arcadeKnobs)
     )
@@ -109,40 +109,10 @@ struct PadEmulator: Sendable {
         playerCount: 1, usesSDL: false
     )
 
-    /// The built-in player, for every console it runs.
-    private static func builtIn(
-        _ consoleKeys: Set<String>, playerCount: Int, takesOtherControllers: Bool = false, readsKeyboard: Bool = true,
-        multitaps: [String: MultitapPolicy] = [:]
-    ) -> PadEmulator {
-        PadEmulator(
-            id: BackendID.libretro, consoleKeys: consoleKeys, playerCount: playerCount,
-            multitaps: multitaps, readsKeyboard: readsKeyboard, takesOtherControllers: takesOtherControllers,
-            workingInputs: { Set(LibretroPadLayouts.targets(forControllerKey: $0).keys) }, usesSDL: false
-        )
-    }
-    static let builtInTwoPlayers = builtIn(
-        ["sms", "a2600", "a7800", "sg1000", "neogeo"], playerCount: 2
-    )
-    /// The NES core knows which games take the adapter for four.
-    static let builtInFourPlayers = builtIn(["nes", "n64", "dreamcast", "gamecube"], playerCount: 4)
-    /// The PC Engine's core always has its multitap.
-    static let builtInFivePlayers = builtIn(["snes", "pce"], playerCount: 5, multitaps: ["snes": .whenNeeded])
-    static let builtInPS3 = builtIn(["ps3"], playerCount: 7)
-    /// MAME's core reads eight pads.
-    static let builtInEightPlayers = builtIn(
-        ["psx", "ps2", "genesis", "segacd", "arcade"], playerCount: 8,
-        multitaps: ["psx": .whenNeeded, "ps2": .whenNeeded, "genesis": .onRequest, "segacd": .onRequest]
-    )
-    static let builtInSaturn = builtIn(["saturn"], playerCount: 12, multitaps: ["saturn": .whenNeeded])
-    static let builtInWii = builtIn(["wii"], playerCount: 4, takesOtherControllers: true)
-    /// The game port took two pads. The keyboard is the computer's own.
-    static let builtInDOS = builtIn(["dos"], playerCount: 2, readsKeyboard: false)
-    static let builtInHandhelds = builtIn(["gb", "gbc", "gba", "gamegear", "ngp", "ngpc", "psp"], playerCount: 1)
+    /// The built-in player: what each console takes, its own entry tells.
+    static let builtIn = LibretroSystem.all.map { PadEmulator($0) }
 
-    static let all = [
-        mame, duckStation, pcsx2, rpcs3, dolphin, retroArch, retroArchFourPlayers, retroArchHandhelds,
-        builtInTwoPlayers, builtInFourPlayers, builtInFivePlayers, builtInPS3, builtInEightPlayers, builtInSaturn, builtInWii, builtInDOS, builtInHandhelds,
-    ]
+    static let all = [mame, duckStation, pcsx2, rpcs3, dolphin, retroArch, retroArchFourPlayers, retroArchHandhelds] + builtIn
 
     /// Whether a device can stand in for one of its console controllers.
     func takes(_ pad: PadReference, asController key: String) -> Bool {
@@ -173,5 +143,18 @@ struct PadEmulator: Sendable {
     /// game's console.
     static func emulator(id: String, consoleKey: String) -> PadEmulator? {
         all.first { $0.id == id && $0.consoleKeys.contains(consoleKey) }
+    }
+}
+
+private extension PadEmulator {
+    init(_ system: LibretroSystem) {
+        self.init(
+            id: BackendID.libretro, consoleKeys: [system.console.key], playerCount: system.playerCount,
+            multitaps: system.multitapPolicy.map { [system.console.key: $0] } ?? [:],
+            // A computer's keyboard is the game's own.
+            readsKeyboard: system.keyboard == .gamepad,
+            takesOtherControllers: !system.controllers.isEmpty || system.isArcade,
+            workingInputs: { Set(LibretroPadLayouts.targets(forControllerKey: $0).keys) }, usesSDL: false
+        )
     }
 }

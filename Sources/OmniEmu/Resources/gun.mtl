@@ -1,4 +1,7 @@
-# Namco arcade gun, converted from GLB via assimp; texture refs fixed up.
+# "Namco Arcade Gun" by Martoscar, licensed under CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/), from
+# https://sketchfab.com/3d-models/namco-arcade-gun-15fbd5b9add94a34b5c21746e3dd32be
+# Changed: converted from GLB via assimp; texture refs fixed up.
 newmtl $Material_0
 Kd 0.174647421 0.854992807 1
 Ke 0 0 0

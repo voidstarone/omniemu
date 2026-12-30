@@ -146,7 +146,11 @@ public struct FileSystemImpl: HostFileSystem {
     public var applicationSupportDirectory: URL { manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0] }
     public var cachesDirectory: URL { manager.urls(for: .cachesDirectory, in: .userDomainMask)[0] }
 
-    public func mountedVolumeRoots() -> Set<String> {
+    public func mountedVolumeRoots() -> Set<String> { roots { _ in true } }
+
+    public func mountedNetworkRoots() -> Set<String> { roots { $0.f_flags & UInt32(MNT_LOCAL) == 0 } }
+
+    private func roots(where isWanted: (statfs) -> Bool) -> Set<String> {
         // From the kernel's list: `mountedVolumeURLs` asks every volume, and
         // a network share that stopped answering never replies.
         var list: UnsafeMutablePointer<statfs>?
@@ -154,7 +158,7 @@ public struct FileSystemImpl: HostFileSystem {
         guard count > 0, let list else { return [] }
         defer { free(list) }
         return Set(UnsafeBufferPointer(start: list, count: Int(count)).compactMap { volume in
-            guard volume.f_flags & UInt32(MNT_DONTBROWSE) == 0 else { return nil }
+            guard volume.f_flags & UInt32(MNT_DONTBROWSE) == 0, isWanted(volume) else { return nil }
             return withUnsafeBytes(of: volume.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         })
     }

@@ -55,7 +55,7 @@ final class PadLayoutPresenter {
 
     /// One line on how a game's layout relates to its system's.
     func summary(for game: GameDefinition) -> String {
-        store.hasChanges(for: .game(id: game.id, consoleKey: game.consoleKey))
+        store.hasChanges(for: game.padLayoutScope)
             ? String(localized: "This game has its own controller changes.")
             : String(localized: "Uses the \(game.consoleTitle) layout from Preferences.")
     }
@@ -74,7 +74,7 @@ final class PadLayoutPresenter {
 
     func editGame(_ game: GameDefinition, on window: NSWindow, onClose: @escaping () -> Void) {
         guard canEdit(game), let subject = subject(
-            .game(id: game.id, consoleKey: game.consoleKey), title: game.displayTitle, emulator: padEmulator(for: game),
+            game.padLayoutScope, title: game.displayTitle, emulator: padEmulator(for: game),
             guns: GunEmulator.gunKeys(for: game)
         ) else { return }
         let pane = makePane([subject])

@@ -58,30 +58,31 @@ def build_case():
     return panel
 
 
-def build_stick():
+def build_stick(name="stick", position=STICK, spec=RED):
     washer = [(1.95, -0.02), (1.95, 0.05), (1.9, 0.08), (0.62, 0.1), (0.02, 0.1)]
-    finish(lathe(washer, *STICK, TOP), "stick_washer", BLACK)
+    finish(lathe(washer, *position, TOP), f"{name}_washer", BLACK)
     ball = [
         (max(BALL_RADIUS * math.cos(a), 0.02), BALL_RADIUS * math.sin(a))
         for a in np.linspace(-math.pi / 2, math.pi / 2, 25)
     ]
-    ball = finish(lathe(ball, *STICK, TOP + BALL_HEIGHT, 64), "stick", RED)
+    ball = finish(lathe(ball, *position, TOP + BALL_HEIGHT, 64), name, spec)
     shaft = [(0.5, -BALL_HEIGHT + 0.1), (0.5, -BALL_RADIUS + 0.15)]
-    finish(lathe(shaft, *STICK, TOP + BALL_HEIGHT, 32), "stick_shaft", STEEL, ball)
+    finish(lathe(shaft, *position, TOP + BALL_HEIGHT, 32), f"{name}_shaft", STEEL, ball)
 
 
-def build_button(name, x, y, rim_radius, spec):
-    """Snap-in button: a rounded rim and a plunger with a softly domed top."""
+def build_button(name, x, y, rim_radius, spec, top=TOP):
+    """Snap-in button: a rounded rim and a plunger with a softly domed top,
+    in a panel whose face is at height `top`. Returns the plunger."""
     r = rim_radius
     bore = 0.72 * r
     rim = [
         (r, -0.02), (r, 0.1), (r - 0.06, 0.22), (r - 0.18, 0.29), (bore + 0.12, 0.3),
         (bore + 0.03, 0.27), (bore, 0.2), (bore, 0.05), (0.02, 0.05),
     ]
-    finish(lathe(rim, x, y, TOP), f"rim_{name}", spec)
+    finish(lathe(rim, x, y, top), f"rim_{name}", spec)
     p = bore - 0.04
     plunger = [(p, 0.06), (p, 0.48), (p - 0.04, 0.57), (p - 0.13, 0.63), (0.6 * p, 0.67), (0.02, 0.69)]
-    finish(lathe(plunger, x, y, TOP), name, spec)
+    return finish(lathe(plunger, x, y, top), name, spec)
 
 
 def build_buttons(panel):

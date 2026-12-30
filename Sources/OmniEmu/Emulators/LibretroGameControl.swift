@@ -45,26 +45,30 @@ struct PlayerCommandSenderImpl: PlayerCommandSending {
 /// The overlay's direct actions, for games in the built-in player.
 @MainActor
 final class LibretroGameControlImpl: RunningGameControlling {
-    private let folders: LibretroPlayerFolders
+    private let states: PlayerStatesFinding
     private let sender: PlayerCommandSending
-    private let fs: FileSystem
 
-    init(folders: LibretroPlayerFolders, sender: PlayerCommandSending, fs: FileSystem) {
-        self.folders = folders
+    init(states: PlayerStatesFinding, sender: PlayerCommandSending) {
+        self.states = states
         self.sender = sender
-        self.fs = fs
     }
 
-    func actions(for game: GameDefinition) -> [RunningGameAction] {
+    func actions(for game: GameDefinition, pid: Int32) -> [RunningGameAction] {
         guard game.emulatorID == BackendID.libretro else { return [] }
-        let hasState = fs.fileExists(atPath: folders.stateFiles(for: game).quick.path)
-        return hasState ? [.saveState, .loadState, .reset] : [.saveState, .reset]
+        return usableStates(pid) == nil ? [.reset] : [.saveState, .reset]
+    }
+
+    func saves(of game: GameDefinition, pid: Int32) -> [GameSave] { usableStates(pid)?.saves ?? [] }
+
+    /// Nil also for a core that has none.
+    private func usableStates(_ pid: Int32) -> SavedStateControlling? {
+        states.states(ofProcess: pid).flatMap { $0.canUseStates ? $0 : nil }
     }
 
     func perform(_ action: RunningGameAction, on game: GameDefinition, pid: Int32) {
         switch action {
-        case .saveState: sender.send(.saveState, to: pid)
-        case .loadState: sender.send(.loadState, to: pid)
+        case .saveState: states.states(ofProcess: pid)?.saveState()
+        case .load(let save): states.states(ofProcess: pid)?.load(save)
         case .reset: sender.send(.reset, to: pid)
         }
     }

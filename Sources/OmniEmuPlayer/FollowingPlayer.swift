@@ -26,7 +26,8 @@ final class FollowingPlayerImpl: PlayerFollowing {
     private let ended = DispatchSemaphore(value: 0)
     private var isStopped = false
 
-    init(executable: URL, arguments: [String]) throws {
+    /// - Parameter onOutput: takes what it writes, when that is not reports.
+    init(executable: URL, arguments: [String], onOutput: ((Data) -> Void)? = nil) throws {
         process.executableURL = executable
         process.arguments = arguments
         let input = Pipe()
@@ -37,6 +38,10 @@ final class FollowingPlayerImpl: PlayerFollowing {
         process.terminationHandler = { [ended] _ in ended.signal() }
         try process.run()
         listening = Task { [weak self, reports] in
+            if let onOutput {
+                for await data in reports.fileHandleForReading.arrivals { onOutput(data) }
+                return
+            }
             var reader = MessageLineReader<PlayerReport>()
             for await data in reports.fileHandleForReading.arrivals {
                 for report in reader.read(data) { self?.onReport?(report) }

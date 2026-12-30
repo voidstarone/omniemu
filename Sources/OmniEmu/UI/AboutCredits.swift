@@ -1,6 +1,13 @@
 import Foundation
 
-/// What the About panel says of the cores that run games inside OmniEmu, and
+/// OmniEmu's own terms; NOTICE.md has them in full.
+enum OmniEmuLicense {
+    static let name = "GNU GPL v3"
+    static let page = "https://www.gnu.org/licenses/gpl-3.0.html"
+    static let copyright = "© 2026 Tom Lee"
+}
+
+/// What the About panel says of OmniEmu's license, of the cores that run games inside OmniEmu, and
 /// of the work OmniEmu itself is built on.
 /// AppKit-free; `AboutPanelPresenterImpl` gives it its looks.
 struct AboutCredits: Equatable {
@@ -10,13 +17,14 @@ struct AboutCredits: Equatable {
         /// What it does for OmniEmu; for a core, the consoles it runs.
         let purpose: String
         let makers: String
-        let license: String
+        /// Linked to the license's page if the credit has one.
+        let license: AttributedString
 
         init(name: String, purpose: String, credit: SoftwareCredit) {
             self.name = .link(name, to: credit.website)
             self.purpose = purpose
             makers = String(localized: "By \(credit.makers)")
-            license = credit.licenseText
+            license = credit.licensePage.map { .link(credit.licenseText, to: $0) } ?? AttributedString(credit.licenseText)
         }
     }
 
@@ -40,7 +48,12 @@ struct AboutCredits: Equatable {
                 credit: core.credit
             )
         }
+        let license = AttributedString.link(OmniEmuLicense.name, to: OmniEmuLicense.page)
         sections = [
+            Section(
+                thanks: AttributedString(localized: "\(OmniEmuLicense.copyright)\nOmniEmu is free software under the \(license): you may change it and pass it on under the same terms. It comes with absolutely no warranty."),
+                entries: []
+            ),
             Section(
                 thanks: AttributedString(localized: "OmniEmu plays games with cores that other people make and share. Thank you to every one of them, and to \(libretro), which builds and hosts the cores."),
                 entries: cores

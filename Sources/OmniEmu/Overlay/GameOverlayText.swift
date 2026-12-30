@@ -20,11 +20,13 @@ enum GameOverlayText {
     /// The line under the menu explaining the selected entry.
     static func detail(for menu: GameOverlayMenu, emulator: String) -> String {
         switch menu.selection {
-        case .resume, .emulatorMenu:
+        case .resume, .emulatorMenu, .back:
             ""
         case .action(.saveState):
-            String(localized: "Replaces the state you saved before. It stays when you quit.")
-        case .action(.loadState):
+            String(localized: "Keeps a new state with a picture of the game. It stays when you quit.")
+        case .states:
+            String(localized: "Shows the states you saved, with a picture of each.")
+        case .action(.load):
             String(localized: "Goes back to the state you saved. Anything since then is lost.")
         case .action(.reset):
             String(localized: "Restarts the game from the beginning. Anything since your last save is lost.")
@@ -42,7 +44,9 @@ enum GameOverlayText {
         case .resume: String(localized: "Resume Game")
         case .emulatorMenu: String(localized: "\(emulator) Menu")
         case .action(.saveState): String(localized: "Save State")
-        case .action(.loadState): isConfirming(item, in: menu) ? String(localized: "Press Again to Load") : String(localized: "Load State")
+        case .states: String(localized: "Load State…")
+        case .back: String(localized: "Back")
+        case .action(.load(let save)): isConfirming(item, in: menu) ? String(localized: "Press Again to Load") : save.title
         case .action(.reset): isConfirming(item, in: menu) ? String(localized: "Press Again to Reset") : String(localized: "Reset Game")
         case .saveAndLeave: String(localized: "Save, Quit & Back to OmniEmu")
         case .quit:

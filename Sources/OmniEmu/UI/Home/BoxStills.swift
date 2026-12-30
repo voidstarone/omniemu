@@ -22,6 +22,8 @@ struct BoxStill {
 
     let image: CGImage
     let scale: CGFloat
+    /// Of the box in it, in points.
+    let boxHeight: CGFloat
 }
 
 /// Makes pictures of boxes. Shelves show these: a box in layers is worth
@@ -132,7 +134,7 @@ final class BoxStillsImpl: BoxStills {
             .environment(\.colorScheme, request.colorScheme)
         )
         renderer.scale = request.scale
-        return renderer.cgImage.map { BoxStill(image: $0, scale: request.scale) }
+        return renderer.cgImage.map { BoxStill(image: $0, scale: request.scale, boxHeight: request.size.height) }
     }
 }
 
@@ -149,7 +151,10 @@ struct BoxStillView: View {
     var body: some View {
         Group {
             if let still {
-                Image(decorative: still.image, scale: still.scale).padding(-BoxStill.margin)
+                Image(decorative: still.image, scale: still.scale)
+                    // Until there is one of the new size.
+                    .scaleEffect(still.boxHeight > 0 ? size.height / still.boxHeight : 1)
+                    .padding(-BoxStill.margin)
             } else {
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                     .fill(HomeColors.stillPlaceholder)

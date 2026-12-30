@@ -36,13 +36,19 @@ final class HostedGameView: NSView {
     var tellsMiceApart = false {
         didSet { if tellsMiceApart != oldValue { readDevices(isKey: window?.isKeyWindow == true) } }
     }
+    /// The player's process stands still. It is told of a new size only once
+    /// it goes on: dragging the window's edge would fill the pipe to it, and
+    /// what came after would be lost.
+    var isFrozen = false {
+        didSet { if !isFrozen { reportViewport() } }
+    }
     /// Told whether macOS keeps OmniEmu from telling the devices apart.
     var onInputBlocked: ((Bool) -> Void)?
     private let keyboards: KeyboardReading?
     private let mice: MouseReading?
     private let send: (HostMessage) -> Void
     private let hosting: LayerHosting
-    /// Keeps the pointer visible, to aim with.
+    /// Keeps the pointer visible, to aim or touch with.
     private let showsPointer: Bool
     private let keyboard: KeyboardRole
     private var shown: [(layer: CALayer, place: SharedLayer)] = []
@@ -108,7 +114,7 @@ final class HostedGameView: NSView {
     }
 
     private func reportViewport() {
-        guard !shown.isEmpty, let window, bounds.width > 0, bounds.height > 0 else { return }
+        guard !isFrozen, !shown.isEmpty, let window, bounds.width > 0, bounds.height > 0 else { return }
         let display = window.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
         let current = PlayerViewport(
             width: bounds.width, height: bounds.height, scale: window.backingScaleFactor, display: display?.uint32Value

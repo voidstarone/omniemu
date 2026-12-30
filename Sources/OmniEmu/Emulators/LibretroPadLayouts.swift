@@ -10,7 +10,7 @@ enum LibretroPadLayouts {
     /// the pad by position, as the catalog's own layout does (checked for
     /// Beetle PSX, PCEE2, RPCS3, Flycast, PPSSPP, FinalBurn Neo and MAME).
     static func targets(forControllerKey key: String) -> [String: Set<RetroPad>] {
-        if let dolphin = LibretroDolphinPads.targets[key] { return dolphin }
+        if let known = LibretroDolphinPads.targets[key] ?? LibretroArcadePads.targets[key] { return known }
         if let core = LibretroSystem.system(forConsoleKey: key)?.core,
            let known = LibretroCorePads.all.first(where: { $0.fileName == core.name })?.consoles[key] {
             return known.targets.mapValues { [$0] }
@@ -22,8 +22,10 @@ enum LibretroPadLayouts {
         }
     }
 
-    static func arguments(for players: [PlayerPad]) -> [String] {
-        players.flatMap { layout(of: $0).arguments }
+    /// - Parameter core: the one that runs the game; nil for the console's.
+    static func arguments(for players: [PlayerPad], core: LibretroCoreID? = nil) -> [String] {
+        let reserved = core.flatMap { LibretroArcadePads.operatorControls[$0.name] } ?? []
+        return players.flatMap { layout(of: $0, without: reserved).arguments }
     }
 
     /// The core options these layouts work best with.
@@ -34,11 +36,11 @@ enum LibretroPadLayouts {
         return pointsByKey ? LibretroDolphinPads.steadyPointerOptions : [:]
     }
 
-    private static func layout(of player: PlayerPad) -> PlayerInputLayout {
+    private static func layout(of player: PlayerPad, without reserved: Set<RetroPad>) -> PlayerInputLayout {
         var sources: [Int: Set<Int>] = [:]
         for (input, targets) in targets(forControllerKey: player.controllerKey) {
             let numbers = player.inputs(for: input).compactMap(number)
-            for target in targets { sources[target.rawValue, default: []].formUnion(numbers) }
+            for target in targets.subtracting(reserved) { sources[target.rawValue, default: []].formUnion(numbers) }
         }
         let reference = player.pad.reference
         return PlayerInputLayout(

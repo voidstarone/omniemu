@@ -1,6 +1,52 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Control + Option shows the controls" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control + Option zeigt die Steuerung"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control + Option shows the controls"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control + Opción muestra los controles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôle + Option affiche les commandes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control + Opzione mostra i controlli"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control + Optionで操作パネルを表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Control + Option mostra os controles"
+          }
+        }
+      }
+    },
     "Could not continue where you left off" : {
       "localizations" : {
         "de" : {
@@ -139,6 +185,52 @@
         }
       }
     },
+    "Could not read disc %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc %lld ist nicht lesbar"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read disc %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer el disco %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire le disque %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile leggere il disco %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスク%lldを読み込めませんでした"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler o disco %lld"
+          }
+        }
+      }
+    },
     "Could not save the state" : {
       "localizations" : {
         "de" : {
@@ -231,8 +323,99 @@
         }
       }
     },
+    "Disc %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc %lld"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disque %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスク%lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco %lld"
+          }
+        }
+      }
+    },
+    "INSERT COIN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MÜNZE EINWERFEN"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INSERT COIN"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INSERTA UNA MONEDA"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INSÉREZ UNE PIÈCE"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INSERISCI UNA MONETA"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コインを入れてください"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "INSIRA UMA MOEDA"
+          }
+        }
+      }
+    },
     "MAME cannot start “%@”. The game may be incomplete, or its parent set, BIOS or hard disk image is not in your arcade folders." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -274,6 +457,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O MAME não consegue iniciar “%@”. O jogo pode estar incompleto, ou o set principal, a BIOS ou a imagem de disco rígido dele não está nas suas pastas de arcade."
+          }
+        }
+      }
+    },
+    "SHOOT TO ADD COINS" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SCHIESSEN FÜR MÜNZEN"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHOOT TO ADD COINS"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DISPARA PARA ECHAR MONEDAS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TIREZ POUR AJOUTER DES PIÈCES"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SPARA PER INSERIRE MONETE"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "撃ってコイン投入"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ATIRE PARA PÔR MOEDAS"
           }
         }
       }
@@ -508,48 +737,48 @@
         }
       }
     },
-    "Control + Option shows the controls" : {
+    "The performance setting changes the next time you start the game" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control + Option zeigt die Steuerung"
+            "value" : "Die Leistungseinstellung ändert sich beim nächsten Start des Spiels"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control + Option shows the controls"
+            "value" : "The performance setting changes the next time you start the game"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control + Opción muestra los controles"
+            "value" : "El ajuste de rendimiento cambia la próxima vez que inicies el juego"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Contrôle + Option affiche les commandes"
+            "value" : "Le réglage des performances prend effet au prochain lancement du jeu"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control + Opzione mostra i controlli"
+            "value" : "L’impostazione delle prestazioni cambia al prossimo avvio del gioco"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control + Optionで操作パネルを表示"
+            "value" : "パフォーマンスの設定は、次回ゲームを起動したときに変わります"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Control + Option mostra os controles"
+            "value" : "A configuração de desempenho muda na próxima vez que você iniciar o jogo"
           }
         }
       }

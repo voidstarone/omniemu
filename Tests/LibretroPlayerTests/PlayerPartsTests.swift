@@ -40,6 +40,19 @@ final class PlayerOptionsTests: XCTestCase {
         XCTAssertEqual(options.coreOptions, ["a": "b=c"])
         XCTAssertEqual(options.stateFiles.quick.path, "/st/A.B (U).state")
         XCTAssertEqual(options.stateFiles.suspended.path, "/st/A.B (U).suspended.state")
+        XCTAssertEqual(options.stateFiles.timer.path, "/st/A.B (U).timer")
+        XCTAssertNil(options.stateFiles.sharedTimer)
+        let disc = try PlayerOptions(
+            arguments: ["--core", "/c.dylib", "--game", "/g/Game (Disc 2).cue", "--states", "/st", "--disc-set", "game",
+                        "--disc", "1=/g/Game (Disc 1).cue", "--disc", "2=/g/Game (Disc 2).cue"], support: support
+        )
+        XCTAssertEqual(disc.firstDisc, 2)
+        XCTAssertEqual(disc.timerFiles.mapValues(\.path), [
+            .allDiscs: "/st/game.discs.timer", .disc(1): "/st/Game (Disc 1).timer", .disc(2): "/st/Game (Disc 2).timer",
+        ])
+        XCTAssertEqual(options.timerFiles.keys.map { $0 }, [.disc(1)])
+        XCTAssertEqual(disc.stateFiles.sharedTimer?.path, "/st/game.discs.timer")
+        XCTAssertThrowsError(try PlayerOptions(arguments: ["--disc-set", "../a"], support: support))
         XCTAssertThrowsError(try PlayerOptions(arguments: ["--device", "one=2"], support: support)) {
             XCTAssertEqual($0 as? PlayerOptions.ParseError, .malformed("--device one=2"))
         }
@@ -427,6 +440,36 @@ final class PlayerInputTests: XCTestCase {
     }
 }
 
+final class TouchStateTests: XCTestCase {
+    func testAClickOnThePictureIsATouchAndOneBesideItIsNot() {
+        // Black bars left and right.
+        let picture = PicturePlacement(extent: SIMD2(0.5, 1))
+        var mouse = GunState(x: 0.25, y: -1)
+        XCTAssertEqual(TouchState(mouse, on: picture).value(forID: 2), 0, "only pointing")
+        mouse.trigger = true
+        let touch = TouchState(mouse, on: picture)
+        XCTAssertEqual(touch, TouchState(x: 0.5, y: -1, isPressed: true))
+        XCTAssertEqual(touch.value(forID: 0), 16384)
+        XCTAssertEqual(touch.value(forID: 1), -32767)
+        XCTAssertEqual(touch.value(forID: 2), 1)
+        XCTAssertEqual(touch.value(forID: 3), 1, "one finger")
+        mouse.x = 0.8
+        XCTAssertEqual(TouchState(mouse, on: picture).value(forID: 2), 0)
+    }
+
+    func testTheCoreHearsWhichScreensToShow() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c.dylib", "--game", "/g.wua", "--screen-control", "cemu"], support: URL(fileURLWithPath: "/s")
+        )
+        XCTAssertEqual(
+            options.screenControl?.coreOptions(for: .gamePad), ["cemu_screen": "gamepad", "cemu_sound": "gamepad"]
+        )
+        XCTAssertThrowsError(try PlayerOptions(
+            arguments: ["--core", "/c.dylib", "--game", "/g.wua", "--screen-control", "ds"], support: URL(fileURLWithPath: "/s")
+        ))
+    }
+}
+
 final class WiiRemotePointerTests: XCTestCase {
     func testAimStaysInsideTheRangeThatReachesTheScreen() {
         var gun = GunState()
@@ -624,10 +667,10 @@ final class SaveStateStoreTests: XCTestCase {
     override func tearDown() { try? fs.removeItem(at: directory) }
 
     func testKeepsStatesNewestFirstUntilDeleted() throws {
-        let old = try store.add(Data([1]), picture: Data([9]), date: Date(timeIntervalSince1970: 1000))
-        let new = try store.add(Data([2]), picture: nil, date: Date(timeIntervalSince1970: 2000.5))
+        let old = try store.add(KeptState(machine: Data([1])), picture: Data([9]), date: Date(timeIntervalSince1970: 1000))
+        let new = try store.add(KeptState(machine: Data([2])), picture: nil, date: Date(timeIntervalSince1970: 2000.5))
         XCTAssertEqual(store.all().map(\.date), [new.date, old.date])
-        XCTAssertEqual(try store.read(store.all()[0].file), Data([2]))
+        XCTAssertEqual(try store.read(store.all()[0].file).machine, Data([2]))
         XCTAssertEqual(try fs.readData(from: old.picture), Data([9]))
 
         try store.delete(old)
@@ -637,10 +680,119 @@ final class SaveStateStoreTests: XCTestCase {
 
     func testEmptySpaceTakesNoRoomAndOldFilesStillLoad() throws {
         let state = Data([1, 2, 3]) + Data(count: 5_000_000)
-        try store.write(state, to: store.files.quick)
+        try store.write(KeptState(machine: state), to: store.files.quick)
         XCTAssertLessThan(try fs.readData(from: store.files.quick).count, 100_000)
-        XCTAssertEqual(try store.read(store.files.quick), state)
+        XCTAssertEqual(try store.read(store.files.quick), KeptState(machine: state))
         try fs.writeData(state, to: store.files.quick, options: [])
-        XCTAssertEqual(try store.read(store.files.quick), state)
+        XCTAssertEqual(try store.read(store.files.quick), KeptState(machine: state))
+    }
+
+    func testAStateKeepsTheTimer() throws {
+        let kept = KeptState(machine: Data([1, 2, 3]), timer: RunTimer(seconds: 3723.456, isRunning: true), disc: 2)
+        try store.write(kept, to: store.files.quick)
+        XCTAssertEqual(try store.read(store.files.quick), kept)
+        try fs.writeData(fs.readData(from: store.files.quick).prefix(12), to: store.files.quick, options: [])
+        XCTAssertThrowsError(try store.read(store.files.quick), "cut short")
+    }
+}
+
+@MainActor
+final class RunTimerTests: XCTestCase {
+    private let fs = FakeFS()
+    private let file = URL(fileURLWithPath: "/st/Game.timer")
+
+    private func makeClock() -> RunClock {
+        RunClock(stores: [.disc(1): RunTimerStoreImpl(file: file, disk: fs)], place: .disc(1)) { XCTFail("\($0)") }
+    }
+
+    func testOnlyARunningTimerCounts() {
+        let clock = makeClock()
+        clock.advance(by: 1)
+        XCTAssertEqual(clock.timer, RunTimer())
+        clock.run(true)
+        for _ in 0 ..< 90 { clock.advance(by: 1 / 60) }
+        clock.run(false)
+        clock.advance(by: 1)
+        XCTAssertEqual(clock.timer.text, "0:01.50")
+        clock.run(true)
+        clock.reset()
+        XCTAssertEqual(clock.timer, RunTimer())
+    }
+
+    func testTheTimerGoesOnTheNextTimeTheGameIsPlayed() {
+        let first = makeClock()
+        first.run(true)
+        first.advance(by: 2)
+        first.save()
+        first.advance(by: 1)
+        first.finish()
+        let second = makeClock()
+        XCTAssertEqual(second.timer, RunTimer(seconds: 3, isRunning: true))
+        second.advance(by: 1)
+        XCTAssertEqual(second.timer.seconds, 4)
+    }
+
+    private func makeClock(at place: RunTimerPlace) -> RunClock {
+        let files: [RunTimerPlace: String] = [.disc(1): "Game 1.timer", .disc(2): "Game 2.timer", .allDiscs: "game.discs.timer"]
+        return RunClock(
+            stores: files.mapValues { RunTimerStoreImpl(file: URL(fileURLWithPath: "/st/" + $0), disk: fs) }, place: place
+        ) { XCTFail("\($0)") }
+    }
+
+    func testTheNextDiscGoesOnWithTheSameTimer() {
+        let first = makeClock(at: .allDiscs)
+        first.run(true)
+        first.advance(by: 5)
+        first.finish()
+        XCTAssertEqual(makeClock(at: .allDiscs).timer, RunTimer(seconds: 5, isRunning: true))
+        XCTAssertEqual(makeClock(at: .disc(2)).timer, RunTimer())
+    }
+
+    func testBothTimersKeepTheirTimeWhenSharingChanges() {
+        let clock = makeClock(at: .allDiscs)
+        clock.run(true)
+        clock.advance(by: 5)
+        clock.move(to: .disc(1), takesTime: true)
+        XCTAssertEqual(clock.timer, RunTimer(seconds: 5, isRunning: true), "it goes on as there was none")
+        clock.advance(by: 2)
+        clock.move(to: .allDiscs, takesTime: true)
+        XCTAssertEqual(clock.timer.seconds, 5)
+        clock.advance(by: 1)
+        clock.move(to: .disc(1), takesTime: true)
+        XCTAssertEqual(clock.timer.seconds, 7)
+        clock.finish()
+        XCTAssertEqual(makeClock(at: .allDiscs).timer.seconds, 6)
+        XCTAssertEqual(makeClock(at: .disc(1)).timer.seconds, 7)
+    }
+
+    func testAnotherDiscWithATimerOfItsOwnStartsAtZero() {
+        let clock = makeClock(at: .disc(1))
+        clock.run(true)
+        clock.advance(by: 5)
+        clock.move(to: .disc(2), takesTime: false)
+        XCTAssertEqual(clock.timer, RunTimer(isRunning: true))
+        clock.move(to: .disc(1), takesTime: false)
+        XCTAssertEqual(clock.timer.seconds, 5)
+    }
+
+    func testAGameOnOneDiscHasNothingToShare() {
+        let clock = makeClock()
+        clock.run(true)
+        clock.advance(by: 1)
+        clock.move(to: .allDiscs, takesTime: true)
+        XCTAssertEqual(clock.timer.seconds, 1)
+    }
+
+    func testAnUntouchedTimerLeavesNoFile() {
+        makeClock().finish()
+        XCTAssertFalse(fs.fileExists(atPath: file.path))
+    }
+
+    func testText() {
+        XCTAssertEqual(RunTimer().text, "0:00.00")
+        XCTAssertEqual(RunTimer(seconds: 59.999).text, "0:59.99")
+        XCTAssertEqual(RunTimer(seconds: 3723.45).text, "1:02:03.45")
+        XCTAssertEqual(RunTimer(seconds: .nan).text, "0:00.00")
+        XCTAssertEqual(RunTimer(seconds: -5).text, "0:00.00")
     }
 }

@@ -23,6 +23,16 @@ final class GameMediaTests: XCTestCase {
             media.leftEmpty.remove(slot)
             media.pictures[slot] = pictures
         }
+        func suggestedSplit(of picture: Data, in slot: MediaSlot, for game: GameDefinition) async -> CGFloat? {
+            slot.spineSide == nil ? nil : 0.9
+        }
+        func split(_ picture: Data, at line: CGFloat, in slot: MediaSlot, for game: GameDefinition) async throws {
+            guard let side = slot.spineSide, let split = BoxSplit(cutting: picture, at: line, usualSide: side) else {
+                throw GameMediaError.cannotSplit
+            }
+            media.pictures[slot] = [split.face]
+            media.pictures[.boxSpine] = [split.spine]
+        }
         func leaveEmpty(_ slot: MediaSlot, for game: GameDefinition) async throws {
             media.pictures[slot] = nil
             media.leftEmpty.insert(slot)
@@ -97,6 +107,46 @@ final class GameMediaTests: XCTestCase {
         XCTAssertEqual(NSBitmapImageRep(data: wrap.front)?.pixelsWide, 70)
         XCTAssertEqual(NSBitmapImageRep(data: wrap.spine)?.pixelsWide, 10)
         XCTAssertEqual(try BoxWrap(cutting: png(150, 100), spineDepth: 0.1), wrap, "the same sides every time")
+    }
+
+    // MARK: - Splitting
+
+    func testTheNarrowPartIsTheSpineOnEitherSide() throws {
+        let size = CGSize(width: 1000, height: 1200)
+        let back = try XCTUnwrap(BoxSplit.parts(of: size, line: 0.9, usualSide: .right))
+        XCTAssertEqual(back.face, CGRect(x: 0, y: 0, width: 900, height: 1200))
+        XCTAssertEqual(back.spine, CGRect(x: 900, y: 0, width: 100, height: 1200))
+        let front = try XCTUnwrap(BoxSplit.parts(of: size, line: 0.1, usualSide: .right))
+        XCTAssertEqual(front.spine, CGRect(x: 0, y: 0, width: 100, height: 1200))
+        XCTAssertEqual(front.face, CGRect(x: 100, y: 0, width: 900, height: 1200))
+        XCTAssertEqual(BoxSplit.parts(of: size, line: 0.5, usualSide: .left)?.spine.minX, 0)
+        XCTAssertNil(BoxSplit.parts(of: size, line: 0, usualSide: .left))
+        XCTAssertNil(BoxSplit.parts(of: size, line: 1, usualSide: .left))
+    }
+
+    func testTheLineStartsWhereASpineUsuallyEnds() throws {
+        let picture = try png(100, 100)
+        XCTAssertEqual(try XCTUnwrap(BoxSplit.suggestedLine(for: picture, usualSide: .left, spineDepth: 0.1)), 0.1, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(BoxSplit.suggestedLine(for: picture, usualSide: .right, spineDepth: 0.1)), 0.9, accuracy: 0.001)
+    }
+
+    func testSplittingABackFillsTheBackAndTheSpine() async throws {
+        let editor = Editor()
+        editor.box = try [.boxBack: png(100, 100), .boxSpine: png(9, 100)]
+        let model = GameMediaModel(game: game, editor: editor, files: FakeFS())
+        await model.load()
+        let spine = try XCTUnwrap(model.items(in: .boxSpine).first)
+        let none = await model.splitDraft(of: spine, in: .boxSpine)
+        XCTAssertNil(none)
+        let back = try XCTUnwrap(model.items(in: .boxBack).first)
+        let found = await model.splitDraft(of: back, in: .boxBack)
+        let draft = try XCTUnwrap(found)
+        await model.split(draft, at: 0.8)
+        XCTAssertNil(model.errorMessage)
+        func width(_ slot: MediaSlot) -> Int? { model.items(in: slot).first.flatMap { NSBitmapImageRep(data: $0.data)?.pixelsWide } }
+        XCTAssertEqual(width(.boxBack), 80)
+        XCTAssertEqual(width(.boxSpine), 20)
+        XCTAssertEqual(model.source(of: .boxSpine), .chosen)
     }
 
     // MARK: - Editor

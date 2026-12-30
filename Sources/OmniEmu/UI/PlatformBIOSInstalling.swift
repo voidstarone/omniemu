@@ -24,8 +24,14 @@ struct PlatformBIOS: Equatable {
     var hint: String?
     /// Address of a page on how to get the files.
     var guide: String?
+    /// What that page is about, where it is not the console.
+    var guideTitle: String?
     /// The console's maker lets everyone download the files.
     var isFreeFromMaker = false
+    /// Most games start without it.
+    var isOptional = false
+    /// Keys, of which there can always be more.
+    var isKeyList = false
 }
 
 /// Finds and takes in the BIOS files the built-in player needs.
@@ -43,8 +49,15 @@ protocol PlatformBIOSInstalling: AnyObject {
     func observeBIOS(_ handler: @escaping @MainActor () -> Void)
 }
 
+/// Tells about a platform's BIOS without holding up the main actor.
 @MainActor
-final class PlatformBIOSInstallerImpl: PlatformBIOSInstalling {
+protocol PlatformBIOSLoading: PlatformBIOSInstalling {
+    /// Nil when the platform needs none.
+    func loadBIOS(for consoleKey: String) async -> PlatformBIOS?
+}
+
+@MainActor
+final class PlatformBIOSInstallerImpl: PlatformBIOSLoading {
     private let firmware: LibretroFirmwareStore
     private var searching: Set<String> = []
     private var searched: Set<String> = []
@@ -60,8 +73,20 @@ final class PlatformBIOSInstallerImpl: PlatformBIOSInstalling {
     }
 
     func bios(for consoleKey: String) -> PlatformBIOS? {
+        system(consoleKey).map { describe($0, installed: firmware.installed(for: $0), isReady: firmware.isReady($0)) }
+    }
+
+    func loadBIOS(for consoleKey: String) async -> PlatformBIOS? {
         guard let system = system(consoleKey) else { return nil }
-        let installed = Set(firmware.installed(for: system).map(\.fileName))
+        let (installed, isReady) = await BackgroundDiskWork.value { [firmware] in
+            (firmware.installed(for: system), firmware.isReady(system))
+        }
+        return describe(system, installed: installed, isReady: isReady)
+    }
+
+    private func describe(_ system: LibretroSystem, installed: [LibretroFirmware], isReady: Bool) -> PlatformBIOS {
+        let consoleKey = system.console.key
+        let installed = Set(installed.map(\.fileName))
         var names = Set<String>()
         // Several versions can go by one file name.
         let files = system.firmware.filter { !$0.isFallback && names.insert($0.fileName).inserted }
@@ -75,12 +100,15 @@ final class PlatformBIOSInstallerImpl: PlatformBIOSInstalling {
             },
             acceptsAnyVersion: system.firmware.contains(where: \.isFallback),
             size: system.firmware[0].size,
-            isReady: firmware.isReady(system),
+            isReady: isReady,
             isSearching: searching.contains(consoleKey),
             note: notes[consoleKey],
             hint: system.firmwareHint,
             guide: system.firmwareGuide,
-            isFreeFromMaker: system.isFirmwareFreeFromMaker
+            guideTitle: system.firmwareGuideTitle,
+            isFreeFromMaker: system.isFirmwareFreeFromMaker,
+            isOptional: system.firmwareOnlyTypes != nil,
+            isKeyList: system.firmware.contains(where: \.isKeyList)
         )
     }
 
@@ -96,16 +124,23 @@ final class PlatformBIOSInstallerImpl: PlatformBIOSInstalling {
         }
         run(consoleKey, { firmware, system in
             firmware.collect(for: system, near: folders)
-            return firmware.isReady(system) ? nil : String(localized: "OmniEmu found none near your games or in other emulators' folders.")
+            return !firmware.installed(for: system).isEmpty ? nil : String(localized: "OmniEmu found none near your games or in other emulators' folders.")
         })
     }
 
     func add(_ picked: [URL], consoleKey: String) {
         guard !picked.isEmpty else { return }
         run(consoleKey, { firmware, system in
-            guard !firmware.add(picked, for: system) else { return nil }
+            guard !firmware.add(picked, for: system) else {
+                guard !firmware.isReady(system) else { return nil }
+                let missing = BIOSNeed(system: system, region: nil, installed: firmware.installed(for: system)).examples
+                return String(localized: "Added. Still missing: \(missing.formatted(.list(type: .and))).")
+            }
             if !system.firmware.contains(where: \.isArchive), picked.contains(where: { ["zip", "7z", "rar"].contains($0.pathExtension.lowercased()) }) {
                 return String(localized: "Unpack the archive first, then choose the file inside it.")
+            }
+            if system.firmware.contains(where: \.isKeyList) {
+                return String(localized: "The console's key is not in that file.")
             }
             return String(localized: "The core cannot use that BIOS. The copy may be damaged or a different version.")
         })

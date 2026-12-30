@@ -21,6 +21,7 @@ struct LibrarySearchQuery: Equatable {
         "turbografx": "pce",
         "msdos": "dos",
         "dosbox": "dos",
+        "x360": "xbox360",
         "gc": "gamecube",
         "ngc": "gamecube",
         // Names from other regions, whichever one the screen uses.

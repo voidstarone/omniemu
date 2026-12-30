@@ -1,34 +1,56 @@
 import AppKit
 
 /// The overlay's contents: the dimmed game, what is being played, the menu
-/// and the time of day.
+/// and the time of day. In a window it is as large as fits.
 @MainActor
 final class GameOverlayView: NSView {
-    private static let artworkSize = NSSize(width: 240, height: 320)
-
-    var onChoose: ((GameOverlayMenu.Item) -> Void)?
+    var onChoose: ((GameOverlayMenu.Item) -> Void)? {
+        didSet { statesView.onChoose = onChoose }
+    }
 
     var artwork: NSImage? {
         didSet {
             artworkView.image = artwork
-            artworkView.isHidden = artwork == nil
+            fitToSize()
         }
+    }
+    /// Those of the window the overlay lies over.
+    var bottomCornerRadius: CGFloat = 0 {
+        didSet { layer?.cornerRadius = bottomCornerRadius }
     }
 
     private let session: GameOverlaySession
     private let artworkView = NSImageView()
-    private let playTimeLabel = GameOverlayView.label(size: 17, color: .secondaryLabelColor)
-    private let clockLabel = GameOverlayView.label(size: 28, weight: .medium)
+    private let titleLabel = GameOverlayView.label()
+    private let subtitleLabel = GameOverlayView.label(color: .secondaryLabelColor)
+    private let playTimeLabel = GameOverlayView.label(color: .secondaryLabelColor)
+    private let clockLabel = GameOverlayView.label()
+    private let hintsLabel = GameOverlayView.label(color: .secondaryLabelColor)
     /// Explains the selected entry, or why it could not be carried out.
-    private let detailLabel = GameOverlayView.label(size: 15, color: .secondaryLabelColor)
+    private let detailLabel = GameOverlayView.label(color: .secondaryLabelColor)
+    private let details = NSStackView()
+    private let content = NSStackView()
+    /// Takes the place of `content` while a state is chosen.
+    private let statesView: GameOverlayStatesView
+    private lazy var sizes = Sizes(
+        detailWidth: detailLabel.widthAnchor.constraint(equalToConstant: 0),
+        detailHeight: detailLabel.heightAnchor.constraint(equalToConstant: 0),
+        artworkWidth: artworkView.widthAnchor.constraint(equalToConstant: 0),
+        artworkHeight: artworkView.heightAnchor.constraint(equalToConstant: 0),
+        clockTop: clockLabel.topAnchor.constraint(equalTo: topAnchor),
+        clockSide: clockLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
+        hintsBottom: hintsLabel.bottomAnchor.constraint(equalTo: bottomAnchor)
+    )
     private let buttons: [GameOverlayMenuButton]
 
-    init(session: GameOverlaySession, items: [GameOverlayMenu.Item]) {
+    init(session: GameOverlaySession, items: [GameOverlayMenu.Item], pictures: StatePictureLoading) {
         self.session = session
+        statesView = GameOverlayStatesView(pictures: pictures)
         buttons = items.map { GameOverlayMenuButton(item: $0) }
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.78).cgColor
+        layer?.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
         buildLayout()
     }
 
@@ -37,10 +59,14 @@ final class GameOverlayView: NSView {
     }
 
     func update(_ menu: GameOverlayMenu) {
+        content.isHidden = menu.showsStates
+        statesView.isHidden = !menu.showsStates
+        if menu.showsStates { return statesView.update(menu, emulator: session.emulatorName) }
         for button in buttons {
             button.title = GameOverlayText.title(for: button.item, in: menu, emulator: session.emulatorName)
             button.isHighlightedItem = button.item == menu.selection
         }
+        if buttons.contains(where: \.isTitleCutOff) { fitToSize() }
         detailLabel.stringValue = GameOverlayText.detail(for: menu, emulator: session.emulatorName)
     }
 
@@ -59,71 +85,137 @@ final class GameOverlayView: NSView {
 
     // MARK: - Layout
 
+    override func setFrameSize(_ newSize: NSSize) {
+        let isNew = newSize != frame.size
+        super.setFrameSize(newSize)
+        if isNew { fitToSize() }
+    }
+
+    override func layout() {
+        super.layout()
+        // Between the clock and the hints, which stay.
+        let bottom = hintsLabel.frame.maxY + 12, side = -sizes.clockSide.constant
+        statesView.frame = NSRect(
+            x: side, y: bottom, width: max(bounds.width - 2 * side, 0), height: max(clockLabel.frame.minY - 12 - bottom, 0)
+        )
+    }
+
     private func buildLayout() {
+        statesView.isHidden = true
+        addSubview(statesView)
         artworkView.imageScaling = .scaleProportionallyUpOrDown
         artworkView.isHidden = true
         artworkView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         artworkView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
 
-        let title = Self.label(size: 40, weight: .bold)
-        title.stringValue = session.game.displayTitle
-        title.lineBreakMode = .byWordWrapping
-        title.maximumNumberOfLines = 3
-        title.preferredMaxLayoutWidth = 560
-        let subtitle = Self.label(size: 17, color: .secondaryLabelColor)
-        subtitle.stringValue = GameOverlayText.subtitle(for: session.game)
-
-        detailLabel.lineBreakMode = .byWordWrapping
-        detailLabel.maximumNumberOfLines = 3
+        titleLabel.stringValue = session.game.displayTitle
+        subtitleLabel.stringValue = GameOverlayText.subtitle(for: session.game)
+        hintsLabel.stringValue = GameOverlayText.hints
+        hintsLabel.alignment = .center
+        for (label, lines) in [(titleLabel, 3), (detailLabel, 3), (hintsLabel, 2)] {
+            label.lineBreakMode = .byWordWrapping
+            label.maximumNumberOfLines = lines
+            label.cell?.truncatesLastVisibleLine = true
+        }
 
         for button in buttons {
             button.target = self
             button.action = #selector(buttonClicked(_:))
         }
 
-        let details = NSStackView(views: [title, subtitle, playTimeLabel] + buttons + [detailLabel])
+        for view in [titleLabel, subtitleLabel, playTimeLabel] + buttons + [detailLabel] { details.addArrangedSubview(view) }
         details.orientation = .vertical
         details.alignment = .leading
-        details.spacing = 8
-        details.setCustomSpacing(28, after: playTimeLabel)
-        if let last = buttons.last { details.setCustomSpacing(16, after: last) }
 
-        let content = NSStackView(views: [artworkView, details])
+        for view in [artworkView, details] { content.addArrangedSubview(view) }
         content.orientation = .horizontal
         content.alignment = .centerY
-        content.spacing = 40
 
-        let hints = Self.label(size: 14, color: .secondaryLabelColor)
-        hints.stringValue = GameOverlayText.hints
-
-        for subview in [content, clockLabel, hints] {
+        for subview in [content, clockLabel, hintsLabel] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             addSubview(subview)
         }
-        NSLayoutConstraint.activate([
-            // Room for the longest text, so the menu does not move under it.
-            detailLabel.widthAnchor.constraint(equalToConstant: 480),
-            detailLabel.heightAnchor.constraint(equalToConstant: 60),
-            artworkView.widthAnchor.constraint(equalToConstant: Self.artworkSize.width),
-            artworkView.heightAnchor.constraint(equalToConstant: Self.artworkSize.height),
+        NSLayoutConstraint.activate(sizes.all + [
             content.centerXAnchor.constraint(equalTo: centerXAnchor),
             content.centerYAnchor.constraint(equalTo: centerYAnchor),
-            clockLabel.topAnchor.constraint(equalTo: topAnchor, constant: 48),
-            clockLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -56),
-            hints.centerXAnchor.constraint(equalTo: centerXAnchor),
-            hints.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -48),
+            hintsLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
         ])
     }
 
-    private static func label(
-        size: CGFloat,
-        weight: NSFont.Weight = .regular,
-        color: NSColor = .labelColor
-    ) -> NSTextField {
+    /// Takes the largest sizes at which nothing is cut off or overlaps.
+    private func fitToSize() {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let beside = artwork == nil ? nil : largestScale(showsArtwork: true)
+        if let beside, beside >= GameOverlayMetrics.smallestScaleBesideArtwork { return }
+        let alone = largestScale(showsArtwork: false)
+        // Nothing gained: the height is what is short.
+        if let beside, beside >= alone ?? 0 { apply(GameOverlayMetrics(scale: beside, showsArtwork: true)) }
+    }
+
+    /// Leaves the sizes of that scale applied, or the smallest when none fits.
+    private func largestScale(showsArtwork: Bool) -> CGFloat? {
+        GameOverlayMetrics.scales.first {
+            let candidate = GameOverlayMetrics(scale: $0, showsArtwork: showsArtwork)
+            apply(candidate)
+            return fits(candidate)
+        }
+    }
+
+    private func fits(_ metrics: GameOverlayMetrics) -> Bool {
+        let size = content.fittingSize, clock = clockLabel.fittingSize, hints = hintsLabel.fittingSize
+        let bottom = (bounds.height - size.height) / 2, right = (bounds.width + size.width) / 2
+        let isBesideClock = right <= bounds.width - metrics.sideMargin - clock.width
+        let top = isBesideClock ? metrics.spacing : metrics.topMargin + clock.height
+        return size.width <= bounds.width - 2 * metrics.sideMargin
+            && bottom >= max(metrics.topMargin + hints.height + metrics.spacing, top)
+    }
+
+    private func apply(_ metrics: GameOverlayMetrics) {
+        titleLabel.font = Self.font(metrics.titleFont, .bold)
+        titleLabel.preferredMaxLayoutWidth = metrics.titleWidth
+        subtitleLabel.font = Self.font(metrics.subtitleFont)
+        playTimeLabel.font = Self.font(metrics.subtitleFont)
+        clockLabel.font = Self.font(metrics.clockFont, .medium)
+        detailLabel.font = Self.font(metrics.detailFont)
+        hintsLabel.font = Self.font(metrics.hintsFont)
+        hintsLabel.preferredMaxLayoutWidth = bounds.width - 2 * metrics.sideMargin
+
+        // All as wide as the widest title needs.
+        let width = buttons.map { $0.width(at: metrics) }.max() ?? 0
+        for button in buttons { button.setSize(metrics, width: width) }
+
+        details.spacing = metrics.spacing
+        details.setCustomSpacing(metrics.gapAboveMenu, after: playTimeLabel)
+        if let last = buttons.last { details.setCustomSpacing(metrics.gapBelowMenu, after: last) }
+        content.spacing = metrics.artworkGap
+        artworkView.isHidden = !metrics.showsArtwork
+
+        sizes.detailWidth.constant = metrics.detailSize.width
+        sizes.detailHeight.constant = metrics.detailSize.height
+        sizes.artworkWidth.constant = metrics.artworkSize.width
+        sizes.artworkHeight.constant = metrics.artworkSize.height
+        sizes.clockTop.constant = metrics.topMargin
+        sizes.clockSide.constant = -metrics.sideMargin
+        sizes.hintsBottom.constant = -metrics.topMargin
+    }
+
+    /// The constraints that follow the metrics.
+    private struct Sizes {
+        let detailWidth, detailHeight, artworkWidth, artworkHeight, clockTop, clockSide, hintsBottom: NSLayoutConstraint
+
+        var all: [NSLayoutConstraint] {
+            [detailWidth, detailHeight, artworkWidth, artworkHeight, clockTop, clockSide, hintsBottom]
+        }
+    }
+
+    private static func label(color: NSColor = .labelColor) -> NSTextField {
         let label = NSTextField(labelWithString: "")
-        label.font = .monospacedDigitSystemFont(ofSize: size, weight: weight)
         label.textColor = color
         return label
+    }
+
+    private static func font(_ size: CGFloat, _ weight: NSFont.Weight = .regular) -> NSFont {
+        .monospacedDigitSystemFont(ofSize: size, weight: weight)
     }
 
     @objc private func buttonClicked(_ sender: GameOverlayMenuButton) {
@@ -159,20 +251,42 @@ final class GameOverlayMenuButton: NSButton {
         fatalError("init(coder:) not supported")
     }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: 340, height: 52) }
+    private var metrics = GameOverlayMetrics(scale: 1, showsArtwork: true)
+    private var width: CGFloat = 0
+
+    /// What the title needs, which is as wide as it gets when selected.
+    func width(at metrics: GameOverlayMetrics) -> CGFloat {
+        let text = NSAttributedString(string: title, attributes: Self.attributes(metrics, isSelected: true))
+        return max(metrics.buttonSize.width, (text.size().width + 2 * metrics.buttonInset).rounded(.up))
+    }
+
+    var isTitleCutOff: Bool { width(at: metrics) > width }
+
+    func setSize(_ metrics: GameOverlayMetrics, width: CGFloat) {
+        self.metrics = metrics
+        self.width = width
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+
+    private static func attributes(_ metrics: GameOverlayMetrics, isSelected: Bool) -> [NSAttributedString.Key: Any] {
+        [
+            .font: NSFont.systemFont(ofSize: metrics.buttonFont, weight: isSelected ? .semibold : .regular),
+            .foregroundColor: NSColor.white,
+        ]
+    }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: width, height: metrics.buttonSize.height) }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
         let fill = isHighlightedItem ? NSColor.controlAccentColor : NSColor.white.withAlphaComponent(0.1)
         fill.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 10, yRadius: 10).fill()
+        NSBezierPath(roundedRect: bounds, xRadius: metrics.buttonCorner, yRadius: metrics.buttonCorner).fill()
 
-        let text = NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 19, weight: isHighlightedItem ? .semibold : .regular),
-            .foregroundColor: NSColor.white,
-        ])
+        let text = NSAttributedString(string: title, attributes: Self.attributes(metrics, isSelected: isHighlightedItem))
         let size = text.size()
-        text.draw(at: NSPoint(x: 20, y: (bounds.height - size.height) / 2))
+        text.draw(at: NSPoint(x: metrics.buttonInset, y: (bounds.height - size.height) / 2))
     }
 }

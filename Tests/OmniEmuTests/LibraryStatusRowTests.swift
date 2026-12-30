@@ -65,6 +65,10 @@ final class LibraryStatusRowTests: XCTestCase {
         try XCTSkipIf(LinkedCabinet.cabinet(for: game) == nil, "no core for this Mac")
 
         panel.present(game: game)
+        XCTAssertEqual(panel.linkedRow?.isHidden, true, "there is no cabinet mode")
+        XCTAssertEqual(panel.changesHint.stringValue, "Changes apply right away.")
+        panel.offersCabinetMode = true
+        XCTAssertTrue(panel.changesHint.stringValue.contains("cabinet mode"))
         XCTAssertEqual(panel.linkedRow?.isHidden, false)
         XCTAssertEqual(panel.linkedCheckbox.state, .on)
         panel.linkedCheckbox.performClick(nil)
@@ -87,7 +91,7 @@ final class LibraryStatusRowTests: XCTestCase {
             artworkLoader: ArtworkImageLoader(resolver: ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)),
             metadataEditor: NoMetadataEditing(), gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
             systemMappings: MAMEMappingConfig(), fileRevealer: NoFileRevealer(), isRemoteGame: { _ in false },
-            home: .fixture(paths: paths, fs: fs), viewModeMemory: FixedViewMode(.grid),
+            home: .fixture(paths: paths, fs: fs), consoles: .fixture(paths: paths, fs: fs), viewModeMemory: FixedViewMode(.grid),
             accessibility: FakeAccessibility(), links: RecordingLinks(), files: fs, notifications: NotificationCenter()
         )
         defer { controller.tearDown() }
@@ -131,7 +135,7 @@ final class LibraryStatusRowTests: XCTestCase {
             artworkLoader: ArtworkImageLoader(resolver: ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)),
             metadataEditor: NoMetadataEditing(), gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
             systemMappings: MAMEMappingConfig(), fileRevealer: NoFileRevealer(), isRemoteGame: { _ in false }, scanProgress: progress,
-            home: .fixture(paths: paths, fs: fs), viewModeMemory: FixedViewMode(.grid),
+            home: .fixture(paths: paths, fs: fs), consoles: .fixture(paths: paths, fs: fs), viewModeMemory: FixedViewMode(.grid),
             accessibility: FakeAccessibility(), links: RecordingLinks(), files: fs, notifications: NotificationCenter()
         )
         defer { controller.tearDown() }

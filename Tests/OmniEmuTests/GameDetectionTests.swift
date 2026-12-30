@@ -164,6 +164,29 @@ final class GameDetectionTests: XCTestCase {
         XCTAssertEqual(try analyze(["/Many/notes.txt"]).unsupported.map(\.lastPathComponent), ["notes.txt"])
     }
 
+    /// Its eboot.bin is a PlayStation 3's EBOOT.BIN on most disks.
+    func testPlayStation4FoldersAreNotTakenForPlayStation3() throws {
+        for path in ["/CUSA03173", "/CUSA03173/sce_sys"] { fs.addDir(path) }
+        for file in ["eboot.bin", "EBOOT.BIN", "sce_sys/param.sfo"] { fs.write("/CUSA03173/\(file)", "x") }
+        XCTAssertEqual(try analyze(["/CUSA03173"]).games.map(\.detected.consoles), [["ps4"]])
+        XCTAssertFalse(PS3GameScannerImpl.isGameFolder(URL(fileURLWithPath: "/CUSA03173"), fs: fs))
+    }
+
+    /// The programs inside must not be taken for homebrew.
+    func testWiiUFoldersAreGamesOnlyWhenTheyStartByThemselves() throws {
+        for (folder, id) in [("/Game", "00050000101C9500"), ("/Update", "0005000E101C9500")] {
+            for part in ["", "/code", "/content", "/meta"] { fs.addDir(folder + part) }
+            fs.write("\(folder)/code/game.rpx", "x")
+            fs.write("\(folder)/meta/meta.xml", "<menu><title_id>\(id)</title_id></menu>")
+        }
+        let game = try analyze(["/Game"])
+        XCTAssertEqual(game.games.map(\.detected.consoles), [["wiiu"]])
+        XCTAssertEqual(game.games.map(\.isFolder), [true])
+        let update = try analyze(["/Update"])
+        XCTAssertEqual(update.games, [])
+        XCTAssertEqual(update.unsupported.map(\.lastPathComponent), ["Update"])
+    }
+
     func testBIOSFilesArePutAside() throws {
         // The lenient one lists files as if they were empty folders.
         fs = FakeFS(strict: true)

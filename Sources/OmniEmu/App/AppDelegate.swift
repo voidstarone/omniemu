@@ -53,8 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             toggleSindenMode: #selector(toggleSindenBorder(_:)),
             rescanLibrary: #selector(rescanLibrary(_:)),
             fetchMetadata: #selector(fetchMetadata(_:)),
-            fetchAllMetadata: #selector(fetchAllMetadata(_:))
+            fetchAllMetadata: #selector(fetchAllMetadata(_:)),
+            toggleTVLibrary: #selector(toggleTVLibrary(_:)),
+            openDonationPage: #selector(openDonationPage(_:))
         ), in: assembler.menuHost)
+        assembler.features.follow(.cabinetMode, as: menu) { [weak menu] in menu?.showCabinetMode(offered: $0) }
         Task { await start() }
     }
 
@@ -65,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.config = config
         // Before the first window, so none opens in the wrong one.
         assembler.appearance.use(config.appearanceMode)
+        assembler.features.use(config.features)
         assembler.aimCorrectionSync.sync(config.gunCalibration)
         followEmulatorInstallers()
 
@@ -135,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Stored before anything is shown: the volume prompt runs a modal
         // loop, and callbacks arriving during it resolve through `services`.
         self.services = services
+        services.tvLibrary.setEnabled(assembler.tvSwitch.isOn)
         presentLibrary(services)
         assembler.updates?.start(respecting: self)
     }
@@ -157,7 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             aimCalibration: AimCalibrationFlow.Hooks(
                 currentConfig: { [weak self] in self?.config },
                 apply: { [weak self] config in self?.apply(config) },
-                enterCabinet: { [weak self] in self?.services?.cabinetController.toggle() },
+                enterCabinet: { [weak self] in self?.toggleCabinet(skippingCalibration: true) },
                 enterCabinetSkippingCalibration: { [weak self] in self?.toggleCabinet(skippingCalibration: true) }
             )
         )
@@ -168,7 +173,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// walked only when nothing was ever stored; otherwise Library > Rescan
     /// Library does it.
     private func presentLibrary(_ services: LaunchServices) {
-        if assembler.cabinetMemory.wasActive {
+        let opensCabinet = CabinetEntryPolicy.opensAtLaunch(
+            isOffered: assembler.features.isOn(.cabinetMode), wasActive: assembler.cabinetMemory.wasActive
+        )
+        if opensCabinet {
             // Back to where the user left off: the calibration prompt is a
             // first-entry guard, not something to repeat on every launch.
             toggleCabinet(skippingCalibration: true)
@@ -227,6 +235,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.metadata.fetchMissing(for: services.library.entries, retryingFailures: true)
     }
 
+    @objc private func toggleTVLibrary(_ sender: Any?) {
+        assembler.tvSwitch.isOn.toggle()
+        services?.tvLibrary.setEnabled(assembler.tvSwitch.isOn)
+    }
+
     @objc private func showAbout(_ sender: Any?) {
         guard let config else { return }
         assembler.aboutPanel.show(assembler.aboutCredits(for: config))
@@ -234,6 +247,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func checkForUpdates(_ sender: Any?) {
         assembler.updates?.check()
+    }
+
+    @objc private func openDonationPage(_ sender: Any?) {
+        assembler.links.open(DonationPage.url)
     }
 
     // MARK: - Preferences
@@ -296,6 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let previousConfig = config
         config = newConfig
         assembler.appearance.use(newConfig.appearanceMode)
+        assembler.features.use(newConfig.features)
         preferencesController?.currentConfig = newConfig
         services?.cabinetController.gunCalibration = newConfig.gunCalibration
         services?.cabinetController.setControlChoices(assembler.controlChoices.visible(hiding: newConfig.hiddenControlChoiceIDs))
@@ -332,6 +350,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             old.cabinetController.suspend { [weak self] in self?.moveToCurrentDataFolders(resumingCabinet: true) }
             return
         }
+        guard !old.mainWindowController.isFullScreen else {
+            old.mainWindowController.leaveFullScreen { [weak self] in self?.moveToCurrentDataFolders(resumingCabinet: resumingCabinet) }
+            return
+        }
         NSLog("OmniEmu: moving to the data folders %@ and %@", config.paths.supportDirectory.path, config.paths.cacheDirectory.path)
         let oldWindow = old.mainWindowController.window
         let wasShown = oldWindow?.isVisible == true
@@ -340,6 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let new = makeLaunchServices(config: config)
         services = new
+        new.tvLibrary.setEnabled(assembler.tvSwitch.isOn)
         if let oldWindow { new.mainWindowController.window?.setFrame(oldWindow.frame, display: false) }
         if wasShown {
             // Preferences stays in front.
@@ -383,11 +406,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func toggleCabinet(skippingCalibration: Bool = false) {
         guard let cabinetController = services?.cabinetController, let config else { return }
         let action = CabinetEntryPolicy.toggleAction(
+            isOffered: assembler.features.isOn(.cabinetMode),
             cabinetActive: cabinetController.isActive,
             hasAimCalibration: config.gunCalibration != nil,
             skippingCalibration: skippingCalibration
         )
         switch action {
+        case .stay:
+            break
         case .calibrateThenEnter:
             showAimCalibration(thenEnterCabinet: true)
         case .toggle:
@@ -506,6 +532,9 @@ extension AppDelegate: NSMenuItemValidation {
         case #selector(checkForUpdates(_:)):
             menuItem.title = AppMainMenu.updatesTitle(isUpdateWaiting: assembler.updates?.isUpdateWaiting == true)
             return assembler.updates?.canCheck == true
+        case #selector(toggleTVLibrary(_:)):
+            menuItem.state = assembler.tvSwitch.isOn ? .on : .off
+            return true
         case #selector(rescanLibrary(_:)):
             return services?.library.isScanning == false
         case #selector(fetchMetadata(_:)):

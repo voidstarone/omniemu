@@ -6,6 +6,8 @@ struct GameMediaView: View {
     let model: GameMediaModel
     let onDone: () -> Void
 
+    @State private var splitting: GameMediaModel.SplitDraft?
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(String(localized: "Media for \(model.game.displayTitle)")).font(.headline).lineLimit(1)
@@ -17,16 +19,28 @@ struct GameMediaView: View {
         .padding(16)
         .frame(width: 860, height: 700)
         .task { await model.load() }
+        .sheet(item: $splitting) { draft in
+            BoxSplitView(draft: draft, onCancel: { splitting = nil }) { line in
+                splitting = nil
+                Task { await model.split(draft, at: line) }
+            }
+        }
     }
 
     private var slots: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 12) {
             GridRow {
-                ForEach([MediaSlot.boxFront, .boxBack, .boxSpine, .boxWrap]) { MediaSlotView(model: model, slot: $0) }
+                ForEach([MediaSlot.boxFront, .boxBack, .boxSpine, .boxWrap]) { slotView($0) }
             }
             GridRow {
-                ForEach([MediaSlot.titleScreen, .flyer, .background, .screenshots]) { MediaSlotView(model: model, slot: $0) }
+                ForEach([MediaSlot.titleScreen, .flyer, .background, .screenshots]) { slotView($0) }
             }
+        }
+    }
+
+    private func slotView(_ slot: MediaSlot) -> some View {
+        MediaSlotView(model: model, slot: slot) { item in
+            Task { splitting = await model.splitDraft(of: item, in: slot) }
         }
     }
 
@@ -64,6 +78,8 @@ struct GameMediaView: View {
 private struct MediaSlotView: View {
     let model: GameMediaModel
     let slot: MediaSlot
+    /// Asks where the spine is in a picture that shows it too.
+    let onSplit: (GameMediaModel.Item) -> Void
 
     @State private var isTargeted = false
     @State private var isChoosingFile = false
@@ -112,15 +128,31 @@ private struct MediaSlotView: View {
         }
     }
 
-    private func picture(_ item: GameMediaModel.Item) -> some View {
+    @ViewBuilder private func picture(_ item: GameMediaModel.Item) -> some View {
+        if slot.spineSide == nil {
+            plainPicture(item) { removeButton(item) }
+        } else {
+            plainPicture(item) {
+                Button(String(localized: "Split Off Spine…")) { onSplit(item) }
+                removeButton(item)
+            }
+            .onTapGesture(count: 2) { onSplit(item) }
+            .help(String(localized: "Double-click to split off the spine"))
+            .accessibilityAction(named: String(localized: "Split Off Spine…")) { onSplit(item) }
+        }
+    }
+
+    private func removeButton(_ item: GameMediaModel.Item) -> some View {
+        Button(String(localized: "Remove")) { Task { await model.remove(item, from: slot) } }
+    }
+
+    private func plainPicture(_ item: GameMediaModel.Item, @ViewBuilder menu: () -> some View) -> some View {
         Image(nsImage: item.thumbnail)
             .resizable()
             .scaledToFit()
             .opacity(source == .automatic ? 0.75 : 1)
             .draggable(MediaDrag.item(item.id))
-            .contextMenu {
-                Button(String(localized: "Remove")) { Task { await model.remove(item, from: slot) } }
-            }
+            .contextMenu(menuItems: menu)
             .accessibilityLabel(item.option?.caption ?? slot.label)
     }
 

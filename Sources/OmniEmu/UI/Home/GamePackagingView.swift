@@ -130,6 +130,9 @@ struct PlasticFill: View {
         switch plastic {
         case .black: [Color(white: 0.25), Color(white: 0.13), Color(white: 0.09)]
         case .white: [Color(white: 0.97), Color(white: 0.88), Color(white: 0.8)]
+        // Tinted through, darker where it is thick.
+        case .green: [Color(red: 0.42, green: 0.74, blue: 0.24), Color(red: 0.27, green: 0.58, blue: 0.13), Color(red: 0.2, green: 0.48, blue: 0.09)]
+        case .blue: [Color(red: 0.25, green: 0.71, blue: 0.87), Color(red: 0.08, green: 0.56, blue: 0.75), Color(red: 0.04, green: 0.46, blue: 0.65)]
         case .frosted: [Color(red: 0.886, green: 0.886, blue: 0.894), Color(red: 0.875, green: 0.875, blue: 0.885), Color(red: 0.86, green: 0.86, blue: 0.872)]
         // What is behind it shows.
         case .clear: [

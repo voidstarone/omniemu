@@ -35,6 +35,8 @@ enum EmulatorProviderFactory {
         var gameFacts: [String: GameFactsSource]
         /// The app's one store of cores; nil makes the provider its own.
         var libretroCores: LibretroCoreStore?
+        /// What arcade cabinets ask for a coin.
+        var coinPrice: CoinPriceReading?
 
         @MainActor
         init(host: HostServices,
@@ -52,8 +54,10 @@ enum EmulatorProviderFactory {
              pickedConsoles: [PickedConsole] = [],
              consoleKeys: [String]? = nil,
              gameFacts: [String: GameFactsSource] = [:],
-             libretroCores: LibretroCoreStore? = nil) {
+             libretroCores: LibretroCoreStore? = nil,
+             coinPrice: CoinPriceReading? = nil) {
             self.host = host
+            self.coinPrice = coinPrice
             self.libretroCores = libretroCores
             self.gameFacts = gameFacts
             self.padLayouts = padLayouts

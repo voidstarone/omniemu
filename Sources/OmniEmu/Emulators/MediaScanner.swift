@@ -109,7 +109,9 @@ final class MediaScannerImpl: MediaScanning {
                 continue
             }
             walk(entries, depth: subfolders.depth, skip: subfolders.skip) { file in
-                guard extensions.contains(file.pathExtension.lowercased()) else { return .descend }
+                let type = file.pathExtension.lowercased()
+                // Most folders have no file type either.
+                guard extensions.contains(type), !type.isEmpty || !isDirectory(file) else { return .descend }
                 media.append(ScannedMedia(directory: dirConfig, url: file))
                 return .stop
             }

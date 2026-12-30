@@ -29,6 +29,7 @@ enum ConsoleCatalog {
         ("Nintendo - Nintendo 64", Console(key: "n64", title: "Nintendo 64")),
         ("Nintendo - GameCube", DolphinProvider.gameCube),
         ("Nintendo - Wii", DolphinProvider.wii),
+        ("Nintendo - Wii U", CemuProvider.console),
         ("Sega - Mega Drive - Genesis", Console(key: "genesis", title: "Sega Genesis")),
         ("Sega - Master System - Mark III", Console(key: "sms", title: "Sega Master System")),
         ("Sega - SG-1000", Console(key: "sg1000", title: "Sega SG-1000")),
@@ -36,6 +37,8 @@ enum ConsoleCatalog {
         ("Sega - Mega-CD - Sega CD", Console(key: "segacd", title: "Sega CD")),
         ("Sega - Saturn", Console(key: "saturn", title: "Sega Saturn")),
         ("Sega - Dreamcast", Console(key: "dreamcast", title: "Sega Dreamcast")),
+        ("Microsoft - Xbox", Console(key: "xbox", title: "Xbox")),
+        ("Microsoft - Xbox 360", MacXenosProvider.console),
         ("NEC - PC Engine - TurboGrafx 16", Console(key: "pce", title: "PC Engine")),
         ("NEC - PC Engine CD - TurboGrafx-CD", Console(key: "pcenginecd", title: "PC Engine CD")),
         ("Atari - 2600", Console(key: "a2600", title: "Atari 2600")),
@@ -48,8 +51,11 @@ enum ConsoleCatalog {
         ("DOS", Console(key: "dos", title: "MS-DOS")),
     ]
 
+    /// Consoles libretro has no system directory for, so no thumbnails.
+    private static let withoutLibretroDirectory = [PS4GameScannerImpl.console]
+
     /// Every console the catalog knows, oldest first.
-    static let all: [Console] = oldestFirst(byLibretroName.map(\.1), key: \.key)
+    static let all: [Console] = oldestFirst(byLibretroName.map(\.1) + withoutLibretroDirectory, key: \.key)
 
     /// When each console first went on sale anywhere, oldest first; ones
     /// of the same year are in the order they came out. Arcade games span
@@ -72,9 +78,12 @@ enum ConsoleCatalog {
         ("gbc", 1998), ("ngp", 1998), ("dreamcast", 1998),
         ("ngpc", 1999),
         ("ps2", 2000),
-        ("gba", 2001), ("gamecube", 2001),
+        ("gba", 2001), ("gamecube", 2001), ("xbox", 2001),
         ("psp", 2004),
+        ("xbox360", 2005),
         ("ps3", 2006), ("wii", 2006),
+        ("wiiu", 2012),
+        ("ps4", 2013),
     ]
 
     private static let releaseRank = Dictionary(

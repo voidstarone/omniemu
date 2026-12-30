@@ -34,6 +34,10 @@ targets:
           - Info.plist
       - path: Vendor/Sparkle/Sparkle-LICENSE.txt
         buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
+      - path: NOTICE.md
+        buildPhase: resources
     dependencies:
       - target: FileAccess
       - target: GameContents
@@ -77,11 +81,14 @@ targets:
       - name: Check that no core, keys, firmware or games are in the app
         basedOnDependencyAnalysis: false
         script: |
-          "$SRCROOT/Scripts/check-bundle.sh" "$TARGET_BUILD_DIR/$WRAPPER_NAME"
+          "$SRCROOT/Scripts/check-bundle.sh" ${OMNIEMU_BUILD_KIND:+--private} "$TARGET_BUILD_DIR/$WRAPPER_NAME"
     settings:
       base:
         PRODUCT_NAME: OmniEmu
         PRODUCT_MODULE_NAME: OmniEmu
+        # Only Scripts/make-app.sh --private sets it, to OMNIEMU_PRIVATE.
+        OMNIEMU_BUILD_KIND: ""
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(OMNIEMU_BUILD_KIND)"
         EXECUTABLE_NAME: OmniEmu
         SKIP_INSTALL: NO
         PRODUCT_BUNDLE_IDENTIFIER: com.tlee.OmniEmu
@@ -366,6 +373,8 @@ targets:
         # On the command line, not in gl_target.c: the OpenGL headers come in as
         # a module, which does not see a source file's own macros.
         GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) GL_SILENCE_DEPRECATION"
+        # The comments in the vendored libretro.h do not pass this check.
+        CLANG_WARN_DOCUMENTATION_COMMENTS: NO
 
   # Vulkan for the RPCS3 core; see Vendor/MoltenVK/README.md.
   MoltenVKFramework:
@@ -465,6 +474,8 @@ targets:
         PRODUCT_NAME: FakeLibretroCore
         EXECUTABLE_PREFIX: lib
         HEADER_SEARCH_PATHS: "$(SRCROOT)/Sources/CLibretro"
+        # The comments in the vendored libretro.h do not pass this check.
+        CLANG_WARN_DOCUMENTATION_COMMENTS: NO
         CODE_SIGN_IDENTITY: "Apple Development: THOMAS MATTHEW LEE (L6CKNPB3QP)"
         SKIP_INSTALL: YES
 

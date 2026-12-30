@@ -23,11 +23,12 @@ enum AppConfigChanges {
             || previous.consoleEmulators != next.consoleEmulators
     }
 
-    /// The platforms without what only matters when a game starts.
+    /// The platforms without what only matters when a game starts or is shown.
     private static func folders(_ config: AppConfig) -> [PlatformConfig] {
         config.platforms.map {
             var platform = $0
             platform.copiesRemoteGames = false
+            platform.isShown = true
             return platform
         }
     }

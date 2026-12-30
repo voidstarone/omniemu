@@ -35,6 +35,8 @@ struct ControllerModelDescriptor: Equatable, Sendable {
             case gamepadStick
             /// Turned one way or the other: a steering wheel, a dial.
             case turn
+            /// Pushed away or pulled back: a throttle.
+            case lever
         }
 
         /// A stick pushed in.
@@ -60,6 +62,8 @@ struct ControllerModelDescriptor: Equatable, Sendable {
                 } + [Input(id: id + "Press", label: Self.pressLabel(of: name), group: name)]
             case .turn:
                 return pushes([.left, .right])
+            case .lever:
+                return pushes([.up, .down])
             }
         }
     }

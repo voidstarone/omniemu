@@ -16,17 +16,10 @@ protocol LibretroCoreStore: AnyObject {
     func addObserver(_ handler: @escaping @MainActor () -> Void)
 }
 
-/// Downloads from libretro's build server, the source RetroArch's own core
-/// downloader uses, unless the core names another place. An installed core is never replaced, so a game that
+/// Downloads each core from its source, unless the core names another place. An installed core is never replaced, so a game that
 /// works keeps working; deleting the file fetches the current build.
 @MainActor
 final class LibretroCoreStoreImpl: LibretroCoreStore {
-    #if arch(arm64)
-    private nonisolated static let architecture = "arm64"
-    #else
-    private nonisolated static let architecture = "x86_64"
-    #endif
-
     private let directory: URL
     private let systemDirectory: URL
     private let files: FileSystem & FileRelocating
@@ -63,7 +56,7 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
     }
 
     nonisolated static func downloadURL(for core: LibretroCoreID) -> URL? {
-        core.archive ?? URL(string: "https://buildbot.libretro.com/nightly/apple/osx/\(architecture)/latest/\(core.fileName).zip")
+        core.source.flatMap { core.archive ?? $0.url(of: core) }
     }
 
     nonisolated static func supportURL(archive: String) -> URL? {

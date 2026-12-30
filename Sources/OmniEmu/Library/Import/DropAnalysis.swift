@@ -81,8 +81,18 @@ struct DropAnalyzerImpl: DropAnalyzing {
 
     private func candidatesInFolder(_ folder: URL, depth: Int) throws -> [Candidate] {
         try Task.checkCancellation()
+        if PS4GameScannerImpl.isGameFolder(folder, fs: files) {
+            return [Candidate(url: folder, isDropped: true, folderConsole: PS4GameScannerImpl.console.key)]
+        }
         if PS3GameScannerImpl.isGameFolder(folder, fs: files) {
             return [Candidate(url: folder, isDropped: true, folderConsole: RPCS3Provider.console.key)]
+        }
+        if Xbox360GameScannerImpl.isGameFolder(folder, fs: files) {
+            return [Candidate(url: folder, isDropped: true, folderConsole: MacXenosProvider.console.key)]
+        }
+        if let title = WiiUTitleFolder(at: folder, fs: files) {
+            // An update has a program in it too, which is no game.
+            return title.isGame ? [Candidate(url: folder, isDropped: true, folderConsole: CemuProvider.console.key)] : []
         }
         if isDOSGame(folder) {
             return [Candidate(url: folder, isDropped: true, folderConsole: DOSGameScannerImpl.console.key)]
@@ -108,9 +118,7 @@ struct DropAnalyzerImpl: DropAnalyzing {
 
     private func biosFolder(_ folder: URL) -> Candidate? {
         for system in LibretroSystem.all {
-            for item in system.firmware {
-                guard let member = item.folderMember, files.fileExists(atPath: folder.appendingPathComponent(member, isDirectory: false).path)
-                else { continue }
+            if system.firmware.contains(where: { $0.isComplete(folder, on: files) }) {
                 return Candidate(url: folder, isDropped: true)
             }
         }
@@ -239,7 +247,7 @@ struct DropAnalyzerImpl: DropAnalyzing {
 
     /// Reading is whole files at a time: not for a game of gigabytes.
     private static func isWorthReading(_ file: FileDescription, for system: LibretroSystem) -> Bool {
-        if file.isDirectory { return system.firmware.contains { $0.folderMember != nil } }
+        if file.isDirectory { return system.firmware.contains(where: \.isFolder) }
         return system.isFirmware(file.url) || system.firmware.contains { item in
             item.size.map { Int64($0) == file.size } ?? (!item.isArchive && item.mayBe(file.url, size: Int(file.size), isPicked: true))
         }

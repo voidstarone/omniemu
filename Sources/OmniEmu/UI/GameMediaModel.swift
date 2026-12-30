@@ -48,6 +48,17 @@ final class GameMediaModel {
         var option: ArtworkOption?
     }
 
+    /// A picture about to be split into a front or back and the spine.
+    struct SplitDraft: Identifiable {
+        let id = UUID()
+        let slot: MediaSlot
+        let picture: NSImage
+        let usualSide: BoxSeam.Side
+        /// Where the line starts, as a share of the width.
+        let line: CGFloat
+        fileprivate let data: Data
+    }
+
     enum Source: Equatable { case automatic, chosen, leftEmpty }
 
     let game: GameDefinition
@@ -146,6 +157,21 @@ final class GameMediaModel {
             try await editor.setMedia(slot.holdsSeveral ? present + added : [added[0]], in: slot, for: game)
         }
         return true
+    }
+
+    /// Nil when the slot's pictures have no spine to split off.
+    func splitDraft(of item: Item, in slot: MediaSlot) async -> SplitDraft? {
+        guard let side = slot.spineSide else { return nil }
+        let data = item.data
+        // As large as it is kept, and the right way up.
+        let picture = await BackgroundDiskWork.value { ImageShrinker.shrunk(data, to: GameMediaStore.maximumPixels) }
+        guard let line = await editor.suggestedSplit(of: picture, in: slot, for: game),
+              let image = NSImage(data: picture) else { return nil }
+        return SplitDraft(slot: slot, picture: image, usualSide: side, line: line, data: picture)
+    }
+
+    func split(_ draft: SplitDraft, at line: CGFloat) async {
+        await change { [editor, game] in try await editor.split(draft.data, at: line, in: draft.slot, for: game) }
     }
 
     func remove(_ item: Item, from slot: MediaSlot) async {

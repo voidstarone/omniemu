@@ -11,15 +11,21 @@ final class PlayerAppDelegate: NSObject, NSApplicationDelegate {
     /// Carries out what the player is told, and returns when whoever tells
     /// it is gone.
     private let listen: @MainActor () async -> Void
+    /// Called once the game has ended and is saved.
+    private let onEnd: @MainActor () -> Void
     private var quitSignals: QuitSignals?
     private var activity: (any NSObjectProtocol)?
     private var listening: Task<Void, Never>?
 
-    init(player: GamePlayer, app: NSApplication, process: ProcessInfo, listen: @escaping @MainActor () async -> Void) {
+    init(
+        player: GamePlayer, app: NSApplication, process: ProcessInfo, onEnd: @escaping @MainActor () -> Void = {},
+        listen: @escaping @MainActor () async -> Void
+    ) {
         self.player = player
         self.app = app
         self.process = process
         self.listen = listen
+        self.onEnd = onEnd
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -34,5 +40,8 @@ final class PlayerAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func applicationWillTerminate(_ notification: Notification) { player.stopOrFail() }
+    func applicationWillTerminate(_ notification: Notification) {
+        player.stopOrFail()
+        onEnd()
+    }
 }

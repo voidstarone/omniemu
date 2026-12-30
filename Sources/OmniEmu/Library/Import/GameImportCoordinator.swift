@@ -324,11 +324,10 @@ final class GameImportCoordinator: DropImporting {
                 localized: "\(title(console)) had no game folder, so OmniEmu uses the default one again:\n\(tasks[0].folder.url.path)"
             ))
         }
-        if AppConfigChanges.matches(updated, config) {
+        if !AppConfigChanges.matches(updated, config) { applyConfig(updated) }
+        // Other folders or emulators rescan by themselves.
+        if !AppConfigChanges.foundGamesChanged(config, updated) {
             Set(tasks.map(\.console)).sorted().forEach { library?.scan(consoleKey: $0) }
-        } else {
-            // Rescans by itself.
-            applyConfig(updated)
         }
     }
 
@@ -369,16 +368,25 @@ final class GameImportCoordinator: DropImporting {
         let bios = services.bios
         for task in tasks {
             let query = BIOSQuery(
-                consoleKey: task.console, region: task.game.region, gameName: task.game.name, gameFolders: task.gameFolders
+                consoleKey: task.console, region: task.game.region, gameName: task.game.name, gameFolders: task.gameFolders,
+                gameType: task.game.isFolder ? "" : task.game.url.pathExtension
             )
             let emulatorID = task.emulatorID
-            guard let need = await Task.detached(operation: { bios.need(for: query, emulatorID: emulatorID) }).value,
+            guard var need = await Task.detached(operation: { bios.need(for: query, emulatorID: emulatorID) }).value,
                   !asked.contains(where: { $0.emulatorID == emulatorID && $0.need == need }) else { continue }
             asked.append((emulatorID, need))
             var problem: String?
             while let picked = prompts.chooseBIOS(need, console: title(need.consoleKey), game: task.game.name, problem: problem) {
                 guard !picked.isEmpty else { break }
-                if await Task.detached(operation: { bios.add(picked, for: query, emulatorID: emulatorID) }).value {
+                let (isRight, rest) = await Task.detached {
+                    (bios.add(picked, for: query, emulatorID: emulatorID), bios.need(for: query, emulatorID: emulatorID))
+                }.value
+                if isRight, let rest {
+                    need = rest
+                    problem = String(localized: "Added. Still missing: \(rest.examples.formatted(.list(type: .and))).")
+                    continue
+                }
+                if isRight {
                     let folder = services.support.folder(of: need.consoleKey).path
                     prompts.report(GameImportReport(notes: [
                         String(localized: "The \(title(need.consoleKey)) BIOS is ready. A copy is kept in:\n\(folder)"),

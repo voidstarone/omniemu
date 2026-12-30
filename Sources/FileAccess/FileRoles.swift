@@ -84,6 +84,8 @@ public struct MountedVolume: Equatable, Sendable {
 /// The volumes connected right now, hidden ones left out.
 public protocol VolumeListing: Sendable {
     func mountedVolumeRoots() -> Set<String>
+    /// Those of them that are network shares.
+    func mountedNetworkRoots() -> Set<String>
     func mountedVolumes() -> [MountedVolume]
 }
 

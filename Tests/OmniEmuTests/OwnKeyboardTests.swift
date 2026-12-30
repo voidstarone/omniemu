@@ -143,7 +143,7 @@ final class OwnKeyboardTests: XCTestCase {
 
     func testChoicesInPreferencesReachThePlayer() throws {
         let finder = KeyboardPadFinderImpl(pads: Finder(), keyboards: Lister())
-        let found = finder.pads(seenBy: .builtInEightPlayers, executable: "")
+        let found = finder.pads(seenBy: TestPads.builtInPlayStation, executable: "")
         XCTAssertEqual(found.map(\.reference.title), ["Keyboard and Mouse", "Built-in Keyboard", "Magic Keyboard"])
         XCTAssertEqual(found[2].vendorID, 0x4C)
         XCTAssertEqual(finder.pads(seenBy: .duckStation, executable: ""), [])
@@ -152,10 +152,10 @@ final class OwnKeyboardTests: XCTestCase {
             paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")), fs: FakeFS()
         )
         store.setPad(found[2].reference, forPlayer: 2, playing: "psx")
-        XCTAssertEqual(store.pad(forPlayer: 1, playing: "psx", emulator: .builtInEightPlayers), .keyboard, "the others are left")
+        XCTAssertEqual(store.pad(forPlayer: 1, playing: "psx", emulator: TestPads.builtInPlayStation), .keyboard, "the others are left")
         func layouts() -> [PlayerInputLayout] {
             let players = PadLaunchLayoutsImpl(store: store, finder: finder).players(
-                for: TestPads.game(emulator: BackendID.libretro, console: "psx"), emulator: .builtInEightPlayers, executable: ""
+                for: TestPads.game(emulator: BackendID.libretro, console: "psx"), emulator: TestPads.builtInPlayStation, executable: ""
             )
             return LibretroPadLayouts.arguments(for: players).compactMap { PlayerInputLayout($0) }
         }

@@ -9,15 +9,20 @@ struct GameFileReaders: Sendable {
     let discs: DiscFileReading
     let nintendoDiscs: NintendoDiscReading
     let zips: ZipDirectoryReading
+    let xboxDiscs: XboxDiscReading
+    let xboxPackages: XboxPackageReading
     let dosAttributes: DOSFileAttributesReading
     let dosEvidence: DOSGameEvidenceReading
 
-    static func live(files: FileSystem & FileDescribing) -> GameFileReaders {
+    static func live(files: FileSystem & FileDescribing & FilePartReading) -> GameFileReaders {
+        let xbox = XboxGameReaderImpl(files: files)
         let zips = ZipDirectoryReaderImpl(), attributes = DOSFileAttributesReaderImpl(files: files)
         return GameFileReaders(
             discs: ISO9660FileReaderImpl(),
             nintendoDiscs: NintendoDiscReaderImpl(),
             zips: zips,
+            xboxDiscs: xbox,
+            xboxPackages: xbox,
             dosAttributes: attributes,
             dosEvidence: DOSGameEvidenceReaderImpl(zipReader: zips, attributes: attributes, fs: files)
         )
@@ -65,6 +70,8 @@ struct HostServices {
     let environment: [String: String]
     /// Where the user is, as set in System Settings.
     let region: Locale.Region?
+    /// How the user writes numbers and money.
+    let locale: Locale
     let processes: ProcessRunner
     /// Each launcher runs one game at a time, so each gets its own.
     let makeProcessLauncher: @MainActor () -> ProcessLaunching
@@ -81,13 +88,14 @@ struct HostServices {
         let files = FileSystemImpl()
         let processes = ProcessRunnerImpl(fs: files)
         let desktop = DesktopServices.live()
-        let playerWindows = desktop.makePlayerWindows()
+        let playerWindows = desktop.makePlayerWindows(files: files)
         return HostServices(
             files: files,
             bundle: .main,
             processID: ProcessInfo.processInfo.processIdentifier,
             environment: ProcessInfo.processInfo.environment,
             region: Locale.current.region,
+            locale: .current,
             processes: processes,
             makeProcessLauncher: { ProcessLauncherImpl() },
             makePlayerLauncher: { HostedPlayerLauncherImpl(windows: playerWindows) { ProcessLauncherImpl(prepare: $0) } },
@@ -105,6 +113,9 @@ struct HostServices {
 
     /// Whose console names to use.
     var consoleNaming: ConsoleNaming { ConsoleNaming(macRegion: ConsoleNameRegion(macRegion: region)) }
+
+    /// What a coin costs at an arcade cabinet.
+    var coinPricing: CoinPricing { CoinPricing(locale: locale) }
 
     /// The language OmniEmu is shown in, which its player follows.
     var language: String? { bundle.preferredLocalizations.first }

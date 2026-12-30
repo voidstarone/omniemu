@@ -29,10 +29,19 @@ final class CoreCreditTests: XCTestCase {
         XCTAssertEqual(links(in: thanks), ["PCEE2": LibretroCoreID.pcee2.credit.website, "libretro": Libretro.website])
     }
 
+    func testACoreNobodyHostsThanksItsMakersOnly() {
+        let core = LibretroCoreID.cemu
+        let thanks = core.credit.thanks(for: core.displayName, from: core.source)
+        XCTAssertEqual(
+            String(thanks.characters), "Thanks to Team Cemu for making Cemu. License: MPL-2.0"
+        )
+        XCTAssertEqual(links(in: thanks), ["Cemu": core.credit.website])
+    }
+
     func testAboutCreditsEveryCoreOnceWithItsConsoles() throws {
         let credits = AboutCredits(consoleNames: .standard)
-        XCTAssertEqual(credits.sections[0].entries.map { String($0.name.characters) }, cores.map(\.displayName))
-        let dolphin = try XCTUnwrap(credits.sections[0].entries.first { String($0.name.characters) == "Dolphin" })
+        XCTAssertEqual(credits.sections[1].entries.map { String($0.name.characters) }, cores.map(\.displayName))
+        let dolphin = try XCTUnwrap(credits.sections[1].entries.first { String($0.name.characters) == "Dolphin" })
         XCTAssertEqual(dolphin.purpose, "GameCube, Wii")
         XCTAssertEqual(dolphin.makers, "By Team Dolphin")
 
@@ -41,14 +50,37 @@ final class CoreCreditTests: XCTestCase {
         text.enumerateAttribute(.link, in: NSRange(location: 0, length: text.length)) { value, _, _ in
             (value as? URL).map { _ = linked.insert($0.absoluteString) }
         }
-        XCTAssertEqual(linked, Set((cores.map(\.credit) + BuiltInSoftware.all.map(\.credit)).map(\.website) + [Libretro.website]))
+        let all = cores.map(\.credit) + BuiltInSoftware.all.map(\.credit)
+        XCTAssertEqual(linked, Set(all.map(\.website) + all.compactMap(\.licensePage) + [Libretro.website, OmniEmuLicense.page]))
+    }
+
+    func testAboutTellsOmniEmusOwnLicense() {
+        let own = AboutCredits(consoleNames: .standard).sections[0]
+        XCTAssertTrue(String(own.thanks.characters).contains("no warranty"))
+        XCTAssertEqual(links(in: own.thanks), [OmniEmuLicense.name: OmniEmuLicense.page])
+        XCTAssertNotNil(Bundle.main.url(forResource: "LICENSE", withExtension: nil))
+        XCTAssertNotNil(Bundle.main.url(forResource: "NOTICE", withExtension: "md"))
     }
 
     func testAboutCreditsWhatOmniEmuIsBuiltOn() {
-        let software = AboutCredits(consoleNames: .standard).sections[1].entries
-        XCTAssertEqual(software.map { String($0.name.characters) }, ["CRT Hyllian", "MoltenVK", "OpenEmu", "Sparkle"])
-        XCTAssertEqual(software.map(\.makers), ["By Hyllian", "By The Brenwill Workshop Ltd. and Khronos Group", "By OpenEmu Team", "By Sparkle Project"])
-        XCTAssertEqual(software.map(\.license), ["License: MIT", "License: Apache-2.0", "License: BSD-3-Clause", "License: MIT"])
+        let software = AboutCredits(consoleNames: .standard).sections[2].entries
+        XCTAssertEqual(software.map { String($0.name.characters) }, ["CRT Hyllian", "MoltenVK", "Namco Arcade Gun", "OpenEmu", "Sparkle"])
+        XCTAssertEqual(software.map(\.makers), ["By Hyllian", "By The Brenwill Workshop Ltd. and Khronos Group", "By Martoscar", "By OpenEmu Team", "By Sparkle Project"])
+        XCTAssertEqual(
+            software.map { String($0.license.characters) },
+            ["License: MIT", "License: Apache-2.0", "License: CC BY 4.0", "License: BSD-3-Clause", "License: MIT"]
+        )
+    }
+
+    /// CC BY asks for the maker, the work, the license with a link, and what was changed.
+    func testAboutCreditsTheGunModelAsItsLicenseAsks() throws {
+        let gun = try XCTUnwrap(AboutCredits(consoleNames: .standard).sections[2].entries.first { $0.makers == "By Martoscar" })
+        XCTAssertEqual(
+            links(in: gun.name),
+            ["Namco Arcade Gun": "https://sketchfab.com/3d-models/namco-arcade-gun-15fbd5b9add94a34b5c21746e3dd32be"]
+        )
+        XCTAssertEqual(links(in: gun.license), ["License: CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/"])
+        XCTAssertTrue(gun.purpose.contains("converted from the original"))
     }
 
     func testSetupNamesTheMakersBesideEachCore() throws {

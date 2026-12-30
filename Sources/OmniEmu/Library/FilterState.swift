@@ -22,6 +22,11 @@ struct FilterState: Equatable, Sendable {
 
     static let all = FilterState()
 
+    /// Whether a console without games fits: any other filter asks for games.
+    func admitsEmpty(consoleKey: String) -> Bool {
+        self == FilterState(consoles: consoles) && (consoles.isEmpty || consoles.contains(consoleKey))
+    }
+
     init(
         emulatorID: String? = nil,
         systemKey: String? = nil,

@@ -106,6 +106,8 @@ private final class AppearanceOnlyAssembler: AppAssembling {
     let aboutPanel: AboutPanelPresenting = FakeAboutPanel()
     let updates: (UpdateChecking & UpdatePreferences)? = nil
     var cabinetMemory: CabinetModeMemory { unneeded() }
+    let features: FeatureReading & FeatureFollowing & FeatureSwitching = FeatureTogglesImpl()
+    var tvSwitch: TVSwitch { unneeded() }
     var gameFoldersNotice: NoGameFoldersNotice { unneeded() }
     let aimCorrectionSync: GunAimCorrectionSyncing = NoAimCorrection()
     var calibrationHelper: GunCalibrationCommandPosting { unneeded() }
@@ -115,6 +117,7 @@ private final class AppearanceOnlyAssembler: AppAssembling {
     private func unneeded(_ name: String = #function) -> Never { fatalError("\(name) is not part of this test") }
 
     var menuHost: MenuBarHosting { unneeded() }
+    var links: LinkOpening { unneeded() }
     var oldData: OldDataTakingOver { unneeded() }
     func loadConfig() -> AppConfig { unneeded() }
     func save(_ config: AppConfig) throws {}

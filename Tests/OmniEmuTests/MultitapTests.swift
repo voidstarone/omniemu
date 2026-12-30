@@ -60,8 +60,8 @@ final class MultitapTests: XCTestCase {
             XCTAssertEqual(count(BackendID.retroArch, console), 4, console)
         }
         for (console, players) in [
-            "psx": 8, "ps2": 8, "ps3": 7, "arcade": 8, "genesis": 8, "segacd": 8, "saturn": 12, "snes": 5, "pce": 5,
-            "nes": 4, "n64": 4, "dreamcast": 4, "gamecube": 4, "wii": 4,
+            "psx": 8, "ps2": 8, "ps3": 7, "arcade": 8, "genesis": 8, "segacd": 8, "saturn": 12, "snes": 5, "pce": 5, "pcenginecd": 5, "a5200": 2, "lynx": 1, "wiiu": 5, "xbox360": 4,
+            "nes": 4, "n64": 4, "dreamcast": 4, "gamecube": 4, "wii": 4, "xbox": 4, "ps4": 4,
         ] {
             XCTAssertEqual(count(BackendID.libretro, console), players, console)
         }
@@ -169,6 +169,8 @@ final class MultitapTests: XCTestCase {
         XCTAssertEqual(try files("snes", core: "snes9x", library: "Snes9x", .usersOwn).0["input_libretro_device_p2"], "1")
         let genesis = try files("genesis", core: "genesis_plus_gx", library: "Genesis Plus GX", .plugged).0
         XCTAssertEqual(genesis["input_libretro_device_p1"], "\(0x601)")
+        XCTAssertEqual(try files("snes", core: "ares", library: "ares", .plugged).0["input_libretro_device_p2"], "257")
+        XCTAssertEqual(try files("genesis", core: "ares", library: "ares", .plugged).0["input_libretro_device_p1"], "\(0x601)")
         let pico = try files("genesis", core: "picodrive", library: "PicoDrive", .plugged).1
         XCTAssertEqual(pico?["picodrive_input1"], "team player")
         let saturn = try files("saturn", core: "mednafen_saturn", library: "Beetle Saturn", .plugged).1

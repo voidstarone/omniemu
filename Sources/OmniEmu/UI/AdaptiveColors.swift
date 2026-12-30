@@ -35,6 +35,7 @@ enum HomeColors {
     /// Of a box whose picture is being made.
     static let stillPlaceholder = color(light: Color(white: 0.86), dark: .black)
     static let hairline = color(light: .black.opacity(0.1), dark: .white.opacity(0.07))
+    static let stepCard = color(light: .black.opacity(0.04), dark: .white.opacity(0.06))
     static let star = color(light: .orange, dark: .yellow)
     static let shelfShadow = color(light: .black.opacity(0.35), dark: .black.opacity(0.5))
     static let pageShadow = color(light: .black.opacity(0.4), dark: .black.opacity(0.6))

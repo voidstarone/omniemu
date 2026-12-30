@@ -91,7 +91,7 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
         // Listing takes a moment, for nothing when nobody chose a pad.
         let pads = store.hasPads ? finder.pads(seenBy: emulator, executable: executable) : [.keyboard]
         let indexes = pads.assignedPlayerIndexes
-        let scope = PadLayoutScope.game(id: game.id, consoleKey: game.consoleKey)
+        let scope = game.padLayoutScope
         return Self.match(
             (1...emulator.playerCount).compactMap { player in
                 let key = store.controllerKey(for: scope, player: player, emulator: emulator)
@@ -115,7 +115,7 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
     }
 
     func realControllerPlayers(for game: GameDefinition, emulator: PadEmulator) -> [Int] {
-        let scope = PadLayoutScope.game(id: game.id, consoleKey: game.consoleKey)
+        let scope = game.padLayoutScope
         return (1...emulator.playerCount).filter { player in
             let key = store.controllerKey(for: scope, player: player)
             guard let real = emulator.realControllers[key] else { return false }
@@ -130,11 +130,11 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
     }
 
     func controllerKey(of player: Int, in game: GameDefinition) -> String {
-        store.controllerKey(for: .game(id: game.id, consoleKey: game.consoleKey), player: player)
+        store.controllerKey(for: game.padLayoutScope, player: player)
     }
 
     func multitapChoice(for game: GameDefinition) -> MultitapChoice? {
-        store.multitap(for: .game(id: game.id, consoleKey: game.consoleKey))
+        store.multitap(for: game.padLayoutScope)
     }
 
     /// Guns move the pointer too, so where they play the mouse gives way to

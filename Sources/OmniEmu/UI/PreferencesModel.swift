@@ -242,9 +242,21 @@ enum PreferencesModel {
     static func cabinetScreenIndex(_ text: String) throws -> Int {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let index = Int(text), index >= 0 else {
-            throw ValidationError(message: String(localized: "Cabinet screen index must be zero or a positive whole number."))
+            throw ValidationError(message: String(localized: "The full-screen display must be zero or a positive whole number."))
         }
         return index
+    }
+
+    /// Takes a decimal point as well as a comma, whatever the region.
+    static func coinPrice(_ text: String, currency: String?) throws -> CoinPriceChoice {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return CoinPriceChoice(currency: currency) }
+        guard text.wholeMatch(of: /[0-9]{1,7}([.,][0-9]{1,3})?/) != nil,
+              let amount = Decimal(string: text.replacing(",", with: "."), locale: Locale(identifier: "en_US_POSIX")), amount > 0
+        else {
+            throw ValidationError(message: String(localized: "The price of a coin must be a number above zero."))
+        }
+        return CoinPriceChoice(amount: amount, currency: currency)
     }
 
     private static func normalizedGroup(_ group: String?) -> String? {

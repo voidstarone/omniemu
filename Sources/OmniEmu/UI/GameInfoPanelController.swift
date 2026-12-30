@@ -39,7 +39,16 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// Shown for games on network drives only.
     let copyCheckbox = NSButton(checkboxWithTitle: String(localized: "Copy to this Mac to play"), target: nil, action: nil)
     private(set) var copyRow: NSGridRow?
-    /// Shown for games with a `LinkedCabinet` only.
+    /// Whether anything here says what cabinet mode does with a game.
+    var offersCabinetMode = false {
+        didSet {
+            guard offersCabinetMode != oldValue else { return }
+            showChangesHint()
+            populateLinked()
+        }
+    }
+    private(set) lazy var changesHint = hintLabel("")
+    /// Shown for games with a `LinkedCabinet` only, and with cabinet mode.
     let linkedCheckbox = NSButton(checkboxWithTitle: String(localized: "Two players side by side in cabinet mode"), target: nil, action: nil)
     private(set) var linkedRow: NSGridRow?
     /// What the game's platform does unless the box says otherwise.
@@ -199,9 +208,15 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         populateLinked()
     }
 
+    private func showChangesHint() {
+        changesHint.stringValue = offersCabinetMode
+            ? String(localized: "Changes apply immediately and are shared with cabinet mode.")
+            : String(localized: "Changes apply right away.")
+    }
+
     private func populateLinked() {
         guard let game else { return }
-        linkedRow?.isHidden = LinkedCabinet.cabinet(for: game) == nil
+        linkedRow?.isHidden = !offersCabinetMode || LinkedCabinet.cabinet(for: game) == nil
         linkedCheckbox.state = overrides.playsLinked(game) ? .on : .off
     }
 
@@ -562,7 +577,8 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             rows.append(row)
             index += 2
         }
-        rows.append([hintLabel(String(localized: "Changes apply immediately and are shared with cabinet mode."))])
+        showChangesHint()
+        rows.append([changesHint])
 
         let grid = NSGridView(views: rows)
         grid.rowSpacing = 9

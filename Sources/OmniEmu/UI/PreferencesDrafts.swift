@@ -72,6 +72,10 @@ struct FeaturesDraft: Equatable {
     /// Global MAME port override rows as edited, validated on save; nil
     /// keeps the saved overrides.
     var mamePorts: MAMEPortOverrideRows? = nil
+    /// Empty for a usual coin of the currency.
+    var coinPrice = ""
+    /// Nil for the currency the Mac is set to.
+    var coinCurrency: String? = nil
 }
 
 /// What the Appearance tab edits.

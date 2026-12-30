@@ -15,18 +15,30 @@ final class GamePlayer: NSObject {
     var onQuit: (() -> Void)?
 
     private let session: LibretroSession
-    private let audio: AudioOutput
+    private let audio: SoundPlaying
     private let devices: DeviceInput
     /// Nil for games played without guns.
-    private let guns: GunInput?
+    private let guns: GunReading?
     private let options: PlayerOptions
     private let settings: PlayerSettings
     private let states: StateKeeper
+    private let runClock: RunClock
+    private let runWatch: RunWatch
+    private let fastForward: FastForward
+    /// Nil for a game on one disc.
+    private let discs: DiscChanger?
+    /// What OmniEmu was told last.
+    private var reportedTimer: RunTimer?
+    private var reportedHold: RunHold?
     private var gunAdapter: any GunAdapting
     private var commands: PlayerCommandReceiver?
     private let makeCommands: CommandReceiving
-    private var coinButton = CoinButton()
-    private var coins: CoinInserter
+    private var wasTriggerHeld = false
+    private var coins: CoinSlots
+    private let coinPrinter: CoinPanelPrinting
+    private var coinMeter = CoinMeter()
+    /// What the other player of a linked game put in.
+    private var followerCoins = 0
     private let clock: FrameClock
     private let seat: PlayerSeat
     /// The other player of a linked game; it does what happens here too.
@@ -42,41 +54,54 @@ final class GamePlayer: NSObject {
     /// While a menu is open.
     private var isHeld = false
     private var usesGuns: Bool { options.usesGuns }
+    /// The preset the core was started with.
+    private let startPreset: PerformancePreset
 
     typealias CommandReceiving = @MainActor (@escaping (PlayerCommand) -> Void) -> PlayerCommandReceiver
 
     init(
-        session: LibretroSession, options: PlayerOptions, settings: PlayerSettings, states: StateKeeper,
-        screen: GameScreen, host: PlayerHostReporting, audio: AudioOutput, devices: DeviceInput, guns: GunInput?,
-        clock: FrameClock, follower: PlayerFollowing? = nil,
+        session: LibretroSession, options: PlayerOptions, settings: PlayerSettings, states: StateKeeper, runClock: RunClock, runWatch: RunWatch,
+        fastForward: FastForward, discs: DiscChanger?, screen: GameScreen, host: PlayerHostReporting, audio: SoundPlaying, devices: DeviceInput, guns: GunReading?,
+        clock: FrameClock, coinPrinter: CoinPanelPrinting, follower: PlayerFollowing? = nil,
         makeCommands: @escaping CommandReceiving
     ) {
         self.makeCommands = makeCommands
         self.clock = clock
+        self.coinPrinter = coinPrinter
         self.follower = follower
         seat = options.seat
         self.session = session
         self.options = options
         self.settings = settings
+        startPreset = settings.performance
         gunAdapter = options.gunKind.makeAdapter()
         self.states = states
+        self.runClock = runClock
+        self.runWatch = runWatch
+        self.fastForward = fastForward
+        self.discs = discs
+        runWatch.looksForFilms = settings.forwardsFilms && runWatch.noticed.contains(.film)
         self.screen = screen
         self.host = host
         self.audio = audio
         self.devices = devices
         lastPlayer = devices.lastPlayer
         self.guns = guns
-        coins = CoinInserter(coins: options.coins, bootDelay: options.coinDelay)
+        coins = CoinSlots(coins: options.coins, bootDelay: options.coinDelay)
         hint = options.keyboard.leavesPlayerKeys ? nil : String(localized: "Control + Option shows the controls")
         super.init()
         screen.filter = filter
         states.onMessage = { [weak self] in self?.screen.flash($0) }
+        discs?.onChange = { [weak self] in self?.discChanged(to: $0) }
+        discs?.onFailure = { [weak self] in self?.screen.flash(String(localized: "Could not read disc \($0)")) }
+        states.onReturn = { [weak runWatch] in runWatch?.startAfresh() }
         states.onChange = { [weak self] in self?.reportStates() }
         devices.onChange = { [weak self] in
             self?.reportDevices()
             self?.noticeNewPlayer()
         }
-        follower?.onReport = { if case .layer = $0 { host.report($0) } }
+        follower?.onReport = { [weak self] in self?.pass(on: $0) }
+        if let price = options.coinPrice { printCoinPrice(price) }
     }
 
     func start() {
@@ -85,7 +110,14 @@ final class GamePlayer: NSObject {
             title: options.title, usesGuns: usesGuns, keyboard: options.keyboard,
             stateSupport: options.stateSupport, isLinked: options.linked != nil,
             filters: PictureFilter.allCases.filter { $0.drawn(withGuns: usesGuns) == $0 }, filter: filter, volume: volume,
-            speed: options.speedControl == nil ? nil : settings.speed
+            speed: options.speedControl == nil ? nil : settings.speed,
+            screens: options.screenControl == nil ? nil : settings.screens,
+            performance: options.performance.map {
+                PerformanceChoice(preset: $0.offered(settings.performance), presets: $0.presets, effect: $0.effect)
+            },
+            forwardsFilms: runWatch.noticed.contains(.film) ? settings.forwardsFilms : nil,
+            sharesTimer: options.discSet == nil ? nil : settings.sharesTimer,
+            discs: discs?.discs ?? [], disc: discs?.current, runHolds: [.emulatorPause] + runWatch.noticed, chosenRunHolds: settings.runHolds
         )))
         host.report(.layer(screen.sharedLayer))
         reportStates()
@@ -97,18 +129,39 @@ final class GamePlayer: NSObject {
         }
     }
 
+    /// OmniEmu knows one player only, which speaks for both.
+    private func pass(on report: PlayerReport) {
+        switch report {
+        case .layer: host.report(report)
+        case .coins(let coins):
+            followerCoins = coins
+            reportCoins()
+        case .started, .states, .canUseStates, .devices, .timer, .runHold, .disc, .failed: break
+        }
+    }
+
+    private func reportCoins() { host.report(.coins(coinMeter.coins + followerCoins)) }
+
+    private func printCoinPrice(_ price: String) {
+        guard let panel = screen.coinPanel, let print = coinPrinter.lens(price: price, size: panel.lens) else { return }
+        screen.show(coinPrint: print)
+    }
+
     /// Ends the game and writes its save.
     func stop() throws {
         clock.stop()
         audio.stop()
         defer { follower?.stop() }
+        runClock.finish()
         try session.close()
     }
 
     private func refresh(frames: Int, speed: Double) {
         // Also while paused, for the menu that hands them out.
         devices.refresh()
+        defer { reportChanges() }
         if isPaused || isHeld {
+            if !settings.runHolds.contains(.emulatorPause) { countTime(frames: frames) }
             // Still drawn, to show another filter or window size at once.
             showPicture()
             return
@@ -117,14 +170,37 @@ final class GamePlayer: NSObject {
         // First, so that both run at the same time.
         follower?.send(.run(frames: frames, speed: speed))
         for _ in 0 ..< frames {
-            updateInput()
-            let samples = session.runFrame()
-            states.resumeIfNeeded()
-            audio.pipeline.write(samples, inputRate: session.sampleRate * speed)
+            var samples = runFrame()
+            if runWatch.isFilmPlaying { samples = [Int16](repeating: 0, count: samples.count) }
+            audio.play(samples, inputRate: session.sampleRate * speed)
         }
+        // Without its sound, which would only pile up.
+        fastForward.run(while: { runWatch.isFilmPlaying }, frame: { _ = runFrame() })
         showPicture()
         saveBatteryIfDue(now: CACurrentMediaTime())
         if session.wantsToQuit { onQuit?() }
+    }
+
+    /// Returns its sound.
+    private func runFrame() -> [Int16] {
+        updateInput()
+        let samples = session.runFrame()
+        watchRun()
+        discs?.frameRan()
+        states.resumeIfNeeded()
+        return samples
+    }
+
+    /// Counts the frame that just ran, unless the timer waits for something.
+    private func watchRun() {
+        guard runClock.timer.isRunning || runWatch.looksForFilms else { return }
+        let framesTooMany = runWatch.frameRan()
+        countTime(frames: 1)
+        runClock.takeBack(Double(framesTooMany) / session.framesPerSecond)
+    }
+
+    private func countTime(frames: Int) {
+        if runWatch.current == nil { runClock.advance(by: Double(frames) / session.framesPerSecond) }
     }
 
     private func showPicture() {
@@ -141,7 +217,6 @@ final class GamePlayer: NSObject {
         // The place is only left once it is saved here.
         if command != .suspend { follower?.send(.command(command)) }
         switch command {
-        case .saveState: states.saveQuickState()
         case .loadState: states.loadQuickState()
         case .reset: session.reset()
         case .suspend:
@@ -153,10 +228,10 @@ final class GamePlayer: NSObject {
 
     // MARK: - What the other player of a linked game did
 
-    /// `run` is for the clock.
+    /// `run` is for the clock, `guns` for what reads them.
     func follow(_ message: SeatMessage) {
         switch message {
-        case .run: break
+        case .run, .guns: break
         case .command(let command): perform(command)
         case .keepState(let date): states.keepState(from: date)
         case .loadState(let name): states.loadState(named: name)
@@ -200,6 +275,13 @@ final class GamePlayer: NSObject {
         case .filter(let filter): self.filter = filter
         case .volume(let volume): self.volume = volume
         case .speed(let speed): change(to: speed)
+        case .screens(let screens): change(to: screens)
+        case .performance(let preset):
+            change(to: preset)
+            follower?.send(.host(message))
+        case .gunButtons(let texts):
+            guns?.use(GunButtonLayout.layouts(from: texts))
+            follower?.send(.host(message))
         case .keepState: keepState()
         case .loadState(let name): load(name)
         case .deleteState(let name): delete(name)
@@ -209,8 +291,34 @@ final class GamePlayer: NSObject {
         case .reset:
             perform(.reset)
             isPaused = false
+        case .runTimer(let isRunning):
+            runClock.run(isRunning)
+            runWatch.startAfresh()
+        case .resetTimer:
+            runClock.reset()
+            runWatch.startAfresh()
+        case .runHolds(let holds):
+            settings.runHolds = holds
+            runWatch.chosen = holds
+        case .shareTimer(let isShared):
+            settings.sharesTimer = isShared
+            runClock.move(to: isShared ? .allDiscs : .disc(discs?.current ?? options.firstDisc), takesTime: true)
+            runWatch.startAfresh()
+        case .forwardFilms(let isOn):
+            settings.forwardsFilms = isOn
+            runWatch.looksForFilms = isOn
+        case .insertDisc(let disc): discs?.insert(disc)
+        case .coinPrice(let price):
+            printCoinPrice(price)
+            follower?.send(.host(message))
         case .quit: onQuit?()
         }
+    }
+
+    private func discChanged(to disc: Int) {
+        host.report(.disc(disc))
+        screen.flash(String(localized: "Disc \(disc)"))
+        if options.discSet == nil || !settings.sharesTimer { runClock.move(to: .disc(disc), takesTime: false) }
     }
 
     /// Says once how to get to the controls, where nothing else would: a
@@ -219,6 +327,20 @@ final class GamePlayer: NSObject {
         guard let hint else { return }
         self.hint = nil
         screen.flash(hint, for: .seconds(6))
+    }
+
+    /// Tells what may also change without having been asked for, as when a
+    /// state is loaded.
+    private func reportChanges() {
+        if runClock.timer != reportedTimer {
+            reportedTimer = runClock.timer
+            host.report(.timer(runClock.timer))
+        }
+        let hold = runClock.timer.isRunning ? runWatch.current : nil
+        if hold != reportedHold {
+            reportedHold = hold
+            host.report(.runHold(hold))
+        }
     }
 
     private func reportStates() { host.report(.states(states.saved, hasQuickState: states.hasQuickState)) }
@@ -258,6 +380,24 @@ final class GamePlayer: NSObject {
         session.change(coreOptions: control.coreOptions(for: speed))
     }
 
+    private func change(to screens: ConsoleScreens) {
+        guard let control = options.screenControl else { return }
+        settings.screens = screens
+        session.change(coreOptions: control.coreOptions(for: screens))
+    }
+
+    private func change(to preset: PerformancePreset) {
+        guard let tuning = options.performance else { return }
+        settings.performance = preset
+        switch tuning.effect {
+        case .atOnce: session.change(coreOptions: tuning.coreOptions(for: preset))
+        // Told here as well as in the menu, which a shortcut does not show.
+        case .atNextStart:
+            guard preset != startPreset else { return }
+            screen.flash(String(localized: "The performance setting changes the next time you start the game"))
+        }
+    }
+
     private func keepState() {
         let date = states.keepState()
         follower?.send(.keepState(date))
@@ -285,10 +425,18 @@ final class GamePlayer: NSObject {
         if players.isEmpty { players.append(PlayerInput()) }
         var pads = players.map(\.buttons)
         var analogs = players.map(\.analog)
+        let slots = screen.coinTargets(aspectRatio: session.aspectRatio)
         if let guns {
             let aimed = seat.own(of: guns.states()).map(seat.aimed)
             var current = aimed.isEmpty ? [screen.mouseGun] : aimed
-            if let target = screen.coinTarget, coinButton.isShot(by: &current[0], at: target) { coins.insert() }
+            if let target = slots.first {
+                if current[0].trigger, !wasTriggerHeld {
+                    NSLog("OmniEmuPlayer: shot at %.3f %.3f, coin button at %.3f %.3f, reach %.3f %.3f",
+                          current[0].x, current[0].y, target.center.x, target.center.y, target.extent.x, target.extent.y)
+                }
+                wasTriggerHeld = current[0].trigger
+            }
+            coins.take(&current, at: slots)
             let picture = screen.picturePlacement(aspectRatio: session.aspectRatio)
             var input = ControllerInput(
                 guns: current.map { $0.aimed(at: picture) }, pads: pads, analogs: analogs
@@ -297,10 +445,24 @@ final class GamePlayer: NSObject {
             session.guns = input.guns
             pads = input.pads
             analogs = input.analogs
+        } else {
+            // A click on a slot is a coin in every game.
+            var pointer = [screen.mouseGun]
+            coins.take(&pointer, at: slots)
         }
-        let isCoinFalling = coins.isPressed(after: 1 / session.framesPerSecond)
-        if isCoinFalling { pads[0][.select] = true }
-        screen.isCoinButtonLit = isCoinFalling
+        if options.screenControl != nil {
+            session.touch = devices.steersWithMouse
+                ? TouchState() : TouchState(screen.mouseGun, on: screen.picturePlacement(aspectRatio: session.aspectRatio))
+        }
+        let glow = coins.press(after: 1 / session.framesPerSecond)
+        for (player, light) in glow.enumerated() where light == .coinFalling {
+            // Someone without a pad has a coin switch too.
+            while pads.count <= player { pads.append(JoypadState()) }
+            pads[player][.select] = true
+        }
+        screen.coinSlotGlow = glow
+        // Also those from a gun's or a pad's own coin button.
+        if options.arcadeSet != nil, coinMeter.count(pads.map { $0[.select] }) { reportCoins() }
         session.joypads = pads
         session.analogs = analogs
     }
@@ -308,6 +470,7 @@ final class GamePlayer: NSObject {
     private func saveBatteryIfDue(now: TimeInterval) {
         guard now - lastBatterySave >= Self.batterySaveInterval else { return }
         lastBatterySave = now
+        runClock.save()
         do {
             try session.saveBattery()
         } catch {

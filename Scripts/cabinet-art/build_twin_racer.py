@@ -8,7 +8,7 @@ them, and renders it with see-through screens for the player to draw behind.
 Shaped after photos of an OutRun 2 twin: red mouldings at the sides, a black
 hood around the screen, a yellow marquee lit from behind, and a dashboard
 with a wheel and a gear stick. The lettering and the emblems are our own.
-`CabinetArt.twinRacer` in LibretroPlayerLib holds the same sizes.
+`TwinCabinetArt.twinRacer` in LibretroPlayerLib holds the same sizes.
 """
 
 import math

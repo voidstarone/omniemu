@@ -1,10 +1,21 @@
 import AppKit
 
 /// Main window: hosts the library browser, provides the cabinet toggle
-/// through the responder chain (menu item and button).
+/// through the responder chain (menu item and button) and decides what the
+/// window's full screen is.
 @MainActor
-final class MainWindowController: NSWindowController {
+final class MainWindowController: NSWindowController, NSWindowDelegate {
     var onCabinetToggle: (() -> Void)?
+    /// Full screen is cabinet mode when there is one, and otherwise the
+    /// library over the whole screen.
+    var offersCabinetMode = false {
+        didSet {
+            guard offersCabinetMode != oldValue else { return }
+            followCabinetMode()
+        }
+    }
+    private let mainWindow: MainWindow
+    private var afterFullScreen: (() -> Void)?
     private let toolbar: LibraryToolbar
 
     init(libraryVC: LibraryViewController) {
@@ -20,13 +31,12 @@ final class MainWindowController: NSWindowController {
         window.center()
         window.contentViewController = libraryVC
         window.backNavigation = libraryVC
+        mainWindow = window
         toolbar = LibraryToolbar(library: libraryVC)
         window.toolbar = toolbar.toolbar
         window.toolbarStyle = .unified
         super.init(window: window)
-        window.onEnterFullScreen = { [weak self] in
-            self?.onCabinetToggle?()
-        }
+        window.delegate = self
     }
 
     required init?(coder: NSCoder) {
@@ -36,11 +46,37 @@ final class MainWindowController: NSWindowController {
     @objc func toggleCabinet(_ sender: Any?) {
         onCabinetToggle?()
     }
+
+    /// Runs `work` once the window is out of full screen, at once if it is
+    /// not in it. Its Space would stay behind if the window just went.
+    func leaveFullScreen(then work: @escaping () -> Void) {
+        guard isFullScreen else { return work() }
+        afterFullScreen = work
+        mainWindow.toggleFullScreen(nil)
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        let work = afterFullScreen
+        afterFullScreen = nil
+        work?()
+    }
+
+    var isFullScreen: Bool { mainWindow.styleMask.contains(.fullScreen) }
+
+    private func followCabinetMode() {
+        guard offersCabinetMode else {
+            mainWindow.onEnterFullScreen = nil
+            return
+        }
+        mainWindow.onEnterFullScreen = { [weak self] in self?.onCabinetToggle?() }
+        // The cabinet hides this window, which must not have a Space then.
+        leaveFullScreen {}
+    }
 }
 
-/// The library window. Its full screen is cabinet mode: the full-screen
-/// button, View > Enter Full Screen and Control-Command-F enter the cabinet
-/// instead of stretching the library over the screen.
+/// The library window. With `onEnterFullScreen` set, the full-screen button,
+/// View > Enter Full Screen and Control-Command-F run that instead of
+/// stretching the library over the screen.
 @MainActor
 final class MainWindow: NSWindow {
     var onEnterFullScreen: (() -> Void)?

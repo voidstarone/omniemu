@@ -25,9 +25,11 @@ final class GameLibraryDedupeTests: XCTestCase {
         let result = GameLibrary.deduped(entries)
 
         XCTAssertEqual(result.map(\.id), ["mame:pacman", "mame:galaga"])
-        // The first occurrence wins, so a stable directory order decides
-        // which copy is kept.
-        XCTAssertEqual(result[0].mediaURL.path, "/Volumes/media/roms/pacman.zip")
+        XCTAssertEqual(result[0].mediaURL.path, "/Users/omniemu/roms/pacman.zip", "the copy on this Mac")
+        // Between equals the first occurrence wins, so a stable directory
+        // order decides which copy is kept.
+        let drives = MediaPlaces(mounted: ["/Volumes/media"])
+        XCTAssertEqual(GameLibrary.deduped(entries, places: drives)[0].mediaURL.path, "/Volumes/media/roms/pacman.zip")
     }
 
     func testCueAndBinPairListsOnce() {

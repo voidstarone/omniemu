@@ -123,7 +123,7 @@ final class ConsoleEmulatorSelectionTests: XCTestCase {
     }
 
     func testPicksThatCannotHoldAreIgnored() {
-        XCTAssertEqual(selection(["psx": BackendID.dolphin, "nope": BackendID.libretro]).picks, [:])
+        XCTAssertEqual(selection(["psx": BackendID.dolphin, "c64": BackendID.libretro, "nope": BackendID.libretro]).picks, [:])
         let withoutPlayer = ConsoleEmulatorSelection(picks: ["psx": BackendID.libretro], emulators: [emulators[0]])
         XCTAssertEqual(withoutPlayer.emulatorID(for: "psx"), BackendID.duckStation)
     }

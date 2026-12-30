@@ -107,6 +107,11 @@ final class DeviceInput {
         onChange?()
     }
 
+    /// The mouse belongs to the game, and points nowhere.
+    var steersWithMouse: Bool {
+        takesMouse && (keyboard == .computer || seating.seats.contains { $0.keyboard?.usesMouseMotion == true })
+    }
+
     var devices: PlayerDevices {
         let choices = choices, chosenMice = chosenMice
         return PlayerDevices(
@@ -122,8 +127,7 @@ final class DeviceInput {
             },
             gamepads: gamepads.connected,
             takesMouse: takesMouse,
-            steersWithMouse: takesMouse
-                && (keyboard == .computer || seating.seats.contains { $0.keyboard?.usesMouseMotion == true }),
+            steersWithMouse: steersWithMouse,
             keyboard: keyboard, computerKeyboard: keyboard == .computer ? hardware.keyboard : nil,
             keyboards: hardware.connected, mice: hardware.mice
         )

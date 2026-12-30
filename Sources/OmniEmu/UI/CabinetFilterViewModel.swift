@@ -35,6 +35,11 @@ struct CabinetFilterViewModel {
         state: FilterState = .all,
         selectedCategory: FilterFacet.Name? = nil
     ) {
+        var state = state
+        // A console that is no longer offered has no chip to clear it with.
+        if let offered = facets.first(where: { $0.name == .console }) {
+            state.consoles.formIntersection(offered.options.map(\.id))
+        }
         self.facets = facets
         self.state = state
         self.selectedCategory = Self.clamped(selectedCategory, facets: facets)

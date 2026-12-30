@@ -9,6 +9,8 @@ final class HostedPlayerLauncherImpl: ProcessLaunching {
     private let makeProcess: (@escaping ProcessPreparing) -> ProcessLaunching
     private lazy var process = makeProcess { [weak self] in self?.connection = PlayerConnectionImpl(to: $0) }
     private var connection: PlayerConnecting?
+    /// The player whose game is in a window.
+    private var shownPID: Int32?
 
     /// - Parameter makeProcess: gets what is to be done to a process before
     ///   it runs.
@@ -25,19 +27,21 @@ final class HostedPlayerLauncherImpl: ProcessLaunching {
         executable: URL, arguments: [String], workingDirectory: URL?, environment: [String: String]?, label: String,
         onTermination: @escaping @MainActor () -> Void, onFailure: @escaping @MainActor (Error) -> Void
     ) -> Bool {
-        var pid: Int32?
         let started = process.launch(
             executable: executable, arguments: arguments, workingDirectory: workingDirectory,
             environment: environment, label: label,
-            onTermination: { [windows] in
+            onTermination: { [weak self] in
+                // Taken before `onTermination`, which may start the next game.
+                let endedPID = self?.shownPID
+                self?.shownPID = nil
                 // First, so that the library is there when the game goes.
                 onTermination()
-                if let pid { windows.gameEnded(pid: pid) }
+                if let endedPID { self?.windows.gameEnded(pid: endedPID) }
             },
             onFailure: onFailure
         )
         if started, let connection, let launched = process.launchedPID {
-            pid = launched
+            shownPID = launched
             windows.gameStarted(pid: launched, connection: connection)
         }
         connection = nil

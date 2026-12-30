@@ -76,12 +76,12 @@ final class SetupChoicesTests: XCTestCase {
         let offers = SetupCoreOffer.offers()
         XCTAssertEqual(Set(offers.map(\.core)).count, offers.count)
         XCTAssertEqual(
-            offers.reduce(0) { $0 + $1.consoles.count }, LibretroSystem.all.count
+            offers.reduce(0) { $0 + $1.consoles.count }, LibretroSystem.all.filter { $0.core.source != nil }.count
         )
-        let genesis = try XCTUnwrap(offers.first { $0.core.name == "genesis_plus_gx" })
-        XCTAssertFalse(genesis.isOnDemand)
-        XCTAssertEqual(genesis.consoles.first?.key, "genesis")
-        XCTAssertTrue(genesis.consoles.map(\.key).contains("segacd"))
+        XCTAssertFalse(offers.contains { $0.core == .cemu }, "there is nothing to download")
+        let gambatte = try XCTUnwrap(offers.first { $0.core == .gambatte })
+        XCTAssertFalse(gambatte.isOnDemand)
+        XCTAssertEqual(gambatte.consoles.map(\.key), ["gb", "gbc"])
     }
 
     func testEveryCoreStartsTickedAndLargeOnesWaitForGames() throws {
@@ -91,7 +91,7 @@ final class SetupChoicesTests: XCTestCase {
         XCTAssertEqual(try row(.core("rpcs3"), in: choices).status, "When needed")
         XCTAssertEqual(try row(.core("nestopia"), in: choices).status, "Download")
         choices.startDownloads()
-        XCTAssertEqual(cores.installing, ["nestopia", "snes9x", "genesis_plus_gx", "gambatte"])
+        XCTAssertEqual(cores.installing, ["nestopia", "gambatte"])
     }
 
     func testMAMEIsNotDownloadedWhereTheBuiltInPlayerRunsArcade() throws {
@@ -122,12 +122,12 @@ final class SetupChoicesTests: XCTestCase {
 
     func testDownloadsWhatIsTickedAndLocksIt() throws {
         let choices = makeChoices([BackendID.libretro])
-        choices.select(.core("snes9x"), false)
+        choices.select(.core("nestopia"), false)
         choices.select(.core("mgba"), true)
         choices.select(.emulator(BackendID.mame), true)
         choices.startDownloads()
 
-        XCTAssertEqual(cores.installing, ["nestopia", "genesis_plus_gx", "gambatte", "mgba"])
+        XCTAssertEqual(cores.installing, ["gambatte", "mgba"])
         XCTAssertEqual(installer.installCount, 1)
         XCTAssertFalse(try row(.core("mgba"), in: choices).canToggle)
         XCTAssertFalse(try row(.emulator(BackendID.mame), in: choices).canToggle)

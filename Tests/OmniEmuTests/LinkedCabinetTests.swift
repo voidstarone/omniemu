@@ -90,6 +90,32 @@ final class LinkedCabinetTests: XCTestCase {
         XCTAssertNil(GameDefinition.fixture(emulatorID: BackendID.libretro, launchName: "hotd", consoleKey: "arcade").linkedVariant)
     }
 
+    func testTheBillFollowsTheRegion() throws {
+        func price(_ locale: String, _ choice: CoinPriceChoice = CoinPriceChoice()) -> CoinPrice {
+            CoinPricing(locale: Locale(identifier: locale)).price(for: choice)
+        }
+        XCTAssertEqual(price("en_US").text, "25¢")
+        XCTAssertEqual(price("en_GB").text, "20p")
+        XCTAssertEqual(price("en_GB").total(of: 12), "£2.40")
+        XCTAssertEqual(price("en_GB", CoinPriceChoice(amount: 1)).text, "£1")
+        XCTAssertEqual(price("en_GB", CoinPriceChoice(currency: "USD")).text, "25¢")
+        XCTAssertTrue(["¥100", "￥100"].contains(price("ja_JP").text))
+        XCTAssertEqual(price("de_DE").text, "0,20\u{a0}€")
+        XCTAssertNil(ArcadeBill(coins: 0, price: price("en_US")))
+        let bill = try XCTUnwrap(ArcadeBill(coins: 8, price: price("en_US")))
+        XCTAssertTrue(bill.title.contains("$2"))
+        XCTAssertTrue(bill.details.contains("25¢"))
+    }
+
+    func testAPriceIsTakenWithACommaOrAPoint() throws {
+        XCTAssertEqual(try PreferencesModel.coinPrice(" 0,5 ", currency: "EUR"), CoinPriceChoice(amount: Decimal(5) / 10, currency: "EUR"))
+        XCTAssertEqual(try PreferencesModel.coinPrice("0.5", currency: nil).amount, Decimal(5) / 10)
+        XCTAssertNil(try PreferencesModel.coinPrice("", currency: "JPY").amount)
+        for text in ["0", "-1", "abc", "1.2.3", "1x"] {
+            XCTAssertThrowsError(try PreferencesModel.coinPrice(text, currency: nil), text)
+        }
+    }
+
     func testOwnCoresComeFromTheirOwnPlace() {
         XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: .namcoSystem23)?.host, "github.com")
         XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: .mame)?.host, "buildbot.libretro.com")

@@ -1,7 +1,8 @@
 import Foundation
 
 /// Other people's work that is part of OmniEmu itself, unlike the cores,
-/// which it downloads. Their license texts ship with the app.
+/// which it downloads. Their license texts ship with the app, or are linked
+/// where the license allows that.
 struct BuiltInSoftware: Equatable {
     let name: String
     /// What OmniEmu has of it.
@@ -22,6 +23,16 @@ struct BuiltInSoftware: Equatable {
             credit: SoftwareCredit(
                 authors: ["The Brenwill Workshop Ltd.", "Khronos Group"],
                 license: "Apache-2.0", website: "https://github.com/KhronosGroup/MoltenVK"
+            )
+        ),
+        BuiltInSoftware(
+            // The title its maker gave it, which the license asks to keep.
+            name: "Namco Arcade Gun",
+            purpose: String(localized: "The light gun in Cabinet Mode, converted from the original 3D model"),
+            credit: SoftwareCredit(
+                authors: ["Martoscar"], license: "CC BY 4.0",
+                website: "https://sketchfab.com/3d-models/namco-arcade-gun-15fbd5b9add94a34b5c21746e3dd32be",
+                licensePage: "https://creativecommons.org/licenses/by/4.0/"
             )
         ),
         BuiltInSoftware(

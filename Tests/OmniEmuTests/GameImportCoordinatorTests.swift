@@ -66,16 +66,16 @@ final class GameImportCoordinatorTests: XCTestCase {
         func isNeoGeoSet(_ name: String) -> Bool { false }
     }
 
-    /// Needs one until "good.bin" is given.
+    /// Needs one until "good.bin" is given; "part.bin" is right but not all.
     private final class BIOS: ConsoleBIOSManaging, @unchecked Sendable {
         var isMissing = false
         func need(for query: BIOSQuery, emulatorID: String) -> BIOSNeed? {
             isMissing ? BIOSNeed(consoleKey: query.consoleKey, region: query.region, examples: [], hint: nil) : nil
         }
         func add(_ picked: [URL], for query: BIOSQuery, emulatorID: String) -> Bool {
-            guard picked.contains(where: { $0.lastPathComponent == "good.bin" }) else { return false }
-            isMissing = false
-            return true
+            let names = picked.map(\.lastPathComponent)
+            if names.contains("good.bin") { isMissing = false }
+            return names.contains("good.bin") || names.contains("part.bin")
         }
     }
 
@@ -133,6 +133,12 @@ final class GameImportCoordinatorTests: XCTestCase {
         XCTAssertEqual(changes, 0)
     }
 
+    func testAGameForAHiddenPlatformShowsItAgain() async {
+        await drop(["Tekken.chd": .certain("psx")], on: [PlatformConfig(key: "psx", isShown: false)])
+        XCTAssertEqual(config.platforms, [PlatformConfig(key: "psx")])
+        XCTAssertEqual(library.scans, ["psx"], "showing it scans nothing by itself")
+    }
+
     func testWithEveryFolderRemovedTheDefaultOneComesBack() async throws {
         await drop(["Tekken.chd": .certain("psx")], on: [PlatformConfig(key: "psx", usesDefaultFolder: false)])
         XCTAssertTrue(fs.fileExists(atPath: Self.folder + "/Tekken.chd"))
@@ -186,7 +192,7 @@ final class GameImportCoordinatorTests: XCTestCase {
     }
 
     func testFilesNothingPlaysAreReported() async {
-        await drop(["Game.xyz": .certain("nothing"), "Game.gdi.exe": .certain("psx")], on: [])
+        await drop(["Game.exe": .certain("dos"), "Game.gdi.exe": .certain("psx")], on: [])
         XCTAssertEqual(prompts.reports.first?.problems.count, 2)
         XCTAssertEqual(changes, 0)
         XCTAssertEqual(fs.paths(below: AppPaths.fixture.supportDirectory), [])
@@ -202,6 +208,14 @@ final class GameImportCoordinatorTests: XCTestCase {
     }
 
     // MARK: - BIOS
+
+    func testGoesOnAskingWhileAPartIsMissing() async {
+        bios.isMissing = true
+        prompts.biosFiles = [[URL(fileURLWithPath: "/drop/part.bin")], [URL(fileURLWithPath: "/drop/good.bin")]]
+        await drop(["Tekken.chd": .certain("psx")], on: [PlatformConfig(key: "psx")])
+        XCTAssertEqual(prompts.questions, ["BIOS PlayStation any", "BIOS PlayStation any again"])
+        XCTAssertEqual(prompts.reports.count, 1, "confirms it once, when everything is there")
+    }
 
     func testAsksForABIOSUntilOneFitsOrTheUserSkips() async {
         bios.isMissing = true

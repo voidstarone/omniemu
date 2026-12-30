@@ -148,41 +148,64 @@ struct TurnedBoxView: View, @MainActor Animatable {
                     .transition(.identity)
             }
             ForEach(box.visibleFaces, id: \.self) { face in
-                let own = box.size(of: face)
-                content(of: face, size: own)
-                    .frame(width: own.width, height: own.height)
-                    .overlay(shade(box.brightness(of: face)))
-                    .mask(straightPart(of: face, cornerRadius: box.cornerRadius))
-                    .projectionEffect(ProjectionTransform(box.transform(of: face)))
-                    .transition(.identity)
+                BoxFaceView(
+                    face: face, box: box, pictures: pictures, packaging: packaging, title: title,
+                    light: PackagingLight(yaw: yaw, pitch: pitch), shade: shade(box.brightness(of: face))
+                )
+                .projectionEffect(ProjectionTransform(box.transform(of: face)))
+                .transition(.identity)
             }
         }
         .frame(width: size.width, height: size.height)
     }
 
-    /// Milky plastic passes light on: its sides are darker by less.
     private func shade(_ brightness: CGFloat) -> Color {
-        .black.opacity((1 - brightness) * (packaging.plastic == .frosted ? 0.24 : 0.45))
+        .black.opacity((1 - brightness) * packaging.shadeStrength)
+    }
+}
+
+extension GamePackaging {
+    /// How black a side is that is seen edge on. Milky plastic passes light
+    /// on: its sides are darker by less.
+    var shadeStrength: Double { plastic == .frosted ? 0.24 : 0.45 }
+}
+
+/// One side of a box as it looks from straight ahead.
+struct BoxFaceView: View {
+    let face: BoxGeometry.Face
+    let box: BoxGeometry
+    let pictures: BoxPictures
+    let packaging: GamePackaging
+    let title: String
+    let light: PackagingLight
+    var shade = Color.clear
+
+    var body: some View {
+        let size = box.size(of: face)
+        content(size: size)
+            .frame(width: size.width, height: size.height)
+            .overlay(shade)
+            .mask(straightPart)
     }
 
     /// Sides end where the corners' bends begin.
-    private func straightPart(of face: BoxGeometry.Face, cornerRadius: CGFloat) -> some View {
+    private var straightPart: some View {
         let edges: Edge.Set = switch face {
         case .front, .back: []
         case .spine, .right: .vertical
         case .top, .bottom: .horizontal
         }
-        return Rectangle().padding(edges, cornerRadius)
+        return Rectangle().padding(edges, box.cornerRadius)
     }
 
     @ViewBuilder
-    private func content(of face: BoxGeometry.Face, size: CGSize) -> some View {
+    private func content(size: CGSize) -> some View {
         switch face {
         case .front:
-            PackagedCoverView(packaging: packaging, image: pictures.front, title: title, light: PackagingLight(yaw: yaw, pitch: pitch))
+            PackagedCoverView(packaging: packaging, image: pictures.front, title: title, light: light)
         case .back:
             PackagingSide(
-                packaging: packaging, margins: packaging.back, light: PackagingLight(yaw: yaw - 180, pitch: pitch), hinge: false
+                packaging: packaging, margins: packaging.back, light: PackagingLight(yaw: light.yaw - 180, pitch: light.pitch), hinge: false
             ) {
                 let rect = packaging.pictureRect(margins: packaging.back, in: size)
                 if let back = pictures.back { BoxBackView(image: back, size: rect.size) } else { pictures.edge }

@@ -79,6 +79,7 @@ final class GamePackagingTests: XCTestCase {
         XCTAssertEqual(GamePackaging.of(consoleKey: "psx", coverAspect: 1), .jewelCase(hingeText: "PlayStation"))
         XCTAssertEqual(GamePackaging.of(consoleKey: "ps2", coverAspect: 0.7), .keepCase(.black))
         XCTAssertEqual(GamePackaging.of(consoleKey: "wii", coverAspect: 0.7), .keepCase(.white))
+        XCTAssertEqual(GamePackaging.of(consoleKey: "wiiu", coverAspect: 0.7), .keepCase(.blue))
         XCTAssertEqual(GamePackaging.of(consoleKey: "ps3", coverAspect: 0.866), .blurayCase)
         XCTAssertEqual(GamePackaging.of(consoleKey: "genesis", coverAspect: 0.72), .clamshell)
         XCTAssertEqual(GamePackaging.of(consoleKey: "sms", coverAspect: 0.72), .clamshell)

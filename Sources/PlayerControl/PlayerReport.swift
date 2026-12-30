@@ -13,6 +13,15 @@ public enum PlayerReport: Codable, Equatable, Sendable {
     case canUseStates(Bool)
     /// Sent whenever a pad comes or goes, or somebody gets another device.
     case devices(PlayerDevices)
+    /// The speedrun timer; sent whenever it changes, so with every picture
+    /// while it runs.
+    case timer(RunTimer)
+    /// What the game does that the timer waits for; sent whenever it changes.
+    case runHold(RunHold?)
+    /// Another disc is in the drive, also after a save state was loaded.
+    case disc(Int)
+    /// How many coins the players have put into an arcade game so far.
+    case coins(Int)
     /// The game could not start, and the player ends.
     case failed(title: String, reason: String)
 }
@@ -33,10 +42,30 @@ public struct PlayerDescription: Codable, Equatable, Sendable {
     public var volume: Float
     /// Nil for a console, whose speed is not to be changed.
     public var speed: ComputerSpeed?
+    /// Nil for a console with one screen; the others' second takes touches.
+    public var screens: ConsoleScreens?
+    /// Nil for a core without presets.
+    public var performance: PerformanceChoice?
+    /// Films run as fast as possible; nil where they are not noticed.
+    public var forwardsFilms: Bool?
+    /// All discs of the game share the timer; nil for a game on one disc.
+    public var sharesTimer: Bool?
+    /// The numbers of the discs that can be put in; empty for a game on one.
+    public var discs: [Int]
+    /// The one in the drive.
+    public var disc: Int?
+    /// What the speedrun timer can wait for in this game.
+    public var runHolds: [RunHold]
+    /// What it does wait for.
+    public var chosenRunHolds: Set<RunHold>
 
     public init(
         title: String, usesGuns: Bool, keyboard: KeyboardRole = .gamepad, stateSupport: StateSupport = .always,
-        isLinked: Bool, filters: [PictureFilter], filter: PictureFilter, volume: Float, speed: ComputerSpeed? = nil
+        isLinked: Bool, filters: [PictureFilter], filter: PictureFilter, volume: Float, speed: ComputerSpeed? = nil,
+        screens: ConsoleScreens? = nil,
+        performance: PerformanceChoice? = nil,
+        forwardsFilms: Bool? = nil, sharesTimer: Bool? = nil, discs: [Int] = [], disc: Int? = nil,
+        runHolds: [RunHold] = [.emulatorPause], chosenRunHolds: Set<RunHold> = RunHold.usual
     ) {
         self.title = title
         self.usesGuns = usesGuns
@@ -47,6 +76,14 @@ public struct PlayerDescription: Codable, Equatable, Sendable {
         self.filter = filter
         self.volume = volume
         self.speed = speed
+        self.screens = screens
+        self.performance = performance
+        self.forwardsFilms = forwardsFilms
+        self.sharesTimer = sharesTimer
+        self.discs = discs
+        self.disc = disc
+        self.runHolds = runHolds
+        self.chosenRunHolds = chosenRunHolds
     }
 }
 

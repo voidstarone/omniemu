@@ -112,6 +112,10 @@ final class LibretroGameIdentifierTests: XCTestCase {
         XCTAssertEqual(console("x/a.chd", optional: ["dreamcast"]), "dreamcast")
         XCTAssertEqual(console("x/a.gdi", optional: all), "dreamcast")
         XCTAssertEqual(console("Mega-CD/a.iso", optional: all), "segacd")
+        XCTAssertEqual(console("TurboGrafx-CD/a.cue", optional: all), "pcenginecd")
+        XCTAssertEqual(console("PC Engine CD/a.chd", optional: all), "pcenginecd")
+        XCTAssertEqual(console("a.a52", optional: all), "a5200")
+        XCTAssertEqual(console("a.lnx", optional: all), "lynx")
         XCTAssertEqual(console("mastersystem/a.sg", optional: all), "sg1000")
         XCTAssertEqual(console("a.gg", optional: all), "gamegear")
         XCTAssertEqual(console("a.gba", optional: all), "gba")
@@ -316,6 +320,90 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertNil(ready.launchProblem(for: game))
     }
 
+    func testWiiUGamesOpenAsWhatTheirFoldersHold() throws {
+        cores.installed = ["cemu"]
+        let files = [
+            "/wiiu/Encrypted/title.tmd",
+            // As decrypting tools leave it.
+            "/wiiu/Decrypted/title.tmd", "/wiiu/Decrypted/code/a.rpx", "/wiiu/Decrypted/content/a", "/wiiu/Decrypted/meta/meta.xml",
+        ]
+        let opened = [
+            "Encrypted": "/wiiu/Encrypted/title.tmd", "Decrypted": "/wiiu/Decrypted", "Pikmin 3.wua": "/wiiu/Pikmin 3.wua",
+        ]
+        for (item, entry) in opened {
+            let game = GameDefinition.fixture(emulatorID: BackendID.libretro, mediaPath: "/wiiu/\(item)", consoleKey: "wiiu")
+            XCTAssertTrue(provider(files: files).launcher.launch(game, lightGuns: false))
+            let arguments = try XCTUnwrap(process.arguments)
+            func value(_ option: String) -> String? { arguments.firstIndex(of: option).map { arguments[$0 + 1] } }
+            XCTAssertEqual(value("--core"), "/cores/cemu_libretro.dylib")
+            XCTAssertEqual(value("--game"), entry)
+            XCTAssertEqual(value("--screen-control"), "cemu")
+            XCTAssertEqual(value("--state-support"), StateSupport.never.rawValue)
+            XCTAssertEqual(value("--players"), "5")
+        }
+        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: .cemu))
+        XCTAssertTrue(LibretroProvider.imports(for: try XCTUnwrap(LibretroSystem.system(forConsoleKey: "wiiu"))).folders)
+    }
+
+    #if !OMNIEMU_PRIVATE
+    func testEveryCoreMayBeSoldWithTheApp() {
+        for core in Set(LibretroSystem.all.map(\.core)) {
+            XCTAssertFalse(core.credit.license.localizedCaseInsensitiveContains("commercial"), core.displayName)
+        }
+    }
+    #endif
+
+    func testOneCoreRunsTheSuperNintendoAndMegaDriveGames() throws {
+        cores.installed = ["ares"]
+        for (console, file) in ["snes": "a.sfc", "genesis": "a.md", "segacd": "a.cue"] {
+            let game = GameDefinition.fixture(emulatorID: BackendID.libretro, mediaPath: "/g/\(file)", consoleKey: console)
+            XCTAssertTrue(provider(files: ["/g/\(file)"]).launcher.launch(game, lightGuns: false), console)
+            XCTAssertEqual(process.arguments?.prefix(4), ["--core", "/cores/ares_libretro.dylib", "--game", "/g/\(file)"])
+        }
+        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: .ares), "not on any website yet")
+    }
+
+    func testListsAndStartsEveryKindOfXbox360Game() async throws {
+        cores.installed = ["macxenos"]
+        let disk = FakeFS()
+        for folder in ["/games", "/games/Halo 3"] { disk.addDir(folder) }
+        func write(_ path: String, _ data: Data) throws { try disk.writeData(data, to: URL(fileURLWithPath: path), options: []) }
+        try write("/games/Halo 3/default.xex", Data())
+        try write("/games/5841", XboxFixtures.package(kind: 0xD0000, name: "Braid"))
+        try write("/games/5842", XboxFixtures.package(kind: 0x2, name: "Add-on"))
+        try write("/games/Gears.zar", Data())
+        try write("/games/Makefile", Data("all:".utf8))
+        let reader = XboxGameReaderImpl(files: disk)
+        let scanner = Xbox360GameScannerImpl(
+            label: "Test", mediaScanner: MediaScannerImpl(fs: disk), discs: reader, packages: reader, fs: disk
+        )
+        let provider = provider(scanners: ["xbox360": scanner], fs: disk)
+        let games = await withCheckedContinuation { continuation in provider.loadGames { continuation.resume(returning: $0) } }
+        XCTAssertEqual(games.map(\.title).sorted(), ["Braid", "Gears", "Halo 3"])
+        XCTAssertEqual(Set(games.map(\.systemKey)), ["libretro:xbox360"])
+
+        for (title, entry) in ["Braid": "/games/5841", "Halo 3": "/games/Halo 3/default.xex"] {
+            let game = try XCTUnwrap(games.first { $0.title == title })
+            XCTAssertTrue(provider.launcher.launch(game, lightGuns: false))
+            let arguments = try XCTUnwrap(process.arguments)
+            XCTAssertEqual(Array(arguments.prefix(4)), ["--core", "/cores/macxenos_libretro.dylib", "--game", entry])
+        }
+        let imports = LibretroProvider.imports(for: try XCTUnwrap(LibretroSystem.system(forConsoleKey: "xbox360")))
+        XCTAssertTrue(imports.folders)
+        XCTAssertTrue(imports.extensions.isSuperset(of: ["", "iso", "zar"]))
+    }
+
+    func testACoreWithoutADownloadIsNotFetched() throws {
+        let launcher = try XCTUnwrap(provider().launcher as? LaunchReadinessChecking)
+        let game = GameDefinition.fixture(emulatorID: BackendID.libretro, mediaPath: "/games/Kart.wua", consoleKey: "wiiu")
+        XCTAssertEqual(
+            launcher.launchProblem(for: game),
+            "OmniEmu does not include a core for \(game.consoleTitle) games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself."
+        )
+        XCTAssertEqual(cores.requested, [])
+        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: .cemu))
+    }
+
     func testDiscConsolesTakeGunsInTheFirstPorts() {
         let options = [
             "--option", "beetle_psx_hw_analog_toggle=enabled",
@@ -341,7 +429,6 @@ final class LibretroProviderTests: XCTestCase {
             "--option", "pcsx2_lightgun_crosshair=disabled",
             "--option", "pcsx2_osd_messages=disabled",
             "--option", "pcsx2_renderer=metal",
-            "--option", "pcsx2_upscale_multiplier=3",
         ])
         XCTAssertEqual(gunArguments(console: "psx", title: "Tekken 3", isLightGun: false).suffix(6), [
             "--device", "0=517", "--device", "1=517", "--option", "beetle_psx_hw_analog_toggle=enabled",
@@ -360,8 +447,13 @@ final class LibretroProviderTests: XCTestCase {
         let swapped = GunLayout(bindings: ["trigger": [.control(.east), .control(.dpadLeft)], "offscreen": []])
         XCTAssertEqual(
             try buttons("arcade", "The House of the Dead"),
-            ["1:a=1", "1:b=2", "1:select=4", "1:start=3", "1:trigger=0", "1:offscreen=2"],
+            ["1:a=1", "1:b=2", "1:select=4,6,10", "1:start=3", "1:trigger=0", "1:offscreen=2"],
             "the magazine button both is the third button and reloads"
+        )
+        let coinElsewhere = GunLayout(bindings: ["button_coin": [.control(.select)], "button_2": [.control(.dpadRight)]])
+        XCTAssertEqual(
+            try buttons("arcade", "The House of the Dead", coinElsewhere), ["1:a=10", "1:select=4,6", "1:offscreen=2"],
+            "a button with work of its own drops no coin"
         )
         XCTAssertEqual(try buttons("sms", "Rescue Mission", swapped), ["1:offscreen=", "1:trigger=1,11"])
         // A gun input without a name would do nothing when rebound.
@@ -375,7 +467,6 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertEqual(gunArguments(console: "wii", title: "Ghost Squad"), [
             "--guns", "--wii-remotes",
             "--device", "0=1", "--device", "1=1", "--device", "2=769", "--device", "3=769",
-            "--option", "dolphin_efb_scale=3",
             "--option", "dolphin_hotkey_sideways_toggle=Disabled",
             "--option", "dolphin_ir_mode=2",
             "--option", "dolphin_ir_offset=15",
@@ -502,6 +593,43 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertTrue(LibretroProvider.imports(for: LibretroSystem.system(forConsoleKey: "dos")!).folders)
     }
 
+    /// Goes by the core that runs the game, which is not always its console's.
+    func testThePlayerIsToldWhichPresetsItsCoreHas() throws {
+        func presets(_ console: String, _ core: String, launchName: String = "") -> String? {
+            cores.installed = [core]
+            let game = GameDefinition.fixture(
+                shortName: "\(console)/\(launchName)", emulatorID: BackendID.libretro, mediaPath: "/g/\(launchName).zip",
+                launchName: launchName, consoleKey: console
+            )
+            XCTAssertTrue(provider().launcher.launch(game, lightGuns: false), core)
+            let arguments = process.arguments ?? []
+            return arguments.firstIndex(of: "--performance").map { arguments[$0 + 1] }
+        }
+        XCTAssertEqual(presets("gamecube", "dolphin"), "dolphin")
+        XCTAssertEqual(presets("n64", "mupen64plus_next"), "mupen64plus-next")
+        XCTAssertEqual(presets("ps4", "shadps4"), "shadps4")
+        XCTAssertEqual(presets("xbox", "xemu"), "xemu")
+        XCTAssertNil(presets("nes", "nestopia"))
+        XCTAssertNil(presets("arcade", "mame", launchName: "hotd"))
+        let outRun = GameDefinition.fixture(emulatorID: BackendID.libretro, launchName: "outr2", consoleKey: "arcade")
+        // Nil where there is no core for this Mac.
+        if LinkedCabinet.cabinet(for: outRun) != nil {
+            XCTAssertEqual(presets("arcade", "xemu_chihiro", launchName: "outr2"), "xemu-chihiro")
+        }
+    }
+
+    /// What a console's set-up asks for wins over a preset, which then would
+    /// do less than it says.
+    func testNoConsoleNeedsAnOptionThatAPresetChanges() {
+        for system in LibretroSystem.all {
+            let changed = system.core.performance?.coreOptions(for: .balanced) ?? [:]
+            XCTAssertEqual(changed.keys.filter { system.options[$0] != nil }, [], system.console.key)
+        }
+        for core in LibretroSystem.cores(of: LibretroSystem.all) + [.xemuChihiro] {
+            if let tuning = core.performance { XCTAssertTrue(PerformanceTuning.all.contains(tuning), "the player must know \(tuning.name)") }
+        }
+    }
+
     func testOnlyCoresWithStatesSuspend() {
         let backend = LibretroSuspendBackendImpl(folders: LibretroPlayerFolders(paths: paths), sender: Sender(), finder: SavedStateFinderImpl(files: FakeFS()))
         XCTAssertFalse(backend.canSuspend(.fixture(emulatorID: BackendID.libretro, consoleKey: "ps3")))
@@ -514,7 +642,10 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     func testSegasOtherConsolesTakeTheirOwnGuns() {
-        XCTAssertEqual(gunArguments(console: "sms", title: "Rescue Mission"), ["--guns", "--device", "0=260"])
+        XCTAssertEqual(gunArguments(console: "sms", title: "Rescue Mission"), [
+            "--guns", "--device", "0=260", "--option", "gearsystem_lightgun_crosshair=Disabled",
+            "--option", "gearsystem_lightgun_input=Light Gun",
+        ])
         XCTAssertFalse(LightGunCatalog.isLightGun(consoleKey: "sg1000", title: "Safari Hunt"), "played with the joystick")
         XCTAssertEqual(gunArguments(console: "segacd", title: "Snatcher").prefix(3), ["--guns", "--device", "1=772"])
         XCTAssertEqual(gunArguments(console: "segacd", title: "Corpse Killer").prefix(3), ["--guns", "--device", "1=516"])
@@ -624,7 +755,7 @@ final class LibretroProviderTests: XCTestCase {
     private func machine(_ name: String, _ title: String, cloneOf: String? = nil, bios: Bool = false, gun: Bool = false) -> MachineMetadata {
         MachineMetadata(
             name: name, description: title, year: "1997", manufacturer: "Sega", sourceFile: nil, runnable: !bios, lightgun: gun,
-            isBios: bios, cloneOf: cloneOf, category: nil, controls: gun ? ["lightgun"] : ["joy8way"], buttons: 2, players: 2
+            isBios: bios, cloneOf: cloneOf, category: nil, controls: gun ? ["lightgun"] : ["joy8way"], buttons: 2, players: 2, coins: nil
         )
     }
 
@@ -656,6 +787,26 @@ final class LibretroProviderTests: XCTestCase {
     func testArcadeSetsListByNameWhileNothingIsKnown() async {
         let listed = await games(of: arcade(ArcadeSets(), files: ["hotd.zip"]))
         XCTAssertEqual(listed, ["arcade/hotd"])
+    }
+
+    func testNeoGeoLaunchNamesTheSetAndTheFolderOfItsBIOS() throws {
+        cores.installed = ["mame"]
+        let provider = provider(folders: [MediaDirectoryConfig(path: "/share/neogeo", group: "neogeo")])
+        let launcher = try XCTUnwrap(provider.launcher as? CoinAcceptingLauncher)
+        let game = GameDefinition.fixture(
+            shortName: "neogeo/mslug", emulatorID: BackendID.libretro, mediaPath: "/share/neogeo/games/mslug.zip", consoleKey: "neogeo"
+        )
+        XCTAssertFalse(launcher.acceptsCoins(for: game))
+        XCTAssertTrue(launcher.launch(game, lightGuns: false))
+
+        let arguments = process.arguments ?? []
+        func values(_ option: String) -> [String] {
+            zip(arguments, arguments.dropFirst()).filter { $0.0 == option }.map(\.1)
+        }
+        XCTAssertEqual(values("--set"), ["mslug"])
+        XCTAssertEqual(values("--set-folder").prefix(2), ["/share/neogeo/games", "/share/neogeo"])
+        XCTAssertEqual(values("--set-folder").last, "/support/Player/System/mame")
+        XCTAssertTrue(values("--option").contains("mame_read_config=enabled"))
     }
 
     func testArcadeLaunchNamesTheSetAndEveryFolderItMayNeed() throws {
@@ -701,11 +852,28 @@ final class LibretroProviderTests: XCTestCase {
         cores.installed = ["mame", "namcos23"]
         XCTAssertTrue(launcher.launch(linked, lightGuns: true))
         let arguments = (process.arguments ?? []).joined(separator: " ")
-        XCTAssertTrue(arguments.contains("--linked :JVS_PLAYER1=16384 --cabinet twin_shooter"), arguments)
+        XCTAssertTrue(arguments.contains("--linked :JVS_PLAYER1=16384"), arguments)
         XCTAssertTrue(arguments.contains("namcos23"), arguments)
+        XCTAssertTrue(arguments.contains("--cabinet twin_shooter"), arguments)
 
         XCTAssertTrue(launcher.launch(game, lightGuns: true))
+        XCTAssertTrue(process.arguments?.joined(separator: " ").contains("--cabinet upright") == true, "one screen for one player")
         XCTAssertEqual(process.arguments?.contains("--linked"), false)
+    }
+
+    func testThePlayerIsToldHowManyCoinSwitchesTheBoardHas() {
+        let launcher = provider().launcher
+        cores.installed = ["mame"]
+        for (switches, said) in [(1, true), (nil, false)] as [(Int?, Bool)] {
+            XCTAssertTrue(launcher.launch(GameDefinition(
+                shortName: "arcade/tmnt", title: "TMNT", year: nil, publisher: nil, systemKey: "s", systemTitle: "S",
+                emulatorID: BackendID.libretro, mediaURL: URL(fileURLWithPath: "/roms/tmnt.zip"), launchName: "tmnt",
+                consoleKey: "arcade", players: 4, coinSwitches: switches
+            ), lightGuns: false))
+            let arguments = (process.arguments ?? []).joined(separator: " ")
+            XCTAssertTrue(arguments.contains("--cabinet upright"), arguments)
+            XCTAssertEqual(arguments.contains("--coin-switches 1"), said, arguments)
+        }
     }
 
     func testAGameOfAnotherCoreLaunchesFromItsDiscWithThatCoresOptions() throws {
@@ -755,9 +923,49 @@ final class LibretroProviderTests: XCTestCase {
             isLightGun: isLightGun
         )
         XCTAssertTrue(provider().launcher.launch(game, lightGuns: true))
-        // What the buttons do has a test of its own.
-        let arguments = Array(process.arguments?.dropFirst(14) ?? [])
+        // What the buttons do has a test of its own, as have these.
+        let others = [DiscActivityKind.option, DiscActivityKind.beetlePSX.rawValue, PerformanceTuning.option] + PerformanceTuning.all.map(\.name)
+        let arguments = Array(process.arguments?.dropFirst(14) ?? []).filter { !others.contains($0) }
         return arguments.firstIndex(of: "--gun-button").map { Array(arguments[..<$0]) } ?? arguments
+    }
+
+    func testOnlyThePlayStationTellsOfFilms() {
+        for (console, tells) in [("psx", true), ("nes", false), ("ps2", false)] {
+            _ = gunArguments(console: console, title: "Game", isLightGun: false)
+            XCTAssertEqual(process.arguments?.contains(DiscActivityKind.option), tells, console)
+        }
+    }
+
+    func testDiscsOfOneGameGoByOneName() throws {
+        cores.installed = Set(LibretroSystem.all.map(\.core.name))
+        func disc(_ name: String) -> GameDefinition {
+            GameDefinition.fixture(
+                shortName: "psx/" + name, title: name, emulatorID: BackendID.libretro,
+                mediaPath: "/g/\(name).cue", consoleKey: "psx"
+            )
+        }
+        let game = try XCTUnwrap(GameGrouping.grouped([disc("Saga VII (USA) (Disc 1)"), disc("Saga VII (USA) (Rev 1) (Disc 2)")]).first)
+        XCTAssertEqual(game.media.count, 2)
+        for choice in game.media {
+            XCTAssertTrue(provider().launcher.launch(game.booting(choice), lightGuns: false))
+            let arguments = process.arguments ?? []
+            let place = try XCTUnwrap(arguments.firstIndex(of: DiscSet.option))
+            XCTAssertEqual(arguments[place + 1], "saga vii")
+        }
+        XCTAssertNil(disc("Saga VII (Disc 1)").discSetName, "the only disc there is")
+    }
+
+    func testOnlyDiscsOfTheSameRegionCanBePutIn() throws {
+        func disc(_ name: String) -> GameDefinition {
+            GameDefinition.fixture(shortName: "psx/" + name, title: name, emulatorID: BackendID.libretro, mediaPath: "/g/\(name).cue", consoleKey: "psx")
+        }
+        let names = ["(USA) (Disc 1)", "(USA) (Disc 2)", "(Europe) (Disc 1)", "(Europe) (Disc 2)", "(Europe) (Disc 3)"].map { "Saga VII " + $0 }
+        let game = try XCTUnwrap(GameGrouping.grouped(names.map(disc)).first)
+        // A copy on this Mac goes by the same name.
+        let copy = URL(fileURLWithPath: "/copies/Saga VII (USA) (Disc 1).cue")
+        XCTAssertEqual(game.discs(startingFrom: copy).mapValues(\.path), [1: copy.path, 2: "/g/Saga VII (USA) (Disc 2).cue"])
+        XCTAssertEqual(game.discs(startingFrom: URL(fileURLWithPath: "/g/\(names[4]).cue")).keys.sorted(), [1, 2, 3])
+        XCTAssertEqual(disc("Saga VII (Disc 1)").discs(startingFrom: copy), [:])
     }
 
     func testEachConsoleGetsItsOwnGun() {
@@ -765,7 +973,7 @@ final class LibretroProviderTests: XCTestCase {
             "--guns", "--zapper", "--device", "1=262", "--option", "nestopia_show_crosshair=disabled",
         ])
         XCTAssertEqual(gunArguments(console: "snes", title: "Battle Clash"), [
-            "--guns", "--device", "1=260", "--option", "snes9x_superscope_crosshair=0",
+            "--guns", "--device", "1=260",
         ])
         XCTAssertEqual(gunArguments(console: "snes", title: "Lethal Enforcers").prefix(5), [
             "--guns", "--device", "1=516", "--device", "2=772",
@@ -905,6 +1113,11 @@ private final class Sender: PlayerCommandSending {
 
 @MainActor
 final class LibretroGameControlTests: XCTestCase {
+    private final class States: PlayerStatesFinding {
+        var player: RemotePlayer?
+        func states(ofProcess pid: Int32) -> SavedStateControlling? { pid == 7 ? player : nil }
+    }
+
     private let fs = FakeFS(strict: true)
     private let sender = Sender()
     private let folders = LibretroPlayerFolders(paths: AppPaths(
@@ -913,15 +1126,54 @@ final class LibretroGameControlTests: XCTestCase {
     ))
     private let game = GameDefinition.fixture(emulatorID: BackendID.libretro, mediaPath: "/games/Zelda.nes", consoleKey: "nes")
 
-    func testLoadStateIsOfferedOnceThereIsOne() {
-        let fs = FakeFS()
-        let control = LibretroGameControlImpl(folders: folders, sender: sender, fs: fs)
-        XCTAssertEqual(control.actions(for: game), [.saveState, .reset])
-        fs.addFile("/support/Player/States/nes/Zelda.state")
-        XCTAssertEqual(control.actions(for: game), [.saveState, .loadState, .reset])
-        XCTAssertEqual(control.actions(for: .fixture(emulatorID: BackendID.mame)), [])
-        control.perform(.loadState, on: game, pid: 7)
-        XCTAssertEqual(sender.sent, ["loadState 7"])
+    private func makePlayer(_ support: StateSupport, send: @escaping (HostMessage) -> Void = { _ in }) -> RemotePlayer {
+        RemotePlayer(PlayerDescription(
+            title: "Zelda", usesGuns: false, stateSupport: support, isLinked: false, filters: [.pixels], filter: .pixels, volume: 1
+        ), send: send)
+    }
+
+    func testTheOverlaySavesAndLoadsTheStatesOfTheRunningGame() {
+        let states = States(), control = LibretroGameControlImpl(states: states, sender: sender)
+        var sent: [HostMessage] = []
+        let player = makePlayer(.always) { sent.append($0) }
+        states.player = player
+        XCTAssertEqual(control.actions(for: game, pid: 7), [.saveState, .reset])
+        XCTAssertEqual(control.saves(of: game, pid: 7), [])
+        let kept = SavedState(file: URL(fileURLWithPath: "/s/a.state"), date: Date())
+        player.keep([kept], hasQuickState: true)
+        XCTAssertEqual(control.saves(of: game, pid: 7), [.kept(kept), .quick])
+        control.perform(.saveState, on: game, pid: 7)
+        control.perform(.load(.kept(kept)), on: game, pid: 7)
+        XCTAssertEqual(sent, [.keepState, .loadState("a.state"), .paused(false)])
+        control.perform(.reset, on: game, pid: 7)
+        XCTAssertEqual(sender.sent, ["reset 7"])
+        XCTAssertEqual(control.actions(for: .fixture(emulatorID: BackendID.mame), pid: 8), [])
+        XCTAssertEqual(control.saves(of: .fixture(emulatorID: BackendID.mame), pid: 8), [])
+    }
+
+    func testACoreWithoutStatesOffersNone() {
+        let states = States(), control = LibretroGameControlImpl(states: states, sender: sender)
+        states.player = makePlayer(.never)
+        states.player?.keep([], hasQuickState: true)
+        XCTAssertEqual(control.actions(for: game, pid: 7), [.reset])
+        XCTAssertEqual(control.saves(of: game, pid: 7), [])
+    }
+
+    func testPicturesAreReadFromBesideTheState() async throws {
+        let fs = FakeFS(), loader = StatePictureLoaderImpl(files: fs)
+        let state = SavedState(file: URL(fileURLWithPath: "/s/a.state"), date: Date())
+        let missing = await loader.picture(of: .kept(state))
+        XCTAssertNil(missing)
+        let image = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 3, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )?.representation(using: .png, properties: [:]))
+        try fs.createDirectory(at: URL(fileURLWithPath: "/s"), withIntermediateDirectories: true)
+        try fs.writeData(image, to: URL(fileURLWithPath: "/s/a.png"), options: [])
+        let picture = await loader.picture(of: .kept(state))
+        XCTAssertEqual(picture?.width, 4)
+        let quick = await loader.picture(of: .quick)
+        XCTAssertNil(quick)
     }
 
     func testSuspendAsksThePlayerAndResumesOnlyWithAState() {
@@ -936,9 +1188,9 @@ final class LibretroGameControlTests: XCTestCase {
         var received: [PlayerCommand] = []
         let receiver = PlayerCommandReceiver(pid: 999_001, center: .default()) { received.append($0) }
         PlayerCommand.reset.send(to: 999_002, through: .default())
-        PlayerCommand.saveState.send(to: 999_001, through: .default())
+        PlayerCommand.suspend.send(to: 999_001, through: .default())
         for _ in 0 ..< 300 where received.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(received, [.saveState])
+        XCTAssertEqual(received, [.suspend])
         withExtendedLifetime(receiver) {}
     }
 }

@@ -34,6 +34,7 @@ struct ArcadeSets: Sendable {
             publisher: machine.manufacturer,
             genre: categories[machine.name] ?? machine.category,
             players: machine.players,
+            coinSwitches: machine.coins,
             isLightGun: machine.lightgun,
             cloneOf: machine.cloneOf,
             cloneOfTitle: machine.cloneOf.flatMap { machines[$0]?.description },

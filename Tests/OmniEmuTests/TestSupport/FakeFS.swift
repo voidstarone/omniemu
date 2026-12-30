@@ -28,6 +28,7 @@ final class FakeFS: HostFileSystem, @unchecked Sendable {
     var cachesDirectory = URL(fileURLWithPath: "/fake-fs/home/Library/Caches", isDirectory: true)
     /// Volume roots reported as mounted; empty by default.
     var volumes: [MountedVolume] = []
+    var networkRoots: Set<String> = []
     /// Folders on drives without a Trash.
     var trashlessFolders: [String] = []
     private(set) var trashed: [String] = []
@@ -296,5 +297,6 @@ final class FakeFS: HostFileSystem, @unchecked Sendable {
     // MARK: - VolumeListing
 
     func mountedVolumeRoots() -> Set<String> { Set(volumes.map(\.rootPath)) }
+    func mountedNetworkRoots() -> Set<String> { networkRoots }
     func mountedVolumes() -> [MountedVolume] { volumes }
 }

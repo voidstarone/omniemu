@@ -13,6 +13,10 @@ protocol AppAssembling {
     /// Nil for a build that does not update itself.
     var updates: (UpdateChecking & UpdatePreferences)? { get }
     var cabinetMemory: CabinetModeMemory { get }
+    /// Which features are on; set in the config file only.
+    var features: FeatureReading & FeatureFollowing & FeatureSwitching { get }
+    /// Whether the library shows on TVs.
+    var tvSwitch: TVSwitch { get }
     var gameFoldersNotice: NoGameFoldersNotice { get }
     var aimCorrectionSync: GunAimCorrectionSyncing { get }
     /// Reaches the on-gun calibration helper (spawned by Preferences) to
@@ -26,6 +30,7 @@ protocol AppAssembling {
 
     /// Shows the menu bar.
     var menuHost: MenuBarHosting { get }
+    var links: LinkOpening { get }
     /// What the app kept under its old name; taken over before anything
     /// is loaded.
     var oldData: OldDataTakingOver { get }
@@ -67,6 +72,8 @@ protocol AppAssembling {
 @MainActor
 final class AppAssemblerImpl: AppAssembling {
     let cabinetMemory: CabinetModeMemory
+    let features: FeatureReading & FeatureFollowing & FeatureSwitching = FeatureTogglesImpl()
+    let tvSwitch: TVSwitch
     let gameFoldersNotice: NoGameFoldersNotice
     let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
     let calibrationHelper: GunCalibrationCommandPosting
@@ -83,6 +90,7 @@ final class AppAssemblerImpl: AppAssembling {
         self.host = host
         emulatorInstallers = host.emulatorInstallers()
         cabinetMemory = CabinetModeMemoryImpl(defaults: host.desktop.defaults)
+        tvSwitch = TVSwitchImpl(defaults: host.desktop.defaults)
         gameFoldersNotice = NoGameFoldersNotice(
             memory: NoGameFoldersMemoryImpl(defaults: host.desktop.defaults), prompt: NoGameFoldersPromptImpl()
         )
@@ -94,6 +102,7 @@ final class AppAssemblerImpl: AppAssembling {
     var appearance: AppearanceSwitching { host.desktop.appearance }
     var updates: (UpdateChecking & UpdatePreferences)? { host.desktop.updates }
     var menuHost: MenuBarHosting { host.desktop.menuHost }
+    var links: LinkOpening { host.desktop.links }
     var oldData: OldDataTakingOver {
         OldDataTakeoverStep(adopter: OldNameTakeoverImpl(
             files: host.files,
@@ -188,6 +197,7 @@ final class AppAssemblerImpl: AppAssembling {
             aimCorrectionSync: aimCorrectionSync,
             controlChoices: controlChoices,
             cabinetMemory: cabinetMemory,
+            features: features,
             localGames: localGames,
             libretroCores: libretroCores(for: config),
             hooks: hooks
@@ -244,6 +254,7 @@ final class AppAssemblerImpl: AppAssembling {
             config: config,
             controlChoices: controlChoices,
             consoleNaming: host.consoleNaming,
+            coinPricing: host.coinPricing,
             metadataSources: MetadataAgentCatalog.standard(http: host.network, sources: .unavailable).descriptors,
             metadataAccounts: accounts ?? standaloneAccounts(config: config),
             gunCalibration: GunCalibrationClient(
@@ -261,6 +272,7 @@ final class AppAssemblerImpl: AppAssembling {
             onSyncMedia: onSyncMedia
         )
         preferences.emulatorInstallers = emulatorInstallers
+        features.follow(.cabinetMode, as: preferences) { [weak preferences] in preferences?.offersCabinetMode = $0 }
         return preferences
     }
 
@@ -276,12 +288,9 @@ final class AppAssemblerImpl: AppAssembling {
     func connect(_ preferences: PreferencesWindowController, to services: LaunchServices) {
         preferences.padLayouts = services.padLayouts
         preferences.platformScanner = PlatformScannerImpl(library: services.library)
-        preferences.platformCores = PlatformCoreInstallerImpl(cores: services.librarySources.libretroCores)
-        preferences.platformBIOS = PlatformBIOSInstallerImpl(
-            firmware: ConsoleFirmwareStoreImpl(
-                player: LibretroFirmwareStoreImpl(directory: LibretroPlayerFolders(paths: services.paths).system, files: host.files),
-                support: ConsoleSupportStoreImpl(storage: ConsoleStorage(paths: services.paths), files: host.files)
-            )
+        preferences.platformCores = PlatformCoreInstallerImpl(
+            cores: services.librarySources.libretroCores, folder: LibretroPlayerFolders(paths: services.paths).cores
         )
+        preferences.platformBIOS = services.platformBIOS
     }
 }

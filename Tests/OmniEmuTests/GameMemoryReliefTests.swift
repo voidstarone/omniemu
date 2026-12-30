@@ -137,7 +137,7 @@ final class GameMemoryReliefTests: XCTestCase {
             let reference = Reference()
             reference.image = image
             references.append(reference)
-            return BoxStill(image: image, scale: 1)
+            return BoxStill(image: image, scale: 1, boxHeight: request.size.height)
         }
     }
 

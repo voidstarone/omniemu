@@ -112,10 +112,10 @@ final class MetadataSourcesTests: XCTestCase {
                 <Publisher>Namco Hometek</Publisher>
               </Game>
               <Game>
-                <Name>Halo</Name>
+                <Name>Zaxxon</Name>
                 <ReleaseYear>2001</ReleaseYear>
                 <DatabaseID>1</DatabaseID>
-                <Platform>Microsoft Xbox</Platform>
+                <Platform>Coleco ADAM</Platform>
                 <Genres>Shooter</Genres>
               </Game>
               <Platform><Name>Sony Playstation 2</Name></Platform>
@@ -127,7 +127,7 @@ final class MetadataSourcesTests: XCTestCase {
               <GameImage><DatabaseID>11</DatabaseID><FileName>us-back.jpg</FileName><Type>Box - Back</Type><Region>North America</Region></GameImage>
               <GameImage><DatabaseID>11</DatabaseID><FileName>us-front.jpg</FileName><Type>Box - Front</Type><Region>North America</Region></GameImage>
               <GameImage><DatabaseID>11</DatabaseID><FileName>us-spine.jpg</FileName><Type>Box - Spine</Type><Region>North America</Region></GameImage>
-              <GameImage><DatabaseID>1</DatabaseID><FileName>halo.jpg</FileName><Type>Box - Back</Type></GameImage>
+              <GameImage><DatabaseID>1</DatabaseID><FileName>zaxxon.jpg</FileName><Type>Box - Back</Type></GameImage>
             </LaunchBox>
             """
         let entries = try LaunchBoxXMLParser.parse(data: Data(xml.utf8))
@@ -153,7 +153,7 @@ final class MetadataSourcesTests: XCTestCase {
                 LaunchBoxPicture(kind: .boxSpine, region: "North America", file: "us-spine.jpg"),
             ]
         )
-        XCTAssertEqual(entries.count, 1, "Xbox is not a platform OmniEmu covers; II and 2 share a key")
+        XCTAssertEqual(entries.count, 1, "the ADAM is not a platform OmniEmu covers; II and 2 share a key")
         XCTAssertEqual(GameGenre.bucket(for: expected.genre), "Shooter")
     }
 
@@ -178,7 +178,7 @@ final class MetadataSourcesTests: XCTestCase {
         _ = await agent.info(for: AgentQuery(game: game))
         XCTAssertEqual(recorder.asked?.0, "ps2")
         XCTAssertEqual(recorder.asked?.1, ["Time Crisis II (USA)"])
-        XCTAssertFalse(agent.supports(MetadataFixtures.game(consoleKey: "xbox")))
+        XCTAssertFalse(agent.supports(MetadataFixtures.game(consoleKey: "adam")))
 
         let candidates = await agent.artworkCandidates(for: AgentQuery(game: game))
         XCTAssertEqual(
@@ -186,7 +186,7 @@ final class MetadataSourcesTests: XCTestCase {
             ["https://images.launchbox-app.com/us.png", "https://images.launchbox-app.com/jp.jpg"],
             "the game's own market first, and no odd file names"
         )
-        let elsewhere = await agent.artworkCandidates(for: AgentQuery(game: MetadataFixtures.game(consoleKey: "xbox")))
+        let elsewhere = await agent.artworkCandidates(for: AgentQuery(game: MetadataFixtures.game(consoleKey: "adam")))
         XCTAssertEqual(elsewhere, [])
     }
 

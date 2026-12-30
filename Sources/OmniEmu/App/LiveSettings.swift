@@ -8,12 +8,23 @@ extension LaunchServices {
     func apply(from previous: AppConfig, to next: AppConfig) {
         applyEmulators(next)
         applyConsoleNames(next)
+        library.shownConsoles = next.shownConsoles
         applyArtwork(from: previous, to: next)
         applyGuns(next)
         cabinetController.screenIndex = next.cabinetScreenIndex
         libraryController.systemMappingsProvider = { next.mameMappings ?? MAMEMappingConfig() }
         libraryController.globalPorts = next.mamePortOverrides
+        applyCoinPrice(next)
         applySources(from: previous, to: next)
+    }
+
+    /// Also to the coin slots of a game that runs.
+    @MainActor
+    private func applyCoinPrice(_ config: AppConfig) {
+        let price = host.coinPricing.price(for: config.coinPrice)
+        guard price != coinPrice.price else { return }
+        coinPrice.price = price
+        host.playerWindows.tellGame(.coinPrice(price.text))
     }
 
     /// What besides the library starts or reads the emulators' files.

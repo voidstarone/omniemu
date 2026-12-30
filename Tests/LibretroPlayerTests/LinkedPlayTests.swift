@@ -79,14 +79,14 @@ final class LinkedPlayTests: XCTestCase {
         XCTAssertTrue(disk.fileExists(atPath: file.url.path), "the user's own file")
     }
 
-    func testACabinetWithoutAButtonTakesNoShots() {
-        let framing = CabinetFramingImpl(art: .twinRacer, seat: .left)
-        XCTAssertNil(framing.coinTarget(in: halfView(1920, 1080)))
+    func testACabinetWithoutAButtonTakesNoShots() throws {
+        let framing = try framing(.twinRacer, .left)
+        XCTAssertEqual(framing.coinSlots(aspectRatio: 4.0 / 3, in: halfView(1920, 1080)), [])
     }
 
     func testMessagesArriveWholeHoweverThePipeCutsThem() {
         let messages: [SeatMessage] = [
-            .run(frames: 1, speed: 1.001), .command(.saveState), .keepState(Date(timeIntervalSinceReferenceDate: 12345.678901)),
+            .run(frames: 1, speed: 1.001), .command(.reset), .keepState(Date(timeIntervalSinceReferenceDate: 12345.678901)),
             .loadState("a state 1.state"), .deleteState("b"), .volume(0.25), .filter(.crt), .run(frames: 2, speed: 1),
             .host(.view(PlayerViewport(width: 1280, height: 720, scale: 2, display: 5))), .host(.reset),
         ]
@@ -126,13 +126,17 @@ final class LinkedPlayTests: XCTestCase {
         XCTAssertEqual(PlayerSeat.sole.own(of: guns).map(PlayerSeat.sole.aimed).map(\.x), [-0.5, 0.5])
     }
 
+    private func framing(_ art: TwinCabinetArt, _ seat: PlayerSeat) throws -> any CabinetFraming {
+        try XCTUnwrap(art.framing(for: seat, coinSlots: 2))
+    }
+
     private func halfView(_ width: Double, _ height: Double) -> CGSize { CGSize(width: width / 2, height: height) }
 
-    func testBothScreensAreInViewAndMeetTheOpenings() {
+    func testBothScreensAreInViewAndMeetTheOpenings() throws {
         let views = [halfView(1920, 1080), halfView(1920, 1200), halfView(3440, 1440), halfView(1024, 768)]
-        for (art, view) in CabinetArt.all.flatMap({ art in views.map { (art, $0) } }) {
-            let placements = [PlayerSeat.left, .right].map {
-                CabinetFramingImpl(art: art, seat: $0).placement(aspectRatio: 4.0 / 3, in: view)
+        for (art, view) in TwinCabinetArt.all.flatMap({ art in views.map { (art, $0) } }) {
+            let placements = try [PlayerSeat.left, .right].map {
+                try framing(art, $0).placement(aspectRatio: 4.0 / 3, in: view)
             }
             XCTAssertEqual(placements[0].center.x, -placements[1].center.x, accuracy: 1e-9)
             for place in placements {
@@ -141,23 +145,48 @@ final class LinkedPlayTests: XCTestCase {
                 XCTAssertEqual(place.extent.x * view.width / (place.extent.y * view.height), 4.0 / 3, accuracy: 1e-6)
             }
             // The halves of the cabinet meet at the middle of the display.
-            XCTAssertEqual(CabinetFramingImpl(art: art, seat: .left).artFrame(in: view).midX, view.width)
-            XCTAssertEqual(CabinetFramingImpl(art: art, seat: .right).artFrame(in: view).midX, 0)
+            XCTAssertEqual(try framing(art, .left).artPlacement(aspectRatio: 4.0 / 3, in: view).frame.midX, view.width)
+            XCTAssertEqual(try framing(art, .right).artPlacement(aspectRatio: 4.0 / 3, in: view).frame.midX, 0)
         }
     }
 
-    func testEachPlayersCoinButtonIsInViewAndBesideTheScreen() throws {
+    func testEachPlayersCoinSlotIsInViewAndBesideTheScreen() throws {
         for view in [halfView(1920, 1080), halfView(1920, 1200), halfView(3440, 1440), halfView(1024, 768)] {
             for seat in [PlayerSeat.left, .right] {
-                let framing = CabinetFramingImpl(art: .twinShooter, seat: seat)
-                let button = try XCTUnwrap(framing.coinButton(in: view))
-                let target = try XCTUnwrap(framing.coinTarget(in: view))
-                XCTAssertLessThan(abs(button.center.x) + button.extent.x, 1)
-                XCTAssertLessThan(button.center.y + button.extent.y, 1)
+                let framing = try framing(.twinShooter, seat)
+                let slots = framing.coinSlots(aspectRatio: 4.0 / 3, in: view)
+                XCTAssertEqual(slots.count, 1, "the other player's is on the other half")
+                let slot = try XCTUnwrap(slots.first), lens = slot.lens, target = slot.target
+                XCTAssertLessThan(abs(lens.center.x) + lens.extent.x, 1)
+                XCTAssertLessThan(lens.center.y + lens.extent.y, 1)
+                XCTAssertLessThan(abs(lens.center.x - target.center.x) + lens.extent.x, target.extent.x)
                 let screen = framing.placement(aspectRatio: 4.0 / 3, in: view)
                 XCTAssertGreaterThan(target.center.y - target.extent.y, screen.center.y + screen.extent.y)
             }
         }
+    }
+
+    func testTheHeadingIsAcrossBothHalves() throws {
+        let view = halfView(1920, 1080)
+        XCTAssertEqual(try framing(.twinShooter, .left).coinHeading(aspectRatio: 4.0 / 3, in: view)?.center.x, 1)
+        XCTAssertEqual(try framing(.twinShooter, .right).coinHeading(aspectRatio: 4.0 / 3, in: view)?.center.x, -1)
+        XCTAssertNil(try framing(.twinRacer, .left).coinHeading(aspectRatio: 4.0 / 3, in: view))
+    }
+
+    func testEveryPressOfTheCoinSwitchIsOneCoin() {
+        var meter = CoinMeter()
+        XCTAssertEqual([true, true, false, true, false].map { meter.count([$0]) }, [true, false, false, true, false])
+        XCTAssertEqual(meter.coins, 2)
+        XCTAssertTrue(meter.count([true, true]), "both players at once")
+        XCTAssertFalse(meter.count([true]), "still held, the other pad gone")
+        XCTAssertEqual(meter.coins, 4)
+    }
+
+    func testTheSlotsSayThePriceGiven() throws {
+        let options = try PlayerOptions(
+            arguments: ["--core", "/c", "--game", "/g", "--coin-price", "25¢"], support: URL(fileURLWithPath: "/")
+        )
+        XCTAssertEqual(options.coinPrice, "25¢")
     }
 
     func testAShotAtTheButtonIsOneCoinAndNoShotInTheGame() {
@@ -166,7 +195,7 @@ final class LinkedPlayTests: XCTestCase {
         func shoot(_ x: Double, _ y: Double, trigger: Bool = true) -> (coin: Bool, fires: Bool) {
             var gun = GunState(x: x, y: y)
             gun.trigger = trigger
-            let coin = button.isShot(by: &gun, at: target)
+            let coin = button.slot(shotBy: &gun, at: [target]) != nil
             return (coin, gun.trigger)
         }
         XCTAssertTrue(shoot(0.82, 0.78) == (true, false))
@@ -179,13 +208,48 @@ final class LinkedPlayTests: XCTestCase {
         XCTAssertTrue(shoot(0.8, 0.8).coin)
     }
 
-    func testAimLandsOnTheCabinetsScreen() {
+    func testAimLandsOnTheCabinetsScreen() throws {
         let view = halfView(1920, 1080)
-        let place = CabinetFramingImpl(art: .twinShooter, seat: .right).placement(aspectRatio: 4.0 / 3, in: view)
+        let place = try framing(.twinShooter, .right).placement(aspectRatio: 4.0 / 3, in: view)
         // The middle of the right screen, measured on the whole display.
         let display = GunState(x: (place.center.x + 1) / 2, y: place.center.y)
         let gun = PlayerSeat.right.aimed(display).aimed(at: place)
         XCTAssertEqual(gun.x, 0, accuracy: 1e-9)
         XCTAssertEqual(gun.y, 0, accuracy: 1e-9)
+    }
+
+    // MARK: - On the TV
+
+    func testTheOtherBoardsPicturesAndSoundArriveWhole() {
+        let packets: [SidePacket] = [.picture(0x0102_0304), .sound([1, -2, .max, .min]), .coins(300), .sound([])]
+        let data = packets.reduce(Data()) { $0 + $1.data }
+        var reader = SidePacket.Reader()
+        // In pieces that end anywhere.
+        let read = stride(from: 0, to: data.count, by: 3).flatMap { reader.read(data[$0 ..< min($0 + 3, data.count)]) }
+        XCTAssertTrue(read == packets)
+    }
+
+    func testBothBoardsAreHeardEachAtItsSide() {
+        var mixer = SeatMixer()
+        XCTAssertTrue(mixer.mix([100, 100], pan: -0.5, otherPan: 0.5) == [100, 50])
+        mixer.add([10, 10, 20, 20])
+        XCTAssertTrue(mixer.mix([100, 100], pan: -0.5, otherPan: 0.5) == [105, 60])
+        XCTAssertTrue(mixer.mix([.max, 0, 0, 0], pan: 0, otherPan: 0) == [.max, 20, 0, 0])
+    }
+
+    func testTheOtherBoardsSoundDoesNotPileUp() {
+        var mixer = SeatMixer()
+        for frame in 0 ..< 100 { mixer.add([Int16](repeating: Int16(frame), count: 1600)) }
+        XCTAssertTrue(mixer.mix([0, 0], pan: 0, otherPan: 0) == [95, 95])
+    }
+
+    func testTheOtherBoardGetsTheTVsGuns() throws {
+        let packet = StreamPacket(session: 1, kind: .gun, payload: Data([2, 1, 0xFF, 0x0F, 0, 0, 0, 0, 0, 0, 1, 2]))
+        let gun = try XCTUnwrap(StreamedGun(packet))
+        var reader = SeatMessageReader()
+        let sent: [SeatMessage] = [.guns([gun]), .guns([])]
+        XCTAssertTrue(reader.read(sent.reduce(Data()) { $0 + $1.data }) == sent)
+        let late: [SeatMessage] = [.run(frames: 1, speed: 1), .guns([gun]), .run(frames: 1, speed: 1)]
+        XCTAssertTrue(late.joiningRuns() == [.guns([gun]), .run(frames: 2, speed: 1)])
     }
 }

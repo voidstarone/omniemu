@@ -1,8 +1,8 @@
 import Foundation
 
 /// Neo Geo games come as ROM sets with short names ("mslug"). Their titles,
-/// years and makers are in a table bundled with OmniEmu, made from FinalBurn
-/// Neo's own list of sets.
+/// years and makers are in a table bundled with OmniEmu, made from MAME's
+/// own list of machines.
 @MainActor
 final class NeoGeoGameFactsImpl: GameFactsSource {
     private let table: URL?

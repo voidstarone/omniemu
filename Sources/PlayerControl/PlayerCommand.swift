@@ -4,8 +4,7 @@ import Foundation
 /// notification addressed to one process; a frozen player receives it when
 /// it continues.
 public enum PlayerCommand: String, CaseIterable, Sendable {
-    /// Writes the quick state, or goes back to it.
-    case saveState
+    /// Goes back to the quick state.
     case loadState
     case reset
     /// Writes the suspended state, then quits. The player keeps running

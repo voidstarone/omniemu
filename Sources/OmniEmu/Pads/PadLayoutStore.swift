@@ -5,11 +5,14 @@ import PlayerControl
 /// their system's, so later system changes still reach the game.
 enum PadLayoutScope: Equatable, Sendable {
     case console(key: String)
-    case game(id: String, consoleKey: String)
+    /// - Parameter usualController: the console controller the game was made
+    ///   for (`ConsoleControllerCatalog` key), where that is not the
+    ///   console's usual one.
+    case game(id: String, consoleKey: String, usualController: String? = nil)
 
     var consoleKey: String {
         switch self {
-        case .console(let key), .game(_, let key): return key
+        case .console(let key), .game(_, let key, _): return key
         }
     }
 
@@ -17,7 +20,7 @@ enum PadLayoutScope: Equatable, Sendable {
     func playedWith(_ controllerKey: String) -> PadLayoutScope {
         switch self {
         case .console: return .console(key: controllerKey)
-        case .game(let id, _): return .game(id: id, consoleKey: controllerKey)
+        case .game(let id, _, _): return .game(id: id, consoleKey: controllerKey)
         }
     }
 
@@ -26,7 +29,7 @@ enum PadLayoutScope: Equatable, Sendable {
     fileprivate var id: String {
         switch self {
         case .console(let key): return key
-        case .game(let id, let key): return ConsoleControllerCatalog.isAlternative(key) ? "\(id)/\(key)" : id
+        case .game(let id, let key, _): return ConsoleControllerCatalog.isAlternative(key) ? "\(id)/\(key)" : id
         }
     }
 }
@@ -141,15 +144,21 @@ final class PadLayoutStore {
     /// Which of the console's controllers a player plays with: the usual
     /// one, unless the system or the game says otherwise.
     func controllerKey(for scope: PadLayoutScope, player: Int) -> String {
-        let own = stored.controllers?[scope.id]?[String(player)]
-        let known = ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey)
-        return own.flatMap { known.contains($0) ? $0 : nil } ?? inheritedControllerKey(by: scope, player: player)
+        chosenControllerKey(for: scope, player: player) ?? inheritedControllerKey(by: scope, player: player)
     }
 
+    private func chosenControllerKey(for scope: PadLayoutScope, player: Int) -> String? {
+        let known = ConsoleControllerCatalog.controllerKeys(forConsoleKey: scope.consoleKey)
+        return stored.controllers?[scope.id]?[String(player)].flatMap { known.contains($0) ? $0 : nil }
+    }
+
+    /// What someone chose for the whole system comes before what the game was
+    /// made for.
     func inheritedControllerKey(by scope: PadLayoutScope, player: Int) -> String {
         switch scope {
         case .console(let key): return key
-        case .game(_, let key): return controllerKey(for: .console(key: key), player: player)
+        case .game(_, let key, let usual):
+            return chosenControllerKey(for: .console(key: key), player: player) ?? usual ?? key
         }
     }
 
@@ -173,7 +182,7 @@ final class PadLayoutStore {
     private func inheritedMultitap(by scope: PadLayoutScope) -> MultitapChoice? {
         switch scope {
         case .console: return nil
-        case .game(_, let key): return multitap(for: .console(key: key))
+        case .game(_, let key, _): return multitap(for: .console(key: key))
         }
     }
 
@@ -199,7 +208,7 @@ final class PadLayoutStore {
         switch scope {
         case .console(let key):
             return ConsoleInputCatalog.defaultBindings(forConsoleKey: key, kind: kind)
-        case .game(_, let key):
+        case .game(_, let key, _):
             return bindings(for: .console(key: key), player: player, kind: kind)
         }
     }

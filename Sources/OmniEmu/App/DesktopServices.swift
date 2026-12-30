@@ -55,14 +55,14 @@ struct DesktopServices {
     }
 
     /// The windows the built-in player's games are shown in.
-    func makePlayerWindows() -> PlayerWindowHosting {
+    func makePlayerWindows(files: FileSystem) -> PlayerWindowHosting {
         let permission = InputMonitoringPermissionImpl()
         let services = PlayerWindowController.Services(
             app: app, menuHost: menuHost, notifications: notifications, defaults: defaults, covering: screenCovering,
             hosting: LayerHostingImpl(), makePointerLock: { PointerLockImpl() },
             makeKeyboardReader: { KeyboardReaderImpl(permission: permission) },
             makeMouseReader: { MouseReaderImpl(permission: permission) }, settings: SystemSettingsOpenerImpl(links: links),
-            keyNames: KeyNamingImpl(),
+            keyNames: KeyNamingImpl(), stateLoadPrompt: StateLoadPromptImpl(pictures: StatePictureLoaderImpl(files: files)),
             screen: { NSScreen.main ?? NSScreen.screens.first }
         )
         return PlayerWindowsImpl(

@@ -10,7 +10,10 @@ final class LibretroProvider: EmulatorProvider {
 
     /// What can be dragged in for a console.
     nonisolated static func imports(for system: LibretroSystem) -> MediaImportRule {
-        MediaImportRule(extensions: extensions(of: [system]), folders: system.takesWholeFolders || !system.entryFiles.isEmpty)
+        MediaImportRule(
+            extensions: extensions(of: [system]).union(system.scannedTypes),
+            folders: system.takesWholeFolders || !system.entryFiles.isEmpty
+        )
     }
 
     private nonisolated static func extensions(of systems: [LibretroSystem]) -> Set<String> {
@@ -54,7 +57,8 @@ final class LibretroProvider: EmulatorProvider {
         resuming: GameResuming? = nil,
         processLauncher: ProcessLaunching,
         inheritedEnvironment: [String: String],
-        language: String? = nil
+        language: String? = nil,
+        coinPrice: CoinPriceReading? = nil
     ) {
         self.gameFacts = gameFacts
         self.displayName = config.displayName
@@ -80,7 +84,8 @@ final class LibretroProvider: EmulatorProvider {
             resuming: resuming,
             processLauncher: processLauncher,
             inheritedEnvironment: inheritedEnvironment,
-            language: language
+            language: language,
+            coinPrice: coinPrice
         )
     }
 
@@ -127,7 +132,9 @@ final class LibretroProvider: EmulatorProvider {
                 guard let scanner = scanners[system.console.key] else { continue }
                 // Another platform's folder holds none of its games.
                 let folders = directories.filter { $0.group == nil || $0.group == system.console.key }
-                own += await scanner.games(in: folders) { self.system(of: $0) == system }.map {
+                own += await scanner.games(in: folders) {
+                    system.scannedTypes.contains($0.url.pathExtension.lowercased()) || self.system(of: $0) == system
+                }.map {
                     FoundGame(
                         console: system.console, media: $0.media, title: $0.title, serial: $0.serial,
                         setName: $0.setName, facts: $0.facts
@@ -135,10 +142,12 @@ final class LibretroProvider: EmulatorProvider {
                 }
             }
             // A game kept both zipped and plain lists once. Which copy of a
-            // set does, the library knows.
-            var seen = Set<String>()
+            // set does, and which volume's, the library knows.
+            var seen = Set<[String?]>()
             return (files + own).filter {
-                $0.setName != nil || seen.insert(LibretroProvider.shortName(of: $0.media, console: $0.console)).inserted
+                $0.setName != nil || seen.insert([
+                    LibretroProvider.shortName(of: $0.media, console: $0.console), LibraryVolumeTracker.volumeRoot($0.media.url.path),
+                ]).inserted
             }
         }
 
@@ -206,7 +215,8 @@ final class LibretroProvider: EmulatorProvider {
             controls: facts?.controls ?? [],
             buttons: facts?.buttons ?? 0,
             players: facts?.players,
-            playerLimit: facts?.playerLimit
+            playerLimit: facts?.playerLimit,
+            coinSwitches: facts?.coinSwitches
         )
     }
 }
@@ -235,14 +245,17 @@ enum LibretroRunChoice {
 
 /// Starts OmniEmuPlayer with the core for the game.
 @MainActor
-final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
-    /// The cabinet's coins for the game being launched.
+final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher, StreamingLauncher {
+    /// What only the game being launched gets.
     @MainActor
-    private final class CoinTray {
+    private final class LaunchTray {
+        /// From the cabinet.
         var coins = 0
+        /// The TV it is played on.
+        var tvAddress: String?
     }
 
-    private let tray = CoinTray()
+    private let tray = LaunchTray()
     private let launcher: ProcessGameLauncher
     private let cores: LibretroCoreStore
     private let firmware: LibretroFirmwareStore
@@ -270,7 +283,8 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
         resuming: GameResuming?,
         processLauncher: ProcessLaunching,
         inheritedEnvironment: [String: String],
-        language: String?
+        language: String?,
+        coinPrice: CoinPriceReading?
     ) {
         self.cores = cores
         self.firmware = firmware
@@ -294,12 +308,23 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
                     + ["--players", String(Self.playerCount(of: game))]
                     + Self.multitapArguments(for: game, system: system, hasGun: gun != nil, layouts: padLayouts)
                     + Self.startArguments(for: system)
+                    + (LibretroRunChoice.core(for: game)?.performance.map { [PerformanceTuning.option, $0.name] } ?? [])
+                    + (game.discSetName.map { [DiscSet.option, $0] } ?? [])
+                    + game.discs(startingFrom: entry).sorted { $0.key < $1.key }
+                    .flatMap { [DiscSet.discOption, "\($0.key)=\($0.value.path)"] }
                     // The file a folder is opened by does not name the game,
-                    // nor does the file of a DOS game.
-                    + (entry == game.mediaURL && system.launchFiles == nil ? [] : ["--title", game.title])
-                    + Self.setArguments(for: game, system: system, folders: config.mediaDirectories, storage: storage)
+                    // nor does the file of a DOS game or a ROM set.
+                    + (entry == game.mediaURL && system.launchFiles == nil && system.setLookup == nil ? [] : ["--title", game.title])
+                    + Self.setArguments(
+                        for: game, system: system, folders: config.mediaDirectories, storage: storage, systemFolder: folders.system
+                    )
                     + (solo?.startsDisc == true ? ["--set-disc"] : [])
                     + (LibretroRunChoice.linkedCabinet(for: game)?.arguments ?? [])
+                    + (ArcadeCabinet.art(for: game).map {
+                        ["--cabinet", $0] + (game.coinSwitches.map { ["--coin-switches", String($0)] } ?? [])
+                            + (coinPrice.map { ["--coin-price", $0.price.text] } ?? [])
+                    } ?? [])
+                    + (tray.tvAddress.map { [TVStream.option, $0] } ?? [])
                     + (tray.coins > 0 ? ["--coins", String(tray.coins)] : [])
                     + (system.hasShortSaves ? ["--short-saves"] : [])
                     + (gun?.arguments ?? [])
@@ -310,7 +335,7 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
                     + (gun.map {
                         $0.buttonArguments(gunLayouts?.gunLayouts(of: $0.key, for: game) ?? GunLayout.standards($0.key))
                     } ?? [])
-                    + LibretroPadLayouts.arguments(for: players)
+                    + LibretroPadLayouts.arguments(for: players, core: LibretroRunChoice.core(for: game))
                     + MouseOption.arguments(for: padLayouts?.mice ?? [:])
                     + Self.stateArguments(solo?.states ?? system.states)
                     + (language.map(PlayerLanguage.arguments) ?? [])
@@ -324,8 +349,7 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
     /// Cabinet mode asks for guns in every game; only a gun game may lose
     /// its second pad to one.
     private static func gun(for game: GameDefinition, lightGuns: Bool) -> LibretroLightGun? {
-        guard lightGuns, game.isLightGun else { return nil }
-        return LibretroLightGun.gun(consoleKey: game.consoleKey, title: game.title)
+        lightGuns ? LibretroLightGun.gun(for: game) : nil
     }
 
     private static func stateArguments(_ states: StateSupport) -> [String] {
@@ -336,27 +360,36 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
         (system.launchFiles.map { [LaunchFileKind.option, $0.rawValue] } ?? [])
             + (system.keyboard == .gamepad ? [] : [KeyboardRole.option, system.keyboard.rawValue])
             + (system.speedControl.map { [SpeedControl.option, $0.rawValue] } ?? [])
+            + (system.screenControl.map { [ScreenControl.option, $0.rawValue] } ?? [])
+            + (system.discActivity.map { [DiscActivityKind.option, $0.rawValue] } ?? [])
     }
 
     /// For a core that finds games by set name: the set, and where it may
     /// find that and the sets it needs. Only the player looks there.
     private static func setArguments(
-        for game: GameDefinition, system: LibretroSystem, folders: [MediaDirectoryConfig], storage: ConsoleStorage?
+        for game: GameDefinition, system: LibretroSystem, folders: [MediaDirectoryConfig], storage: ConsoleStorage?, systemFolder: URL
     ) -> [String] {
-        guard let arcade = system.arcade else { return [] }
+        guard let lookup = system.setLookup else { return [] }
         let key = system.console.key
         let configured = folders.filter { $0.group == key }.map { ($0.path as NSString).expandingTildeInPath }
         let own = storage.map { storage in
-            [storage.games(of: key), storage.support(of: key)] + arcade.supportConsoleKeys.map(storage.support)
+            [storage.games(of: key), storage.support(of: key)] + lookup.supportConsoleKeys.map(storage.support)
         } ?? []
+        // Where a game dropped on OmniEmu, or in a folder inside the user's, is.
+        let beside = system.isArcade ? [] : [game.mediaURL.deletingLastPathComponent().path]
+        let firmware = system.firmware.map { systemFolder.appendingPathComponent($0.fileName).deletingLastPathComponent().path }
         var seen = Set<String>()
-        return ["--set", game.launchName]
-            + (configured + own.map(\.path)).filter { seen.insert($0).inserted }.flatMap { ["--set-folder", $0] }
+        // Only an arcade's own scan names the sets.
+        let set = system.isArcade ? game.launchName : game.mediaURL.deletingPathExtension().lastPathComponent.lowercased()
+        return ["--set", set]
+            + (beside + configured + own.map(\.path) + firmware).filter { seen.insert($0).inserted }.flatMap { ["--set-folder", $0] }
     }
 
     /// The player opens files, but some games are folders.
     private static func entryFile(of game: GameDefinition, system: LibretroSystem, fs: FileSystem) -> URL {
-        system.entryFiles.lazy.map(game.mediaURL.appendingPathComponent).first { fs.fileExists(atPath: $0.path) } ?? game.mediaURL
+        func exists(_ item: String) -> Bool { fs.fileExists(atPath: game.mediaURL.appendingPathComponent(item).path) }
+        if !system.openFolderParts.isEmpty, system.openFolderParts.allSatisfy(exists) { return game.mediaURL }
+        return system.entryFiles.first(where: exists).map(game.mediaURL.appendingPathComponent) ?? game.mediaURL
     }
 
     /// As many as the console takes, whatever is known of the game. Arcade
@@ -411,11 +444,14 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
         guard let system = LibretroSystem.system(forConsoleKey: game.consoleKey) else {
             return String(localized: "The built-in player cannot run \(game.consoleTitle) games.")
         }
-        guard firmware.isReady(system) else {
+        guard !system.needsFirmware(for: game.mediaURL) || firmware.isReady(system) else {
             return String(localized: "\(game.consoleTitle) games need the console's BIOS file. To add yours, open Preferences > Platforms, select \(game.consoleTitle) and follow the steps in its Emulator tab.")
         }
         let core = LibretroRunChoice.core(for: game) ?? system.core
         guard cores.installedCore(core) == nil else { return nil }
+        guard core.source != nil else {
+            return String(localized: "OmniEmu does not include a core for \(game.consoleTitle) games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself.")
+        }
         let failure = cores.failure(of: core)
         cores.install(core)
         if let failure {
@@ -426,12 +462,24 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher {
 
     /// Only arcade machines have a coin slot.
     func acceptsCoins(for game: GameDefinition) -> Bool {
-        LibretroSystem.system(forConsoleKey: game.consoleKey)?.arcade != nil
+        LibretroSystem.system(forConsoleKey: game.consoleKey)?.isArcade == true
     }
 
     @discardableResult
     func launch(_ game: GameDefinition, lightGuns: Bool) -> Bool {
         launch(game, lightGuns: lightGuns, credits: 0)
+    }
+
+    func canStream(_ game: GameDefinition) -> Bool {
+        LibretroSystem.system(forConsoleKey: game.consoleKey) != nil
+    }
+
+    @discardableResult
+    func launch(_ game: GameDefinition, lightGuns: Bool, onTV address: String) -> Bool {
+        guard canStream(game) else { return false }
+        tray.tvAddress = address
+        defer { tray.tvAddress = nil }
+        return launch(game, lightGuns: lightGuns, credits: 0)
     }
 
     @discardableResult
@@ -485,6 +533,16 @@ extension EmulatorBackend {
                         label: LibretroProvider.builtInName, mediaScanner: mediaScanner,
                         discFiles: host.gameFiles.discs, fs: host.files
                     ),
+                    PS4GameScannerImpl.console.key: PS4GameScannerImpl(
+                        label: LibretroProvider.builtInName, mediaScanner: mediaScanner, fs: host.files
+                    ),
+                    CemuProvider.console.key: WiiUGameScannerImpl(
+                        label: LibretroProvider.builtInName, mediaScanner: mediaScanner, fs: host.files
+                    ),
+                    MacXenosProvider.console.key: Xbox360GameScannerImpl(
+                        label: LibretroProvider.builtInName, mediaScanner: mediaScanner,
+                        discs: host.gameFiles.xboxDiscs, packages: host.gameFiles.xboxPackages, fs: host.files
+                    ),
                     MAMELauncher.arcadeConsoleKey: ArcadeGameScannerImpl(
                         label: LibretroProvider.builtInName, mediaScanner: mediaScanner,
                         sources: [
@@ -505,7 +563,8 @@ extension EmulatorBackend {
                 resuming: deps.resuming,
                 processLauncher: deps.host.makePlayerLauncher(),
                 inheritedEnvironment: deps.host.environment,
-                language: deps.host.language
+                language: deps.host.language,
+                coinPrice: deps.coinPrice
             )
         }, consoles: LibretroSystem.all.map(\.console),
         precedence: .builtIn,
@@ -524,7 +583,7 @@ extension EmulatorBackend {
                 table: host.bundle.url(forResource: "neogeo-sets", withExtension: "tsv"), files: host.files
             )]
         },
-        setConsoleKeys: Set(LibretroSystem.all.filter { $0.arcade != nil }.map(\.console.key))
+        setConsoleKeys: Set(LibretroSystem.all.filter(\.isArcade).map(\.console.key))
     )
 
     /// What the core tells is kept where an installed MAME's answers are, by

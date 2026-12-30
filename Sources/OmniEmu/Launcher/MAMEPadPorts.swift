@@ -190,7 +190,18 @@ struct MAMEPanel: Sendable {
         }
     }
 
-    let hasJoystick: Bool
+    /// Something pushed four ways that MAME reads as switches.
+    struct Joystick: Sendable {
+        /// What the ids of its four `ConsoleInput`s start with ("stick.").
+        let inputs: String
+        /// Port type without player and direction.
+        let port: String
+        /// MAME's own keys for the first player, where nothing else writes
+        /// them.
+        var keys: [ControlDirection: String] = [:]
+    }
+
+    var joysticks: [Joystick] = []
     let buttonCount: Int
     var analog: [Analog] = []
 
@@ -201,23 +212,65 @@ struct MAMEPanel: Sendable {
     /// By `ConsoleControllerCatalog` key, but for the usual one.
     private static let panels = [
         ConsoleControllerCatalog.arcadeWheelKey: wheel,
+        ConsoleControllerCatalog.arcadeClutchWheelKey: clutchWheel,
+        ConsoleControllerCatalog.arcadeHandlebarsKey: handlebars,
+        ConsoleControllerCatalog.arcadeFlightStickKey: flightStick,
+        ConsoleControllerCatalog.arcadeYokeKey: yoke,
+        ConsoleControllerCatalog.arcadeTwinSticksKey: twinSticks,
+        ConsoleControllerCatalog.arcadeDanceStageKey: danceStage,
         ConsoleControllerCatalog.arcadeSpinnerKey: spinner,
         ConsoleControllerCatalog.arcadeTrackballKey: trackball,
     ]
 
-    static let joystick = MAMEPanel(hasJoystick: true, buttonCount: 6)
+    private static let stick = Joystick(inputs: "stick.", port: "JOYSTICK")
+
+    static let joystick = MAMEPanel(joysticks: [stick], buttonCount: 6)
 
     /// Most driving games read the wheel as a paddle; those whose wheel
     /// turned without end read a dial, a few a positional switch or stick.
-    static let wheel = MAMEPanel(hasJoystick: false, buttonCount: 10, analog: [
+    static let wheel = MAMEPanel(buttonCount: 10, analog: [steering("steering")] + gasAndBrake)
+    static let clutchWheel = MAMEPanel(
+        buttonCount: 10,
+        analog: wheel.analog + [pedal("PEDAL3", "pedal_clutch", ["SPACE", "Q", "ENTER", "ENTER_PAD"])]
+    )
+
+    /// They turn like a wheel. Bikes that can be pulled up (Enduro Racer)
+    /// read a stick, and so does Paperboy.
+    static let handlebars = MAMEPanel(
+        buttonCount: 6, analog: [steering("bars"), upAndDown("bars", ["AD_STICK_Y"])] + gasAndBrake
+    )
+
+    /// A few games read switches where others read the stick's position.
+    static let flightStick = MAMEPanel(joysticks: [stick], buttonCount: 6, analog: [
+        sideways("stick", ["AD_STICK_X"]), upAndDown("stick", ["AD_STICK_Y"]),
+        // The other players have no keys for it.
         Analog(
-            ports: ["PADDLE", "DIAL", "POSITIONAL", "AD_STICK_X"], decrease: "steering.left", increase: "steering.right",
-            defaults: sidewaysDefaults
+            ports: ["AD_STICK_Z"], decrease: "throttle.up", increase: "throttle.down",
+            defaults: [.init(decrement: "KEYCODE_A", increment: "KEYCODE_Z")]
         ),
-        pedal("PEDAL", "pedal_gas", ["LCONTROL", "A", "RCONTROL", "0_PAD"]),
-        pedal("PEDAL2", "pedal_brake", ["LALT", "S", "RSHIFT", "DEL_PAD"]),
-        pedal("PEDAL3", "pedal_clutch", ["SPACE", "Q", "ENTER", "ENTER_PAD"]),
+        // Wing War and others have a throttle that springs back.
+        pedal("PEDAL", "throttle.up", ["LCONTROL", "A", "RCONTROL", "0_PAD"]),
     ])
+
+    static let yoke = MAMEPanel(buttonCount: 4, analog: [
+        sideways("yoke", ["AD_STICK_X"]), upAndDown("yoke", ["AD_STICK_Y"]),
+    ])
+
+    /// Tanks drive with these as well, one per track.
+    static let twinSticks = MAMEPanel(joysticks: [
+        Joystick(
+            inputs: "stick_left.", port: "JOYSTICKLEFT",
+            keys: [.up: "KEYCODE_E", .down: "KEYCODE_D", .left: "KEYCODE_S", .right: "KEYCODE_F"]
+        ),
+        Joystick(
+            inputs: "stick_right.", port: "JOYSTICKRIGHT",
+            keys: [.up: "KEYCODE_I", .down: "KEYCODE_K", .left: "KEYCODE_J", .right: "KEYCODE_L"]
+        ),
+    ], buttonCount: 4)
+
+    /// The arrows are a joystick to MAME that can be pushed left and right
+    /// at once.
+    static let danceStage = MAMEPanel(joysticks: [Joystick(inputs: "dpad_", port: "JOYSTICK")], buttonCount: 6)
 
     /// A knob, and the joystick many such panels have beside it (Tron).
     /// MAME tells knobs that turn without end (dials), ones with a stop at
@@ -225,11 +278,8 @@ struct MAMEPanel: Sendable {
     /// apart, and those that move something up and down from those that
     /// move it sideways. A game has one of these per player, but for a few
     /// such as 720°, whose second port then needs an override.
-    static let spinner = MAMEPanel(hasJoystick: true, buttonCount: 6, analog: [
-        Analog(
-            ports: ["DIAL", "PADDLE", "POSITIONAL"], decrease: "spinner.left", increase: "spinner.right",
-            defaults: sidewaysDefaults
-        ),
+    static let spinner = MAMEPanel(joysticks: [stick], buttonCount: 6, analog: [
+        sideways("spinner", ["DIAL", "PADDLE", "POSITIONAL"]),
         Analog(
             ports: ["DIAL_V", "PADDLE_V", "POSITIONAL_V"], decrease: "spinner.left", increase: "spinner.right",
             defaults: upAndDownDefaults
@@ -237,15 +287,8 @@ struct MAMEPanel: Sendable {
     ])
 
     /// The few arcade games with a mouse take it for a trackball as well.
-    static let trackball = MAMEPanel(hasJoystick: false, buttonCount: 6, analog: [
-        Analog(
-            ports: ["TRACKBALL_X", "MOUSE_X"], decrease: "trackball.left", increase: "trackball.right",
-            defaults: sidewaysDefaults
-        ),
-        Analog(
-            ports: ["TRACKBALL_Y", "MOUSE_Y"], decrease: "trackball.up", increase: "trackball.down",
-            defaults: upAndDownDefaults
-        ),
+    static let trackball = MAMEPanel(buttonCount: 6, analog: [
+        sideways("trackball", ["TRACKBALL_X", "MOUSE_X"]), upAndDown("trackball", ["TRACKBALL_Y", "MOUSE_Y"]),
     ])
 
     /// What MAME gives every port that moves left and right (inpttype.ipp).
@@ -265,8 +308,31 @@ struct MAMEPanel: Sendable {
         }
     }
 
+    private static func sideways(_ control: String, _ ports: [String]) -> Analog {
+        Analog(ports: ports, decrease: "\(control).left", increase: "\(control).right", defaults: sidewaysDefaults)
+    }
+
+    private static func upAndDown(_ control: String, _ ports: [String]) -> Analog {
+        Analog(ports: ports, decrease: "\(control).up", increase: "\(control).down", defaults: upAndDownDefaults)
+    }
+
+    private static func steering(_ control: String) -> Analog {
+        sideways(control, ["PADDLE", "DIAL", "POSITIONAL", "AD_STICK_X"])
+    }
+
+    private static let gasAndBrake = [
+        pedal("PEDAL", "pedal_gas", ["LCONTROL", "A", "RCONTROL", "0_PAD"]),
+        pedal("PEDAL2", "pedal_brake", ["LALT", "S", "RSHIFT", "DEL_PAD"]),
+    ]
+
     private static func pedal(_ port: String, _ input: String, _ keys: [String]) -> Analog {
         Analog(ports: [port], decrease: nil, increase: input, defaults: keys.map { .init(increment: "KEYCODE_\($0)") })
+    }
+}
+
+private extension MAMEPanel.Joystick {
+    func port(_ direction: ControlDirection, player: Int) -> String {
+        "P\(player)_\(port)_\(direction.rawValue.uppercased())"
     }
 }
 
@@ -373,7 +439,7 @@ struct MAMEPadPorts: Equatable, Sendable {
                 if codes.isEmpty, player.pad.reference.isMouse { continue }
                 inputs[port] = MAMEInputAlternatives(items: codes)
             }
-            for (port, key) in Self.keyboard(player: player.player) {
+            for (port, key) in Self.keyboard(player: player.player, panel: panel) {
                 inputs[port] = inputs[port]?.adding(MAMEInputAlternatives(key))
             }
         }
@@ -396,8 +462,11 @@ struct MAMEPadPorts: Equatable, Sendable {
 
     /// MAME port type per `ConsoleInput` id, for on-off inputs.
     private static func ports(of panel: MAMEPanel, player: Int) -> [String: String] {
-        var ports: [String: String] = (panel.hasJoystick ? ["up", "down", "left", "right"] : []).reduce(into: [:]) {
-            $0["stick.\($1)"] = "P\(player)_JOYSTICK_\($1.uppercased())"
+        var ports: [String: String] = [:]
+        for joystick in panel.joysticks {
+            for direction in ControlDirection.allCases {
+                ports[joystick.inputs + direction.rawValue] = joystick.port(direction, player: player)
+            }
         }
         for button in 1...panel.buttonCount { ports["button_\(button)"] = "P\(player)_BUTTON\(button)" }
         // Start and coin ports carry the player as a suffix in MAME.
@@ -407,8 +476,13 @@ struct MAMEPadPorts: Equatable, Sendable {
     }
 
     /// MAME's own keys for the ports OmniEmu does not otherwise write.
-    private static func keyboard(player: Int) -> [String: String] {
+    private static func keyboard(player: Int, panel: MAMEPanel) -> [String: String] {
         // Players past the fourth have none: 5 to 8 are the coin keys.
-        player > 4 ? [:] : ["START\(player)": "KEYCODE_\(player)", "COIN\(player)": "KEYCODE_\(player + 4)"]
+        guard player <= 4 else { return [:] }
+        var keys = ["START\(player)": "KEYCODE_\(player)", "COIN\(player)": "KEYCODE_\(player + 4)"]
+        for joystick in panel.joysticks where player == 1 {
+            for (direction, key) in joystick.keys { keys[joystick.port(direction, player: player)] = key }
+        }
+        return keys
     }
 }

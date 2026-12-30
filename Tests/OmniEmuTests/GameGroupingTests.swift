@@ -210,7 +210,7 @@ final class GameGroupingTests: XCTestCase {
             MachineMetadata(
                 name: "x", description: "X", year: nil, manufacturer: nil, sourceFile: nil,
                 runnable: runnable, lightgun: false, isBios: bios, cloneOf: nil,
-                category: nil, controls: [], buttons: 0, players: nil
+                category: nil, controls: [], buttons: 0, players: nil, coins: nil
             )
         }
         XCTAssertTrue(ArcadeSets.isPlayable(machine(), machinesKnown: true))

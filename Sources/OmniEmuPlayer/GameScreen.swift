@@ -86,12 +86,19 @@ final class GameScreen {
         renderer.placement(aspectRatio: aspectRatio, in: size)
     }
 
-    /// Where a shot drops a coin; nil without a cabinet around the game.
-    var coinTarget: PicturePlacement? { renderer.coinTarget(in: size) }
-    var isCoinButtonLit: Bool {
-        get { renderer.isCoinButtonLit }
-        set { renderer.isCoinButtonLit = newValue }
+    /// Where a shot drops a coin, by player; none without a cabinet around the
+    /// game.
+    func coinTargets(aspectRatio: Double) -> [PicturePlacement] {
+        isPlaced ? renderer.coinSlots(aspectRatio: aspectRatio, in: size).map(\.target) : []
     }
+    var coinSlotGlow: [CoinSlots.Glow] {
+        get { renderer.coinSlotGlow }
+        set { renderer.coinSlotGlow = newValue }
+    }
+    /// Nil without a cabinet that has coin slots.
+    var coinPanel: CoinPanel? { renderer.coinPanel }
+    func show(coinPrint: CGImage) { renderer.show(coinPrint: coinPrint) }
+    func show(_ prints: CabinetPrints) { renderer.show(prints) }
 
     /// Shows a short note over the game.
     func flash(_ text: String, for duration: Duration = .seconds(2)) {

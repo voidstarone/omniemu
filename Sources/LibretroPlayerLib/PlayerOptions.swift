@@ -24,7 +24,7 @@ public struct PlayerOptions: Equatable, Sendable {
                            [--saves <directory>] [--states <directory>] [--system <directory>]
                            [--device <port>=<libretro device>]... [--option <key>=<value>]...
                            [--console <key>] [--title <name>] [--players <number>]
-                           [--set <arcade set> [--set-folder <directory>]... [--set-disc]] [--coins <number>] [--coin-delay <seconds>]
+                           [--set <arcade set> [--set-folder <directory>]... [--set-disc]] [--coins <number>] [--coin-delay <seconds>] [--coin-price <text>] [--coin-switches <number>]
                            [--guns] [\(GunKind.flagged.compactMap(\.flag).joined(separator: " | "))]
                            [--gun-button <gun>:<action>=<buttons>]...
                            [--input <player>:<keyboard | pad-kind>:<control>=<sources>;...]...
@@ -34,9 +34,13 @@ public struct PlayerOptions: Equatable, Sendable {
                            [\(KeyboardRole.option) <\(KeyboardRole.allCases.map(\.rawValue).joined(separator: " | "))>]
                            [\(StateSupport.option) <\(StateSupport.allCases.map(\.rawValue).joined(separator: " | "))>]
                            [\(SpeedControl.option) <\(SpeedControl.allCases.map(\.rawValue).joined(separator: " | "))>]
+                           [\(ScreenControl.option) <\(ScreenControl.allCases.map(\.rawValue).joined(separator: " | "))>]
+                           [\(PerformanceTuning.option) <\(PerformanceTuning.all.map(\.name).joined(separator: " | "))>]
+                           [\(DiscSet.option) <name>] [\(DiscSet.discOption) <number>=<file>]...
+                           [\(DiscActivityKind.option) <\(DiscActivityKind.allCases.map(\.rawValue).joined(separator: " | "))>]
                            [\(LaunchFileKind.option) <\(LaunchFileKind.allCases.map(\.rawValue).joined(separator: " | "))>]
-                           [\(BoardLinks.all.map { "\($0.option) \($0.usage)" }.joined(separator: " | ")) [--link-port <port> --follow]
-                             [--cabinet <\(CabinetArt.all.map(\.name).joined(separator: " | "))>]]
+                           [--cabinet <\(CabinetArts.all.map(\.name).joined(separator: " | "))>]
+                           [\(BoardLinks.all.map { "\($0.option) \($0.usage)" }.joined(separator: " | ")) [--link-port <port> --follow]]
                OmniEmuPlayer --core <core.dylib> \(CoreQuestion.option) <\(CoreQuestion.Topic.allCases.map(\.rawValue).joined(separator: " | "))>
         """
 
@@ -83,16 +87,36 @@ public struct PlayerOptions: Equatable, Sendable {
     public var stateSupport = StateSupport.always
     /// How to set the computer's speed; nil for a console, which has one.
     public var speedControl: SpeedControl?
+    /// How the core is told which screens to show; nil for a console with one.
+    public var screenControl: ScreenControl?
+    /// What the performance presets change; nil for a core without any.
+    public private(set) var performance: PerformanceTuning?
+    /// What all discs of the game go by; nil for a game on one disc.
+    public var discSet: String?
+    /// Those that can be put in while the game runs, by number.
+    public var discs: [Int: URL] = [:]
+    /// The number of the one the game starts from.
+    public var firstDisc: Int { discs.first { $0.value == game }?.key ?? 1 }
+    /// How to tell from the core's states what the disc drive does; nil where
+    /// that is not known.
+    public var discActivity: DiscActivityKind?
     /// Coins to insert once the game has started.
     public var coins = 0
     /// Seconds before the first one.
     public var coinDelay = CoinInserter.bootDelay
+    /// What a cabinet's coin slots say one costs.
+    public var coinPrice: String?
     /// The game is played by two, each at a board and half a screen of their
     /// own, with the boards linked.
     public var linked: LinkedPlay?
     public var seat: PlayerSeat { linked.map { $0.follows ? .right : .left } ?? .sole }
     /// The cabinet drawn around the game, if any.
-    public var cabinet: CabinetFramingImpl? { linked?.art.map { CabinetFramingImpl(art: $0, seat: seat) } }
+    public var cabinet: (any CabinetFraming)? { cabinetName.flatMap(CabinetArts.art)?.framing(for: seat, coinSlots: coinSlotCount) }
+    /// One per player, but none that the board has no switch for.
+    private var coinSlotCount: Int { min(playerCount, coinSwitches ?? playerCount) }
+    /// How many the board has; nil when that is not known.
+    private var coinSwitches: Int?
+    private var cabinetName: String?
     /// The console played on, which picture settings are kept for.
     public var console = ""
     /// The game's name, where its file does not tell it.
@@ -101,7 +125,15 @@ public struct PlayerOptions: Equatable, Sendable {
     /// Continue from the suspended state.
     public var resumes = false
 
-    public var stateFiles: PlayerStateFiles { PlayerStateFiles(directory: statesDirectory, game: game) }
+    public var stateFiles: PlayerStateFiles { PlayerStateFiles(directory: statesDirectory, game: game, discSet: discSet) }
+
+    /// Where the timers are kept that the game may use.
+    public var timerFiles: [RunTimerPlace: URL] {
+        var files = [RunTimerPlace.disc(firstDisc): stateFiles.timer]
+        for (number, disc) in discs { files[.disc(number)] = PlayerStateFiles(directory: statesDirectory, game: disc).timer }
+        files[.allDiscs] = stateFiles.sharedTimer
+        return files
+    }
 
     /// `arguments` excludes the executable; `support` holds the default
     /// directories.
@@ -114,7 +146,6 @@ public struct PlayerOptions: Equatable, Sendable {
         var link: (any BoardLink)?
         var linkPort: UInt16?
         var follows = false
-        var art: CabinetArt?
         var plugs: [MultitapPlug] = []
         var remaining = arguments[...]
         while let argument = remaining.popFirst() {
@@ -155,9 +186,9 @@ public struct PlayerOptions: Equatable, Sendable {
             case "--console":
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 console = value
-            case "--gun-button":
+            case GunButtonsText.option:
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
-                guard let (gun, action, buttons) = Self.gunButton(value) else {
+                guard let (gun, action, buttons) = GunButtonLayout.parse(value) else {
                     throw ParseError.malformed("\(argument) \(value)")
                 }
                 gunButtons[gun, default: [:]][action] = buttons
@@ -188,6 +219,30 @@ public struct PlayerOptions: Equatable, Sendable {
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 guard let control = SpeedControl(rawValue: value) else { throw ParseError.malformed("\(argument) \(value)") }
                 speedControl = control
+            case ScreenControl.option:
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                guard let control = ScreenControl(rawValue: value) else { throw ParseError.malformed("\(argument) \(value)") }
+                screenControl = control
+            case DiscSet.discOption:
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                let pair = value.split(separator: "=", maxSplits: 1).map(String.init)
+                guard pair.count == 2, let number = Int(pair[0]) else { throw ParseError.malformed("\(argument) \(value)") }
+                discs[number] = URL(fileURLWithPath: pair[1])
+            case PerformanceTuning.option:
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                guard let known = PerformanceTuning.all.first(where: { $0.name == value }) else {
+                    throw ParseError.malformed("\(argument) \(value)")
+                }
+                performance = known
+            case DiscSet.option:
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                // It names a file.
+                guard !value.isEmpty, !value.contains("/") else { throw ParseError.malformed("\(argument) \(value)") }
+                discSet = value
+            case DiscActivityKind.option:
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                guard let kind = DiscActivityKind(rawValue: value) else { throw ParseError.malformed("\(argument) \(value)") }
+                discActivity = kind
             case LaunchFileKind.option:
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 guard let kind = LaunchFileKind(rawValue: value) else { throw ParseError.malformed("\(argument) \(value)") }
@@ -203,13 +258,18 @@ public struct PlayerOptions: Equatable, Sendable {
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 guard let seconds = Double(value), seconds >= 0 else { throw ParseError.malformed("\(argument) \(value)") }
                 coinDelay = seconds
+            case "--coin-price":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                coinPrice = value
+            case "--coin-switches":
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                guard let number = Int(value), number >= 0 else { throw ParseError.malformed("\(argument) \(value)") }
+                coinSwitches = number
             case "--follow": follows = true
             case "--cabinet":
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
-                guard let known = CabinetArt.all.first(where: { $0.name == value }) else {
-                    throw ParseError.malformed("\(argument) \(value)")
-                }
-                art = known
+                guard CabinetArts.art(named: value) != nil else { throw ParseError.malformed("\(argument) \(value)") }
+                cabinetName = value
             case "--short-saves": allowsShortSaves = true
             case "--resume": resumes = true
             default:
@@ -235,7 +295,7 @@ public struct PlayerOptions: Equatable, Sendable {
         statesDirectory = paths["--states"] ?? support.appendingPathComponent("States", isDirectory: true)
         systemDirectory = paths["--system"] ?? support.appendingPathComponent("System", isDirectory: true)
         guard let link else { return }
-        linked = LinkedPlay(link: link, follows: follows, art: art)
+        linked = LinkedPlay(link: link, follows: follows)
         if follows {
             // Two boards cannot share one memory.
             savesDirectory.appendPathComponent(BoardSide.right.folder, isDirectory: true)
@@ -254,22 +314,19 @@ public struct PlayerOptions: Equatable, Sendable {
         }
     }
 
+    /// Sets the core up for a preset; call last before the game starts. What
+    /// was asked for until then the game needs, so presets leave it alone from
+    /// now on.
+    public mutating func tune(for preset: PerformancePreset) {
+        guard let own = performance?.sparing(coreOptions.keys) else { return }
+        performance = own
+        coreOptions.merge(own.coreOptions(for: preset)) { needed, _ in needed }
+    }
+
     /// Plugs the board's end of the cable in.
     public mutating func connect(through port: UInt16) {
         guard let linked else { return }
         linked.link.connect(&self, side: linked.follows ? .right : .left, port: port)
-    }
-
-    /// Reads "1:start=3,4"; no buttons at all leave the action without one.
-    private static func gunButton(_ text: String) -> (gun: Int, action: GunButtonLayout.Action, buttons: [Int])? {
-        let sides = text.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-        guard sides.count == 2 else { return nil }
-        let target = sides[0].split(separator: ":", maxSplits: 1)
-        let numbers = sides[1].split(separator: ",")
-        let buttons = numbers.compactMap { Int($0) }
-        guard target.count == 2, let gun = Int(target[0]), let action = GunButtonLayout.Action(rawValue: String(target[1])),
-              buttons.count == numbers.count else { return nil }
-        return (gun, action, buttons)
     }
 }
 
@@ -278,11 +335,10 @@ public struct PlayerOptions: Equatable, Sendable {
 public struct LinkedPlay: Equatable, Sendable {
     let link: any BoardLink
     public let follows: Bool
-    let art: CabinetArt?
 
     public static func == (one: LinkedPlay, other: LinkedPlay) -> Bool {
         type(of: one.link) == type(of: other.link) && one.link.text == other.link.text
-            && one.follows == other.follows && one.art == other.art
+            && one.follows == other.follows
     }
 
     /// What turns the left player's arguments into the right one's.

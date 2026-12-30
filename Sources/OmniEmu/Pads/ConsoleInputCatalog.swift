@@ -48,7 +48,9 @@ enum ConsoleInputCatalog {
     /// keep their own binding for them.
     private static let systemButtons: Set<String> = ["button_ps", "button_analog", "button_reset"]
     /// Those whose name is a button like any other elsewhere.
-    private static let ownSystemButtons: [String: Set<String>] = ["psp": ["button_home"]]
+    private static let ownSystemButtons: [String: Set<String>] = [
+        "psp": ["button_home"], "wiiu": ["button_home"],
+    ]
 
     /// Inputs named alike sit in the same place on every console.
     private static let common: PadBindings = [
@@ -66,6 +68,11 @@ enum ConsoleInputCatalog {
         "steering.left": [.leftStickLeft], "steering.right": [.leftStickRight],
         "pedal_gas": [.rightTrigger], "pedal_brake": [.leftTrigger],
         "button_l3": [.leftStickPress], "button_r3": [.rightStickPress],
+    ]
+
+    /// Where most gamepads for other machines have the four letters too.
+    private static let xboxLetters: PadBindings = [
+        "button_a": [.south], "button_b": [.east], "button_x": [.west], "button_y": [.north],
     ]
 
     private static let exceptions: [String: PadBindings] = [
@@ -95,13 +102,19 @@ enum ConsoleInputCatalog {
         // The triggers are pedals, so what they usually do moves to the
         // right stick on every wheel. A gamepad has no controls left for
         // the rest (clutch, gears, dial): they start out empty.
-        ConsoleControllerCatalog.arcadeWheelKey: [
-            "button_1": [.south], "button_2": [.east], "button_3": [.west], "button_4": [.north],
-            "button_5": [.leftShoulder], "button_6": [.rightShoulder],
-            "button_7": [.rightStickLeft], "button_8": [.rightStickRight],
-            "button_9": [.leftStickPress], "button_10": [.rightStickPress],
-            "button_coin": [.select],
+        ConsoleControllerCatalog.arcadeWheelKey: drivingButtons,
+        ConsoleControllerCatalog.arcadeClutchWheelKey: drivingButtons,
+        ConsoleControllerCatalog.arcadeHandlebarsKey: arcadeButtons.merging(leftStick("bars")) { $1 },
+        ConsoleControllerCatalog.arcadeFlightStickKey: arcadeButtons.merging(leftStick("stick")) { $1 }.merging([
+            "throttle.up": [.rightStickUp], "throttle.down": [.rightStickDown],
+        ]) { $1 },
+        ConsoleControllerCatalog.arcadeYokeKey: arcadeButtons.merging(leftStick("yoke")) { $1 },
+        // Both thumbs are on the sticks, which leaves the fingers.
+        ConsoleControllerCatalog.arcadeTwinSticksKey: [
+            "button_1": [.rightShoulder], "button_2": [.leftShoulder],
+            "button_3": [.rightTrigger], "button_4": [.leftTrigger], "button_coin": [.select],
         ],
+        ConsoleControllerCatalog.arcadeDanceStageKey: arcadeButtons,
         // The left stick works what the panel is there for, so the
         // joystick beside the spinner goes to the d-pad.
         ConsoleControllerCatalog.arcadeSpinnerKey: arcadeButtons.merging(leftStick("spinner")) { $1 }.merging([
@@ -131,6 +144,7 @@ enum ConsoleInputCatalog {
             "button_c_up": [.rightStickUp], "button_c_down": [.rightStickDown],
             "button_c_left": [.rightStickLeft], "button_c_right": [.rightStickRight],
         ],
+        "wiiu": wiiUButtons,
         "psp": leftStick("stick"),
         "sg1000": joystick.merging(["button_1": [.south], "button_2": [.east]]) { $1 },
         "sms": ["button_1": [.south], "button_2": [.east]],
@@ -141,9 +155,8 @@ enum ConsoleInputCatalog {
             "button_x": [.west], "button_y": [.north], "button_z": [.leftShoulder],
             "shoulder_left": [.leftTrigger], "shoulder_right": [.rightTrigger],
         ],
-        "dreamcast": leftStick("stick").merging([
-            "button_a": [.south], "button_b": [.east], "button_x": [.west], "button_y": [.north],
-        ]) { $1 },
+        "dreamcast": leftStick("stick").merging(xboxLetters) { $1 },
+        "xbox": xboxLetters, "xbox360": xboxLetters,
         "pce": turboPad, "pcenginecd": turboPad,
         "a2600": joystick.merging(["button_fire": [.south]]) { $1 },
         ConsoleControllerCatalog.atariPaddleKey: leftStick("paddle").merging(["button_paddle": [.south]]) { $1 },
@@ -176,6 +189,11 @@ enum ConsoleInputCatalog {
         "button_coin": [.select],
     ]
 
+    private static let drivingButtons = arcadeButtons.merging([
+        "button_7": [.rightStickLeft], "button_8": [.rightStickRight],
+        "button_9": [.leftStickPress], "button_10": [.rightStickPress],
+    ]) { $1 }
+
     private static let wheelTriggers: PadBindings = [
         "trigger_left": [.rightStickLeft], "trigger_right": [.rightStickRight],
     ]
@@ -204,6 +222,10 @@ enum ConsoleInputCatalog {
 
     /// Nintendo's A is the button on the right.
     private static let twoButtons: PadBindings = ["button_a": [.east], "button_b": [.south]]
+    private static let wiiUButtons: PadBindings = [
+        "button_a": [.east], "button_b": [.south], "button_x": [.north], "button_y": [.west],
+        "button_minus": [.select], "button_plus": [.start],
+    ]
     private static let joystick: PadBindings = [
         "stick.up": [.leftStickUp, .dpadUp], "stick.down": [.leftStickDown, .dpadDown],
         "stick.left": [.leftStickLeft, .dpadLeft], "stick.right": [.leftStickRight, .dpadRight],

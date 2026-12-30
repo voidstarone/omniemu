@@ -195,6 +195,10 @@ final class MAMELauncher: CoinAcceptingLauncher {
         var paths = romPath
         if let shimRomPath {
             paths = [shimRomPath] + paths
+        } else if let own = paths.firstIndex(where: { isFolder($0, of: game) }) {
+            // MAME takes the first copy it finds, which must be the one that
+            // was chosen.
+            paths.insert(paths.remove(at: own), at: 0)
         }
         if !paths.isEmpty {
             args += ["-rompath", paths.joined(separator: ";")]
@@ -232,6 +236,10 @@ final class MAMELauncher: CoinAcceptingLauncher {
         return args
     }
 
+    private static func isFolder(_ path: String, of game: GameDefinition) -> Bool {
+        URL(fileURLWithPath: path).standardizedFileURL.path == game.mediaURL.deletingLastPathComponent().standardizedFileURL.path
+    }
+
     /// MAME resolves a set by zip name in the rompath, so a browser
     /// duplicate ("hotd(1).zip") never matches the real set name, and a
     /// zip dragged in from outside the rom directories is not found at all.
@@ -240,10 +248,9 @@ final class MAMELauncher: CoinAcceptingLauncher {
     /// when not needed.
     func makeRomShim(for game: GameDefinition) -> String? {
         let fileBase = game.mediaURL.deletingPathExtension().lastPathComponent
-        let directory = game.mediaURL.deletingLastPathComponent().standardizedFileURL.path
         // No configured rompath: mame.ini decides, nothing to compare.
         let romPath = romFolders.searched(for: game)
-        let onRomPath = romPath.isEmpty || romPath.contains { URL(fileURLWithPath: $0).standardizedFileURL.path == directory }
+        let onRomPath = romPath.isEmpty || romPath.contains { Self.isFolder($0, of: game) }
         guard fileBase != game.launchName || !onRomPath else { return nil }
         guard game.mediaURL.pathExtension.lowercased() == "zip" else { return nil }
         guard fileSystem.fileExists(atPath: game.mediaURL.path) else { return nil }

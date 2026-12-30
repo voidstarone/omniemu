@@ -23,6 +23,7 @@ final class InstantSettingsTests: XCTestCase {
         controller = PreferencesWindowController(
             config: config, controlChoices: .standard,
             consoleNaming: ConsoleNaming(macRegion: .northAmerica),
+            coinPricing: CoinPricing(locale: Locale(identifier: "en_US")),
             metadataSources: MetadataAgentCatalog.standard(http: OfflineNetwork(), sources: .fake()).descriptors,
             metadataAccounts: MetadataAccountsImpl(agents: [], store: MemoryCredentialStore()),
             gunCalibration: GunCalibrationClient(
@@ -75,6 +76,34 @@ final class InstantSettingsTests: XCTestCase {
             AppConfig.self, from: fs.readData(from: directory.appendingPathComponent("config.plist"))
         )
         XCTAssertEqual(saved.gameTileCaptions, applied[0].gameTileCaptions)
+    }
+
+    func testNoTabMentionsCabinetModeWhileItIsOff() throws {
+        let content = try XCTUnwrap(controller.window?.contentView)
+        let tabs = try XCTUnwrap(views(NSTabView.self, in: content).first)
+        for item in tabs.tabViewItems {
+            let view = try tab(item.label)
+            let texts = views(NSButton.self, in: view).map(\.title) + views(NSTextField.self, in: view).map(\.stringValue)
+            XCTAssertFalse(texts.contains { $0.localizedCaseInsensitiveContains("cabinet mode") }, item.label)
+        }
+    }
+
+    func testAnEditKeepsTheFeaturesOfTheConfig() throws {
+        controller.currentConfig.features.set(.cabinetMode, isOn: true)
+        try checkbox("Show year under game titles").performClick(nil)
+        XCTAssertEqual(applied.last?.features.isOn(.cabinetMode), true)
+    }
+
+    func testTheCabinetTabComesAndGoesWithCabinetMode() throws {
+        let content = try XCTUnwrap(controller.window?.contentView)
+        let tabs = try XCTUnwrap(views(NSTabView.self, in: content).first)
+        let without = tabs.tabViewItems.map(\.label)
+        XCTAssertFalse(without.contains("Cabinet"))
+        controller.offersCabinetMode = true
+        let with = tabs.tabViewItems.map(\.label)
+        XCTAssertEqual(with.firstIndex(of: "Cabinet"), with.firstIndex(of: "Metadata Sources").map { $0 + 1 })
+        controller.offersCabinetMode = false
+        XCTAssertEqual(tabs.tabViewItems.map(\.label), without)
     }
 
     func testLaunchingDirectlyIsOffUntilChosen() throws {

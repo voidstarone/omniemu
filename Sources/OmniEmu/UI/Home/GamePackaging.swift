@@ -23,7 +23,7 @@ struct GamePackaging: Hashable {
     }
 
     enum Plastic: Hashable {
-        case black, white, clear
+        case black, white, clear, green, blue
         /// Clear, but milky: pale whatever is behind it.
         case frosted
     }
@@ -118,7 +118,9 @@ struct GamePackaging: Hashable {
         case "ps2", "gamecube": .keepCase(.black)
         case "genesis", "sms": .clamshell
         case "wii": .keepCase(.white)
-        case "ps3": .blurayCase
+        case "wiiu": .keepCase(.blue)
+        case "xbox", "xbox360": .keepCase(.green)
+        case "ps3", "ps4": .blurayCase
         case "psp": .keepCase(.clear)
         default: .carton
         }
@@ -131,6 +133,15 @@ struct GamePackaging: Hashable {
         let packaging = GamePackaging.of(consoleKey: consoleKey, coverAspect: 0.7)
         guard let depth = packaging.depth else { return BoxGeometry.depthRatio(spine: nil) }
         return depth * (1 + packaging.front.top + packaging.front.bottom)
+    }
+
+    /// Nil where nothing tells a back from one with the spine beside it.
+    func backLayout(coverAspect: CGFloat) -> BoxBackLayout? {
+        switch kind {
+        case .bare, .carton: nil
+        case .jewelCase: .inlay
+        case .keepCase, .blurayCase, .clamshell: .sleeve(aspect: coverAspect)
+        }
     }
 
     /// Width per height of the whole, around a cover of the aspect.

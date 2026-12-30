@@ -1,12 +1,17 @@
 import AppKit
-import SindenHelperLib
 
 /// Takes the keyboard without activating OmniEmu: activating would switch
 /// away from a game in its own full screen Space.
 private final class GameOverlayPanel: NSPanel {
     var onCommand: ((GameOverlayCommand) -> Void)?
+    var onBecomeKey: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
+
+    override func becomeKey() {
+        super.becomeKey()
+        onBecomeKey?()
+    }
 
     override func keyDown(with event: NSEvent) {
         switch event.specialKey {
@@ -20,43 +25,56 @@ private final class GameOverlayPanel: NSPanel {
     }
 }
 
-/// Shows the overlay in a borderless panel covering the game's display.
+/// Shows the overlay in a borderless panel covering the game's display, or
+/// only its window. There the panel is a child of the window: AppKit moves,
+/// orders, minimises and restores the two together, and the panel still has
+/// the keyboard to itself, as it does over a display.
 @MainActor
 final class GameOverlayPanelController: GameOverlayDisplaying {
     var onCommand: ((GameOverlayCommand) -> Void)?
     var onChoose: ((GameOverlayMenu.Item) -> Void)?
 
     private let artworkLoader: ArtworkImageLoader
+    private let placing: GameOverlayPlacing
+    private let pictures: StatePictureLoading
+    private var pid: Int32?
     private var panel: NSPanel?
     private var view: GameOverlayView?
     private var clock: Timer?
+    /// The window the panel is a child of.
+    private var host: (any GameOverlayHostWindow)?
+    /// The panel could not take the keyboard yet, or lost it with the window
+    /// when that was minimised.
+    private var awaitsKeyboard = false
 
     private let now: () -> Date
 
-    init(artworkLoader: ArtworkImageLoader, now: @escaping () -> Date = Date.init) {
+    init(artworkLoader: ArtworkImageLoader, placing: GameOverlayPlacing, pictures: StatePictureLoading, now: @escaping () -> Date = Date.init) {
         self.now = now
+        self.placing = placing
+        self.pictures = pictures
         self.artworkLoader = artworkLoader
+        placing.onOverlayPlaceChange = { [weak self] in self?.follow() }
     }
+
+    var isInView: Bool { panel?.isVisible ?? true }
 
     func show(_ session: GameOverlaySession, menu: GameOverlayMenu) {
         hide()
-        guard let screen = Self.screen(showing: session.pid) else { return }
+        guard let place = placing.overlayPlace(forGame: session.pid) else { return }
 
-        let view = GameOverlayView(session: session, items: menu.items)
+        let view = GameOverlayView(session: session, items: menu.items, pictures: pictures)
         view.onChoose = { [weak self] in self?.onChoose?($0) }
         view.update(menu)
         view.updateTimes(now: now())
         self.view = view
 
         let panel = GameOverlayPanel(
-            contentRect: screen.frame,
+            contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
-        // Above the Sinden tracking border, which sits at .screenSaver.
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -64,11 +82,13 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
         panel.isReleasedWhenClosed = false
         panel.appearance = NSAppearance(named: .darkAqua)
         panel.contentView = view
-        panel.setFrame(screen.frame, display: true)
         panel.onCommand = { [weak self] in self?.onCommand?($0) }
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        // The user came back from another window of OmniEmu's: the game's menus
+        // and Shift-Tab go with its window.
+        panel.onBecomeKey = { [weak self] in self?.makeHostMain() }
         self.panel = panel
+        pid = session.pid
+        put(panel, at: place)
 
         clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak view] _ in
             MainActor.assumeIsolated {
@@ -89,21 +109,98 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
         view?.showNotice(text)
     }
 
+    func bringForward() {
+        if let host { bringForward(host) }
+    }
+
     func hide() {
         clock?.invalidate()
         clock = nil
+        let hadKeyboard = panel?.isKeyWindow == true, host = host
+        leaveHost()
         panel?.close()
         panel = nil
         view = nil
+        pid = nil
+        // Back to the game, unless the user went to another window.
+        if hadKeyboard { host?.makeKey() }
     }
 
-    /// The display holding the game's window, else the main one.
-    private static func screen(showing pid: Int32) -> NSScreen? {
-        let bounds = SindenWindowTools.windowInfo(pid: pid)?.displayBounds
-        let screenNumber = NSDeviceDescriptionKey("NSScreenNumber")
-        return NSScreen.screens.first { screen in
-            guard let bounds, let id = screen.deviceDescription[screenNumber] as? CGDirectDisplayID else { return false }
-            return CGDisplayBounds(id) == bounds
-        } ?? NSScreen.main ?? NSScreen.screens.first
+    // MARK: - Place
+
+    private func follow() {
+        guard let panel, let pid, let place = placing.overlayPlace(forGame: pid) else { return }
+        put(panel, at: place)
+    }
+
+    private func put(_ panel: NSPanel, at place: GameOverlayPlace) {
+        switch place {
+        case .screen(let frame): cover(frame, with: panel)
+        case .window(let window): lay(panel, over: window)
+        }
+    }
+
+    private func cover(_ screen: NSRect, with panel: NSPanel) {
+        leaveHost()
+        // Above the Sinden tracking border, which sits at .screenSaver.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        view?.bottomCornerRadius = 0
+        panel.setFrame(screen, display: true)
+        panel.orderFrontRegardless()
+        panel.makeKey()
+    }
+
+    private func lay(_ panel: NSPanel, over window: any GameOverlayHostWindow) {
+        if host !== window {
+            leaveHost()
+            // First, as bringing the window forward reports a change of place.
+            host = window
+            awaitsKeyboard = true
+            window.isUnderOverlay = true
+            panel.level = window.level
+            panel.collectionBehavior = .fullScreenAuxiliary
+            view?.bottomCornerRadius = Self.windowCornerRadius
+            window.addChildWindow(panel, ordered: .above)
+            bringForward(window)
+        }
+        let content = window.contentRect(forFrameRect: window.frame)
+        if panel.frame != content { panel.setFrame(content, display: true) }
+        guard panel.isVisible else {
+            awaitsKeyboard = true
+            return
+        }
+        if awaitsKeyboard || window.isMainWindow {
+            awaitsKeyboard = false
+            if !panel.isKeyWindow { panel.makeKey() }
+        }
+    }
+
+    private func leaveHost() {
+        guard let host else { return }
+        self.host = nil
+        if let panel { host.removeChildWindow(panel) }
+        host.isUnderOverlay = false
+    }
+
+    /// Out of the Dock, or from behind OmniEmu's other windows.
+    private func bringForward(_ window: NSWindow) {
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
+        } else {
+            window.orderFront(nil)
+            makeHostMain()
+        }
+    }
+
+    private func makeHostMain() {
+        // AppKit raises when a window that is not on the screen is made main.
+        if let host, !host.isMainWindow, host.canBecomeMain { host.makeMain() }
+    }
+
+    /// Of a window with a plain title bar. AppKit does not tell, and the
+    /// panel's own corners would stick out.
+    private static var windowCornerRadius: CGFloat {
+        if #available(macOS 26, *) { 16 } else { 10 }
     }
 }

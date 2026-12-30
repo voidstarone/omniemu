@@ -194,4 +194,32 @@ final class LocalGameTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(PlatformConfig.self, from: JSONEncoder().encode(on)), on)
         XCTAssertTrue(PreferencesModel.normalizedPlatform(on).copiesRemoteGames)
     }
+
+    // MARK: - Folders with clutter
+
+    func testAFolderWithClutterIsPlayedThroughLinks() async throws {
+        for name in ["g/PS3_GAME/EBOOT.BIN", "g/PS3_GAME/._EBOOT.BIN", "g/a/b/level.lua", "g/a/b/._level.lua"] { try write(name, name) }
+        let tidy = TidyGameFolderImpl(disk: fs)
+        let original = game("g")
+        let played = try await tidy.localGame(for: original) { _ in }
+        XCTAssertNotEqual(played.mediaURL, original.mediaURL)
+        XCTAssertEqual(played.mediaURL.lastPathComponent, "g")
+        XCTAssertEqual(read(played.mediaURL.appendingPathComponent("a/b/level.lua")), "g/a/b/level.lua")
+        XCTAssertFalse(fs.fileExists(atPath: played.mediaURL.appendingPathComponent("a/b/._level.lua").path))
+        tidy.gameEnded(original)
+        for _ in 0 ..< 200 where fs.fileExists(atPath: played.mediaURL.path) { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(fs.fileExists(atPath: played.mediaURL.path))
+        XCTAssertEqual(read(share.appendingPathComponent("g/a/b/level.lua")), "g/a/b/level.lua", "only the links go")
+        XCTAssertTrue(fs.fileExists(atPath: share.appendingPathComponent("g/a/b/._level.lua").path))
+    }
+
+    func testACleanFolderOrAFileIsPlayedFromWhereItIs() async throws {
+        try write("x", "g/PS3_GAME/EBOOT.BIN")
+        try write("x", "a.iso")
+        let tidy = TidyGameFolderImpl(disk: fs)
+        for name in ["g", "a.iso"] {
+            let played = try await tidy.localGame(for: game(name)) { _ in }
+            XCTAssertEqual(played.mediaURL, game(name).mediaURL)
+        }
+    }
 }

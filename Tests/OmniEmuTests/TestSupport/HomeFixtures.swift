@@ -4,6 +4,7 @@ import AppKit
 final class FixedViewMode: LibraryViewModeMemory {
     var mode: LibraryViewMode
     var showsFilters = true
+    var tileScale = 1.0
     init(_ mode: LibraryViewMode) { self.mode = mode }
 }
 
@@ -29,7 +30,7 @@ final class FakePictureFinder: GamePictureFinding {
 
 @MainActor
 final class NoBoxScans: BoxScanFinding {
-    func boxScans(for game: GameDefinition) async -> BoxScans? { nil }
+    func boxScans(for game: GameDefinition, backLayout: BoxBackLayout?) async -> BoxScans? { nil }
 }
 
 final class StillAccessibility: AccessibilityReading {
@@ -42,13 +43,15 @@ extension HomeModel {
     /// Without motion, so every step is over at once.
     static func fixture(
         paths: AppPaths = .fixture, fs: FakeFS = FakeFS(), history: PlayHistoryReading? = nil,
-        finder: GamePictureFinding = FakePictureFinder(), boxStills: BoxStills? = nil, boxScans: BoxScanFinding = NoBoxScans()
+        finder: GamePictureFinding = FakePictureFinder(), boxStills: BoxStills? = nil, boxScans: BoxScanFinding = NoBoxScans(),
+        setup: ConsolePlayerSetup = FakeConsoleSetup()
     ) -> HomeModel {
         HomeModel(
             artwork: ArtworkImageLoader(resolver: ArtworkResolver(artworkDirectories: [:], paths: paths, fs: fs)),
             pictures: GamePictureLibrary(finder: finder, paths: paths, fs: fs),
             boxStills: boxStills ?? BoxStillsImpl(),
             boxScans: boxScans,
+            setupPrompts: ConsoleSetupPrompts(setup: setup, icons: NoConsoleIcons()),
             history: history ?? PlayHistoryStore(paths: paths, fs: fs, now: { Date(timeIntervalSince1970: 0) }),
             info: { _ in GameMetadata() },
             hasSavedPlace: { _ in false },
@@ -71,6 +74,8 @@ final class NoMetadataEditing: GameMetadataEditing, GameMediaEditing {
     func automaticBox(for game: GameDefinition) async -> [MediaSlot: Data] { [:] }
     func availableMedia(for game: GameDefinition) -> AsyncStream<ArtworkOption> { AsyncStream { $0.finish() } }
     func setMedia(_ pictures: [Data], in slot: MediaSlot, for game: GameDefinition) async throws {}
+    func suggestedSplit(of picture: Data, in slot: MediaSlot, for game: GameDefinition) async -> CGFloat? { nil }
+    func split(_ picture: Data, at line: CGFloat, in slot: MediaSlot, for game: GameDefinition) async throws {}
     func leaveEmpty(_ slot: MediaSlot, for game: GameDefinition) async throws {}
     func useAutomatic(_ slot: MediaSlot, for game: GameDefinition) async throws {}
 

@@ -32,6 +32,7 @@ private extension TestPads {
 
 private enum Wheel {
     static let arcade = ConsoleControllerCatalog.arcadeWheelKey
+    static let arcadeClutch = ConsoleControllerCatalog.arcadeClutchWheelKey
     static let ps2 = ConsoleControllerCatalog.drivingForceKey
     static let ps2Pro = ConsoleControllerCatalog.drivingForceProKey
     static let ps3 = ConsoleControllerCatalog.logitechG27Key
@@ -178,15 +179,17 @@ final class WheelLayoutTests: XCTestCase {
         // The arcade's go by port type.
         let pads = MAMEPadPorts(players: [TestPads.driver(1, TestPads.dualSense, Wheel.arcade)])
         XCTAssertEqual(pads.analogRows.map(\.port), [
-            "P1_PADDLE", "P1_DIAL", "P1_POSITIONAL", "P1_AD_STICK_X", "P1_PEDAL", "P1_PEDAL2", "P1_PEDAL3",
+            "P1_PADDLE", "P1_DIAL", "P1_POSITIONAL", "P1_AD_STICK_X", "P1_PEDAL", "P1_PEDAL2",
         ])
+        let clutch = MAMEPadPorts(players: [TestPads.driver(1, TestPads.dualSense, Wheel.arcadeClutch)])
+        XCTAssertEqual(clutch.analogRows.map(\.port), pads.analogRows.map(\.port) + ["P1_PEDAL3"])
         XCTAssertEqual(Set(pads.portTypes), Set((1...10).map { "P1_BUTTON\($0)" } + ["START1", "COIN1"]))
     }
 
     /// What a gamepad has no control for starts empty; nothing is on two
     /// inputs at once.
     func testAGamepadCanDriveEveryWheel() {
-        for key in [Wheel.arcade, Wheel.ps2, Wheel.ps2Pro, Wheel.ps3, Wheel.neGcon] {
+        for key in [Wheel.arcade, Wheel.arcadeClutch, Wheel.ps2, Wheel.ps2Pro, Wheel.ps3, Wheel.neGcon] {
             let bindings = ConsoleInputCatalog.defaultBindings(forConsoleKey: key)
             let used = bindings.values.flatMap { $0 }
             XCTAssertEqual(used.count, Set(used).count, key)
@@ -510,7 +513,7 @@ final class WheelConfigTests: XCTestCase {
     }
 
     func testMAMETakesARealWheelWithoutPlay() {
-        let player = TestPads.driver(1, TestPads.g29, Wheel.arcade)
+        let player = TestPads.driver(1, TestPads.g29, Wheel.arcadeClutch)
         let text = mame([player])
         XCTAssertEqual(rows("P1_PADDLE", of: text), ["JOYCODE_1_XAXIS OR MOUSECODE_1_XAXIS"])
         XCTAssertEqual(rows("P1_PEDAL", of: text), ["JOYCODE_1_ZAXIS_REVERSE"])

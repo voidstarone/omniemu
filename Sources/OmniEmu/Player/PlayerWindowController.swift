@@ -55,17 +55,23 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         let makeMouseReader: @MainActor () -> MouseReading
         let settings: SystemSettingsOpening
         let keyNames: KeyNaming
+        let stateLoadPrompt: StateLoadPrompting
         let screen: @MainActor () -> NSScreen?
     }
 
+    private static let barMargin: CGFloat = 12
     private static let frameName = "PlayerWindow"
     private static let fullScreenKey = "playerWindowIsFullScreen"
+    private static let statusBarKey = "playerWindowShowsStatusBar"
+    private static let timerOverlayKey = "playerWindowShowsTimerInFullScreen"
 
     var onFrontChange: (() -> Void)?
     var onQuit: (() -> Void)? {
         get { player.onQuit }
         set { player.onQuit = newValue }
     }
+
+    var onOverlayHostChange: (() -> Void)?
 
     private let style: PlayerWindowStyle
     private let services: Services
@@ -86,23 +92,49 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         self.services = services
         player = RemotePlayer(description, send: send)
         game = HostedGameView(
-            showsPointer: description.usesGuns, keyboard: description.keyboard, keyboards: services.makeKeyboardReader(),
+            showsPointer: description.usesGuns || description.screens != nil, keyboard: description.keyboard, keyboards: services.makeKeyboardReader(),
             mice: services.makeMouseReader(), hosting: services.hosting, notifications: services.notifications, send: send
         )
-        let bar = ControlBar(player: player, keyNames: services.keyNames)
+        let statusBar = StatusBar(player: player), timerOverlay = TimerOverlay()
+        let statusBarSwitch = DisplaySwitchImpl(key: Self.statusBarKey, defaults: services.defaults)
+        let overlaySwitch = DisplaySwitchImpl(key: Self.timerOverlayKey, defaults: services.defaults)
+        let timerDisplays = TimerDisplays(statusBar: statusBarSwitch, overlay: overlaySwitch)
+        let bar = ControlBar(player: player, keyNames: services.keyNames, timerDisplays: timerDisplays)
         view = PlayerView(
-            game: game, bar: bar, followsMouse: !description.usesGuns, pointerLock: services.makePointerLock(),
-            notifications: services.notifications
+            game: game, bar: bar, statusBar: statusBar, timerOverlay: timerOverlay, keepsGameSize: description.usesGuns,
+            followsMouse: !description.usesGuns, pointerLock: services.makePointerLock(), notifications: services.notifications
         )
         window = Self.makeWindow(style, on: services.screen())
         super.init()
-        player.onChange = { [weak self, weak bar] in
+        if style == .window { Self.fit(window, to: bar) }
+        player.onChange = { [weak self, weak bar, weak statusBar, weak timerOverlay] in
             bar?.refresh()
+            statusBar?.showDisc()
+            if let player = self?.player {
+                for view: RunStatusShowing? in [statusBar, timerOverlay] {
+                    view?.show(waitingFor: player.currentRunHold)
+                }
+            }
             self?.menuBar?.updateOpenMenus()
         }
+        player.onTimerChange = { [weak statusBar, weak timerOverlay] in
+            statusBar?.show($0)
+            timerOverlay?.show($0)
+        }
+        view.onFullScreenChange = { [weak statusBarSwitch] in statusBarSwitch?.isUsable = !$0 }
+        view.isFullScreen = style != .window
+        view.showsTimerInFullScreen = overlaySwitch.isOn
+        overlaySwitch.onChange = { [weak view] in view?.showsTimerInFullScreen = $0 }
+        view.showsStatusBar = statusBarSwitch.isOn
+        statusBarSwitch.onChange = { [weak view] in view?.showsStatusBar = $0 }
         player.onAllowInput = { [settings = services.settings] in settings.open(.inputMonitoring) }
+        player.onAskToLoad = { [weak window, prompt = services.stateLoadPrompt] save, answer in
+            guard let window, window.attachedSheet == nil else { return answer(false) }
+            prompt.ask(toLoad: save, in: window, answer: answer)
+        }
         game.onInputBlocked = { [weak player] in player?.isInputBlocked = $0 }
         game.onQuit = { [weak player] in player?.quit() }
+        (window as? PlayerWindow)?.onOverlay = { [weak game] in game?.isFrozen = $0 }
         window.title = description.title
         // Only a window with a title bar shows it; the controls menu always does.
         view.onPin = { [weak window] in window?.subtitle = $0 ? ControlsMenu.pointerHelp : "" }
@@ -110,13 +142,20 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         window.delegate = self
         let toggleFullScreen: @MainActor () -> Void = { [weak window] in window?.toggleFullScreen(nil) }
         menuBar = PlayerMenuBar(
-            player: player, keyNames: services.keyNames, notifications: services.notifications,
+            player: player, keyNames: services.keyNames, timerDisplays: timerDisplays, notifications: services.notifications,
             toggleFullScreen: style == .window ? toggleFullScreen : nil,
             toggleControls: { [weak view] in view?.toggleControls() }
         )
     }
 
+    var states: SavedStateControlling { player }
+
     var isInFront: Bool { window.isMainWindow }
+
+    /// Until the window is out of full screen, the overlay keeps all of that.
+    var overlayHost: (any GameOverlayHostWindow)? {
+        style == .window && !window.styleMask.contains(.fullScreen) ? window as? PlayerWindow : nil
+    }
 
     func receive(_ report: PlayerReport) {
         switch report {
@@ -128,7 +167,10 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
             view.steersWithMouse = devices.steersWithMouse
             game.tellsKeyboardsApart = devices.tellsKeyboardsApart
             game.tellsMiceApart = devices.tellsMiceApart
-        case .started, .failed: break
+        case .timer(let timer): player.learn(timer)
+        case .runHold(let hold): player.learn(hold)
+        case .disc(let disc): player.learn(disc: disc)
+        case .started, .coins, .failed: break
         }
     }
 
@@ -141,6 +183,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
 
     func close() {
         isClosing = true
+        if let sheet = window.attachedSheet { window.endSheet(sheet) }
         view.letPointerGo()
         game.stopReadingDevices()
         leaveFront()
@@ -151,11 +194,11 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
     private static func makeWindow(_ style: PlayerWindowStyle, on screen: NSScreen?) -> NSWindow {
         let window: NSWindow
         if style == .window {
-            window = NSWindow(
+            window = PlayerWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 960, height: 720),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
             )
-            window.contentMinSize = NSSize(width: 480, height: 360)
+            window.contentMinSize = NSSize(width: 600, height: 450)
             window.collectionBehavior = .fullScreenPrimary
             window.center()
             window.setFrameAutosaveName(frameName)
@@ -171,6 +214,15 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         window.tabbingMode = .disallowed
         window.backgroundColor = .black
         return window
+    }
+
+    /// Games differ in how many controls they have, and the window opens as
+    /// wide as the last game's.
+    static func fit(_ window: NSWindow, to bar: NSView) {
+        let width = max(window.contentMinSize.width, bar.fittingSize.width + 2 * barMargin)
+        window.contentMinSize.width = width
+        let size = window.contentRect(forFrameRect: window.frame).size
+        if size.width < width { window.setContentSize(NSSize(width: width, height: size.height)) }
     }
 
     // MARK: - Window delegate
@@ -190,13 +242,26 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         // Above the menu bar's place, also in cabinet mode's Space.
         if style == .screenForGuns { window.level = NSWindow.Level(NSWindow.Level.mainMenu.rawValue + 1) }
         onFrontChange?()
+        onOverlayHostChange?()
     }
 
     func windowDidResignMain(_ notification: Notification) { leaveFront() }
 
-    func windowDidEnterFullScreen(_ notification: Notification) { services.defaults.set(true, forKey: Self.fullScreenKey) }
+    func windowDidMove(_ notification: Notification) { onOverlayHostChange?() }
+    func windowDidResize(_ notification: Notification) { onOverlayHostChange?() }
+    func windowDidMiniaturize(_ notification: Notification) { onOverlayHostChange?() }
+    func windowDidDeminiaturize(_ notification: Notification) { onOverlayHostChange?() }
+
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        view.isFullScreen = true
+        services.defaults.set(true, forKey: Self.fullScreenKey)
+        onOverlayHostChange?()
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) { onOverlayHostChange?() }
 
     func windowWillExitFullScreen(_ notification: Notification) {
+        view.isFullScreen = false
         if !isClosing { services.defaults.set(false, forKey: Self.fullScreenKey) }
     }
 
@@ -210,6 +275,16 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         window.level = .normal
         onFrontChange?()
     }
+}
+
+/// The window of a game that does not cover the screen.
+final class PlayerWindow: NSWindow, GameOverlayHostWindow {
+    var onOverlay: ((_ isUnder: Bool) -> Void)?
+    var isUnderOverlay = false {
+        didSet { if isUnderOverlay != oldValue { onOverlay?(isUnderOverlay) } }
+    }
+
+    override var canBecomeKey: Bool { !isUnderOverlay && super.canBecomeKey }
 }
 
 /// Borderless windows refuse keyboard focus by default.

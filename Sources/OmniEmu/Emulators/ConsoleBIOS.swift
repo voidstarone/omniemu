@@ -33,7 +33,7 @@ struct BIOSFolderCopying {
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         for item in found {
             let name = naming(item.firmware, item.url)
-            if item.firmware.folderMember != nil {
+            if item.firmware.isFolder {
                 // A folder by that name is the same software.
                 guard !files.fileExists(atPath: folder.appendingPathComponent(name, isDirectory: true).path) else { continue }
             } else if try holds(item.url, in: folder) {
@@ -125,6 +125,8 @@ struct BIOSQuery: Sendable {
     let gameName: String
     /// Folders the console's games are in.
     let gameFolders: [URL]
+    /// Its file type, "" for a folder; nil when no game is meant.
+    var gameType: String?
 }
 
 /// What a game still needs.
@@ -146,8 +148,10 @@ protocol BIOSProviding: Sendable {
 }
 
 extension BIOSNeed {
-    init(system: LibretroSystem, region: GameRegion?) {
-        let listed = system.firmware.filter { !$0.isFallback && $0.fits(region) }
+    /// - Parameter installed: what is there already; its parts are not asked for.
+    init(system: LibretroSystem, region: GameRegion?, installed: [LibretroFirmware] = []) {
+        let parts = Set(installed.filter { $0.fits(region) }.map(\.part))
+        let listed = system.firmware.filter { !$0.isFallback && $0.fits(region) && !parts.contains($0.part) }
         var names = Set<String>()
         self.init(
             consoleKey: system.console.key,
@@ -166,10 +170,11 @@ struct PlayerBIOSProviderImpl: BIOSProviding {
     let firmware: LibretroFirmwareStore
 
     func need(for query: BIOSQuery) -> BIOSNeed? {
-        guard let system = LibretroSystem.system(forConsoleKey: query.consoleKey), !system.firmware.isEmpty,
-              !firmware.isReady(system, for: query.region) else { return nil }
+        guard let system = LibretroSystem.system(forConsoleKey: query.consoleKey),
+              query.gameType.map(system.needsFirmware(forType:)) ?? !system.firmware.isEmpty, !firmware.isReady(system, for: query.region) else { return nil }
         firmware.collect(for: system, near: query.gameFolders)
-        return firmware.isReady(system, for: query.region) ? nil : BIOSNeed(system: system, region: query.region)
+        return firmware.isReady(system, for: query.region)
+            ? nil : BIOSNeed(system: system, region: query.region, installed: firmware.installed(for: system))
     }
 
     func add(_ picked: [URL], for query: BIOSQuery) -> Bool {

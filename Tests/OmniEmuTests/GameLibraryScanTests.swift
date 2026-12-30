@@ -420,7 +420,7 @@ final class LibraryScanMergerTests: XCTestCase {
     func testFreshResultsWinOverPreviousForTheSameID() {
         let merged = LibraryScanMerger.merge(
             fresh: [game("x")], previous: [game("x"), game("gone")],
-            mountedRoots: [], favoriteIDs: []
+            places: MediaPlaces(), favoriteIDs: []
         )
         XCTAssertEqual(merged.entries.map(\.shortName), ["x"])
     }
@@ -428,20 +428,82 @@ final class LibraryScanMergerTests: XCTestCase {
     func testUnfinishedProviderKeepsItsPreviousEntries() {
         let merged = LibraryScanMerger.merge(
             fresh: [], previous: [game("kept", emulator: "b"), game("dropped", emulator: "a")],
-            unfinishedEmulatorIDs: ["b"], mountedRoots: [], favoriteIDs: []
+            unfinishedEmulatorIDs: ["b"], places: MediaPlaces(), favoriteIDs: []
         )
         XCTAssertEqual(merged.entries.map(\.shortName), ["kept"])
     }
 
     func testEntriesOnDisconnectedVolumesSurviveGreyed() {
         let offline = game("offline", path: "/Volumes/gone/offline.zip")
-        let merged = LibraryScanMerger.merge(fresh: [], previous: [offline], mountedRoots: [], favoriteIDs: [])
+        let merged = LibraryScanMerger.merge(fresh: [], previous: [offline], places: MediaPlaces(), favoriteIDs: [])
         XCTAssertEqual(merged.entries.map(\.available), [false])
+    }
+
+    private let places = MediaPlaces(mounted: ["/Volumes/share", "/Volumes/usb"], network: ["/Volumes/share"])
+
+    private func merge(_ paths: [String], places: MediaPlaces? = nil, previous: [GameDefinition] = []) -> [GameDefinition] {
+        LibraryScanMerger.merge(
+            fresh: paths.map { path in
+                let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+                return .fixture(shortName: name, title: name, emulatorID: "a", mediaPath: path, consoleKey: "psx")
+            },
+            previous: previous, places: places ?? self.places, favoriteIDs: []
+        ).entries
+    }
+
+    func testACopyOnThisMacIsPlayedWhateverWasFoundFirst() {
+        for paths in [["/Volumes/share/A (USA).cue", "/games/A (USA).chd"], ["/games/A (USA).chd", "/Volumes/share/A (USA).cue"]] {
+            XCTAssertEqual(merge(paths).map(\.mediaURL.path), ["/games/A (USA).chd"])
+        }
+        XCTAssertEqual(merge(["/Volumes/share/A.cue", "/Volumes/usb/A.cue"]).map(\.mediaURL.path), ["/Volumes/usb/A.cue"])
+    }
+
+    /// Under another name the listing stays the same game, with its favorite
+    /// and history, and only boots the other file.
+    func testACopyUnderAnotherNameIsPlayedByTheSameListing() throws {
+        let listing = try XCTUnwrap(merge(["/Volumes/share/A (Europe).cue", "/Volumes/usb/A (Europe) (Rev 1).cue"]).first)
+        XCTAssertEqual(listing.shortName, "A (Europe)")
+        XCTAssertEqual(listing.mediaURL.path, "/Volumes/usb/A (Europe) (Rev 1).cue")
+        XCTAssertEqual(listing.mediaChoices.count, 2)
+        XCTAssertEqual(GameGrouping.grouped([listing], places: places), [listing])
+    }
+
+    func testAnotherRegionOrDiscIsNoCopy() {
+        XCTAssertEqual(merge(["/Volumes/share/A (Europe).cue", "/Volumes/usb/A (USA).cue"]).map(\.mediaURL.path), ["/Volumes/share/A (Europe).cue"])
+        XCTAssertEqual(
+            merge(["/Volumes/share/A (USA) (Disc 1).cue", "/games/A (USA) (Disc 2).cue"]).map(\.mediaURL.path),
+            ["/Volumes/share/A (USA) (Disc 1).cue"]
+        )
+    }
+
+    func testADemoOrATranslationIsNoCopy() {
+        for other in ["A (USA) (Demo)", "A (USA) [T-En by B]", "A (USA) (Beta 2)", "A (USA, Europe)", "A"] {
+            XCTAssertEqual(
+                merge(["/Volumes/share/A (USA).cue", "/Volumes/usb/\(other).cue"]).first { $0.mediaChoices.count == 2 }?.mediaURL.path,
+                "/Volumes/share/A (USA).cue", other
+            )
+        }
+    }
+
+    func testTheShareIsPlayedWhileTheDriveWithTheCopyIsGone() {
+        let unplugged = MediaPlaces(mounted: ["/Volumes/share"], network: ["/Volumes/share"])
+        let before = merge(["/Volumes/usb/A (USA).cue"])
+        let listed = merge(["/Volumes/share/A (USA) (Rev 1).cue"], places: unplugged, previous: before)
+        XCTAssertEqual(listed.map(\.mediaURL.path), ["/Volumes/share/A (USA) (Rev 1).cue"])
+        XCTAssertEqual(listed.map(\.available), [true])
+    }
+
+    func testAChoiceInGetInfoFollowsToTheCopyOnThisMac() throws {
+        let listing = try XCTUnwrap(merge(["/games/A (USA).chd", "/games/A (Europe).cue"]).first)
+        XCTAssertEqual(listing.mediaURL.path, "/games/A (Europe).cue")
+        var overrides = GameInfoOverrides()
+        overrides.mediaPath = "/Volumes/share/A (USA).cue"
+        XCTAssertEqual(listing.applying(overrides).mediaURL.path, "/games/A (USA).chd")
     }
 
     func testFavoritesAreAppliedAndDuplicatesCounted() {
         let merged = LibraryScanMerger.merge(
-            fresh: [game("x"), game("x")], previous: [], mountedRoots: [], favoriteIDs: [game("x").id]
+            fresh: [game("x"), game("x")], previous: [], places: MediaPlaces(), favoriteIDs: [game("x").id]
         )
         XCTAssertEqual(merged.droppedDuplicates, 1)
         XCTAssertEqual(merged.entries.map(\.isFavorite), [true])

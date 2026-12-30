@@ -31,6 +31,8 @@ struct PlatformPlayerGuide: Equatable {
         let text: String
         var isDone = false
         var isBusy = false
+        /// Games start without it.
+        var isOptional = false
         var buttons: [Button] = []
         /// Thanks whoever made what the step is about.
         var credit: AttributedString?
@@ -38,9 +40,11 @@ struct PlatformPlayerGuide: Equatable {
     }
 
     let steps: [Step]
+    /// The core and the BIOS, as far as they are missing.
+    var unfinishedSetup: [Step] { steps.dropLast().filter { !$0.isDone && !$0.isOptional } }
 
     init(platform: String, core: PlatformCore, bios: PlatformBIOS?, isInUse: Bool) {
-        let isReady = core.state == .installed && bios?.isReady != false
+        let isReady = core.state == .installed && (bios?.isReady != false || bios?.isOptional == true)
         steps = [Self.coreStep(core, platform: platform)]
             + (bios.map { [Self.biosStep($0, platform: platform)] } ?? [])
             + [Self.playerStep(platform: platform, isReady: isReady, isInUse: isInUse)]
@@ -48,7 +52,7 @@ struct PlatformPlayerGuide: Equatable {
 
     private static func coreStep(_ core: PlatformCore, platform: String) -> Step {
         var step = coreProgress(core, platform: platform)
-        step.credit = core.credit.thanks(for: core.name)
+        step.credit = core.credit.thanks(for: core.name, from: core.source)
         return step
     }
 
@@ -60,6 +64,11 @@ struct PlatformPlayerGuide: Equatable {
                 title: title,
                 text: String(localized: "The \(core.name) core runs \(platform) games. It is a free download from libretro."),
                 buttons: [Button(title: String(localized: "Download Core"), action: .downloadCore)]
+            )
+        case .bringYourOwn(let file, let folder):
+            return Step(
+                title: String(localized: "Add the core"),
+                text: String(localized: "OmniEmu does not include or offer a core for \(platform) games. If you have built one yourself, put \(file), and the folder of libraries that belongs to it, in this folder:\n\(folder)")
             )
         case .downloading:
             return Step(title: title, text: String(localized: "Downloading the \(core.name) core…"), isBusy: true)
@@ -75,6 +84,30 @@ struct PlatformPlayerGuide: Equatable {
     }
 
     private static func biosStep(_ bios: PlatformBIOS, platform: String) -> Step {
+        var step = bios.isKeyList ? keysStep(bios, platform: platform) : filesStep(bios, platform: platform)
+        step.isOptional = bios.isOptional
+        return step
+    }
+
+    private static func keysStep(_ bios: PlatformBIOS, platform: String) -> Step {
+        let title = String(localized: "Add the keys")
+        if bios.isSearching { return Step(title: title, text: String(localized: "Looking for the keys…"), isBusy: true) }
+        let choose = Button(title: String(localized: "Choose File…"), action: .chooseBIOS)
+        let note = bios.note.map { "\n\($0)" } ?? ""
+        let well = Well(
+            title: String(localized: "Drag your keys here"), text: bios.hint ?? "",
+            link: bios.guide.map { .link(bios.guideTitle ?? String(localized: "How to get them from your console"), to: $0) }
+        )
+        return bios.isReady
+            ? Step(title: title, text: String(localized: "The console's key is installed. You can add more keys at any time.") + note, isDone: true, buttons: [choose], well: well)
+            : Step(
+                title: title,
+                text: String(localized: "\(platform) games are encrypted, and OmniEmu does not come with the keys. Please use the ones from a console you own.") + note,
+                buttons: [choose, Button(title: String(localized: "Search Again"), action: .searchBIOS)], well: well
+            )
+    }
+
+    private static func filesStep(_ bios: PlatformBIOS, platform: String) -> Step {
         let title = String(localized: "Add the BIOS")
         if bios.isSearching { return Step(title: title, text: String(localized: "Looking for the BIOS…"), isBusy: true) }
         let choose = Button(title: String(localized: "Choose BIOS…"), action: .chooseBIOS)
@@ -83,7 +116,7 @@ struct PlatformPlayerGuide: Equatable {
         guard bios.isReady else {
             return Step(
                 title: title,
-                text: need(bios, platform: platform) + note,
+                text: need(bios, platform: platform) + progress(bios) + note,
                 buttons: [choose, Button(title: String(localized: "Search Again"), action: .searchBIOS)],
                 well: well(bios)
             )
@@ -97,6 +130,13 @@ struct PlatformPlayerGuide: Equatable {
             isDone: true,
             buttons: [choose]
         )
+    }
+
+    /// Where several files are needed, which are there.
+    private static func progress(_ bios: PlatformBIOS) -> String {
+        let installed = bios.files.filter(\.isInstalled)
+        guard !installed.isEmpty else { return "" }
+        return "\n" + String(localized: "Installed: \(list(installed)). Still missing: \(list(bios.files.filter { !$0.isInstalled })).")
     }
 
     /// Why the BIOS is wanted, and the right way to get it.

@@ -1,13 +1,25 @@
 import AVFoundation
 import LibretroPlayerLib
 
+/// Where the game's sound goes.
+@MainActor
+protocol SoundPlaying: AnyObject {
+    /// From 0 to 1.
+    var volume: Float { get set }
+    func start()
+    func stop()
+    /// Interleaved stereo. `inputRate` is the rate the core produces it at
+    /// right now, its speed included.
+    func play(_ samples: [Int16], inputRate: Double)
+}
+
 /// Plays the pipeline on the default output device. A Mac without one, or
 /// a failing one, plays the game silently.
 @MainActor
-final class AudioOutput {
+final class AudioOutput: SoundPlaying {
     private static let sampleRate = 48_000.0
 
-    let pipeline = AudioPipeline(outputRate: sampleRate)
+    private let pipeline = AudioPipeline(outputRate: sampleRate)
     private let engine = AVAudioEngine()
     private var configurationObserver: NSObjectProtocol?
 
@@ -47,6 +59,8 @@ final class AudioOutput {
         configurationObserver = nil
         engine.stop()
     }
+
+    func play(_ samples: [Int16], inputRate: Double) { pipeline.write(samples, inputRate: inputRate) }
 
     private func startEngine() {
         do {

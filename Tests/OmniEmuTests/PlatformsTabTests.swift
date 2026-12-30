@@ -114,6 +114,67 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(tab.draft.platforms.filter(\.copiesRemoteGames).map(\.key), ["psx"])
     }
 
+    /// Clicks the way the table gets it from its window.
+    private func clickTick(row: Int, in tab: PlatformsTabView, _ window: NSWindow) throws {
+        tab.table.scrollRowToVisible(row)
+        let cell = tab.table.frameOfCell(atColumn: 0, row: row)
+        let point = tab.table.convert(NSPoint(x: cell.minX + 10, y: cell.midY), to: nil)
+        func event(_ type: NSEvent.EventType) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+            ))
+        }
+        // Tracking the click takes the release from the queue.
+        NSApplication.shared.postEvent(try event(.leftMouseUp), atStart: false)
+        tab.table.mouseDown(with: try event(.leftMouseDown))
+    }
+
+    func testClickingATickHidesAPlatformAndShowsItAgain() throws {
+        let (tab, delegate, window) = makeTab()
+        defer { window.close() }
+        let row = try XCTUnwrap(tab.draft.platforms.firstIndex { $0.key == "wii" })
+
+        try clickTick(row: row, in: tab, window)
+        XCTAssertEqual(tab.draft.platforms.filter { !$0.isShown }.map(\.key), ["wii"])
+        XCTAssertEqual(delegate.edits, 1)
+
+        try clickTick(row: row, in: tab, window)
+        XCTAssertEqual(tab.draft.platforms.filter { !$0.isShown }.map(\.key), [])
+        XCTAssertEqual(delegate.edits, 2)
+    }
+
+    func testTickingAConsoleThatIsNoPlatformYetAddsIt() throws {
+        let (tab, delegate, window) = makeTab()
+        defer { window.close() }
+        XCTAssertEqual(tab.table.numberOfRows, ConsoleCatalog.all.count, "every console has a tick")
+        let row = try XCTUnwrap(tab.draft.rows.firstIndex { $0.key == "snes" })
+        XCTAssertFalse(tab.draft.isShown(row: row))
+        XCTAssertEqual(tab.draft.value(row: row, column: "folders"), "")
+
+        try clickTick(row: row, in: tab, window)
+
+        XCTAssertEqual(tab.draft.platforms.filter(\.isShown).count, platforms.count + 1)
+        XCTAssertEqual(tab.draft.selectedPlatform?.key, "snes")
+        XCTAssertEqual(tab.table.selectedRow, tab.draft.selectedRow)
+        XCTAssertEqual(tab.table.numberOfRows, ConsoleCatalog.all.count)
+        XCTAssertEqual(delegate.edits, 1)
+    }
+
+    func testOnlyEmulatorsThatRunSomethingAreInUse() {
+        let draft = PlatformsDraft(application: ConfigSurroundings.fixture.application)
+        let mame = emulator(BackendID.mame, "MAME")
+        let arcade = [PlatformConfig(key: MAMELauncher.arcadeConsoleKey)]
+        draft.load(platforms: arcade, emulators: emulators + [mame], picks: [:])
+        XCTAssertEqual(
+            draft.emulatorsInUse.map(\.id), [BackendID.retroArch, BackendID.libretro],
+            "the built-in player runs arcade games; RetroArch has playlists"
+        )
+
+        draft.load(platforms: arcade, emulators: emulators + [mame], picks: [arcade[0].key: BackendID.mame])
+        XCTAssertEqual(draft.emulatorsInUse.map(\.id), [BackendID.retroArch, BackendID.mame])
+    }
+
     // MARK: - Playing inside OmniEmu
 
     private final class Cores: PlatformCoreInstalling {
@@ -124,7 +185,6 @@ final class PlatformsTabTests: XCTestCase {
         func core(for consoleKey: String) -> PlatformCore? {
             consoleKey == "wii" ? nil : PlatformCore(name: "Beetle", credit: LibretroCoreID.beetlePSX.credit, state: state)
         }
-        func coreName(for consoleKey: String) -> String? { core(for: consoleKey)?.name }
         func install(consoleKey: String) {
             installs.append(consoleKey)
             state = .downloading
@@ -202,6 +262,42 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(tab.draft.picks, ["psx": BackendID.libretro])
         XCTAssertEqual(delegate.edits, 1)
         XCTAssertEqual(view.guide?.steps.map(\.isDone), [true, true, true])
+    }
+
+    func testSaysWhereToPutACoreThatOnlyTheUserCanBring() throws {
+        let folder = URL(fileURLWithPath: "/support/Player/Cores", isDirectory: true)
+        let store = LibretroCoreStoreImpl(
+            directory: folder, systemDirectory: folder, files: FakeFS(),
+            downloader: NoDownloads(), extractor: UnzipExtractorImpl(runner: ProcessRunnerImpl(fs: FakeFS()))
+        )
+        let core = try XCTUnwrap(PlatformCoreInstallerImpl(cores: store, folder: folder).core(for: "wiiu"))
+        XCTAssertEqual(core.state, .bringYourOwn(file: "cemu_libretro.dylib", folder: "/support/Player/Cores"))
+        let step = PlatformPlayerGuide(platform: "Wii U", core: core, bios: nil, isInUse: false).steps[0]
+        XCTAssertTrue(step.text.contains("does not include or offer"))
+        XCTAssertTrue(step.text.contains("cemu_libretro.dylib"))
+        XCTAssertTrue(step.text.hasSuffix("\n/support/Player/Cores"))
+        XCTAssertEqual(step.buttons, [], "nothing to download")
+    }
+
+    private struct NoDownloads: FileDownloading {
+        func download(_ url: URL, to destination: URL) async -> HTTPResponse { .failed("not expected") }
+    }
+
+    func testTheAppHoldsNoCores() throws {
+        XCTAssertNil(LibretroCoreID.cemu.source, "never offered for download")
+        var folders = [Bundle.main.bundleURL], names: [String] = []
+        while let folder = folders.popLast() {
+            for url in try RealDisk.files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: []) {
+                var isFolder: ObjCBool = false
+                _ = RealDisk.files.fileExists(atPath: url.path, isDirectory: &isFolder)
+                // A framework's links lead to folders that are looked at anyway.
+                let isLink = try url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink ?? false
+                if isFolder.boolValue, !isLink { folders.append(url) }
+                names.append(url.lastPathComponent)
+            }
+        }
+        XCTAssertTrue(names.contains("Info.plist"), "looked inside the app")
+        XCTAssertEqual(names.filter { $0.contains("_libretro") }, [])
     }
 
     func testALaunchProblemLeadsToThePlatformsEmulator() {
@@ -295,67 +391,25 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(draft.currentEmulator?.id, BackendID.libretro)
     }
 
-    func testAddingAndRemovingPlatforms() {
+    func testAddingPlatforms() {
         let draft = draft()
         XCTAssertFalse(draft.addableConsoles.contains { $0.key == "psx" })
         XCTAssertFalse(draft.addPlatform("  "))
         draft.addPlatform("megadriv")
         XCTAssertEqual(draft.selectedKey, "genesis", "software lists of known consoles are that console")
-        draft.pickEmulator(BackendID.libretro)
-        draft.removeSelectedPlatform()
-        XCTAssertNil(draft.picks["genesis"])
-        XCTAssertNotNil(draft.selectedPlatform)
         draft.addPlatform("C64")
         XCTAssertEqual(draft.selectedPlatform, PlatformConfig(key: "c64"))
     }
 
-    private func sheet(selecting key: String?) throws -> AddPlatformSheet {
-        let consoles = ["snes", "a5200"].map(ConsoleCatalog.console(forKey:))
-        let sheet = AddPlatformSheet(consoles: consoles) { $0 == "snes" ? "Snes9x" : nil }
-        let item = try XCTUnwrap(sheet.popUp.itemArray.last { $0.representedObject as? String == key })
-        sheet.popUp.select(item)
-        sheet.popUp.sendAction(sheet.popUp.action, to: sheet.popUp.target)
-        return sheet
-    }
-
-    func testAddingOffersTheCoreTickedWhereThereIsOne() throws {
-        let snes = try sheet(selecting: "snes")
-        XCTAssertFalse(snes.coreCheckbox.isHidden)
-        XCTAssertEqual(snes.choice, AddPlatformSheet.Choice(name: "snes", wantsCore: true))
-        snes.coreCheckbox.performClick(nil)
-        XCTAssertEqual(snes.choice.wantsCore, false)
-
-        let without = try sheet(selecting: "a5200")
-        XCTAssertTrue(without.coreCheckbox.isHidden)
-        XCTAssertNil(without.choice.wantsCore)
-
-        let list = try sheet(selecting: nil)
-        list.listField.stringValue = "c64"
-        XCTAssertTrue(list.coreCheckbox.isHidden)
-        XCTAssertFalse(list.listField.isHidden)
-        XCTAssertEqual(list.choice, AddPlatformSheet.Choice(name: "c64", wantsCore: nil))
-    }
-
-    func testAddingWithTheCoreDownloadsItAndPicksThePlayer() {
-        let (tab, delegate, _) = makeTab()
-        let cores = Cores()
-        tab.cores = cores
-        tab.add(AddPlatformSheet.Choice(name: "snes", wantsCore: true))
-        XCTAssertEqual(tab.draft.selectedKey, "snes")
-        XCTAssertEqual(tab.draft.picks["snes"], BackendID.libretro)
-        XCTAssertEqual(cores.installs, ["snes"])
-        XCTAssertEqual(delegate.edits, 1)
-    }
-
-    func testAddingAPlatformInvitesToDragInItsBIOS() throws {
+    func testAPlatformWithItsCoreInvitesToDragInItsBIOS() throws {
         let (tab, _, window) = makeTab()
         defer { window.close() }
         let bios = BIOS()
-        tab.cores = Cores()
+        let cores = Cores()
+        cores.state = .installed
+        tab.cores = cores
         tab.bios = bios
-        tab.draft.select(row: tab.draft.platforms.firstIndex { $0.key == "psx" } ?? -1)
-        tab.draft.removeSelectedPlatform()
-        tab.add(AddPlatformSheet.Choice(name: "psx", wantsCore: true))
+        tab.showEmulator(of: "psx")
         XCTAssertEqual(tab.detailTabs.selectedTabViewItem?.identifier as? String, "emulator")
         XCTAssertEqual(bios.searches.count, 1, "the user may have it already")
 
@@ -372,22 +426,13 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertNil(tab.emulatorView.playerGuide.well, "nothing left to ask for")
     }
 
-    func testAddingAPlatformWithoutBIOSStaysOnItsFolders() {
-        let (tab, _, window) = makeTab()
-        defer { window.close() }
-        tab.cores = Cores()
-        tab.bios = BIOS()
-        tab.add(AddPlatformSheet.Choice(name: "snes", wantsCore: true))
-        XCTAssertEqual(tab.detailTabs.selectedTabViewItem?.identifier as? String, "games")
-    }
-
     func testEveryPlatformWithABIOSSaysWhichFilesAndWhereToReadAboutThem() throws {
         let folder = fs.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let installer = PlatformBIOSInstallerImpl(firmware: LibretroFirmwareStoreImpl(directory: folder, files: fs))
         let core = PlatformCore(name: "Core", credit: LibretroCoreID.beetlePSX.credit, state: .missing)
         for (key, name) in [
             ("psx", "scph5501.bin"), ("saturn", "sega_101.bin"), ("ps2", "scph39001.bin"), ("ps3", "PS3UPDAT.PUP"),
-            ("neogeo", "neogeo.zip"), ("segacd", "bios_CD_U.bin"),
+            ("neogeo", "neogeo.zip"), ("segacd", "bios_CD_U.bin"), ("pcenginecd", "syscard3.pce"), ("xbox", "mcpx_1.0.bin"),
         ] {
             let bios = try XCTUnwrap(installer.bios(for: key))
             let step = PlatformPlayerGuide(platform: key, core: core, bios: bios, isInUse: true).steps[1]
@@ -399,19 +444,6 @@ final class PlatformsTabTests: XCTestCase {
             XCTAssertEqual(well.link?.runs.first?.link?.scheme, "https", key)
         }
         XCTAssertTrue(LibretroSystem.all.allSatisfy { $0.firmware.isEmpty == ($0.firmwareGuide == nil) })
-    }
-
-    func testAddingWithoutTheCoreLeavesThePlatformToAnInstalledEmulator() {
-        let (tab, _, _) = makeTab()
-        let cores = Cores()
-        tab.cores = cores
-        for (key, runner) in [("psx", BackendID.duckStation), ("snes", nil)] {
-            tab.draft.select(row: tab.draft.platforms.firstIndex { $0.key == key } ?? -1)
-            tab.draft.removeSelectedPlatform()
-            tab.add(AddPlatformSheet.Choice(name: key, wantsCore: false))
-            XCTAssertEqual(tab.draft.picks[key], runner)
-        }
-        XCTAssertEqual(cores.installs, [])
     }
 
     func testFolderEditingRules() {

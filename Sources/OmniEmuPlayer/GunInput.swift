@@ -3,13 +3,22 @@ import GunIdentity
 import IOKit.hid
 import LibretroPlayerLib
 
+/// The connected light guns and what they do.
+@MainActor
+protocol GunReading: AnyObject {
+    /// In player order.
+    func states() -> [GunState]
+    /// What the guns' buttons do from now on, by slot.
+    func use(_ layouts: [Int: GunButtonLayout])
+}
+
 /// Reads the light guns through the virtual sticks of the OmniEmuGunHID
 /// driver, which carry aim already corrected by OmniEmu's calibration.
 @MainActor
-final class GunInput {
+final class GunInput: GunReading {
     private final class Gun {
         let slot: Int
-        let layout: GunButtonLayout
+        var layout: GunButtonLayout
         var state = GunState()
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: Gun.bufferSize)
         static let bufferSize = 64
@@ -25,7 +34,7 @@ final class GunInput {
     private var guns: [IOHIDDevice: Gun] = [:]
 
     /// What the guns' buttons do, by slot.
-    private let layouts: [Int: GunButtonLayout]
+    private var layouts: [Int: GunButtonLayout]
 
     init(layouts: [Int: GunButtonLayout]) {
         self.layouts = layouts
@@ -51,6 +60,11 @@ final class GunInput {
     /// The connected guns in player order.
     func states() -> [GunState] {
         guns.values.sorted { $0.slot < $1.slot }.map(\.state)
+    }
+
+    func use(_ layouts: [Int: GunButtonLayout]) {
+        self.layouts = layouts
+        for gun in guns.values { gun.layout = layouts[gun.slot] ?? .standard }
     }
 
     private func attach(_ device: IOHIDDevice) {

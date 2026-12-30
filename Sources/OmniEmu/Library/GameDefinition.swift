@@ -60,6 +60,8 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
     /// Most players the console has controller ports for in this game, when
     /// known. Sources also count people taking turns (Point Blank: 8).
     let playerLimit: Int?
+    /// How many coin switches an arcade machine has; nil when no source says.
+    let coinSwitches: Int?
     /// The user's Get Info controller choice, when one exists. Authoritative
     /// for `controllerKinds`: the buckets are not re-derived from `controls`
     /// (several kinds share one raw control type, so that round trip is
@@ -192,6 +194,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             buttons: buttons,
             players: players,
             playerLimit: playerLimit,
+            coinSwitches: coinSwitches,
             controllerKindsOverride: controllerKindsOverride,
             isFavorite: isFavorite,
             isManual: isManual,
@@ -277,9 +280,16 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             controllerKindsOverride: overrides.controllerKinds ?? controllerKindsOverride
         ).titled(overrides.customTitle ?? customTitle, sortTitle: overrides.sortTitle ?? customSortTitle)
         // Booting last: rebuilding the copy resets the default file.
-        guard let path = overrides.mediaPath,
-              let choice = mediaChoices.first(where: { $0.url.path == path }) else { return layered }
+        guard let path = overrides.mediaPath, let choice = choice(at: path) else { return layered }
         return layered.booting(choice)
+    }
+
+    /// What the user chose, also when only another copy of that file is listed
+    /// now: one on this Mac takes the place of one on a share.
+    private func choice(at path: String) -> GameMedia? {
+        func stem(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+        return mediaChoices.first { $0.url.path == path }
+            ?? mediaChoices.first { stem($0.url) == stem(URL(fileURLWithPath: path)) }
     }
 
     /// Returns this game with the fields its emulator left empty taken
@@ -336,6 +346,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
             buttons: buttons,
             players: players,
             playerLimit: playerLimit,
+            coinSwitches: coinSwitches,
             controllerKindsOverride: controllerKindsOverride,
             isFavorite: isFavorite,
             isManual: isManual,
@@ -367,6 +378,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         buttons: Int = 0,
         players: Int? = nil,
         playerLimit: Int? = nil,
+        coinSwitches: Int? = nil,
         controllerKindsOverride: Set<ControllerKind>? = nil,
         isFavorite: Bool = false,
         isManual: Bool = false,
@@ -396,6 +408,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         self.buttons = buttons
         self.players = players.map { min($0, playerLimit ?? $0) }
         self.playerLimit = playerLimit
+        self.coinSwitches = coinSwitches
         self.controllerKindsOverride = controllerKindsOverride
         self.isFavorite = isFavorite
         self.isManual = isManual
@@ -408,7 +421,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         case shortName, title, year, publisher, systemKey, systemTitle
         case emulatorID, mediaURL, serial, launchName, media, consoleKey, consoleTitle, launchHints
         case isLightGun, isBios, cloneOf, cloneOfTitle
-        case genre, controls, buttons, players, playerLimit, controllerKindsOverride, isFavorite, isManual, available
+        case genre, controls, buttons, players, playerLimit, coinSwitches, controllerKindsOverride, isFavorite, isManual, available
     }
 
     init(from decoder: Decoder) throws {
@@ -437,6 +450,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         buttons = try container.decodeIfPresent(Int.self, forKey: .buttons) ?? 0
         players = try container.decodeIfPresent(Int.self, forKey: .players)
         playerLimit = try container.decodeIfPresent(Int.self, forKey: .playerLimit)
+        coinSwitches = try container.decodeIfPresent(Int.self, forKey: .coinSwitches)
         controllerKindsOverride = try container.decodeIfPresent(Set<ControllerKind>.self, forKey: .controllerKindsOverride)
         isFavorite = try container.decode(Bool.self, forKey: .isFavorite)
         isManual = try container.decodeIfPresent(Bool.self, forKey: .isManual) ?? false
@@ -468,6 +482,7 @@ struct GameDefinition: Identifiable, Hashable, Codable, Sendable {
         try container.encode(buttons, forKey: .buttons)
         try container.encodeIfPresent(players, forKey: .players)
         try container.encodeIfPresent(playerLimit, forKey: .playerLimit)
+        try container.encodeIfPresent(coinSwitches, forKey: .coinSwitches)
         try container.encodeIfPresent(controllerKindsOverride, forKey: .controllerKindsOverride)
         try container.encode(isFavorite, forKey: .isFavorite)
         try container.encode(isManual, forKey: .isManual)

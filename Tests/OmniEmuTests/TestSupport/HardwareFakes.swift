@@ -31,7 +31,10 @@ struct NoSerialPorts: PortScanning {
 }
 
 /// Finds nothing inside any game file.
-struct UnreadableGameFiles: DiscFileReading, NintendoDiscReading, ZipDirectoryReading, DiscMetadataReading {
+struct UnreadableGameFiles: DiscFileReading, NintendoDiscReading, ZipDirectoryReading, XboxDiscReading, XboxPackageReading,
+    DiscMetadataReading {
+    func generation(ofDisc url: URL) -> XboxGeneration? { nil }
+    func package(at url: URL) -> XboxPackage? { nil }
     func contents(ofFile path: String, inImage url: URL, maxBytes: Int) -> Data? { nil }
     func disc(at url: URL) -> NintendoDisc? { nil }
     func members(ofArchive url: URL) -> [ZipMember]? { nil }

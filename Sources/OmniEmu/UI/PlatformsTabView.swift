@@ -61,8 +61,6 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     private let platformTitle = NSTextField(labelWithString: "")
     let scanButton = NSButton()
     let scanStatus = NSTextField(labelWithString: "")
-    private let addButton = NSButton()
-    private let removeButton = NSButton()
 
     /// `application` is the running OmniEmu.app.
     init(application: URL, consoleNames: ConsoleNames = .standard) {
@@ -110,17 +108,19 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         table.dataSource = self
         table.usesAlternatingRowBackgroundColors = true
         table.allowsMultipleSelection = false
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.setAccessibilityLabel(String(localized: "Platforms"))
+        table.addTableColumn(makeShownColumn())
         for (column, title, width) in [
             (PlatformsDraft.Column.platform, String(localized: "Platform"), 125),
             (.emulator, String(localized: "Emulator"), 105),
             (.folders, String(localized: "Folders"), 50),
         ] {
-            table.addTableColumn(PrefsLayout.makeColumn(identifier: column.rawValue, title: title, width: CGFloat(width)))
+            let tableColumn = PrefsLayout.makeColumn(identifier: column.rawValue, title: title, width: CGFloat(width))
+            // The names get the room there is.
+            tableColumn.resizingMask = column == .platform ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            table.addTableColumn(tableColumn)
         }
-        PrefsLayout.configureButton(addButton, title: String(localized: "Add…"), target: self, action: #selector(addPlatform(_:)))
-        PrefsLayout.configureButton(removeButton, title: String(localized: "Remove"), target: self, action: #selector(removePlatform(_:)))
 
         PrefsLayout.configureButton(scanButton, title: String(localized: "Scan Games"), target: self, action: #selector(scanGames(_:)))
         scanStatus.font = .systemFont(ofSize: 11)
@@ -146,13 +146,27 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         }
     }
 
+    private func makeShownColumn() -> NSTableColumn {
+        let column = PrefsLayout.makeColumn(
+            identifier: PlatformsDraft.Column.shown.rawValue, title: String(localized: "Show"), width: 36
+        )
+        column.resizingMask = []
+        column.headerToolTip = String(localized: "Home and Grid show ticked platforms and their games. Consoles lists them all. Nothing is deleted.")
+        let checkbox = NSButtonCell()
+        checkbox.setButtonType(.switch)
+        checkbox.title = ""
+        checkbox.controlSize = .small
+        checkbox.setAccessibilityLabel(String(localized: "Show in library"))
+        column.dataCell = checkbox
+        return column
+    }
+
     private func layOut() {
         let left = PrefsLayout.column()
         let scroll = PrefsLayout.makeScrollView(for: table)
         scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 180).isActive = true
         scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
         PrefsLayout.addFullWidth(scroll, to: left)
-        left.addArrangedSubview(PrefsLayout.buttonRow([addButton, removeButton]))
 
         platformTitle.font = .systemFont(ofSize: 15, weight: .semibold)
         platformTitle.translatesAutoresizingMaskIntoConstraints = false
@@ -180,7 +194,7 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
             left.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
             left.topAnchor.constraint(equalTo: topAnchor, constant: 16),
             left.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
-            left.widthAnchor.constraint(equalToConstant: 310),
+            left.widthAnchor.constraint(equalToConstant: 380),
 
             platformTitle.topAnchor.constraint(equalTo: topAnchor, constant: 16),
             platformTitle.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 18),
@@ -202,7 +216,7 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
 
     private func reloadAll() {
         table.reloadData()
-        if let row = draft.selectedIndex {
+        if let row = draft.selectedRow {
             table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
             table.scrollRowToVisible(row)
         }
@@ -210,8 +224,7 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     }
 
     private func reloadDetail() {
-        platformTitle.stringValue = draft.selectedPlatform.map(draft.title(of:)) ?? String(localized: "No platform selected")
-        removeButton.isEnabled = draft.selectedPlatform != nil
+        platformTitle.stringValue = draft.selectedRow.map { draft.rows[$0].title } ?? String(localized: "No platform selected")
         gamesView.reload(enabled: draft.selectedPlatform != nil)
         emulatorView.reload()
         reloadScan()
@@ -260,52 +273,34 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
         window?.makeFirstResponder(table)
     }
 
-    @objc private func addPlatform(_ sender: NSButton) {
-        commitDetailEdits()
-        // The pop-up holds its target weakly: the sheet must outlive the dialog.
-        let sheet = AddPlatformSheet(consoles: draft.addableConsoles) { [cores] in cores?.coreName(for: $0) }
-        guard let choice = withExtendedLifetime(sheet, { sheet.runModal() }) else { return }
-        add(choice)
-    }
-
-    /// The core downloads once the platform is stored.
-    func add(_ choice: AddPlatformSheet.Choice) {
-        guard draft.addPlatform(choice.name) else { return }
-        if let wantsCore = choice.wantsCore { draft.pickBuiltInPlayer(wantsCore) }
-        reloadAll()
-        delegate?.platformsTabChanged()
-        guard choice.wantsCore == true, let key = draft.selectedKey else { return }
-        cores?.install(consoleKey: key)
-        askForBIOS(of: key)
-    }
-
-    /// Shows where to drag a BIOS that is still missing, after a look for
-    /// one the user has already.
-    private func askForBIOS(of consoleKey: String) {
-        guard let bios, bios.bios(for: consoleKey)?.isReady == false else { return }
-        detailTabs.selectTabViewItem(withIdentifier: "emulator")
-        bios.searchOnce(consoleKey: consoleKey, gameFolders: draft.gameDirectories)
-    }
-
-    @objc private func removePlatform(_ sender: NSButton) {
-        commitDetailEdits()
-        guard draft.removeSelectedPlatform() else { return }
-        reloadAll()
-        delegate?.platformsTabChanged()
-    }
-
     // MARK: - NSTableViewDataSource / NSTableViewDelegate
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        draft.platforms.count
+        draft.rows.count
     }
 
     func tableView(_ tableView: NSTableView, objectValueFor tableColumn: NSTableColumn?, row: Int) -> Any? {
-        draft.value(row: row, column: tableColumn?.identifier.rawValue ?? "")
+        if isShownColumn(tableColumn) {
+            return (draft.isShown(row: row) ? NSControl.StateValue.on : .off).rawValue
+        }
+        return draft.value(row: row, column: tableColumn?.identifier.rawValue ?? "")
+    }
+
+    func tableView(_ tableView: NSTableView, setObjectValue object: Any?, for tableColumn: NSTableColumn?, row: Int) {
+        guard isShownColumn(tableColumn), let state = object as? Int else { return }
+        let selected = draft.selectedKey
+        draft.setShown(state == NSControl.StateValue.on.rawValue, row: row)
+        // A console just added moves up to the platforms, selected.
+        if draft.selectedKey != selected || draft.selectedRow != table.selectedRow { reloadAll() }
+        edited()
+    }
+
+    private func isShownColumn(_ column: NSTableColumn?) -> Bool {
+        column?.identifier.rawValue == PlatformsDraft.Column.shown.rawValue
     }
 
     func tableView(_ tableView: NSTableView, shouldEdit tableColumn: NSTableColumn?, row: Int) -> Bool {
-        false
+        isShownColumn(tableColumn)
     }
 
     func selectionShouldChange(in tableView: NSTableView) -> Bool {

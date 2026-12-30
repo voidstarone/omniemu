@@ -63,6 +63,16 @@ enum DiscNaming {
         if let discTag = name.range(of: #"\s*\(Disc \d+\)$"#, options: .regularExpression) {
             name.removeSubrange(discTag)
         }
+        return trailingRegion(of: name)
+    }
+
+    /// What one tag of a name says without its brackets: "EU" -> "Europe",
+    /// "Rev 1" -> nil.
+    nonisolated static func region(ofTag tag: String) -> String? {
+        trailingRegion(of: "(\(tag.trimmingCharacters(in: .whitespaces)))")
+    }
+
+    private nonisolated static func trailingRegion(of name: String) -> String? {
         guard let regex = try? NSRegularExpression(pattern: regionPattern) else { return nil }
         let range = NSRange(name.startIndex..., in: name)
         guard let match = regex.firstMatch(in: name, range: range),

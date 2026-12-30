@@ -30,13 +30,22 @@ let support = disk.applicationSupportDirectory
     .appendingPathComponent("OmniEmu/Player", isDirectory: true)
 
 var options: PlayerOptions
+/// The TV to play on; nil for OmniEmu's window.
+private let destination: StreamDestination?
 do {
-    options = try PlayerOptions(arguments: Array(CommandLine.arguments.dropFirst()), support: support)
+    var arguments = Array(CommandLine.arguments.dropFirst())
+    destination = try StreamDestination(takingFrom: &arguments)
+    options = try PlayerOptions(arguments: arguments, support: support)
 } catch {
     fail("\(error.localizedDescription)\n\(PlayerOptions.usage)")
 }
 
-private let host = HostConnectionImpl(input: .standardInput, output: .standardOutput, log: .standardError)
+private let window = HostConnectionImpl(input: .standardInput, output: .standardOutput, log: .standardError)
+let isFollower = options.linked?.follows ?? false
+/// Of two linked boards, the left one shows both on the TV.
+private let side = destination != nil && isFollower ? SideOutput(output: window.output, size: StreamOutput.size) : nil
+private let partner = destination != nil && options.linked != nil && !isFollower ? StreamPartner() : nil
+private let host: PlayerHostReporting = if let side { side.host } else if destination != nil { StreamHostImpl(omniEmu: window) } else { window }
 
 /// For what the user has to know: OmniEmu shows it. The right half of a
 /// linked game keeps quiet, as the left one has the same reason.
@@ -47,7 +56,14 @@ private func fail(showing reason: String) -> Never {
 }
 
 let app = NSApplication.shared
-let isFollower = options.linked?.follows ?? false
+
+/// Set up before the second board is started, which fails sooner.
+private let stream: StreamOutput?
+do {
+    stream = try isFollower ? nil : destination.map { try StreamOutput(to: $0, partner: partner) { follower } }
+} catch {
+    fail(showing: error.localizedDescription)
+}
 
 /// Started first, so that both boards start up at the same time.
 var follower: PlayerFollowing?
@@ -57,8 +73,10 @@ if options.linked != nil, !isFollower, let executable = Bundle.main.executableUR
         options.connect(through: port)
         follower = try FollowingPlayerImpl(
             executable: executable,
-            arguments: CommandLine.arguments.dropFirst() + LinkedPlay.followerArguments(port: port)
+            arguments: CommandLine.arguments.dropFirst() + LinkedPlay.followerArguments(port: port),
+            onOutput: partner.map { partner in { partner.read($0) } }
         )
+        partner?.onCoins = { follower?.onReport?(.coins($0)) }
     } catch {
         fail(showing: "cannot start the second board: \(error.localizedDescription)")
     }
@@ -66,7 +84,9 @@ if options.linked != nil, !isFollower, let executable = Bundle.main.executableUR
 
 private let cabinetImages = CabinetImageLoaderImpl(bundle: .main)
 private let cabinet = options.cabinet.flatMap { framing in
-    cabinetImages.image(named: framing.art.name).map { (framing: framing, image: $0) }
+    cabinetImages.image(named: framing.art.name).map {
+        CabinetPicture(framing: framing, image: $0, slot: framing.art.slotPicture.flatMap(cabinetImages.image))
+    }
 }
 
 // OmniEmu is the app in front, and pads must work all the same.
@@ -76,9 +96,11 @@ private let leaderClock = LeaderClockImpl()
 let player: GamePlayer
 do {
     let settings = PlayerSettingsImpl(
-        console: options.console, game: options.game.lastPathComponent, inCabinet: options.cabinet != nil, defaults: .standard
+        console: options.console, game: options.game.lastPathComponent, discSet: options.discSet,
+        inCabinet: options.cabinet != nil, defaults: .standard
     )
     if let speed = options.speedControl?.coreOptions(for: settings.speed) { options.coreOptions.merge(speed) { $1 } }
+    if let screens = options.screenControl?.coreOptions(for: settings.screens) { options.coreOptions.merge(screens) { $1 } }
     let devices = DeviceInput(
         gamepads: GamepadInput(), layouts: options.inputLayouts, playerCount: options.playerCount,
         takesMouse: !options.usesGuns, keyboard: options.keyboard, settings: settings,
@@ -88,23 +110,73 @@ do {
         devices.waitForPads()
         options.plugMultitaps(upTo: devices.lastPlayer)
     }
+    options.tune(for: settings.performance)
     let session = try LibretroSession(
         options: options, disk: disk, unpacker: GameArchiveUnpackerImpl(),
         launchFiles: options.launchFiles?.maker(disk: disk, archives: ZipDirectoryReaderImpl())
     )
+    let runClock = RunClock(
+        stores: options.timerFiles.mapValues { RunTimerStoreImpl(file: $0, disk: disk) },
+        place: options.discSet != nil && settings.sharesTimer ? .allDiscs : .disc(options.firstDisc)
+    ) {
+        NSLog("OmniEmuPlayer: cannot write the timer: %@", $0.localizedDescription)
+    }
+    let discs = DiscChanger(drive: session.discDrive, files: options.discs, current: options.firstDisc)
+    let screen: GameScreen
+    let sound: SoundPlaying
+    let clock: FrameClock
+    if let stream {
+        screen = try stream.makeScreen(cabinet: cabinet, seat: options.seat)
+        sound = stream.sound
+        clock = stream.clock
+    } else if let side {
+        screen = try side.makeScreen(cabinet: cabinet, seat: options.seat)
+        sound = side.sound
+        clock = leaderClock
+    } else {
+        screen = try GameScreen(renderer: MetalRenderer(cabinet: cabinet), seat: options.seat, sharing: LayerSharingImpl())
+        sound = AudioOutput(notifications: .default, pan: options.seat.pan)
+        clock = isFollower ? leaderClock : DisplayClockImpl { NSScreen.screens }
+    }
+    let coinPrinter = CoinPanelPrintImpl(
+        words: options.usesGuns ? String(localized: "SHOOT TO ADD COINS") : String(localized: "INSERT COIN")
+    )
+    if let cabinet {
+        screen.show(CabinetPrints(
+            title: MarqueePrintImpl().image(title: options.title),
+            heading: cabinet.framing.art.coinPanel.flatMap { coinPrinter.heading(size: $0.heading.size) }
+        ))
+    }
+    let guns: GunReading? = if !options.usesGuns {
+        nil
+    } else if let stream {
+        stream.guns(layouts: options.gunLayouts)
+    } else if let side {
+        StreamGunsImpl(source: side.guns, layouts: options.gunLayouts)
+    } else {
+        GunInput(layouts: options.gunLayouts)
+    }
     player = GamePlayer(
         session: session,
         options: options,
         settings: settings,
         states: StateKeeper(
-            session: session, store: SaveStateStore(files: options.stateFiles, disk: disk), resumes: options.resumes
+            session: session, store: SaveStateStore(files: options.stateFiles, disk: disk), clock: runClock,
+            discs: discs, resumes: options.resumes
         ),
-        screen: try GameScreen(renderer: try MetalRenderer(cabinet: cabinet), seat: options.seat, sharing: LayerSharingImpl()),
+        runClock: runClock,
+        runWatch: RunWatch(
+            session: session, hasStart: options.keyboard != .computer, disc: options.discActivity, chosen: settings.runHolds
+        ),
+        fastForward: FastForward(now: CACurrentMediaTime),
+        discs: discs,
+        screen: screen,
         host: host,
-        audio: AudioOutput(notifications: .default, pan: options.seat.pan),
+        audio: sound,
         devices: devices,
-        guns: options.usesGuns ? GunInput(layouts: options.gunLayouts) : nil,
-        clock: isFollower ? leaderClock : DisplayClockImpl { NSScreen.screens },
+        guns: guns,
+        clock: clock,
+        coinPrinter: coinPrinter,
         follower: follower,
         makeCommands: { onCommand in
             PlayerCommandReceiver(
@@ -117,10 +189,19 @@ do {
     fail(showing: error.localizedDescription)
 }
 
-let delegate = PlayerAppDelegate(player: player, app: app, process: .processInfo) {
-    guard isFollower else { return await host.listen { player.receive($0) } }
+let delegate = PlayerAppDelegate(player: player, app: app, process: .processInfo, onEnd: { stream?.end() }) {
+    if let stream {
+        // The TV's menu over the game goes through OmniEmu. The game ends
+        // with the stream, though.
+        let menu = Task { await window.listen { player.receive($0) } }
+        defer { menu.cancel() }
+        return await stream.listen { player.receive($0) }
+    }
+    guard isFollower else { return await window.listen { player.receive($0) } }
     await LeadingPlayer(input: .standardInput).listen { message in
-        if case .run(let frames, let speed) = message {
+        if case .guns(let guns) = message {
+            side?.guns.take(guns)
+        } else if case .run(let frames, let speed) = message {
             leaderClock.run(frames: frames, speed: speed)
         } else {
             player.follow(message)

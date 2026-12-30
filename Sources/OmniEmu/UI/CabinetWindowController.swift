@@ -12,6 +12,13 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     private let artworkLoader: ArtworkImageLoader
     private let launchService: GameLaunchService
     private let cursors: MultiCursorController
+    /// Whether the user has cabinet mode turned on. Turned off, it ends if
+    /// it is up and cannot be entered.
+    var isOffered = false {
+        didSet {
+            if !isOffered, isActive { exit() }
+        }
+    }
     /// The screen cabinet mode comes up on, from the next time it does.
     var screenIndex: Int
     /// MAME directory whose generated fallback bezel frames the cabinet UI.
@@ -289,7 +296,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         NSLog("OmniEmu cabinet toggle: visible=%@", window?.isVisible == true ? "yes" : "no")
         if window?.isVisible == true {
             exit()
-        } else {
+        } else if isOffered {
             enter()
         }
     }
@@ -467,9 +474,15 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         isSuspended = true
     }
 
-    /// Re-enters cabinet mode after `suspend(then:)`; a no-op otherwise.
+    /// Re-enters cabinet mode after `suspend(then:)`, or ends it for good
+    /// where it was turned off meanwhile; a no-op otherwise.
     func resume() {
         guard isSuspended, !isActive else { return }
+        guard isOffered else {
+            isSuspended = false
+            onExit?()
+            return
+        }
         enter()
     }
 

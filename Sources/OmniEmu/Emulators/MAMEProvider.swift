@@ -253,7 +253,8 @@ final class MAMEProvider: EmulatorProvider {
             genre: facts.genre,
             controls: facts.controls,
             buttons: facts.buttons,
-            players: facts.players
+            players: facts.players,
+            coinSwitches: facts.coinSwitches
         )
     }
 

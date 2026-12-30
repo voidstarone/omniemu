@@ -17,13 +17,17 @@ struct PlatformConfig: Codable, Hashable, Sendable {
     /// Games on network drives are copied to this Mac to be played.
     /// Get Info can say otherwise for single games.
     var copiesRemoteGames: Bool
+    /// Whether the library shows the platform and its games; its Consoles view
+    /// lists them all. Hidden ones keep their settings and go on being scanned.
+    var isShown: Bool
 
-    init(key: String, gameDirectories: [String] = [], usesDefaultFolder: Bool = true, artworkDirectories: [String] = [], copiesRemoteGames: Bool = false) {
+    init(key: String, gameDirectories: [String] = [], usesDefaultFolder: Bool = true, artworkDirectories: [String] = [], copiesRemoteGames: Bool = false, isShown: Bool = true) {
         self.key = key
         self.usesDefaultFolder = usesDefaultFolder
         self.gameDirectories = gameDirectories
         self.artworkDirectories = artworkDirectories
         self.copiesRemoteGames = copiesRemoteGames
+        self.isShown = isShown
     }
 
     init(from decoder: Decoder) throws {
@@ -33,6 +37,7 @@ struct PlatformConfig: Codable, Hashable, Sendable {
         usesDefaultFolder = try container.decodeIfPresent(Bool.self, forKey: .usesDefaultFolder) ?? true
         artworkDirectories = try container.decodeIfPresent([String].self, forKey: .artworkDirectories) ?? []
         copiesRemoteGames = try container.decodeIfPresent(Bool.self, forKey: .copiesRemoteGames) ?? false
+        isShown = try container.decodeIfPresent(Bool.self, forKey: .isShown) ?? true
     }
 
     var console: ConsoleCatalog.Console { ConsoleCatalog.console(forKey: key) }
@@ -60,6 +65,9 @@ extension AppConfig {
     func copiesRemoteGames(ofConsole key: String) -> Bool {
         platforms.first { $0.key == key }?.copiesRemoteGames ?? false
     }
+
+    /// Keys of the platforms the library shows: set up and not hidden.
+    var shownConsoles: Set<String> { Set(platforms.filter(\.isShown).map(\.key)) }
 }
 
 /// Moves the folders of emulators to the platforms they hold games for:

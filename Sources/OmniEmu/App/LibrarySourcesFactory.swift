@@ -21,6 +21,7 @@ struct LibrarySourcesFactory {
     let resuming: GameResuming
     let mameScripting: MAMESuspendScripting?
     let libretroCores: LibretroCoreStore
+    let coinPrice: CoinPriceReading
 
     func make(for config: AppConfig) -> LibrarySources {
         let available = config.availableEmulators(fs: host.files)
@@ -68,7 +69,8 @@ struct LibrarySourcesFactory {
                 pickedConsoles: consoleEmulators.pickedConsoles(for: emulator.id),
                 consoleKeys: consoleEmulators.consoleKeys(runBy: emulator.id),
                 gameFacts: gameFacts,
-                libretroCores: libretroCores
+                libretroCores: libretroCores,
+                coinPrice: coinPrice
             )
         )
     }

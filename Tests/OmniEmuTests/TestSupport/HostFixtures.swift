@@ -100,6 +100,7 @@ extension HostServices {
             processID: 1,
             environment: [:],
             region: .unitedStates,
+            locale: Locale(identifier: "en_US"),
             processes: ScriptedProcessRunner.failingToLaunch(),
             makeProcessLauncher: { IdleProcess() },
             makePlayerLauncher: { IdleProcess() },
@@ -117,7 +118,8 @@ extension GameFileReaders {
     static func unreadable(files: FileSystem & FileDescribing) -> GameFileReaders {
         let contents = UnreadableGameFiles(), attributes = DOSFileAttributesReaderImpl(files: files)
         return GameFileReaders(
-            discs: contents, nintendoDiscs: contents, zips: contents, dosAttributes: attributes,
+            discs: contents, nintendoDiscs: contents, zips: contents,
+            xboxDiscs: contents, xboxPackages: contents, dosAttributes: attributes,
             dosEvidence: DOSGameEvidenceReaderImpl(zipReader: contents, attributes: attributes, fs: files)
         )
     }

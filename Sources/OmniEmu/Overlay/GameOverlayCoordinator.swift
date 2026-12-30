@@ -18,6 +18,10 @@ protocol GameOverlayDisplaying: AnyObject {
     func update(_ menu: GameOverlayMenu)
     /// Tells the user why an entry could not be carried out.
     func showNotice(_ text: String)
+    /// False while the game's window is minimised, and the overlay with it.
+    var isInView: Bool { get }
+    /// Brings both back.
+    func bringForward()
     func hide()
 }
 
@@ -164,12 +168,20 @@ final class GameOverlayCoordinator {
         frontmostApp.stop()
     }
 
+    /// The game was asked to quit from its window or its menu, which a frozen
+    /// one cannot do.
+    func gameWillQuit() {
+        if case .open = state { thaw() }
+    }
+
     // MARK: - Showing and hiding
 
     private func toggle() {
         switch state {
         case .playing: open()
-        case .open: thaw()
+        case .open:
+            // A game nobody sees must not go on.
+            if display.isInView { thaw() } else { display.bringForward() }
         case .saving: break
         }
     }
@@ -179,7 +191,8 @@ final class GameOverlayCoordinator {
         let menu = GameOverlayMenu(
             hasEmulatorMenu: menuShortcuts.hasMenu(emulatorID: session.game.emulatorID),
             canSave: saveRequestedAt == nil && suspension.canSuspend(session.game),
-            actions: controls?.actions(for: session.game) ?? []
+            actions: controls?.actions(for: session.game, pid: session.pid) ?? [],
+            saves: controls?.saves(of: session.game, pid: session.pid) ?? []
         )
         state = .open(menu)
         display.show(session, menu: menu)
@@ -287,12 +300,14 @@ final class GameOverlayCoordinator {
     }
 
     private func handle(_ command: GameOverlayCommand) {
-        guard case .open(var menu) = state else { return }
+        // The pad still sends commands to a minimised overlay.
+        guard case .open(var menu) = state, display.isInView else { return }
         let chosen = menu.handle(command)
         state = .open(menu)
         display.update(menu)
         switch chosen {
-        case nil: break
+        // The menu itself goes from page to page.
+        case nil, .states, .back: break
         case .resume: thaw()
         case .emulatorMenu: openEmulatorMenu()
         case .action(let action):

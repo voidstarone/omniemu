@@ -74,7 +74,7 @@ final class ArcadeSetsTests: XCTestCase {
 
     func testNewestStoredListIsFirst() {
         let disk = FakeFS()
-        for name in ["machines-0.99-v5.json", "machines-0.289-v5.json", "machines-0.300-v4.json", "catver-0.289.json"] {
+        for name in ["machines-0.99-v6.json", "machines-0.289-v6.json", "machines-0.300-v5.json", "catver-0.289.json"] {
             disk.write("/c/\(name)", "[]")
         }
         XCTAssertEqual(
@@ -85,7 +85,7 @@ final class ArcadeSetsTests: XCTestCase {
     func testTheArrivalOfACoreIsNoticedOnce() {
         let cores = FakeSetupCores()
         var arrived: [String] = []
-        CoreArrivalsImpl(cores: cores, systems: LibretroSystem.all.filter { $0.arcade != nil }) { arrived.append($0) }.watch()
+        CoreArrivalsImpl(cores: cores, systems: LibretroSystem.all.filter(\.isArcade)) { arrived.append($0) }.watch()
         cores.install(.nestopia)
         cores.finish(.nestopia)
         cores.install(.mame)
@@ -95,7 +95,7 @@ final class ArcadeSetsTests: XCTestCase {
         cores.failures = [:]
         cores.install(.mame)
         cores.finish(.mame)
-        cores.install(.snes9x)
+        cores.install(.gambatte)
         XCTAssertEqual(arrived, ["arcade"])
     }
 }

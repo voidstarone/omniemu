@@ -16,6 +16,10 @@ final class GameLaunchService {
     enum Context: Equatable, Sendable {
         case desktop
         case cabinet
+        /// Played on the TV at an IPv4 address, out of sight here.
+        case tv(address: String)
+
+        var isOnTV: Bool { if case .tv = self { true } else { false } }
     }
 
     private let library: GameLibrary
@@ -42,12 +46,17 @@ final class GameLaunchService {
     private struct Preparation {
         let id = UUID()
         let game: GameDefinition
+        let context: Context
         let task: Task<Void, Never>
     }
 
     private let localGames: LocalGameStoring?
     /// Whether the user wants the game copied off a network drive.
     private let copiesToLocal: (GameDefinition) -> Bool
+    /// For games in folders of their own that are not copied.
+    private let tidyFolders: LocalGameStoring?
+    /// Whether a game may look through its own folder.
+    private let readsOwnFolder: (GameDefinition) -> Bool
     private var preparation: Preparation?
     private var idleWork: [() -> Void] = []
 
@@ -55,11 +64,15 @@ final class GameLaunchService {
         library: GameLibrary,
         linkedPlay: LinkedPlayChoosing? = nil,
         localGames: LocalGameStoring? = nil,
-        copiesToLocal: @escaping (GameDefinition) -> Bool = { _ in false }
+        tidyFolders: LocalGameStoring? = nil,
+        copiesToLocal: @escaping (GameDefinition) -> Bool = { _ in false },
+        readsOwnFolder: @escaping (GameDefinition) -> Bool = { _ in false }
     ) {
         self.library = library
         self.linkedPlay = linkedPlay
         self.localGames = localGames
+        self.tidyFolders = tidyFolders
+        self.readsOwnFolder = readsOwnFolder
         self.copiesToLocal = copiesToLocal
     }
 
@@ -79,6 +92,11 @@ final class GameLaunchService {
         let work = idleWork
         idleWork = []
         work.forEach { $0() }
+    }
+
+    /// Whether `game` can be played on a TV.
+    func canStream(_ game: GameDefinition) -> Bool {
+        (library.launcher(for: game.emulatorID) as? StreamingLauncher)?.canStream(game) == true
     }
 
     /// Whether a launch of `game` can take the cabinet's inserted coins.
@@ -112,10 +130,10 @@ final class GameLaunchService {
         }
         guard let launcher = readyLauncher(for: game, context: context), preparation?.game.id != game.id else { return false }
         dropPreparation()
-        guard let localGames, copiesToLocal(game) else {
+        guard let store = store(for: game) else {
             return start(game, file: game, with: launcher, lightGuns: lightGuns, context: context, credits: credits, onStart: onStart)
         }
-        prepare(game, in: localGames, context: context) { [weak self] local in
+        prepare(game, in: store, context: context) { [weak self] local in
             // The emulator may have changed while the game was copied.
             guard let self, let launcher = self.readyLauncher(for: game, context: context) else { return false }
             return self.start(
@@ -123,6 +141,12 @@ final class GameLaunchService {
             )
         }
         return true
+    }
+
+    /// Copies leave out what is in the way as well.
+    private func store(for game: GameDefinition) -> LocalGameStoring? {
+        if copiesToLocal(game), let localGames { return localGames }
+        return readsOwnFolder(game) ? tidyFolders : nil
     }
 
     /// The cabinet has one way to launch a game, so Get Info says how.
@@ -142,7 +166,7 @@ final class GameLaunchService {
         guard let preparation else { return }
         preparation.task.cancel()
         self.preparation = nil
-        onPreparing?(preparation.game, .desktop, nil)
+        onPreparing?(preparation.game, preparation.context, nil)
     }
 
     private func prepare(
@@ -173,7 +197,7 @@ final class GameLaunchService {
             }
             if !self.isBusy { self.runIdleWork() }
         }
-        let preparation = Preparation(game: game, task: task)
+        let preparation = Preparation(game: game, context: context, task: task)
         self.preparation = preparation
         isCurrent = { [weak self] in self?.preparation?.id == preparation.id }
     }
@@ -205,16 +229,19 @@ final class GameLaunchService {
         launcher.onTermination = { [weak self, weak launcher] in
             launcher?.onTermination = nil
             self?.localGames?.gameEnded(game)
+            self?.tidyFolders?.gameEnded(game)
             self?.onGameEnded?(game, context)
             self?.runIdleWork()
         }
 
-        if context == .desktop {
+        if context != .cabinet {
             NSLog("OmniEmu launch: %@ (%@) guns=%@", game.title, game.shortName, lightGuns ? "yes" : "no")
         }
 
         let started: Bool
-        if credits > 0, let coinLauncher = coinLauncher(for: game) {
+        if case .tv(let address) = context {
+            started = (launcher as? StreamingLauncher)?.launch(file, lightGuns: lightGuns, onTV: address) == true
+        } else if credits > 0, let coinLauncher = coinLauncher(for: game) {
             started = coinLauncher.launch(file, lightGuns: lightGuns, credits: credits)
         } else {
             started = launcher.launch(file, lightGuns: lightGuns)
@@ -226,7 +253,7 @@ final class GameLaunchService {
             onStart?()
         } else {
             switch context {
-            case .desktop:
+            case .desktop, .tv:
                 NSLog("OmniEmu launch: %@ (%@) failed to start", game.title, game.shortName)
             case .cabinet:
                 NSLog("OmniEmu cabinet launch: %@ (%@) failed to start", game.title, game.shortName)

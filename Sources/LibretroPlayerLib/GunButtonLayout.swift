@@ -28,4 +28,22 @@ public struct GunButtonLayout: Equatable, Sendable {
     func isActive(_ action: Action, held: UInt16) -> Bool {
         masks[action, default: 0] & held != 0
     }
+
+    /// By gun slot; what cannot be read is left out. See `GunButtonsText`.
+    public static func layouts(from texts: [String]) -> [Int: GunButtonLayout] {
+        texts.compactMap(parse).reduce(into: [Int: [Action: [Int]]]()) {
+            $0[$1.gun, default: [:]][$1.action] = $1.buttons
+        }.mapValues(standard.replacing)
+    }
+
+    static func parse(_ text: String) -> (gun: Int, action: Action, buttons: [Int])? {
+        let sides = text.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        guard sides.count == 2 else { return nil }
+        let target = sides[0].split(separator: ":", maxSplits: 1)
+        let numbers = sides[1].split(separator: ",")
+        let buttons = numbers.compactMap { Int($0) }
+        guard target.count == 2, let gun = Int(target[0]), let action = Action(rawValue: String(target[1])),
+              buttons.count == numbers.count else { return nil }
+        return (gun, action, buttons)
+    }
 }

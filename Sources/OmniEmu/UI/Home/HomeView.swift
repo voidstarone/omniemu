@@ -43,18 +43,27 @@ private struct HomeShelvesView: View {
     }
 }
 
-private struct HomeShelfView: View {
+struct HomeShelfView: View {
+    /// Of the usual size.
+    static let coverHeight: CGFloat = 170
     static let margin: CGFloat = 24
 
     let model: HomeModel
     let shelf: HomeShelf
 
+    /// What the steps to playing depend on.
+    private struct Lookup: Equatable {
+        let revision: Int
+        let needsPlayer: Bool
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HomeSectionHeader(title: shelf.title, count: shelf.games.count)
+            HomeSectionHeader(title: shelf.title, count: shelf.games.isEmpty ? nil : shelf.games.count)
                 .padding(.horizontal, Self.margin)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 18) {
+                    HomeSetupCards(model: model, shelf: shelf)
                     ForEach(shelf.games) { game in
                         HomeTileView(model: model, game: game, tileID: "\(shelf.id)/\(game.id)", style: shelf.style)
                     }
@@ -64,6 +73,9 @@ private struct HomeShelfView: View {
                 .padding(.vertical, 8)
             }
             .scrollClipDisabled()
+        }
+        .task(id: Lookup(revision: model.setupPrompts.revision, needsPlayer: shelf.needsPlayer)) {
+            await model.setupPrompts.lookUp(shelf)
         }
     }
 }
@@ -109,6 +121,7 @@ private struct HomeTileView: View {
         let gameID: String
         let title: String
         let artworkRevision: Int
+        let coverHeight: CGFloat
         let showsBox: Bool
         let scale: CGFloat
         let colorScheme: ColorScheme
@@ -150,26 +163,30 @@ private struct HomeTileView: View {
 
     private var look: Look {
         Look(
-            gameID: game.id, title: game.displayTitle, artworkRevision: model.artworkRevision,
+            gameID: game.id, title: game.displayTitle, artworkRevision: model.artworkRevision, coverHeight: coverHeight,
             showsBox: model.showsBoxesIn3D, scale: displayScale, colorScheme: colorScheme
         )
     }
 
     private var coverHeight: CGFloat {
-        switch style {
-        case .covers: 170
-        case .recent: 52
+        let usual = switch style {
+        case .covers: HomeShelfView.coverHeight
+        case .recent: HomeRecentCardFace<EmptyView>.coverHeight
         }
+        return usual * model.tileScale
     }
 
     private func loadStill() async {
         guard model.showsPictures else { return }
+        // The picture there is does while the size is being changed.
+        if pictures.value != nil { try? await Task.sleep(for: .milliseconds(150)) }
+        guard !Task.isCancelled else { return }
         model.hold(pictures)
         let cover = await model.artwork.image(for: game)
         guard !Task.isCancelled else { return }
         let still = await model.boxStills.still(for: BoxStillRequest(
             cover: cover, packaging: model.packaging(for: game, cover: cover), title: game.displayTitle,
-            size: boxSize(aroundCoverOf: cover?.size), cornerRadius: coverHeight > 100 ? 5 : 3, scale: displayScale,
+            size: boxSize(aroundCoverOf: cover?.size), cornerRadius: style == .covers ? 5 : 3, scale: displayScale,
             colorScheme: colorScheme
         ))
         guard !Task.isCancelled, model.showsPictures else { return }
@@ -244,26 +261,11 @@ private struct HomeRecentCard<Cover: View>: View {
     @State private var picture = HeldPicture<NSImage>()
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            GameBackdropView(picture: picture.value, cover: fallback)
-            LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
-            HStack(alignment: .bottom, spacing: 9) {
-                cover
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(game.displayTitle).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                    if let date = model.lastPlayed[game.id] {
-                        Text(date, format: .relative(presentation: .named))
-                            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
-                    }
-                }
-            }
-            .padding(12)
-        }
-        .frame(width: 252, height: 140)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        HomeRecentCardFace(
+            title: game.displayTitle, played: model.lastPlayed[game.id], picture: picture.value, fallback: fallback, cover: cover,
+            scale: model.tileScale
+        )
         .contentShape(Rectangle())
-        // The text is on the picture's dark end.
-        .environment(\.colorScheme, .dark)
         .task(id: Request(gameID: game.id, revision: model.mediaRevision)) {
             guard model.showsPictures else { return }
             model.hold(picture)
@@ -271,6 +273,42 @@ private struct HomeRecentCard<Cover: View>: View {
             guard !Task.isCancelled, model.showsPictures else { return }
             picture.value = found
         }
+    }
+}
+
+/// What the card looks like, for the TV as well.
+struct HomeRecentCardFace<Cover: View>: View {
+    static var coverHeight: CGFloat { 52 }
+
+    let title: String
+    let played: Date?
+    let picture: NSImage?
+    /// Shown blurred while there is no picture.
+    let fallback: NSImage?
+    let cover: Cover
+    /// Of the card; the text stays readable.
+    var scale: CGFloat = 1
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            GameBackdropView(picture: picture, cover: fallback)
+            LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .center, endPoint: .bottom)
+            HStack(alignment: .bottom, spacing: 9) {
+                cover
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    if let played {
+                        Text(played, format: .relative(presentation: .named))
+                            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
+                    }
+                }
+            }
+            .padding(12 * min(1, scale))
+        }
+        .frame(width: 252 * scale, height: 140 * scale)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        // The text is on the picture's dark end.
+        .environment(\.colorScheme, .dark)
     }
 }
 

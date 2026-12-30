@@ -13,5 +13,7 @@ enum BackendID {
     static let retroArch = "retroarch"
     static let dosboxStaging = "dosbox-staging"
     static let dolphin = "dolphin"
+    static let macXenos = "macxenos"
+    static let cemu = "cemu"
     static let libretro = "libretro"
 }

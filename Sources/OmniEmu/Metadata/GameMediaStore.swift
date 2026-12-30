@@ -77,11 +77,13 @@ struct GameMediaStore: Sendable {
 enum GameMediaError: LocalizedError {
     case notAPicture
     case notAWraparound
+    case cannotSplit
 
     var errorDescription: String? {
         switch self {
         case .notAPicture: String(localized: "That is not a picture OmniEmu can read.")
         case .notAWraparound: String(localized: "That picture is too narrow to be a back, spine and front in one.")
+        case .cannotSplit: String(localized: "That picture cannot be split there.")
         }
     }
 }

@@ -275,6 +275,10 @@ struct AppConfig: Codable, Sendable {
     var hiddenSidebarFilterIDs: [String] = []
     /// Whose names consoles go by; nil follows the region the Mac is set to.
     var consoleNameRegion: ConsoleNameRegion?
+    /// What a coin costs at the arcade cabinets of the built-in player.
+    var coinPrice = CoinPriceChoice()
+    /// Features turned on or off. No screen shows them: they are set here.
+    var features = FeatureChoices()
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
     /// e.g. "mame:megadriv" -> "Sega - Mega Drive - Genesis".
     var thumbnailSystems: [String: String]
@@ -709,6 +713,8 @@ extension AppConfig {
         case showsBoxesIn3D
         case hiddenSidebarFilterIDs
         case consoleNameRegion
+        case coinPrice
+        case features
         case thumbnailSystems
         case metadataAgents
         case recoil
@@ -748,6 +754,8 @@ extension AppConfig {
         showsBoxesIn3D = container.decodeLenient(Bool.self, forKey: .showsBoxesIn3D) ?? true
         hiddenSidebarFilterIDs = container.decodeLenient([String].self, forKey: .hiddenSidebarFilterIDs) ?? []
         consoleNameRegion = container.decodeLenient(ConsoleNameRegion.self, forKey: .consoleNameRegion)
+        coinPrice = container.decodeLenient(CoinPriceChoice.self, forKey: .coinPrice) ?? CoinPriceChoice()
+        features = container.decodeLenient(FeatureChoices.self, forKey: .features) ?? FeatureChoices()
         thumbnailSystems = container.decodeLenient([String: String].self, forKey: .thumbnailSystems) ?? [:]
         metadataAgents = container.decodeLenient(MetadataAgentSettings.self, forKey: .metadataAgents) ?? MetadataAgentSettings()
         recoil = container.decodeLenient(RecoilConfig.self, forKey: .recoil)
@@ -786,6 +794,8 @@ extension AppConfig {
         try container.encode(showsBoxesIn3D, forKey: .showsBoxesIn3D)
         try container.encode(hiddenSidebarFilterIDs, forKey: .hiddenSidebarFilterIDs)
         try container.encodeIfPresent(consoleNameRegion, forKey: .consoleNameRegion)
+        try container.encode(coinPrice, forKey: .coinPrice)
+        try container.encode(features, forKey: .features)
         try container.encode(thumbnailSystems, forKey: .thumbnailSystems)
         try container.encode(metadataAgents, forKey: .metadataAgents)
         try container.encodeIfPresent(recoil, forKey: .recoil)

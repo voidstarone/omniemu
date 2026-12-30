@@ -15,6 +15,9 @@ final class LibretroEnvironment {
     /// Set when the core wants to hear of every key.
     private(set) var keyboardCallback: retro_keyboard_event_t?
 
+    /// Set when the core lets discs be changed.
+    private(set) var discDrive: retro_disk_control_callback?
+
     private let systemDirectory: CString
     private let savesDirectory: CString
     /// The core's options at their default values.
@@ -88,6 +91,8 @@ final class LibretroEnvironment {
             return setHardware(data.assumingMemoryBound(to: retro_hw_render_callback.self))
         case UInt32(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK):
             keyboardCallback = data.load(as: retro_keyboard_callback.self).callback
+        case UInt32(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE):
+            discDrive = data.load(as: retro_disk_control_callback.self)
         case UInt32(RETRO_ENVIRONMENT_SET_VARIABLES):
             setOptions(data.assumingMemoryBound(to: retro_variable.self))
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE):

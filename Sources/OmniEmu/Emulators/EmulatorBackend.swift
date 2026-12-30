@@ -140,7 +140,7 @@ struct EmulatorBackend: Sendable {
 
     /// Every backend, in the order pickers show them.
     static let all: [EmulatorBackend] = [
-        .mame, .pcsx2, .duckStation, .rpcs3, .retroArch, .dosboxStaging, .dolphin, .libretro,
+        .mame, .pcsx2, .duckStation, .rpcs3, .retroArch, .dosboxStaging, .dolphin, .macXenos, .cemu, .libretro,
     ]
 
     private static let setListingIDs = Set(all.filter(\.listsSets).map(\.id))

@@ -33,24 +33,7 @@ enum LibraryFilter {
     ) -> [FilterFacet] {
         let playable = entries.filter { !$0.isBios }
 
-        var consoleCounts: [String: Int] = [:]
-        var consoleTitles: [String: String] = [:]
-        var consoleOrder: [String] = []
-        for entry in playable {
-            consoleCounts[entry.consoleKey, default: 0] += 1
-            if consoleTitles[entry.consoleKey] == nil {
-                consoleTitles[entry.consoleKey] = entry.consoleTitle
-                consoleOrder.append(entry.consoleKey)
-            }
-        }
-        // Consoles that are set up but have no scanned games yet still list.
-        for console in configuredConsoles where consoleCounts[console.key] == nil {
-            consoleTitles[console.key] = console.title
-            consoleOrder.append(console.key)
-        }
-        let consoleOptions = ConsoleCatalog.oldestFirst(consoleOrder, key: { $0 }).map { key in
-            FilterFacet.Option(id: key, title: consoleTitles[key] ?? key, count: consoleCounts[key] ?? 0)
-        }
+        let consoleOptions = consoleOptions(for: playable, configuredConsoles: configuredConsoles)
 
         var genreCounts: [String: Int] = [:]
         for entry in playable { genreCounts[entry.genreBucket, default: 0] += 1 }
@@ -87,6 +70,30 @@ enum LibraryFilter {
             FilterFacet(name: .players, title: FilterFacet.Name.players.title, options: playerOptions),
             FilterFacet(name: .decade, title: FilterFacet.Name.decade.title, options: decadeOptions),
         ]
+    }
+
+    /// The console facet's options for games that are no BIOS sets.
+    static func consoleOptions(
+        for playable: [GameDefinition], configuredConsoles: [ConsoleCatalog.Console]
+    ) -> [FilterFacet.Option] {
+        var consoleCounts: [String: Int] = [:]
+        var consoleTitles: [String: String] = [:]
+        var consoleOrder: [String] = []
+        for entry in playable {
+            consoleCounts[entry.consoleKey, default: 0] += 1
+            if consoleTitles[entry.consoleKey] == nil {
+                consoleTitles[entry.consoleKey] = entry.consoleTitle
+                consoleOrder.append(entry.consoleKey)
+            }
+        }
+        // Consoles that are set up but have no scanned games yet still list.
+        for console in configuredConsoles where consoleCounts[console.key] == nil {
+            consoleTitles[console.key] = console.title
+            consoleOrder.append(console.key)
+        }
+        return ConsoleCatalog.oldestFirst(consoleOrder, key: { $0 }).map { key in
+            FilterFacet.Option(id: key, title: consoleTitles[key] ?? key, count: consoleCounts[key] ?? 0)
+        }
     }
 
     /// Applies sidebar/cabinet filters. BIOS roms stay hidden unless the

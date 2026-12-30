@@ -75,6 +75,8 @@ struct PS3GameScannerImpl: ConsoleGameScanning, InstalledGameScanning {
     /// layouts: disc dumps (<dir>/PS3_GAME/USRDIR), digital installs
     /// (<dir>/USRDIR) or a bare EBOOT.BIN.
     static func isGameFolder(_ url: URL, fs: FileSystem) -> Bool {
+        // A PlayStation 4's eboot.bin has the same name on most disks.
+        guard !PS4GameScannerImpl.isTitleFolder(url, fs: fs) else { return false }
         let layouts = [
             "PS3_GAME/USRDIR/EBOOT.BIN",
             "USRDIR/EBOOT.BIN",
@@ -94,7 +96,7 @@ struct PS3GameScannerImpl: ConsoleGameScanning, InstalledGameScanning {
             .flatMap(ParamSFOReader.read)
         return ConsoleGame(
             media: media,
-            title: Self.displayTitle(sfo: sfo) ?? DiscNaming.prettify(media.name),
+            title: sfo?.displayTitle ?? DiscNaming.prettify(media.name),
             serial: sfo?.titleID.flatMap(DiscSerial.fromBare) ?? DiscSerial.fromFilename(media.name)
         )
     }
@@ -105,21 +107,9 @@ struct PS3GameScannerImpl: ConsoleGameScanning, InstalledGameScanning {
             ?? DiscSerial.fromFilename(media.name)
         return ConsoleGame(
             media: media,
-            title: Self.displayTitle(sfo: sfo) ?? serial ?? DiscNaming.prettify(media.name),
+            title: sfo?.displayTitle ?? serial ?? DiscNaming.prettify(media.name),
             serial: serial
         )
-    }
-
-    /// The SFO's title made presentable, or nil when it has none. SFO
-    /// titles often carry trademark signs ("The Shoot™").
-    private static func displayTitle(sfo: ParamSFOData?) -> String? {
-        guard let title = sfo?.title?
-            .replacingOccurrences(of: "™", with: "")
-            .replacingOccurrences(of: "®", with: "")
-            .trimmingCharacters(in: .whitespaces),
-            !title.isEmpty
-        else { return nil }
-        return DiscNaming.prettify(title)
     }
 
     private func sfoData(in gameFolder: URL) -> ParamSFOData? {

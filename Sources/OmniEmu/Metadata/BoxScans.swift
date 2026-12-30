@@ -19,13 +19,22 @@ protocol BoxScanLookup: Sendable {
 struct BoxScans: Equatable, Sendable {
     var back: Data?
     var spine: Data?
+
+    /// The back without a spine beside it. That one stands in for a missing
+    /// spine if `fillsSpine`.
+    func separated(by layout: BoxBackLayout, fillsSpine: Bool) -> BoxScans {
+        guard let scan = back.flatMap({ BoxBackScan(separating: $0, layout: layout) }) else { return self }
+        return BoxScans(back: scan.back, spine: spine ?? (fillsSpine ? scan.spine : nil))
+    }
 }
 
 /// Finds the back and the spine of a game's box.
 @MainActor
 protocol BoxScanFinding: AnyObject {
     /// Nil when no source has any, or none could be reached.
-    func boxScans(for game: GameDefinition) async -> BoxScans?
+    /// - Parameter backLayout: takes the spine off a back that shows it too;
+    ///   nil leaves the back as it is.
+    func boxScans(for game: GameDefinition, backLayout: BoxBackLayout?) async -> BoxScans?
 }
 
 /// Picks the release whose box goes with the game's own cover.

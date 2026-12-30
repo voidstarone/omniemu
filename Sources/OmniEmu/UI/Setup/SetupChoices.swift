@@ -128,7 +128,7 @@ final class SetupChoices {
     }
 
     private func toolTip(for offer: SetupCoreOffer) -> String {
-        let thanks = String(offer.core.credit.thanks(for: offer.core.displayName).characters)
+        let thanks = String(offer.core.credit.thanks(for: offer.core.displayName, from: offer.core.source).characters)
         guard offer.needsFirmware else { return thanks }
         return String(localized: "Some of its games need the console's BIOS files, which you can add in Preferences → Platforms.") + "\n\n" + thanks
     }

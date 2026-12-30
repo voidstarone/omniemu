@@ -30,6 +30,8 @@
 	<string>https://omniemu.ratbum.com/api/igdb</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>OmniEmu shows your games on a TV in your home and plays them there.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>SUEnableAutomaticChecks</key>

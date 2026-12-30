@@ -39,6 +39,7 @@ private struct ReadFailingFS: FileSystem {
     }
 
     func mountedVolumeRoots() -> Set<String> { base.mountedVolumeRoots() }
+    func mountedNetworkRoots() -> Set<String> { base.mountedNetworkRoots() }
 }
 
 /// The three ways reading a user-owned config can go wrong must stay

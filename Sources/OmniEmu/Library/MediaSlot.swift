@@ -47,6 +47,16 @@ enum MediaSlot: String, CaseIterable, Codable, Identifiable, Sendable {
     /// A game always has a cover, and a wraparound is only ever put in by hand.
     var canBeLeftEmpty: Bool { self != .boxFront && self != .boxWrap }
 
+    /// Where a picture for the slot shows the spine when it has it too; nil
+    /// for pictures that never do. Seen from behind, the spine is on the right.
+    var spineSide: BoxSeam.Side? {
+        switch self {
+        case .boxFront: .left
+        case .boxBack: .right
+        case .boxSpine, .boxWrap, .screenshots, .titleScreen, .flyer, .background: nil
+        }
+    }
+
     /// The slots shown as pictures on a game's page, in their order there.
     static let page: [MediaSlot] = [.screenshots, .titleScreen, .flyer]
 

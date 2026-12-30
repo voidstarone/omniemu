@@ -16,6 +16,19 @@ protocol PlayerSettings: AnyObject {
     var mice: [Int: MouseID] { get set }
     /// Of the computer the game runs on; kept per game, as each needs another.
     var speed: ComputerSpeed { get set }
+    /// Of a console whose controller has one of its own; kept per game, as
+    /// each puts other things there.
+    var screens: ConsoleScreens { get set }
+    /// Kept per console: what a Mac is fast enough for depends on the console
+    /// far more than on the game.
+    var performance: PerformancePreset { get set }
+    /// What the speedrun timer waits for; kept per game, as the signs of it
+    /// mislead in some.
+    var runHolds: Set<RunHold> { get set }
+    /// Whether films run as fast as possible; kept per game.
+    var forwardsFilms: Bool { get set }
+    /// Whether all discs of a game share its timer; kept per game.
+    var sharesTimer: Bool { get set }
 }
 
 @MainActor
@@ -27,16 +40,28 @@ final class PlayerSettingsImpl: PlayerSettings {
     private let devicesKey: String
     private let miceKey: String
     private let speedKey: String
+    private let screensKey: String
+    private let performanceKey: String
+    private let runHoldsKey: String
+    private let filmsKey: String
+    private let ownTimerKey: String
 
     private let usualFilter: PictureFilter
 
     /// A game in a cabinet looks best on a tube, and has a setting apart.
-    init(console: String, game: String, inCabinet: Bool, defaults: UserDefaults) {
+    /// - Parameter discSet: what all discs of the game go by, if it has several.
+    init(console: String, game: String, discSet: String?, inCabinet: Bool, defaults: UserDefaults) {
         self.defaults = defaults
         filterKey = inCabinet ? "filter.\(console).cabinet" : "filter.\(console)"
         devicesKey = "devices.\(console)"
         miceKey = "mice.\(console)"
         speedKey = "speed.\(console).\(game)"
+        screensKey = "screens.\(console).\(game)"
+        performanceKey = "performance.\(console)"
+        let allDiscs = "\(console).\(discSet ?? game)"
+        runHoldsKey = "runHolds.\(allDiscs)"
+        filmsKey = "forwardsFilms.\(allDiscs)"
+        ownTimerKey = "timerPerDisc.\(allDiscs)"
         usualFilter = inCabinet ? .crt : .pixels
     }
 
@@ -48,6 +73,31 @@ final class PlayerSettingsImpl: PlayerSettings {
     var speed: ComputerSpeed {
         get { defaults.string(forKey: speedKey).flatMap(ComputerSpeed.init) ?? .automatic }
         set { defaults.set(newValue == .automatic ? nil : newValue.rawValue, forKey: speedKey) }
+    }
+
+    var screens: ConsoleScreens {
+        get { defaults.string(forKey: screensKey).flatMap(ConsoleScreens.init) ?? .tv }
+        set { defaults.set(newValue == .tv ? nil : newValue.rawValue, forKey: screensKey) }
+    }
+
+    var performance: PerformancePreset {
+        get { defaults.string(forKey: performanceKey).flatMap(PerformancePreset.init) ?? .balanced }
+        set { defaults.set(newValue == .balanced ? nil : newValue.rawValue, forKey: performanceKey) }
+    }
+
+    var runHolds: Set<RunHold> {
+        get { defaults.stringArray(forKey: runHoldsKey).map { Set($0.compactMap(RunHold.init)) } ?? RunHold.usual }
+        set { defaults.set(newValue == RunHold.usual ? nil : newValue.map(\.rawValue).sorted(), forKey: runHoldsKey) }
+    }
+
+    var forwardsFilms: Bool {
+        get { defaults.bool(forKey: filmsKey) }
+        set { defaults.set(newValue ? true : nil, forKey: filmsKey) }
+    }
+
+    var sharesTimer: Bool {
+        get { !defaults.bool(forKey: ownTimerKey) }
+        set { defaults.set(newValue ? nil : true, forKey: ownTimerKey) }
     }
 
     var volume: Float {

@@ -100,15 +100,27 @@ enum PictureShaders {
 
         constexpr sampler shrinkingSampler(filter::linear, mip_filter::linear, address::clamp_to_edge);
 
-        fragment float4 cabinet_fragment(Vertex in [[stage_in]], texture2d<float> image [[texture(0)]]) {
-            return image.sample(shrinkingSampler, in.uv);
+        struct Cut { float width; float start; float blend; };
+
+        // The middle as it is, then the sides from further out: what is
+        // between them is left out, and the seam blended over.
+        fragment float4 cabinet_fragment(Vertex in [[stage_in]], constant Cut &cut [[buffer(1)]],
+                                         texture2d<float> image [[texture(0)]]) {
+            float x = (in.uv.x - 0.5) * (1 - 2 * cut.width);
+            float2 middle = float2(0.5 + x, in.uv.y);
+            float2 side = float2(0.5 + x + (x < 0 ? -cut.width : cut.width), in.uv.y);
+            // Both sides' gradients, which the jump between them would spoil.
+            gradient2d slope = gradient2d(dfdx(middle), dfdy(middle));
+            float share = smoothstep(cut.start, cut.start + cut.blend, abs(x));
+            return mix(image.sample(shrinkingSampler, middle, slope), image.sample(shrinkingSampler, side, slope), share);
         }
 
-        // Light from inside a round button, added to it.
-        fragment float4 glow_fragment(Vertex in [[stage_in]]) {
-            float distance = length(in.uv * 2 - 1);
-            float light = 0.55 * (1 - smoothstep(0.55, 0.75, distance)) + 0.30 * pow(saturate(1 - distance), 1.5);
-            return float4(float3(1.0, 0.86, 0.62) * light, 0);
+        // Light from inside a lens with corners, added to it.
+        fragment float4 glow_fragment(Vertex in [[stage_in]], constant float &strength [[buffer(0)]]) {
+            float2 place = abs(in.uv * 2 - 1);
+            float inside = 1 - smoothstep(0.62, 0.70, max(place.x, place.y));
+            float light = 0.45 * inside + 0.30 * pow(saturate(1 - length(place)), 1.5);
+            return float4(float3(1.0, 0.72, 0.30) * light * strength, 0);
         }
 
         // The gaps between a handheld screen's pixels.

@@ -49,6 +49,7 @@ struct GameDetectorChainImpl: GameDetecting {
         )
         return GameDetectorChainImpl(detectors: [
             CartridgeDetectorImpl(files: files),
+            XboxDetectorImpl(discs: readers.xboxDiscs, packages: readers.xboxPackages),
             DiscDetectorImpl(discs: readers.discs, nintendoDiscs: readers.nintendoDiscs, files: files),
             CompressedDiscDetectorImpl(files: files),
             ArchiveDetectorImpl(zips: readers.zips, identifier: identifier, sets: arcadeSets),
@@ -173,6 +174,23 @@ struct DiscDetectorImpl: GameDetecting {
     }
 }
 
+/// Discs of both Xboxes, and what the Xbox 360 downloads.
+struct XboxDetectorImpl: GameDetecting {
+    private static let discTypes: Set<String> = ["iso", "xiso"]
+
+    let discs: XboxDiscReading
+    let packages: XboxPackageReading
+
+    func detect(_ file: URL) -> DetectedGame? {
+        let type = file.pathExtension.lowercased()
+        if type.isEmpty {
+            return packages.package(at: file).flatMap { $0.isGame ? .certain(MacXenosProvider.console.key) : nil }
+        }
+        guard Self.discTypes.contains(type) else { return nil }
+        return discs.generation(ofDisc: file).map { .certain($0 == .xbox ? "xbox" : MacXenosProvider.console.key) }
+    }
+}
+
 /// Compressed discs. Their containers tell the kind of disc, not the game.
 struct CompressedDiscDetectorImpl: GameDetecting {
     let files: FileDescribing & FilePartReading
@@ -262,6 +280,7 @@ struct SerialDetectorImpl: GameDetecting {
         case ("SLUS", "2"), ("SLES", "5"), ("SCES", "5"), ("SCUS", "9"): "ps2"
         case ("ULUS", _), ("ULES", _), ("UCUS", _), ("UCES", _), ("ULJM", _), ("ULJS", _), ("UCJS", _): "psp"
         case ("BLUS", _), ("BLES", _), ("BCUS", _), ("BCES", _), ("BLJM", _), ("BLJS", _), ("BCJS", _): "ps3"
+        case ("CUSA", _): PS4GameScannerImpl.console.key
         default: nil
         }
         return console.map { .certain($0, region: GameRegion(serial: serial)) }
@@ -280,7 +299,8 @@ struct FileTypeDetectorImpl: GameDetecting {
 
     func detect(_ file: URL) -> DetectedGame? {
         let type = file.pathExtension.lowercased()
-        guard type != "zip" else { return nil }
+        // Any file at all may have no type.
+        guard type != "zip", !type.isEmpty else { return nil }
         let systems = LibretroSystem.all
         if let system = identifier.system(of: file, group: nil, among: systems) { return .certain(system.console.key) }
         if type == "bin" {

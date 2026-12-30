@@ -11,7 +11,9 @@ protocol PlayerHostReporting {
 @MainActor
 struct HostConnectionImpl: PlayerHostReporting {
     private let input: FileHandle
-    private let output: FileHandle
+    /// Also for the right board of a linked game on the TV, which talks to
+    /// the left one there.
+    let output: FileHandle
 
     /// Cores print to standard output too, so that goes to `log` from now on.
     init(input: FileHandle, output: FileHandle, log: FileHandle) {

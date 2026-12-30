@@ -2,16 +2,20 @@ import AppKit
 import PlayerControl
 
 /// The bar of controls over the game: quit, pause, reset, save states, the
-/// controls, the picture, a computer's speed and the volume.
+/// controls, the picture, the speedrun timer, films, the discs, a computer's
+/// speed, performance and the volume.
 @MainActor
 final class ControlBar: NSVisualEffectView {
     private weak var player: PlayerControlling?
     private let keyNames: KeyNaming
+    private let timerDisplays: TimerDisplays
     private let pauseButton = NSButton()
+    private let filmButton = NSButton()
     private let volumeSlider = NSSlider()
     private weak var openMenu: NSMenu?
 
-    init(player: PlayerControlling, keyNames: KeyNaming) {
+    init(player: PlayerControlling, keyNames: KeyNaming, timerDisplays: TimerDisplays) {
+        self.timerDisplays = timerDisplays
         self.keyNames = keyNames
         self.player = player
         super.init(frame: .zero)
@@ -33,6 +37,11 @@ final class ControlBar: NSVisualEffectView {
     func refresh() {
         let isPaused = player?.isPaused ?? false
         set(pauseButton, symbol: isPaused ? "play.fill" : "pause.fill", label: isPaused ? String(localized: "Continue") : String(localized: "Pause"))
+        if let isOn = player?.forwardsFilms {
+            set(filmButton, symbol: "forward.fill", label: FilmItem.title)
+            filmButton.contentTintColor = isOn ? .controlAccentColor : .labelColor
+            filmButton.setAccessibilityValue(isOn)
+        }
         volumeSlider.floatValue = player?.volume ?? 1
         openMenu?.update()
     }
@@ -52,8 +61,17 @@ final class ControlBar: NSVisualEffectView {
         speaker.contentTintColor = .secondaryLabelColor
 
         prepare(pauseButton, action: #selector(togglePause))
+        prepare(filmButton, action: #selector(toggleFilms))
+        filmButton.setAccessibilityRole(.checkBox)
+        let films = player?.forwardsFilms == nil ? [] : [filmButton]
+        let discs = player?.discs.isEmpty ?? true
+            ? [] : [button("opticaldisc", String(localized: "Change Disc"), #selector(showDiscMenu(_:)))]
         let speed = player?.speed == nil
             ? [] : [button("gauge.with.dots.needle.50percent", String(localized: "Speed"), #selector(showSpeedMenu(_:)))]
+        let screens = player?.screens == nil
+            ? [] : [button("rectangle.on.rectangle", String(localized: "Screens"), #selector(showScreensMenu(_:)))]
+        let performance = player?.performance == nil
+            ? [] : [button("cpu", String(localized: "Performance"), #selector(showPerformanceMenu(_:)))]
         let row = NSStackView(views: [
             button("power", String(localized: "Quit Game"), #selector(quit)),
             pauseButton,
@@ -61,7 +79,8 @@ final class ControlBar: NSVisualEffectView {
             button("square.and.arrow.down.on.square", String(localized: "Save States"), #selector(showStatesMenu(_:))),
             button("gamecontroller", String(localized: "Controls"), #selector(showControlsMenu(_:))),
             button("tv", String(localized: "Picture"), #selector(showPictureMenu(_:))),
-        ] + speed + [
+            button("stopwatch", String(localized: "Timer"), #selector(showTimerMenu(_:))),
+        ] + films + discs + speed + screens + performance + [
             speaker,
             volumeSlider,
         ])
@@ -111,6 +130,10 @@ final class ControlBar: NSVisualEffectView {
         player?.isPaused.toggle()
     }
 
+    @objc private func toggleFilms() {
+        if let player, let isOn = player.forwardsFilms { player.forwardsFilms = !isOn }
+    }
+
     @objc private func changeVolume(_ slider: NSSlider) { player?.volume = slider.floatValue }
 
     // MARK: - Menus
@@ -123,8 +146,24 @@ final class ControlBar: NSVisualEffectView {
         if let player { open(PictureMenu(player: player), above: sender) }
     }
 
+    @objc private func showTimerMenu(_ sender: NSButton) {
+        if let player { open(TimerMenu(player: player, displays: timerDisplays), above: sender) }
+    }
+
+    @objc private func showDiscMenu(_ sender: NSButton) {
+        if let player { open(DiscMenu(player: player), above: sender) }
+    }
+
     @objc private func showSpeedMenu(_ sender: NSButton) {
         if let player { open(SpeedMenu(player: player), above: sender) }
+    }
+
+    @objc private func showScreensMenu(_ sender: NSButton) {
+        if let player { open(ScreensMenu(player: player), above: sender) }
+    }
+
+    @objc private func showPerformanceMenu(_ sender: NSButton) {
+        if let player { open(PerformanceMenu(player: player), above: sender) }
     }
 
     @objc private func showControlsMenu(_ sender: NSButton) {
@@ -138,13 +177,7 @@ final class ControlBar: NSVisualEffectView {
     /// Returns once the menu has closed.
     private func open(_ menu: LiveMenu, above button: NSButton) {
         openMenu = menu
-        player?.isHeld = true
-        menu.appearance = appearance
-        // Filled now, because its place depends on its height.
-        menu.refill()
-        let top = NSPoint(x: 0, y: button.isFlipped ? -menu.size.height - 12 : button.bounds.height + menu.size.height + 12)
-        menu.popUp(positioning: nil, at: top, in: button)
+        menu.open(above: button)
         openMenu = nil
-        player?.isHeld = false
     }
 }

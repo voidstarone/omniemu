@@ -3,6 +3,9 @@ import XCTest
 
 /// The pads tests play with. GUIDs are real ones; serials are invented.
 enum TestPads {
+    /// The built-in player as it runs a PlayStation.
+    static let builtInPlayStation = PadEmulator.emulator(id: BackendID.libretro, consoleKey: "psx")!
+
     static let dualSense = ConnectedPad(
         guid: "050057564c050000e60c000000016800", name: "DualSense Wireless Controller",
         serial: "aa-bb-01", type: 6, playerIndex: 0, isGamepad: true

@@ -16,6 +16,8 @@ public final class LibretroSession {
     /// The latest picture of a core that draws with the GPU; `frame` stays
     /// empty then.
     public private(set) var hardwareFrame: IOSurfaceRef?
+    /// Room for `withState`.
+    private var glance = Data()
     /// One pad per player, read by the core on the next frame.
     public var joypads: [JoypadState] {
         get { exchange.withControllers { $0.joypads } }
@@ -38,6 +40,11 @@ public final class LibretroSession {
     public var computer: ComputerInput {
         get { exchange.withControllers { $0.computer } }
         set { exchange.withControllers { $0.computer = newValue } }
+    }
+    /// The console's touch screen; nil without one.
+    public var touch: TouchState? {
+        get { exchange.withControllers { $0.touch } }
+        set { exchange.withControllers { $0.touch = newValue } }
     }
     /// The keys the core was told are down.
     private var toldKeys: Set<UInt32> = []
@@ -197,6 +204,18 @@ public final class LibretroSession {
         return state
     }
 
+    /// Looks into the machine as it is now, many times a second without
+    /// claiming new memory. Nil when the core cannot save it.
+    func withState<Result>(_ look: (UnsafeRawBufferPointer) -> Result) -> Result? {
+        environment.hardware?.makeCurrent()
+        let size = isOpen ? core.serializeSize() : 0
+        guard size > 0 else { return nil }
+        if glance.count != size { glance = Data(count: size) }
+        return glance.withUnsafeMutableBytes {
+            core.serialize($0.baseAddress, size) ? look(UnsafeRawBufferPointer($0)) : nil
+        }
+    }
+
     public func load(state: Data) throws {
         environment.hardware?.makeCurrent()
         guard isOpen, state.withUnsafeBytes({ core.unserialize($0.baseAddress, $0.count) }) else {
@@ -205,13 +224,20 @@ public final class LibretroSession {
     }
 
     /// The latest picture as a PNG, in its shape on the screen.
-    public func thumbnail(width: Int = 320) -> Data? {
+    public func thumbnail(width: Int = 640) -> Data? {
         if let hardwareFrame { return PictureSnapshot.png(of: hardwareFrame, aspectRatio: aspectRatio, width: width) }
         return PictureSnapshot.png(of: frame, aspectRatio: aspectRatio, width: width)
     }
 
     /// Changes core options while the game runs.
     public func change(coreOptions: [String: String]) { environment.change(options: coreOptions) }
+
+    /// Nil where the core cannot change discs.
+    public var discDrive: DiscDriving? {
+        guard isOpen, let drive = environment.discDrive, drive.set_eject_state != nil, drive.get_eject_state != nil,
+              drive.get_image_index != nil, drive.set_image_index != nil, drive.replace_image_index != nil else { return nil }
+        return CoreDiscDrive(drive: drive) { [environment] in environment.hardware?.makeCurrent() }
+    }
 
     /// Presses the console's reset button.
     public func reset() {
@@ -321,6 +347,8 @@ public final class LibretroSession {
                 return controllers.guns.indices.contains(gun) ? controllers.guns[gun].value(forID: id) : 0
             case RETRO_DEVICE_POINTER where gunsArePointers && index == 0:
                 return controllers.guns.indices.contains(port) ? controllers.guns[port].pointerValue(forID: id) : 0
+            case RETRO_DEVICE_POINTER where port == 0 && index == 0:
+                return controllers.touch?.value(forID: id) ?? 0
             case RETRO_DEVICE_KEYBOARD:
                 return controllers.computer.keys.contains(id) ? 1 : 0
             case RETRO_DEVICE_MOUSE where port == 0:

@@ -2,16 +2,40 @@ import AppKit
 
 /// The game with its control bar, which comes up when the mouse moves and
 /// leaves with it. A light gun moves the pointer all the time, so in gun
-/// games the Tab key alone shows and hides the bar.
+/// games the Tab key alone shows and hides the bar. Below the game there can be a
+/// status bar, and over it a timer.
 @MainActor
 final class PlayerView: NSView {
     private static let idleTime = Duration.seconds(2.5)
 
     private let game: HostedGameView
     private let bar: ControlBar
+    private let statusBar: StatusBar
+    private let timerOverlay: TimerOverlay
+    /// The game's lower edge without and with the status bar below it.
+    private let bottomEdge: NSLayoutConstraint
+    private let edgeAboveStatusBar: NSLayoutConstraint
     private let followsMouse: Bool
     private var hiding: Task<Void, Never>?
     private var pointerLock: PointerLocking?
+    /// Guns aim by the whole screen, so there the status bar covers the
+    /// lowest part of the game instead of making it smaller.
+    private let keepsGameSize: Bool
+    var showsStatusBar = false {
+        didSet { placeStatus() }
+    }
+    /// Whether the timer lies over the picture while that has the whole
+    /// screen; the status bar would only repeat it there.
+    var showsTimerInFullScreen = false {
+        didSet { placeStatus() }
+    }
+    var isFullScreen = false {
+        didSet {
+            placeStatus()
+            onFullScreenChange?(isFullScreen)
+        }
+    }
+    var onFullScreenChange: ((_ isFullScreen: Bool) -> Void)?
     /// Called when the pointer was pinned or released.
     var onPin: ((_ isPinned: Bool) -> Void)?
     /// The mouse plays, for which the pointer is pinned. It is free while the
@@ -26,22 +50,42 @@ final class PlayerView: NSView {
     }
 
     init(
-        game: HostedGameView, bar: ControlBar, followsMouse: Bool, pointerLock: PointerLocking, notifications: NotificationCenter
+        game: HostedGameView, bar: ControlBar, statusBar: StatusBar, timerOverlay: TimerOverlay, keepsGameSize: Bool, followsMouse: Bool,
+        pointerLock: PointerLocking, notifications: NotificationCenter
     ) {
+        self.statusBar = statusBar
+        self.timerOverlay = timerOverlay
+        self.keepsGameSize = keepsGameSize
         self.pointerLock = pointerLock
         self.game = game
         self.bar = bar
         self.followsMouse = followsMouse
+        bottomEdge = game.bottomAnchor.constraint(equalTo: statusBar.bottomAnchor)
+        edgeAboveStatusBar = game.bottomAnchor.constraint(equalTo: statusBar.topAnchor)
         super.init(frame: .zero)
-        game.autoresizingMask = [.width, .height]
-        addSubview(game)
+        for view in [game, statusBar] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+            view.leadingAnchor.constraint(equalTo: leadingAnchor).isActive = true
+            view.trailingAnchor.constraint(equalTo: trailingAnchor).isActive = true
+        }
+        timerOverlay.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(timerOverlay)
         bar.isHidden = true
         bar.translatesAutoresizingMaskIntoConstraints = false
         addSubview(bar)
         NSLayoutConstraint.activate([
+            game.topAnchor.constraint(equalTo: topAnchor),
+            bottomEdge,
+            statusBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            statusBar.heightAnchor.constraint(equalToConstant: StatusBar.height),
+            timerOverlay.topAnchor.constraint(equalTo: topAnchor, constant: 16),
+            timerOverlay.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            timerOverlay.heightAnchor.constraint(equalToConstant: TimerOverlay.height),
             bar.centerXAnchor.constraint(equalTo: centerXAnchor),
             bar.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -36),
         ])
+        placeStatus()
         game.onToggleControls = { [weak self] in self?.toggleControls() }
         game.onReleasePointer = { [weak self] in self?.releasePointer() }
         game.onClickWithoutMouse = { [weak self] in self?.hideBar() }
@@ -55,6 +99,18 @@ final class PlayerView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func placeStatus() {
+        let showsOverlay = isFullScreen && showsTimerInFullScreen
+        // In full screen the menus have all it offers.
+        let showsBar = showsStatusBar && !isFullScreen
+        timerOverlay.isHidden = !showsOverlay
+        statusBar.isHidden = !showsBar
+        let makesRoom = showsBar && !keepsGameSize
+        // Never both, which could not be fulfilled.
+        (makesRoom ? bottomEdge : edgeAboveStatusBar).isActive = false
+        (makesRoom ? edgeAboveStatusBar : bottomEdge).isActive = true
+    }
 
     /// The window closes; the pointer must not stay locked.
     func letPointerGo() {

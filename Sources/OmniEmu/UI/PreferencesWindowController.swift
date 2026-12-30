@@ -15,10 +15,24 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
     private let platformsTab: PlatformsTabView
     private let directoriesTab = DirectoriesTabView()
-    private let featuresTab = FeaturesTabView()
+    private let featuresTab: FeaturesTabView
     private let appearanceTab: AppearanceTabView
     private let consoleNaming: ConsoleNaming
     private let cabinetTab: CabinetTabView
+    private let cabinetItem = NSTabViewItem(identifier: "cabinet")
+    private let metadataItem = NSTabViewItem(identifier: "metadataSources")
+    /// The Cabinet tab is there only along with cabinet mode.
+    var offersCabinetMode = false {
+        didSet {
+            guard offersCabinetMode != oldValue else { return }
+            updatesTab?.offersCabinetMode = offersCabinetMode
+            if offersCabinetMode {
+                tabView.insertTabViewItem(cabinetItem, at: tabView.indexOfTabViewItem(metadataItem) + 1)
+            } else {
+                tabView.removeTabViewItem(cabinetItem)
+            }
+        }
+    }
     private let metadataSourcesTab: MetadataSourcesTabView
     /// Nil for a build that does not update itself.
     private let updatesTab: UpdatesTabView?
@@ -71,6 +85,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         config: AppConfig,
         controlChoices: ControlChoiceCatalog,
         consoleNaming: ConsoleNaming,
+        coinPricing: CoinPricing,
         metadataSources: [AgentDescriptor],
         metadataAccounts: MetadataAccounts,
         gunCalibration: GunCalibrationClient,
@@ -86,6 +101,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         self.consoleNaming = consoleNaming
         let consoleNames = consoleNaming.names(for: config)
         self.appearanceTab = AppearanceTabView(macRegion: consoleNaming.macRegion)
+        self.featuresTab = FeaturesTabView(coinPricing: coinPricing)
         self.platformsTab = PlatformsTabView(application: application, consoleNames: consoleNames)
         self.cabinetTab = CabinetTabView(catalog: controlChoices)
         self.metadataSourcesTab = MetadataSourcesTabView(
@@ -167,7 +183,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         metadataSourcesTab.delegate = self
         featuresTab.onCalibrateGuns = { [weak self] screenIndex in
             // Close the prefs window so the fullscreen overlay owns the
-            // cabinet screen, then launch the helper.
+            // full-screen display, then launch the helper.
             self?.window?.orderOut(nil)
             self?.onWillCalibrateGuns?()
             self?.gunCalibration.start(screenIndex: screenIndex)
@@ -206,15 +222,12 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         featuresItem.view = VerticalScrollContainer(content: featuresTab)
         tabView.addTabViewItem(featuresItem)
 
-        let metadataItem = NSTabViewItem(identifier: "metadataSources")
         metadataItem.label = String(localized: "Metadata Sources")
         metadataItem.view = VerticalScrollContainer(content: metadataSourcesTab)
         tabView.addTabViewItem(metadataItem)
 
-        let cabinetItem = NSTabViewItem(identifier: "cabinet")
         cabinetItem.label = String(localized: "Cabinet")
         cabinetItem.view = VerticalScrollContainer(content: cabinetTab)
-        tabView.addTabViewItem(cabinetItem)
 
         if let updatesTab {
             let updatesItem = NSTabViewItem(identifier: "updates")
@@ -358,9 +371,10 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         )
     }
 
+    /// An emulator nothing runs in may be missing.
     private func executableIssues() -> [String] {
         PreferencesModel.executableIssues(
-            emulators: platformsTab.draft.emulators,
+            emulators: platformsTab.draft.emulatorsInUse,
             isExecutable: fs.isExecutableFile(atPath:)
         )
     }
@@ -419,13 +433,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     }
 
     func platformsTabChooseBIOS(message: String) -> [URL] {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = true
-        panel.prompt = String(localized: "Choose")
-        panel.message = message
-        return panel.runModal() == .OK ? panel.urls : []
+        BIOSOpenPanel.choose(message: message)
     }
 
     func platformsTabConfirmEmptied(platform: String, defaultFolder: String) -> EmptiedFoldersChoice {

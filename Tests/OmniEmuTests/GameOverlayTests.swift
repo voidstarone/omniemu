@@ -1,3 +1,4 @@
+import PlayerControl
 import XCTest
 @testable import OmniEmu
 
@@ -38,17 +39,53 @@ final class GameOverlayMenuTests: XCTestCase {
     }
 
     func testDirectActionsConfirmOnlyWhenTheyLoseProgress() {
-        var menu = GameOverlayMenu(hasEmulatorMenu: false, canSave: true, actions: [.saveState, .loadState, .reset])
-        XCTAssertEqual(menu.items, [.resume, .action(.saveState), .action(.loadState), .action(.reset), .saveAndLeave, .quit])
+        var menu = GameOverlayMenu(hasEmulatorMenu: false, canSave: true, actions: [.saveState, .reset])
+        XCTAssertEqual(menu.items, [.resume, .action(.saveState), .action(.reset), .saveAndLeave, .quit], "nothing to load")
         menu.select(.action(.saveState))
         XCTAssertEqual(menu.handle(.activate), .action(.saveState))
-        for action in [RunningGameAction.loadState, .reset] {
-            menu.select(.action(action))
-            XCTAssertNil(menu.handle(.activate))
-            XCTAssertTrue(GameOverlayText.title(for: .action(action), in: menu, emulator: "X").hasPrefix("Press Again"))
-            XCTAssertEqual(GameOverlayText.title(for: .quit, in: menu, emulator: "X"), "Quit Without Saving")
-            XCTAssertEqual(menu.handle(.activate), .action(action))
-        }
+        menu.select(.action(.reset))
+        XCTAssertNil(menu.handle(.activate))
+        XCTAssertTrue(GameOverlayText.title(for: .action(.reset), in: menu, emulator: "X").hasPrefix("Press Again"))
+        XCTAssertEqual(GameOverlayText.title(for: .quit, in: menu, emulator: "X"), "Quit Without Saving")
+        XCTAssertEqual(menu.handle(.activate), .action(.reset))
+    }
+
+    private let kept = GameSave.kept(SavedState(file: URL(fileURLWithPath: "/s/a.state"), date: Date(timeIntervalSinceReferenceDate: 0)))
+
+    private func statesMenu() -> GameOverlayMenu {
+        var menu = GameOverlayMenu(hasEmulatorMenu: false, canSave: true, actions: [.saveState, .reset], saves: [kept, .quick])
+        XCTAssertEqual(menu.items, [.resume, .action(.saveState), .states, .action(.reset), .saveAndLeave, .quit])
+        menu.select(.states)
+        XCTAssertNil(menu.handle(.activate))
+        return menu
+    }
+
+    func testAStateIsPickedAndThenConfirmed() {
+        var menu = statesMenu()
+        XCTAssertEqual(menu.items, [.action(.load(kept)), .action(.load(.quick)), .back])
+        XCTAssertEqual(menu.selection, .action(.load(kept)))
+        XCTAssertTrue(menu.canSave, "also on this page")
+        XCTAssertNil(menu.handle(.activate))
+        XCTAssertEqual(GameOverlayText.title(for: menu.selection, in: menu, emulator: "X"), "Press Again to Load")
+        XCTAssertNil(menu.handle(.down))
+        XCTAssertNil(menu.handle(.activate), "another state is another question")
+        XCTAssertEqual(menu.handle(.activate), .action(.load(.quick)))
+    }
+
+    func testBackingOutOfTheStatesGoesStepByStep() {
+        var menu = statesMenu()
+        XCTAssertNil(menu.handle(.activate))
+        XCTAssertNil(menu.handle(.cancel))
+        XCTAssertFalse(menu.isConfirming)
+        XCTAssertTrue(menu.showsStates)
+        XCTAssertNil(menu.handle(.cancel))
+        XCTAssertEqual(menu.selection, .states)
+        XCTAssertNil(menu.handle(.activate))
+        XCTAssertNil(menu.handle(.up))
+        XCTAssertEqual(menu.selection, .back)
+        XCTAssertNil(menu.handle(.activate))
+        XCTAssertFalse(menu.showsStates)
+        XCTAssertEqual(menu.handle(.cancel), .resume)
     }
 
     func testMovingAwayForgetsQuitConfirmation() {
@@ -136,6 +173,11 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         func show(_ session: GameOverlaySession, menu: GameOverlayMenu) { log.events.append("show") }
         func update(_ menu: GameOverlayMenu) {}
         func showNotice(_ text: String) { log.events.append("notice") }
+        var isInView = true
+        func bringForward() {
+            isInView = true
+            log.events.append("forward")
+        }
         func hide() { log.events.append("hide") }
     }
 
@@ -195,7 +237,8 @@ final class GameOverlayCoordinatorTests: XCTestCase {
     private final class FakeControls: RunningGameControlling {
         let log: Log
         init(log: Log) { self.log = log }
-        func actions(for game: GameDefinition) -> [RunningGameAction] { [.saveState] }
+        func actions(for game: GameDefinition, pid: Int32) -> [RunningGameAction] { [.saveState] }
+        func saves(of game: GameDefinition, pid: Int32) -> [GameSave] { [.quick] }
         func perform(_ action: RunningGameAction, on game: GameDefinition, pid: Int32) { log.events.append("\(action) \(pid)") }
     }
 
@@ -282,6 +325,18 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         XCTAssertFalse(overlay.isVisible)
     }
 
+    func testAStateIsLoadedOnlyOnceConfirmed() {
+        launch()
+        hotKey.onPressed?()
+        log.events = []
+        display.onChoose?(.states)
+        display.onChoose?(.action(.load(.quick)))
+        XCTAssertEqual(log.events, [])
+        XCTAssertTrue(overlay.isVisible)
+        display.onChoose?(.action(.load(.quick)))
+        XCTAssertEqual(log.events, ["hide", "resume 500", "load(PlayerControl.GameSave.quick) 500"])
+    }
+
     func testInputDuringASaveIsIgnored() {
         save()
         log.events = []
@@ -350,6 +405,38 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         hotKey.onPressed?()
         XCTAssertFalse(gamepad.isRunning)
         XCTAssertEqual(log.events, ["show", "pause 500", "hide", "resume 500"])
+    }
+
+    func testAMinimisedOverlayComesBackInsteadOfLettingTheGameGoOn() {
+        launch()
+        hotKey.onPressed?()
+        display.isInView = false
+        log.events = []
+        gamepad.onCommand?(.cancel)
+        XCTAssertTrue(overlay.isVisible, "nobody sees what the pad does")
+        home.onPressed?()
+        XCTAssertEqual(log.events, ["forward"])
+        home.onPressed?()
+        XCTAssertEqual(log.events, ["forward", "hide", "resume 500"])
+    }
+
+    /// The window's close button is in reach beside the overlay.
+    func testAFrozenGameGoesOnToQuitFromItsWindow() {
+        launch()
+        overlay.gameWillQuit()
+        XCTAssertEqual(log.events, [])
+        hotKey.onPressed?()
+        log.events = []
+        overlay.gameWillQuit()
+        XCTAssertEqual(log.events, ["hide", "resume 500"])
+    }
+
+    func testQuittingFromTheWindowLeavesASaveAlone() {
+        save()
+        log.events = []
+        overlay.gameWillQuit()
+        XCTAssertEqual(log.events, [])
+        XCTAssertTrue(overlay.isSaving)
     }
 
     func testHomeButtonToggles() {

@@ -4,6 +4,8 @@ import Foundation
 struct PlatformCore: Equatable {
     enum State: Equatable {
         case missing
+        /// Not here, and only the user can put it in `folder`.
+        case bringYourOwn(file: String, folder: String)
         case downloading
         case failed(String)
         case installed
@@ -11,6 +13,7 @@ struct PlatformCore: Equatable {
 
     let name: String
     let credit: SoftwareCredit
+    var source: LibretroCoreSource? = .libretro
     let state: State
 }
 
@@ -19,8 +22,6 @@ struct PlatformCore: Equatable {
 protocol PlatformCoreInstalling: AnyObject {
     /// Nil when the built-in player cannot run the platform.
     func core(for consoleKey: String) -> PlatformCore?
-    /// The core's name alone, which needs no look at the disk.
-    func coreName(for consoleKey: String) -> String?
     func install(consoleKey: String)
     /// Runs `handler` whenever a download starts or ends.
     func observeCores(_ handler: @escaping @MainActor () -> Void)
@@ -29,23 +30,25 @@ protocol PlatformCoreInstalling: AnyObject {
 @MainActor
 final class PlatformCoreInstallerImpl: PlatformCoreInstalling {
     private let cores: LibretroCoreStore
+    /// Where the player looks for cores.
+    private let folder: URL
 
-    init(cores: LibretroCoreStore) {
+    init(cores: LibretroCoreStore, folder: URL) {
         self.cores = cores
+        self.folder = folder
     }
 
     func core(for consoleKey: String) -> PlatformCore? {
         guard let system = LibretroSystem.system(forConsoleKey: consoleKey) else { return nil }
-        return PlatformCore(name: system.core.displayName, credit: system.core.credit, state: state(of: system.core))
-    }
-
-    func coreName(for consoleKey: String) -> String? {
-        LibretroSystem.system(forConsoleKey: consoleKey)?.core.displayName
+        return PlatformCore(name: system.core.displayName, credit: system.core.credit, source: system.core.source, state: state(of: system.core))
     }
 
     private func state(of core: LibretroCoreID) -> PlatformCore.State {
         if cores.installedCore(core) != nil { return .installed }
         if cores.isInstalling(core) { return .downloading }
+        guard core.source != nil else {
+            return .bringYourOwn(file: core.fileName, folder: (folder.path as NSString).abbreviatingWithTildeInPath)
+        }
         return cores.failure(of: core).map(PlatformCore.State.failed) ?? .missing
     }
 

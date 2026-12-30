@@ -26,6 +26,11 @@ struct LaunchServices {
     let volumePrompt: LibraryVolumePrompt
     /// Opens the pad layout editor, for Preferences.
     let padLayouts: PadLayoutPresenter
+    /// Takes in BIOS files, for the library and Preferences alike.
+    let platformBIOS: PlatformBIOSInstallerImpl
+    /// Shows the library on TVs, while the user wants that.
+    let tvLibrary: TVLibraryService
+    let coinPrice: CoinPriceTag
 
     /// Never leave an emulator running after OmniEmu quits. Querying the
     /// launchers covers both the library window path and cabinet mode.
@@ -53,6 +58,7 @@ struct LaunchServices {
     func retire() {
         library.cancelScan()
         gameOverlay.shutdown()
+        tvLibrary.setEnabled(false)
         cursors.stop()
         gunSerial.shutdown()
         tearDownControllers()
@@ -88,6 +94,7 @@ struct LaunchServicesFactory {
     let aimCorrectionSync: GunAimCorrectionSyncing
     let controlChoices: ControlChoiceCatalog
     let cabinetMemory: CabinetModeMemory
+    let features: FeatureFollowing
     /// Outlives these services: its copies are kept until OmniEmu quits.
     let localGames: LocalGameStoring
     let libretroCores: LibretroCoreStore
@@ -96,11 +103,11 @@ struct LaunchServicesFactory {
     func make() -> LaunchServices {
         let stores = makeStores()
         let suspension = makeSuspension()
-        let folders = LibretroPlayerFolders(paths: config.paths)
         let padFinder = KeyboardPadFinderImpl(pads: MousePadFinderImpl(pads: PadFinderImpl(
             runner: host.processes, fs: files, helper: padLister,
             systemPads: host.devices.hidPads, environment: host.padListerEnvironment
         )), keyboards: host.devices.keyboards)
+        let coinPrice = CoinPriceTag(price: host.coinPricing.price(for: config.coinPrice))
         let librarySources = LibrarySourcesFactory(
             host: host,
             gameMappings: stores.gameMappings,
@@ -108,10 +115,11 @@ struct LaunchServicesFactory {
             padLayouts: PadLaunchLayoutsImpl(store: stores.padLayouts, finder: padFinder),
             resuming: suspension.games,
             mameScripting: suspension.mame,
-            libretroCores: libretroCores
+            libretroCores: libretroCores,
+            coinPrice: coinPrice
         )
         let library = makeLibrary(stores, sources: librarySources.make(for: config))
-        CoreArrivalsImpl(cores: libretroCores, systems: LibretroSystem.all.filter { $0.arcade != nil }) { [weak library] in
+        CoreArrivalsImpl(cores: libretroCores, systems: LibretroSystem.all.filter(\.isArcade)) { [weak library] in
             library?.scan(consoleKey: $0)
         }.watch()
         let scanProgress = makeScanProgress(observing: library)
@@ -132,6 +140,7 @@ struct LaunchServicesFactory {
             },
             progress: scanProgress
         ).make(config: config)
+        library.shownConsoles = config.shownConsoles
         // Artwork first: the stores' changes make the screens look for it.
         library.dataCarriers = [
             metadata, stores.favorites, stores.playHistory, stores.infoOverrides, stores.fetchedMetadata, stores.padLayouts,
@@ -140,10 +149,12 @@ struct LaunchServicesFactory {
             library: library,
             linkedPlay: stores.infoOverrides,
             localGames: localGames,
+            tidyFolders: TidyGameFolderImpl(disk: files),
             copiesToLocal: { [currentConfig = hooks.currentConfig, infoOverrides = stores.infoOverrides] game in
                 infoOverrides.overrides(for: game.id).copiesToLocal
                     ?? currentConfig()?.copiesRemoteGames(ofConsole: game.consoleKey) ?? false
-            }
+            },
+            readsOwnFolder: { $0.consoleKey == "ps3" }
         )
 
         let cursors = makeCursors()
@@ -162,16 +173,21 @@ struct LaunchServicesFactory {
         )
         let pictures = GamePictureLibrary(finder: metadata, paths: config.paths, fs: files)
         let boxStills = BoxStillsImpl()
+        let platformBIOS = makePlatformBIOS()
+        let playerSetup = makePlayerSetup(bios: platformBIOS)
+        let consoleIcons = ConsoleIconLoaderImpl(bundle: host.bundle, files: files)
+        let home = makeHome(
+            metadata: metadata, pictures: pictures, boxStills: boxStills, history: stores.playHistory,
+            suspendedGames: suspension.store, setupPrompts: ConsoleSetupPrompts(setup: playerSetup, icons: consoleIcons)
+        )
         let libraryController = makeLibraryController(
             library: library,
             padLayouts: padLayouts,
             stores: stores,
             metadata: metadata,
             launchService: launchService,
-            home: makeHome(
-                metadata: metadata, pictures: pictures, boxStills: boxStills, history: stores.playHistory,
-                suspendedGames: suspension.store
-            ),
+            home: home,
+            consoles: makeConsoles(history: stores.playHistory, setup: playerSetup, icons: consoleIcons),
             scanProgress: scanProgress
         )
         let mainWindowController = makeMainWindow(libraryController)
@@ -190,10 +206,16 @@ struct LaunchServicesFactory {
         )
 
         let gameOverlay = GameOverlayCoordinator(
-            display: GameOverlayPanelController(artworkLoader: metadata.loader),
+            display: GameOverlayPanelController(
+                artworkLoader: metadata.loader,
+                placing: GameOverlayPlacingImpl(
+                    windows: host.playerWindows, screenFrame: { GameOverlayPlacingImpl.frameOfScreen(showing: $0) }
+                ),
+                pictures: StatePictureLoaderImpl(files: files)
+            ),
             menuShortcuts: host.menuShortcuts(for: config),
             suspension: suspension.games,
-            controls: LibretroGameControlImpl(folders: folders, sender: PlayerCommandSenderImpl(center: host.desktop.helperSignals), fs: files),
+            controls: LibretroGameControlImpl(states: host.playerWindows, sender: PlayerCommandSenderImpl(center: host.desktop.helperSignals)),
             hotKey: ShiftTabHotKeyImpl(),
             homeButton: CombinedHomeButtonMonitorImpl(
                 monitors: [
@@ -213,6 +235,8 @@ struct LaunchServicesFactory {
             ownPID: host.processID,
             quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
         )
+        let tvPlayer = TVPlayer(launchService: launchService)
+        let savings = ArcadeSavingsStoreImpl(paths: config.paths, fs: files)
         let gameSession = GameSessionCoordinator(
             aimCorrectionSync: aimCorrectionSync,
             currentConfig: hooks.currentConfig,
@@ -229,6 +253,12 @@ struct LaunchServicesFactory {
                 notifications: desktop.notifications
             ),
             playerWindows: host.playerWindows,
+            tv: tvPlayer,
+            coinPrice: coinPrice,
+            savings: savings,
+            donations: DonationPrompt(
+                asking: DonationAskingImpl(savings: savings, defaults: desktop.defaults), links: desktop.links
+            ),
             app: desktop.app,
             showEmulator: hooks.showEmulator
         )
@@ -255,7 +285,43 @@ struct LaunchServicesFactory {
                 makeCursorVisibility: { CursorVisibilityImpl() }, save: { [files] in try $0.save(fs: files) }
             ),
             volumePrompt: makeVolumePrompt(library: library),
-            padLayouts: padLayouts
+            padLayouts: padLayouts,
+            platformBIOS: platformBIOS,
+            tvLibrary: makeTVLibrary(
+                library: library, home: home.model, launchService: launchService, player: tvPlayer, layouts: stores.padLayouts, window: mainWindowController
+            ),
+            coinPrice: coinPrice
+        )
+    }
+
+    private func makeTVLibrary(
+        library: GameLibrary, home: HomeModel, launchService: GameLaunchService, player: TVPlaying,
+        layouts: GunLayoutEditing, window: MainWindowController
+    ) -> TVLibraryService {
+        TVLibraryService(
+            server: TVServerImpl(beacon: TVBeaconImpl(mac: TVMac(defaults: desktop.defaults, name: Host.current().localizedName))),
+            approval: TVApprovalImpl(
+                defaults: desktop.defaults,
+                prompt: TVApprovalPromptImpl(app: .shared) { [weak window] in
+                    window?.showWindow(nil)
+                    return window?.window
+                }
+            ),
+            source: TVLibraryService.Source(
+                games: { [weak library, weak launchService] in
+                    library?.shownEntries.filter { !$0.isBios && $0.available && launchService?.canStream($0) == true } ?? []
+                },
+                lastPlayed: { home.history.lastPlayed },
+                summary: { home.summary(of: $0) },
+                continuesSavedPlace: { home.continuesSavedPlace($0) }
+            ),
+            pictures: TVPicturesImpl(model: home),
+            boxes: TVBoxesImpl(model: home),
+            player: player,
+            menu: TVGameMenuImpl(
+                playing: player, states: host.playerWindows, player: host.playerWindows, layouts: layouts,
+                sleep: { try? await Task.sleep(for: $0) }
+            )
         )
     }
 
@@ -462,6 +528,7 @@ struct LaunchServicesFactory {
         metadata: MetadataServices,
         launchService: GameLaunchService,
         home: HomeViewController,
+        consoles: ConsoleBrowser,
         scanProgress: LibraryScanProgress
     ) -> LibraryViewController {
         let libraryController = LibraryViewController(
@@ -477,6 +544,7 @@ struct LaunchServicesFactory {
             isRemoteGame: { [files] in VolumeInspector.isNetwork(GameFileSet.file(opening: $0, on: files)) },
             scanProgress: scanProgress,
             home: home,
+            consoles: consoles,
             viewModeMemory: LibraryViewModeMemoryImpl(defaults: desktop.defaults),
             accessibility: desktop.accessibility,
             links: desktop.links,
@@ -495,24 +563,63 @@ struct LaunchServicesFactory {
         }
         let toggleCabinet = hooks.toggleCabinet
         libraryController.onCabinetToggle = { toggleCabinet() }
+        features.follow(.cabinetMode, as: libraryController) { [weak libraryController] in
+            libraryController?.offersCabinetMode = $0
+        }
         return libraryController
     }
 
     private func makeHome(
         metadata: MetadataServices, pictures: GamePictureLibrary, boxStills: BoxStills, history: PlayHistoryReading,
-        suspendedGames: SuspendedGameStore
+        suspendedGames: SuspendedGameStore, setupPrompts: ConsoleSetupPrompts
     ) -> HomeViewController {
         let model = HomeModel(
             artwork: metadata.loader,
             pictures: pictures,
             boxStills: boxStills,
             boxScans: metadata,
+            setupPrompts: setupPrompts,
             history: history,
             info: { [weak metadata] in metadata?.fetchedInfo(for: $0) ?? GameMetadata() },
             hasSavedPlace: { suspendedGames.state(for: $0.savedPlaceID) != nil },
             accessibility: desktop.accessibility
         )
         return HomeViewController(model: model, history: history)
+    }
+
+    private func makePlatformBIOS() -> PlatformBIOSInstallerImpl {
+        PlatformBIOSInstallerImpl(
+            firmware: ConsoleFirmwareStoreImpl(
+                player: LibretroFirmwareStoreImpl(directory: LibretroPlayerFolders(paths: config.paths).system, files: files),
+                support: ConsoleSupportStoreImpl(storage: config.storage, files: files)
+            )
+        )
+    }
+
+    private func makePlayerSetup(bios: PlatformBIOSLoading) -> ConsolePlayerSetup {
+        let folders = LibretroPlayerFolders(paths: config.paths)
+        return ConsolePlayerSetupImpl(
+            cores: libretroCores,
+            isCoreInstalled: { [files, cores = folders.cores] in
+                files.fileExists(atPath: cores.appendingPathComponent($0.fileName, isDirectory: false).path)
+            },
+            bios: bios,
+            platforms: BuiltInPlayerChooserImpl(
+                application: host.bundle.bundleURL, currentConfig: hooks.currentConfig, applyConfig: hooks.changeConfig
+            ),
+            chooseBIOS: { BIOSOpenPanel.choose(message: $0) },
+            openSettings: hooks.showEmulator
+        )
+    }
+
+    private func makeConsoles(
+        history: PlayHistoryReading, setup: ConsolePlayerSetup, icons: ConsoleIconLoading
+    ) -> ConsoleBrowser {
+        ConsoleBrowser(
+            memory: ConsoleBrowserMemoryImpl(defaults: desktop.defaults), history: history,
+            icons: icons, setup: setup,
+            supported: LibretroSystem.all.map(\.console)
+        )
     }
 
     private func makeDropImporter(
@@ -568,6 +675,7 @@ struct LaunchServicesFactory {
         let main = MainWindowController(libraryVC: libraryController)
         let toggleCabinet = hooks.toggleCabinet
         main.onCabinetToggle = { toggleCabinet() }
+        features.follow(.cabinetMode, as: main) { [weak main] in main?.offersCabinetMode = $0 }
         return main
     }
 
@@ -621,6 +729,11 @@ struct LaunchServicesFactory {
             memory.wasActive = false
             isolation.restore()
             mainWindowController?.window?.makeKeyAndOrderFront(nil)
+        }
+        features.follow(.cabinetMode, as: cabinet) { [weak cabinet] isOn in
+            cabinet?.isOffered = isOn
+            // Turned on again, it does not open by itself.
+            if !isOn { memory.wasActive = false }
         }
         return cabinet
     }

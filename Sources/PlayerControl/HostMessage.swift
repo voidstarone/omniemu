@@ -15,18 +15,36 @@ public enum HostMessage: Codable, Equatable, Sendable {
     case filter(PictureFilter)
     case volume(Float)
     case speed(ComputerSpeed)
+    case screens(ConsoleScreens)
+    case performance(PerformancePreset)
     /// Gives a player, counted from 1, something to play with; nil leaves
     /// them to the settings.
     case assign(InputDevice?, player: Int)
     /// Gives a player, counted from 1, a mouse to themselves; nil leaves it to
     /// the settings.
     case assignMouse(MouseID?, player: Int)
+    /// What the guns' buttons do from now on, each as `GunButtonsText`.
+    case gunButtons([String])
     case keepState
     /// By the state's file name.
     case loadState(String)
     case deleteState(String)
     case loadQuickState
     case reset
+    /// Starts or stops the speedrun timer.
+    case runTimer(Bool)
+    /// Sets it to zero and stops it.
+    case resetTimer
+    /// What the timer waits for from now on.
+    case runHolds(Set<RunHold>)
+    /// All discs of the game share the timer, or this one has its own.
+    case shareTimer(Bool)
+    /// Runs films as fast as possible, or as they were made.
+    case forwardFilms(Bool)
+    /// Puts another disc of the game into the drive, by number.
+    case insertDisc(Int)
+    /// What the cabinet's coin slots say a coin costs.
+    case coinPrice(String)
     /// Save and end.
     case quit
 }

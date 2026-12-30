@@ -19,6 +19,12 @@ final class CabinetFilterViewModelTests: XCTestCase {
         ]
     }
 
+    func testAConsoleNoLongerOfferedStopsFiltering() {
+        let console = facets().first { $0.name == .console }?.options.first?.id ?? ""
+        let state = FilterState(consoles: [console, "hidden"])
+        XCTAssertEqual(CabinetFilterViewModel(facets: facets(), state: state).state.consoles, [console])
+    }
+
     func testTopRowShowsFavoritesAndCategoryButtons() {
         let model = CabinetFilterViewModel(facets: facets())
 

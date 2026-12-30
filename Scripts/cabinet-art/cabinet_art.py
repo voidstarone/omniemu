@@ -62,13 +62,20 @@ def cover(distance, softness):
     return np.clip(distance / softness + 0.5, 0, 1)
 
 
-def screen_distance(x, y):
+def rounded(x, y, size, radius):
+    """How far inside a rectangle around the origin; negative outside."""
+    dx = np.abs(x) - size[0] / 2 + radius
+    dy = np.abs(y) - size[1] / 2 + radius
+    return radius - np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) - np.minimum(np.maximum(dx, dy), 0)
+
+
+def screen_distance(x, y, half_w=HALF_W, swell=0.05):
     """How far inside the opening: a rectangle, slightly swollen as a tube."""
     radius = 0.14
-    swell_x = 0.05 * (1 - np.clip(np.abs(y) / HALF_H, 0, 1) ** 2)
-    swell_y = 0.05 * (1 - np.clip(np.abs(x) / HALF_W, 0, 1) ** 2)
+    swell_x = swell * (1 - np.clip(np.abs(y) / HALF_H, 0, 1) ** 2)
+    swell_y = swell * (1 - np.clip(np.abs(x) / half_w, 0, 1) ** 2)
     # A little less than the picture, whose very edge it covers.
-    dx = np.abs(x) - (HALF_W - 0.08 + swell_x) + radius
+    dx = np.abs(x) - (half_w - 0.08 + swell_x) + radius
     dy = np.abs(y) - (HALF_H - 0.08 + swell_y) + radius
     return radius - np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) - np.minimum(np.maximum(dx, dy), 0)
 
@@ -220,22 +227,70 @@ def light(name, location, target, size, power, color):
     return made
 
 
+# --- Coin slots ---------------------------------------------------------------
+
+# `CoinPanel` in LibretroPlayerLib holds the same sizes.
+BEZEL = (1.26, 1.5)
+LENS = (0.72, 1.12)
+LENS_SHIFT = 0.07  # to the right, for the gap that takes the coin
+
+
+def coin_slot(name, cx, cy, leather, depth, seen, scale=1.0):
+    """A block of grained black plastic with a gap for the coin and, beside
+    it, a lens of orange acrylic lit from behind. `depth` is that of the panel it
+    is on, by height."""
+    step, face, gap = 0.004, 0.27, 2 * LENS_SHIFT
+    x, y = np.meshgrid(np.arange(-0.7, 0.7, step), np.arange(-0.82, 0.82, step))
+    ground = depth(y * scale + cy)
+    edge = rounded(x, y, BEZEL, 0.03)
+    window = rounded(x, y, (LENS[0] + gap, LENS[1]), 0.02)
+    z = ground + face * np.clip(edge / 0.10, 0, 1)
+    z = z - 0.30 * cover(window, 0.012)
+    z = np.where(edge > 0, z, ground - 0.2)
+    sheet(name + " bezel", x * scale + cx, y * scale + cy, blur(z, 1.5), leather, seen=seen)
+
+    # The coin's way in: bare metal, worn bright, at the far side of the gap.
+    steel = material(name + " chute", (0.55, 0.53, 0.50), 0.35, metallic=1)
+    gx, gy = np.meshgrid(np.linspace(-0.018, 0.018, 8), np.linspace(-0.5, 0.5, 60))
+    left = 0.03 - (LENS[0] + gap) / 2
+    sheet(name + " chute", (gx + left) * scale + cx, gy * scale + cy, depth(gy * scale + cy) + 0.12 + gx, steel, seen=seen)
+
+    lx, ly = np.meshgrid(np.arange(-LENS[0] / 2, LENS[0] / 2, step), np.arange(-LENS[1] / 2, LENS[1] / 2, step))
+    inner = rounded(lx, ly, LENS, 0.03)
+    # The lamp sits high and to the right; the edges carry its light.
+    lamp = np.exp(-(((lx - 0.10) / 0.55) ** 2 + ((ly - 0.22) / 0.62) ** 2))[..., None]
+    color = np.array((0.10, 0.004, 0.001)) * (1 - lamp) + np.array((0.62, 0.040, 0.001)) * lamp
+    rim = (np.exp(-np.clip(inner, 0, None) / 0.016) * 0.85)[..., None]
+    color = color * (1 - rim) + np.array((1.0, 0.22, 0.002)) * rim
+    line = (0.65 * cover(0.006 - np.abs(inner - 0.065), 0.006))[..., None]
+    color = color * (1 - line) + np.array((1.0, 0.34, 0.004)) * line
+    color *= (1 + 0.05 * noise(lx.shape, (60, 60), 90))[..., None]
+    acrylic = textured(name + " lens", np.clip(color, 0, 1), np.full(lx.shape, 0.2), glow=0.30)
+    height = depth(ly * scale + cy) + face + 0.03 - 0.07 * np.clip(1 - inner / 0.05, 0, 1) ** 2
+    sheet(name + " lens", (lx + LENS_SHIFT) * scale + cx, ly * scale + cy, height, acrylic, seen=seen)
+
+
 # --- The picture --------------------------------------------------------------
 
 class Picture:
-    """A cabinet with a screen at each side, and the camera before it."""
+    """A cabinet with a screen at each side, or one in the middle, and the
+    camera before it."""
 
-    def __init__(self, width, height, center, view_up):
+    def __init__(self, width, height, center, view_up, half_w=HALF_W, swell=0.05, fade=0.0):
         self.width, self.height = width, height
         self.center = center  # of each screen, from the middle
         self.view_up = view_up  # how far the picture's middle is above the screens'
+        self.half_w, self.swell = half_w, swell  # of a screen
+        self.fade = fade  # over how much of its edges the picture goes black
 
     def seen_at(self, x, y, z):
         """The point at depth `z` that the camera sees where (x, y) is at 0."""
         nearer = 1 - z / DISTANCE
         return x * nearer, self.view_up + (y - self.view_up) * nearer, z
 
-    def render(self, target, percent, samples):
+    def shoot(self, target, percent, samples, part=None):
+        """Renders all of it, or the rectangle `part`: its left, right, low
+        and high edge."""
         camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
         camera.data.sensor_width = 36
         camera.data.lens = 36 * DISTANCE / self.width
@@ -248,9 +303,14 @@ class Picture:
         render.engine = "CYCLES"
         render.resolution_x, render.resolution_y = round(self.width * PIXELS), round(self.height * PIXELS)
         render.resolution_percentage = percent
+        if part:
+            left, right, low, high = part
+            render.use_border = render.use_crop_to_border = True
+            render.border_min_x, render.border_max_x = (0.5 + x / self.width for x in (left, right))
+            render.border_min_y, render.border_max_y = (0.5 + (y - self.view_up) / self.height for y in (low, high))
         render.image_settings.file_format = "PNG"
         render.image_settings.color_mode = "RGB"
-        render.filepath = target + ".raw.png"
+        render.filepath = target
         scene.view_settings.view_transform = "AgX"
         scene.view_settings.exposure = 0.85
         scene.view_settings.look = "AgX - Medium High Contrast"
@@ -259,22 +319,25 @@ class Picture:
         # On the CPU: compiling the GPU kernels took longer than the render.
         scene.cycles.device = "CPU"
         bpy.ops.render.render(write_still=True)
-        self.finish(render.filepath, target)
+
+    def render(self, target, percent, samples):
+        source = target + ".raw.png"
+        self.shoot(source, percent, samples)
+        self.finish(source, target)
 
     def finish(self, source, target):
         """Opens the screens, and adds what a camera would."""
-        rendered = bpy.data.images.load(source)
-        # As stored in the file: no conversion on the way in or out.
-        rendered.colorspace_settings.name = "Non-Color"
-        columns, rows = rendered.size
-        pixels = np.empty(rows * columns * 4, dtype=np.float32)
-        rendered.pixels.foreach_get(pixels)
-        pixels = pixels.reshape(rows, columns, 4).astype(np.float64)
+        pixels = load(source)
+        rows, columns = pixels.shape[:2]
         x = ((np.arange(columns) + 0.5) / columns - 0.5) * self.width
         y = ((np.arange(rows) + 0.5) / rows - 0.5) * self.height + self.view_up
         x, y = np.meshgrid(x, y)
-        pixels[..., :3] += np.random.default_rng(1).normal(0, 0.008, (rows, columns, 1))
-        opening = np.maximum(screen_distance(x + self.center, y), screen_distance(x - self.center, y))
+        add_noise(pixels)
+        if self.fade:
+            for edge in (self.width / 2 - np.abs(x), self.height / 2 - np.abs(y - self.view_up)):
+                near = np.clip(edge / self.fade, 0, 1)
+                pixels[..., :3] *= (near * near * (3 - 2 * near))[..., None]
+        opening = np.maximum(*(screen_distance(x + side * self.center, y, self.half_w, self.swell) for side in (1, -1)))
         open_ = cover(opening, self.width / columns * 1.5)
         # The frame shades the glass next to it, most from above.
         shade = 0.62 * np.exp(-np.clip(opening, 0, None) / 0.07)
@@ -283,11 +346,31 @@ class Picture:
         alpha = 1 - open_ * (1 - shade)
         pixels[..., :3] *= (1 - open_)[..., None] / np.maximum(alpha, 1e-6)[..., None]
         pixels[..., 3] = alpha
-        done = bpy.data.images.new("done", columns, rows, alpha=True, float_buffer=False, is_data=True)
-        done.alpha_mode = "STRAIGHT"
-        done.pixels.foreach_set(np.clip(pixels, 0, 1).astype(np.float32).ravel())
-        done.filepath_raw, done.file_format = target, "PNG"
-        done.save()
+        save(target, pixels)
+
+
+def load(source):
+    """Rows from the bottom, as stored in the file: no conversion on the way
+    in or out."""
+    rendered = bpy.data.images.load(source)
+    rendered.colorspace_settings.name = "Non-Color"
+    columns, rows = rendered.size
+    pixels = np.empty(rows * columns * 4, dtype=np.float32)
+    rendered.pixels.foreach_get(pixels)
+    return pixels.reshape(rows, columns, 4).astype(np.float64)
+
+
+def add_noise(pixels):
+    pixels[..., :3] += np.random.default_rng(1).normal(0, 0.008, (*pixels.shape[:2], 1))
+
+
+def save(target, pixels):
+    rows, columns = pixels.shape[:2]
+    done = bpy.data.images.new("done", columns, rows, alpha=True, float_buffer=False, is_data=True)
+    done.alpha_mode = "STRAIGHT"
+    done.pixels.foreach_set(np.clip(pixels, 0, 1).astype(np.float32).ravel())
+    done.filepath_raw, done.file_format = target, "PNG"
+    done.save()
 
 
 def arguments(argv):

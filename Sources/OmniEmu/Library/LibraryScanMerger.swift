@@ -27,43 +27,44 @@ enum LibraryScanMerger {
         fresh: [GameDefinition],
         previous: [GameDefinition],
         unfinishedEmulatorIDs: Set<String> = [],
-        mountedRoots: Set<String>,
+        places: MediaPlaces,
         favoriteIDs: Set<String>,
         runner: (_ consoleKey: String) -> String? = { _ in nil }
     ) -> Merged {
-        var merged = applyingFavorites(deduped(fresh), favoriteIDs: favoriteIDs)
+        var merged = applyingFavorites(deduped(fresh, places: places), favoriteIDs: favoriteIDs)
         let dropped = fresh.count - merged.count
         let freshIDs = Set(merged.map(\.id))
         let kept = previous.filter { entry in
             guard !freshIDs.contains(entry.id) else { return false }
             if unfinishedEmulatorIDs.contains(entry.emulatorID) { return true }
             guard let root = LibraryVolumeTracker.volumeRoot(entry.mediaURL.path) else { return false }
-            return !mountedRoots.contains(root)
+            return !places.mounted.contains(root)
         }
         let single = SingleListing.of(merged + kept, runner: runner)
-        merged = GameGrouping.grouped(single.games)
-        merged = markAvailability(merged, mountedRoots: mountedRoots)
+        merged = GameGrouping.grouped(single.games, places: places)
+        merged = markAvailability(merged, mountedRoots: places.mounted)
         merged.sort(by: GameTitleOrder.areInIncreasingOrder)
         return Merged(entries: merged, droppedDuplicates: dropped, moves: single.moves)
     }
 
     /// The stored library as it lists: duplicates dropped and files of
     /// one game grouped, for caches written before grouping existed.
-    static func listed(_ stored: [GameDefinition]) -> [GameDefinition] {
-        GameGrouping.grouped(deduped(stored))
+    static func listed(_ stored: [GameDefinition], places: MediaPlaces) -> [GameDefinition] {
+        GameGrouping.grouped(deduped(stored, places: places), places: places)
     }
 
-    /// Drops entries whose id was already seen, keeping the first occurrence.
+    /// Drops all but one entry of an id: the one that is easiest to read, so
+    /// a copy on this Mac before one on a share, then the first occurrence.
     /// The same rom set may legitimately be scanned twice (a set in two
     /// configured directories, or cue/bin disc pairs), but must list once.
     /// An entry whose file name matches the real set name wins over a browser
     /// duplicate like "hotd(1).zip", even when the duplicate scans first.
-    static func deduped(_ games: [GameDefinition]) -> [GameDefinition] {
+    static func deduped(_ games: [GameDefinition], places: MediaPlaces) -> [GameDefinition] {
         var byID: [String: GameDefinition] = [:]
         var order: [String] = []
         for game in games {
             if let existing = byID[game.id] {
-                if !isExactName(existing), isExactName(game) {
+                if isBetter(game, than: existing, places) {
                     byID[game.id] = game
                 }
             } else {
@@ -72,6 +73,11 @@ enum LibraryScanMerger {
             }
         }
         return order.compactMap { byID[$0] }
+    }
+
+    private static func isBetter(_ game: GameDefinition, than other: GameDefinition, _ places: MediaPlaces) -> Bool {
+        guard isExactName(game) == isExactName(other) else { return isExactName(game) }
+        return places.reach(of: game.mediaURL) < places.reach(of: other.mediaURL)
     }
 
     private static func isExactName(_ game: GameDefinition) -> Bool {

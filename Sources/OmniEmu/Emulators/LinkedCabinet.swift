@@ -28,7 +28,7 @@ struct LinkedCabinet: Equatable, Sendable {
         let startsDisc: Bool
     }
 
-    var arguments: [String] { link + ["--cabinet", art, "--coin-delay", String(startTime)] }
+    var arguments: [String] { link + ["--coin-delay", String(startTime)] }
 
     private static let timeCrisis2 = LinkedCabinet(
         sets: ["timecrs2", "timecrs2v2b", "timecrs2v1b", "timecrs2v4a", "timecrs2v5a"],

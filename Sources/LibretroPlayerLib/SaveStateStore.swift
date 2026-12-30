@@ -14,12 +14,12 @@ public struct SaveStateStore: Sendable {
 
     public var hasQuickState: Bool { disk.fileExists(atPath: files.quick.path) }
 
-    public func write(_ state: Data, to file: URL) throws {
+    public func write(_ state: KeptState, to file: URL) throws {
         try disk.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try disk.writeData(StateArchive.pack(state), to: file, options: .atomic)
     }
 
-    public func read(_ file: URL) throws -> Data {
+    public func read(_ file: URL) throws -> KeptState {
         try StateArchive.unpack(disk.readData(from: file))
     }
 
@@ -27,7 +27,7 @@ public struct SaveStateStore: Sendable {
 
     /// Keeps `state` beside the earlier ones.
     @discardableResult
-    public func add(_ state: Data, picture: Data?, date: Date) throws -> SavedState {
+    public func add(_ state: KeptState, picture: Data?, date: Date) throws -> SavedState {
         let name = Self.formatter().string(from: date)
         let saved = SavedState(file: files.library.appendingPathComponent(name).appendingPathExtension("state"), date: date)
         try write(state, to: saved.file)

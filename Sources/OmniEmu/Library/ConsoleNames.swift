@@ -37,6 +37,7 @@ struct ConsoleNames: Equatable, Sendable {
         "psx": RegionalName(standard: "PlayStation"),
         "ps2": RegionalName(standard: "PlayStation 2"),
         "ps3": RegionalName(standard: "PlayStation 3"),
+        "ps4": RegionalName(standard: "PlayStation 4"),
         "psp": RegionalName(standard: "PlayStation Portable"),
         "nes": RegionalName(standard: "NES", elsewhere: [.japan: "Famicom", .southKorea: "Comboy"]),
         "snes": RegionalName(
@@ -45,6 +46,9 @@ struct ConsoleNames: Equatable, Sendable {
         "n64": RegionalName(standard: "Nintendo 64", elsewhere: [.southKorea: "Comboy 64"]),
         "gamecube": RegionalName(standard: "GameCube"),
         "wii": RegionalName(standard: "Wii"),
+        "wiiu": RegionalName(standard: "Wii U"),
+        "xbox": RegionalName(standard: "Xbox"),
+        "xbox360": RegionalName(standard: "Xbox 360"),
         "gb": RegionalName(standard: "Game Boy", elsewhere: [.southKorea: "Mini Comboy"]),
         "gbc": RegionalName(standard: "Game Boy Color"),
         "gba": RegionalName(standard: "Game Boy Advance"),

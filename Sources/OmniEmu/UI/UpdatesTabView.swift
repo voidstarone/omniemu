@@ -7,6 +7,11 @@ final class UpdatesTabView: NSView {
     private let preferences: UpdatePreferences
     private let checkButton = NSButton()
     private let installButton = NSButton()
+    private let hint = PrefsLayout.hintLabel("")
+    /// Cabinet mode is mentioned only where there is one.
+    var offersCabinetMode = false {
+        didSet { showHint() }
+    }
 
     init(preferences: UpdatePreferences) {
         self.preferences = preferences
@@ -18,11 +23,12 @@ final class UpdatesTabView: NSView {
         for view in [
             checkButton,
             installButton,
-            PrefsLayout.hintLabel(String(localized: "A downloaded update is installed when OmniEmu quits. Updates never interrupt a game or cabinet mode.")),
+            hint,
         ] {
             PrefsLayout.addFullWidth(view, to: stack)
         }
         PrefsLayout.pin(stack, to: self, inset: 16)
+        showHint()
         load()
     }
 
@@ -36,6 +42,12 @@ final class UpdatesTabView: NSView {
         checkButton.state = preferences.checksAutomatically ? .on : .off
         installButton.state = preferences.installsAutomatically ? .on : .off
         installButton.isEnabled = preferences.checksAutomatically
+    }
+
+    private func showHint() {
+        hint.stringValue = offersCabinetMode
+            ? String(localized: "A downloaded update is installed when OmniEmu quits. Updates never interrupt a game or cabinet mode.")
+            : String(localized: "A downloaded update is installed when OmniEmu quits. Updates never interrupt a game.")
     }
 
     private func configure(_ button: NSButton, title: String) {

@@ -76,6 +76,7 @@ final class PlatformsDraft {
 
     /// Platform table column identifiers.
     enum Column: String {
+        case shown
         case platform
         case emulator
         case folders
@@ -88,7 +89,7 @@ final class PlatformsDraft {
         self.platforms = sorted(platforms)
         self.emulators = emulators
         self.picks = picks
-        if selectedPlatform == nil { selectedKey = self.platforms.first?.key }
+        if !rows.contains(where: { $0.key == selectedKey }) { selectedKey = rows.first?.key }
     }
 
     private func sorted(_ platforms: [PlatformConfig]) -> [PlatformConfig] {
@@ -104,9 +105,18 @@ final class PlatformsDraft {
     var selectedIndex: Int? { platforms.firstIndex { $0.key == selectedKey } }
     var selectedPlatform: PlatformConfig? { selectedIndex.map { platforms[$0] } }
 
+    /// What the table lists: the platforms, then the consoles that are not
+    /// among them yet, which ticking adds.
+    var rows: [ConsoleCatalog.Console] {
+        platforms.map { consoleNames.naming($0.console) } + addableConsoles
+    }
+
+    var selectedRow: Int? { rows.firstIndex { $0.key == selectedKey } }
+
     /// Selects a row; an out-of-range one clears the selection.
     func select(row: Int) {
-        selectedKey = platforms.indices.contains(row) ? platforms[row].key : nil
+        let rows = rows
+        selectedKey = rows.indices.contains(row) ? rows[row].key : nil
     }
 
     /// Consoles that can still be added, by title.
@@ -132,22 +142,30 @@ final class PlatformsDraft {
         return true
     }
 
-    /// Removes the selected platform with its pick and selects a neighbour.
-    @discardableResult
-    func removeSelectedPlatform() -> Bool {
-        guard let index = selectedIndex else { return false }
-        picks[platforms.remove(at: index).key] = nil
-        selectedKey = platforms.isEmpty ? nil : platforms[min(index, platforms.count - 1)].key
-        return true
+    /// Whether the library shows a row's platform.
+    func isShown(row: Int) -> Bool {
+        platforms.indices.contains(row) && platforms[row].isShown
     }
 
+    func setShown(_ isShown: Bool, row: Int) {
+        if platforms.indices.contains(row) {
+            platforms[row].isShown = isShown
+        } else if isShown, rows.indices.contains(row) {
+            addPlatform(rows[row].key)
+        }
+    }
+
+    /// The text of a cell; nil for the checkbox.
     func value(row: Int, column: String) -> String? {
-        guard platforms.indices.contains(row), let column = Column(rawValue: column) else { return nil }
-        let platform = platforms[row]
+        let rows = rows
+        guard rows.indices.contains(row), let column = Column(rawValue: column) else { return nil }
+        let console = rows[row]
         switch column {
-        case .platform: return title(of: platform)
-        case .emulator: return emulator(running: platform.key)?.displayName ?? String(localized: "None")
-        case .folders: return String(platform.gameFolders(in: storage).count)
+        case .shown: return nil
+        case .platform: return console.title
+        case .emulator: return emulator(running: console.key)?.displayName ?? String(localized: "None")
+        case .folders:
+            return platforms.indices.contains(row) ? String(platforms[row].gameFolders(in: storage).count) : ""
         }
     }
 
@@ -182,6 +200,14 @@ final class PlatformsDraft {
 
     private func emulator(running key: String) -> EmulatorConfig? {
         selection.emulatorID(for: key).flatMap { id in emulators.first { $0.id == id } }
+    }
+
+    /// The emulators that run one of the platforms or have game folders of
+    /// their own. The others are only set up: nothing depends on them.
+    var emulatorsInUse: [EmulatorConfig] {
+        let selection = selection
+        let running = Set(platforms.compactMap { selection.emulatorID(for: $0.key) })
+        return emulators.filter { running.contains($0.id) || !$0.mediaDirectories.isEmpty }
     }
 
     /// The emulator that runs the selected platform.
@@ -229,19 +255,11 @@ final class PlatformsDraft {
         ))
     }
 
-    /// Has the built-in player run the selected platform, or leaves it to the
-    /// installed emulator that would without the player. With no such
-    /// emulator nothing changes.
-    func pickBuiltInPlayer(_ isWanted: Bool) {
-        guard let key = selectedKey else { return }
-        let builtIn = EmulatorBackend.all.filter { $0.precedence == .builtIn }
-        guard !isWanted else {
-            if let player = builtIn.first(where: { $0.canRun(key) }) { pickEmulator(player.id) }
-            return
-        }
-        let installed = emulators.filter { emulator in !builtIn.contains { $0.id == emulator.id } }
-        let other = ConsoleEmulatorSelection(picks: [:], emulators: installed).defaultEmulatorID(for: key)
-        if let other { pickEmulator(other) }
+    /// Has the built-in player run the selected platform, where it can.
+    func pickBuiltInPlayer() {
+        guard let key = selectedKey,
+              let player = EmulatorBackend.all.first(where: { $0.precedence == .builtIn && $0.canRun(key) }) else { return }
+        pickEmulator(player.id)
     }
 
     /// Changes the selected platform's emulator, for every platform it runs.

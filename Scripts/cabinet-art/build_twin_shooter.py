@@ -7,10 +7,11 @@ behind.
         -- cabinet.png [percent] [samples]
 
 Shaped after a photo of a Time Crisis II cabinet, with lettering of our own
-and a coin console that is higher up than the real one and has buttons to
-shoot at.
+and a coin console that is higher up than the real one and has coin slots to
+shoot at. What is printed on those is left out: the player adds the price and
+the words, which depend on the user's settings and language.
 One unit is a hundredth of a 1080-line display's height. The screens lie at
-depth 0, where sizes are what a player sees; `CabinetArt.twinShooter` in
+depth 0, where sizes are what a player sees; `TwinCabinetArt.twinShooter` in
 LibretroPlayerLib holds the same ones.
 
 Each shell is a height map, blurred a little, because the real one is a
@@ -27,15 +28,17 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cabinet_art import (  # noqa: E402
-    HALF_H, HALF_W, LIGHTS_OUT, Picture, arguments, blur, box, cover, grain, inside, light, material, noise,
-    screen_distance, shaded, sheet, text, textured,
+    BEZEL, HALF_H, HALF_W, LIGHTS_OUT, Picture, arguments, blur, box, coin_slot, cover, grain, inside, light,
+    material, noise, rounded, screen_distance, shaded, sheet, text, textured,
 )
 
 WIDTH, HEIGHT = 19.2, 16.0  # of the picture
 CENTER = 5.0  # of each screen, from the middle
 PICTURE = Picture(WIDTH, HEIGHT, CENTER, view_up=0.35)
 
-BUTTON = (0.86, -4.45, 0.41)  # beside the middle, height, radius
+# The coin slots, one per player. `CoinPanel` in LibretroPlayerLib holds the
+# same sizes.
+SLOT = (0.86, -4.2)  # beside the middle, height
 
 LEFT, RIGHT, BOTTOM, TOP = -5.1, 5.1, -5.2, 4.8  # of a shell's map
 
@@ -255,19 +258,18 @@ def sign():
     box("frame", (-9.62, low - 0.12, 0.2), (9.62, low, 0.78), metal)
 
 
+def console_depth(height):
+    """Of the panel the coin slots are on, which leans back."""
+    return 2.75 + (-3.5 - height) * 0.45
+
+
 def console():
-    """Between the players: a leaning panel with a coin button for each."""
-    step, lean, top, bottom, half = 0.006, 0.45, -3.5, -5.8, 1.78
-    x, y = np.meshgrid(np.arange(-2.0, 2.0, step), np.arange(-6.0, -3.3, step))
+    """Between the players: a leaning panel with a coin slot for each."""
+    step, top, bottom, half = 0.006, -3.02, -5.8, 1.78
+    x, y = np.meshgrid(np.arange(-2.0, 2.0, step), np.arange(-6.0, -2.8, step))
     shape = x.shape
-    dx = np.abs(x) - half + 0.16
-    dy = np.abs(y - (top + bottom) / 2) - (top - bottom) / 2 + 0.16
-    rim = 0.16 - np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) - np.minimum(np.maximum(dx, dy), 0)
-
-    def depth(height):
-        return 2.75 + (top - height) * lean
-
-    z = depth(y) - 0.055 * cover(rim - 0.13, 0.03) - 0.09 * np.clip(1 - rim / 0.09, 0, 1) ** 2
+    rim = rounded(x, y - (top + bottom) / 2, (2 * half, top - bottom), 0.16)
+    z = console_depth(y) - 0.055 * cover(rim - 0.13, 0.03) - 0.09 * np.clip(1 - rim / 0.09, 0, 1) ** 2
     z = np.where(rim > 0, z, LIGHTS_OUT)
     cloud = noise(shape, (300, 300), 71)
     color = np.empty(shape + (3,))
@@ -287,10 +289,10 @@ def console():
         print_ = print_ + (random.uniform(0.02, 0.16) * cover(width - np.abs(slant - at), 0.008))[..., None]
     mask = cover(rim - 0.15, 0.01)
     color = color * (1 - mask[..., None]) + print_ * mask[..., None]
-    # Dirt along the border and around the buttons, where hands were.
+    # Dirt along the border and around the slots, where hands were.
     grime = 0.6 * np.exp(-(np.abs(rim - 0.14) / 0.03) ** 2)
-    for button in (-1, 1):
-        away = np.hypot(x - button * BUTTON[0], y - BUTTON[1]) - BUTTON[2] - 0.12
+    for side in (-1, 1):
+        away = -rounded(x - side * SLOT[0], y - SLOT[1], BEZEL, 0.05)
         grime = np.maximum(grime, 0.6 * np.exp(-np.clip(away, 0, None) / 0.05))
     grime = np.clip(grime * (0.7 + 0.4 * cloud), 0, 0.8)[..., None]
     color = color * (1 - grime) + np.array((0.02, 0.016, 0.014)) * grime
@@ -300,33 +302,10 @@ def console():
     vinyl = material("pedestal", (0.022, 0.021, 0.021), 0.6)
     box("pedestal", (-1.45, -14, -1.6), (1.45, -5.2, 3.2), vinyl, 0.05)
 
-    tilt = math.atan(-lean)
-    cream = material("console text", (0.80, 0.66, 0.34), 0.5)
-    cx, cy, cz = PICTURE.seen_at(0, -3.83, depth(-3.83) - 0.04)
-    text("SHOOT TO ADD COINS", cx, cy, cz, 0.27, cream, "Impact.ttf", 0.0, 1.12, 0, tilt)
-
-    collar = material("collar", (0.018, 0.018, 0.019), 0.42)
-    grain(collar, 40, 0.2, 0.01)
-    white = material("button text", (0.85, 0.82, 0.75), 0.5, glow=0.1)
-    for button, tone, words in ((-1, (0.62, 0.012, 0.008), "1P"), (1, (0.010, 0.05, 0.55), "2P")):
-        where = PICTURE.seen_at(button * BUTTON[0], BUTTON[1], depth(BUTTON[1]))
-        lens = material(words + " button", tone, 0.42, glow=0.12)
-        grain(lens, 20, 0.08, 0.01)
-
-        def part(radius, thickness, lift, paint_material, bevel):
-            bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=radius, depth=thickness, location=where, rotation=(tilt, 0, 0))
-            made = bpy.context.object
-            made.location.y -= math.sin(tilt) * lift
-            made.location.z += math.cos(tilt) * lift
-            made.data.materials.append(paint_material)
-            rounding = made.modifiers.new("bevel", "BEVEL")
-            rounding.width, rounding.segments, rounding.limit_method = bevel, 6, "ANGLE"
-            bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
-
-        part(BUTTON[2] + 0.09, 0.14, 0.02, collar, 0.05)
-        part(BUTTON[2], 0.20, 0.08, lens, 0.07)
-        lift = 0.185
-        text(words, where[0], where[1] - math.sin(tilt) * lift, where[2] + math.cos(tilt) * lift, 0.36, white, "Impact.ttf", 0.0, 1.1, 0, tilt)
+    leather = material("bezel", (0.030, 0.030, 0.034), 0.40)
+    grain(leather, 10, 1.0, 0.055)
+    for side, name in ((-1, "left"), (1, "right")):
+        coin_slot(name, side * SLOT[0], SLOT[1], leather, console_depth, PICTURE)
 
 
 def room():

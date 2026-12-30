@@ -12,11 +12,17 @@ protocol SindenStatusDisplay: AnyObject {
     func showSindenMode(enabled: Bool)
 }
 
-/// Builds the app's main menu and owns its two status items. Until
+/// Shows the way into cabinet mode in the View menu.
+@MainActor
+protocol CabinetModeDisplay: AnyObject {
+    func showCabinetMode(offered: Bool)
+}
+
+/// Builds the app's main menu and owns the items whose look changes. Until
 /// `install` runs, status updates are dropped (there is no item to show
 /// them on yet).
 @MainActor
-final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
+final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDisplay {
     /// The app-level actions the menu items send.
     struct Actions {
         /// Unowned: menu items hold their target weakly, so the caller
@@ -31,10 +37,13 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let rescanLibrary: Selector
         let fetchMetadata: Selector
         let fetchAllMetadata: Selector
+        let toggleTVLibrary: Selector
+        let openDonationPage: Selector
     }
 
     private var recoilStatusItem: NSMenuItem?
     private var sindenStatusItem: NSMenuItem?
+    private var cabinetItem: NSMenuItem?
 
     /// Nonisolated so the app delegate can create it as a stored default.
     nonisolated init() {}
@@ -43,11 +52,12 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         let mainMenu = NSMenu()
         mainMenu.addItem(submenuItem(Self.makeAppMenu(actions)))
         mainMenu.addItem(submenuItem(Self.makeEditMenu()))
-        mainMenu.addItem(submenuItem(Self.makeViewMenu()))
+        mainMenu.addItem(submenuItem(makeViewMenu()))
         mainMenu.addItem(submenuItem(Self.makeLibraryMenu(actions)))
         mainMenu.addItem(submenuItem(makeGameMenu(actions)))
         let windowMenu = makeWindowMenu()
         mainMenu.addItem(submenuItem(windowMenu))
+        mainMenu.addItem(submenuItem(Self.makeHelpMenu(actions)))
         host.mainMenu = mainMenu
         host.windowsMenu = windowMenu
     }
@@ -65,6 +75,11 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
             item.title = String(localized: "Sinden border: off")
             item.state = .off
         }
+    }
+
+    /// A hidden item's keys do nothing either.
+    func showCabinetMode(offered: Bool) {
+        cabinetItem?.isHidden = !offered
     }
 
     private func submenuItem(_ submenu: NSMenu) -> NSMenuItem {
@@ -113,7 +128,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
 
     /// The library window's views, answered by the `LibraryViewController`
     /// in front, and cabinet mode, by the `MainWindowController`.
-    static func makeViewMenu() -> NSMenu {
+    func makeViewMenu() -> NSMenu {
         let viewMenu = NSMenu(title: String(localized: "View menu", defaultValue: "View"))
         for (index, mode) in LibraryViewMode.allCases.enumerated() {
             let item = NSMenuItem(title: mode.title, action: #selector(LibraryViewController.changeViewMode(_:)), keyEquivalent: "\(index + 1)")
@@ -121,13 +136,15 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
             viewMenu.addItem(item)
         }
         viewMenu.addItem(.separator())
-        let filtersItem = NSMenuItem(title: LibraryFiltersText.toggleTitle(showsFilters: true), action: #selector(LibraryViewController.toggleFilters(_:)), keyEquivalent: "s")
+        let filtersItem = NSMenuItem(title: LibraryFiltersText.toggleTitle(showsFilters: true, in: .grid), action: #selector(LibraryViewController.toggleFilters(_:)), keyEquivalent: "s")
         filtersItem.keyEquivalentModifierMask = [.command, .control]
         viewMenu.addItem(filtersItem)
         viewMenu.addItem(.separator())
         let cabinetItem = NSMenuItem(title: String(localized: "Enter Cabinet Mode"), action: #selector(MainWindowController.toggleCabinet(_:)), keyEquivalent: "F")
         cabinetItem.keyEquivalentModifierMask = [.command, .shift]
+        cabinetItem.isHidden = true
         viewMenu.addItem(cabinetItem)
+        self.cabinetItem = cabinetItem
         return viewMenu
     }
 
@@ -165,6 +182,10 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         fetchAllItem.isAlternate = true
         fetchAllItem.target = actions.target
         libraryMenu.addItem(fetchAllItem)
+        libraryMenu.addItem(.separator())
+        let tvItem = NSMenuItem(title: String(localized: "Show Library on TV"), action: actions.toggleTVLibrary, keyEquivalent: "")
+        tvItem.target = actions.target
+        libraryMenu.addItem(tvItem)
         return libraryMenu
     }
 
@@ -192,6 +213,14 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay {
         windowMenu.addItem(.separator())
         windowMenu.addItem(withTitle: String(localized: "Bring All to Front"), action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
         return windowMenu
+    }
+
+    static func makeHelpMenu(_ actions: Actions) -> NSMenu {
+        let helpMenu = NSMenu(title: String(localized: "Help"))
+        let donationItem = NSMenuItem(title: String(localized: "Buy Me a Coffee…"), action: actions.openDonationPage, keyEquivalent: "")
+        donationItem.target = actions.target
+        helpMenu.addItem(donationItem)
+        return helpMenu
     }
 
     private func makeRecoilStatusItem() -> NSMenuItem {

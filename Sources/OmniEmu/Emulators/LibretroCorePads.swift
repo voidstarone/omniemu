@@ -184,9 +184,9 @@ struct LibretroCorePads: Sendable {
         "button_mode": .select, "button_start": .start,
     ])
 
-    /// Genesis Plus GX plugs in what the libretro device says. A bare
-    /// gamepad lets it choose, which gives every game six buttons.
-    private static let genesisPlusGX: [String: LibretroPadMap] = {
+    /// ares and Genesis Plus GX plug in what the libretro device says. A bare
+    /// gamepad lets them choose.
+    private static let genesisByDevice: [String: LibretroPadMap] = {
         var genesis = Self.genesis
         let threeButtons = 0x101, sixButtons = 0x201
         genesis.devices = [
@@ -196,8 +196,9 @@ struct LibretroCorePads: Sendable {
         genesis.multitap = .init(devices: [
             "genesis": 0x601, ConsoleControllerCatalog.sixButtonGenesisKey: 0x701, "segacd": 0x701,
         ])
-        return ["genesis": genesis, "segacd": genesis, "sms": masterSystem, "gamegear": gameGear]
+        return ["genesis": genesis, "segacd": genesis]
     }()
+    private static let genesisPlusGX = genesisByDevice.merging(["sms": masterSystem, "gamegear": gameGear]) { map, _ in map }
 
     /// PicoDrive ignores the device and goes by its options.
     private static let picoDrive: [String: LibretroPadMap] = {
@@ -313,6 +314,7 @@ struct LibretroCorePads: Sendable {
         .init("fceumm", "FCEUmm", ["nes": nes]),
         .init("quicknes", "QuickNES", ["nes": nes]),
 
+        .init("ares", "ares", ["snes": snesWithMultitap].merging(genesisByDevice) { map, _ in map }),
         .init("snes9x", "Snes9x", ["snes": snesWithMultitap]),
         .init("snes9x2010", "Snes9x 2010", ["snes": snes]),
         .init("snes9x2005", "Snes9x 2005", ["snes": snes]),

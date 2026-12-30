@@ -26,6 +26,13 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
             setVisibleGames(visibleGames, restoringSelectionOf: selectedGame)
         }
     }
+    /// Size of the tiles relative to the screen's usual one.
+    var tileScale: CGFloat = 1 {
+        didSet {
+            guard tileScale != oldValue, isViewLoaded else { return }
+            applyTileLayout()
+        }
+    }
     private var libraryObserverToken: UUID?
     private var favoritesObserverToken: UUID?
     /// Queued and in-progress marks for the tiles; nil shows none.
@@ -116,7 +123,7 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         guard let layout = collectionView.collectionViewLayout as? NSCollectionViewFlowLayout else { return }
         let clipWidth = collectionView.enclosingScrollView?.contentView.bounds.width ?? 0
         let rowWidth = clipWidth - layout.sectionInset.left - layout.sectionInset.right
-        let fit = GridTileFit(idealWidth: tileStyle.width, spacing: layout.minimumInteritemSpacing)
+        let fit = GridTileFit(idealWidth: tileStyle.width * tileScale, spacing: layout.minimumInteritemSpacing)
         let size = tileStyle.resized(toWidth: fit.tileWidth(forWidth: rowWidth)).itemSize(captions: tileCaptions)
         guard size != layout.itemSize else { return }
         layout.itemSize = size

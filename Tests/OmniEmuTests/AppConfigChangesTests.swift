@@ -62,6 +62,23 @@ final class AppConfigChangesTests: XCTestCase {
         XCTAssertFalse(on.copiesRemoteGames(ofConsole: "ps2"))
     }
 
+    func testHidingAPlatformRebuildsNothingAndIsStored() throws {
+        var shown = config()
+        shown.platforms = [PlatformConfig(key: "psx", gameDirectories: ["/sets"]), PlatformConfig(key: "ps2")]
+        var hidden = shown
+        hidden.platforms[0].isShown = false
+        XCTAssertFalse(AppConfigChanges.matches(shown, hidden), "still a change to save")
+        XCTAssertFalse(AppConfigChanges.gameSourcesChanged(shown, hidden))
+        XCTAssertFalse(LibraryRescanPolicy.shouldRescan(previous: shown, next: hidden))
+        XCTAssertEqual(shown.shownConsoles, Set(shown.platforms.map(\.key)))
+        XCTAssertEqual(hidden.shownConsoles, shown.shownConsoles.subtracting(["psx"]))
+
+        let stored = try JSONDecoder().decode(PlatformConfig.self, from: JSONEncoder().encode(hidden.platforms[0]))
+        XCTAssertFalse(stored.isShown)
+        let old = try JSONDecoder().decode(PlatformConfig.self, from: Data(#"{"key":"psx"}"#.utf8))
+        XCTAssertTrue(old.isShown, "settings from before show everything")
+    }
+
     func testPlatformFoldersAndPicksRescan() {
         var folders = config()
         folders.platforms = [PlatformConfig(key: "arcade", gameDirectories: ["/sets"])]

@@ -12,7 +12,8 @@ final class PlayerMenuBar {
 
     /// `toggleFullScreen` is nil for a game that covers the screen anyway.
     init(
-        player: PlayerControlling, keyNames: KeyNaming, notifications: NotificationCenter, toggleFullScreen: (@MainActor () -> Void)?,
+        player: PlayerControlling, keyNames: KeyNaming, timerDisplays: TimerDisplays, notifications: NotificationCenter,
+        toggleFullScreen: (@MainActor () -> Void)?,
         toggleControls: @escaping @MainActor () -> Void
     ) {
         let app = NSMenu()
@@ -20,10 +21,14 @@ final class PlayerMenuBar {
         add(app)
         add(GameMenu(player: player, toggleFullScreen: toggleFullScreen, toggleControls: toggleControls))
         add(StatesMenu(player: player))
+        if !player.discs.isEmpty { add(DiscMenu(player: player)) }
         add(ControlsMenu(player: player, keyNames: keyNames))
         add(PictureMenu(player: player))
         add(SoundMenu(player: player))
+        add(TimerMenu(player: player, displays: timerDisplays))
         if player.speed != nil { add(SpeedMenu(player: player)) }
+        if player.screens != nil { add(ScreensMenu(player: player)) }
+        if player.performance != nil { add(PerformanceMenu(player: player)) }
         shortcuts.refresh = { [weak shortcuts] in
             shortcuts?.items.forEach { ($0.submenu as? LiveMenu)?.refill() }
         }
@@ -112,6 +117,17 @@ class LiveMenu: NSMenu, NSMenuDelegate {
         guard let player else { return }
         items = entries(for: player)
     }
+
+    /// Holds the game and returns once the menu has closed.
+    func open(above button: NSButton) {
+        player?.isHeld = true
+        appearance = button.effectiveAppearance
+        // Filled now, because its place depends on its height.
+        refill()
+        let top = NSPoint(x: 0, y: button.isFlipped ? -size.height - 12 : button.bounds.height + size.height + 12)
+        popUp(positioning: nil, at: top, in: button)
+        player?.isHeld = false
+    }
 }
 
 final class GameMenu: LiveMenu {
@@ -131,6 +147,7 @@ final class GameMenu: LiveMenu {
         [
             ActionItem(player.isPaused ? String(localized: "Continue") : String(localized: "Pause"), key: "p") { [weak player] in player?.isPaused.toggle() },
             ResetMenu.item(for: player),
+        ] + [FilmItem.item(for: player)].compactMap { $0 } + [
             .separator(),
             ActionItem(String(localized: "Show or Hide Controls"), key: "b", action: toggleControls),
         ] + (toggleFullScreen.map {
@@ -163,9 +180,9 @@ final class StatesMenu: LiveMenu {
             entries += [.separator(), .sectionHeader(title: String(localized: "Load"))]
         }
         if player.hasQuickState {
-            entries.append(ActionItem(String(localized: "Quick State"), key: "0", isAllowed: canUse) { [weak player] in player?.loadQuickState() })
+            entries.append(ActionItem(GameSave.quick.title, key: "0", isAllowed: canUse) { [weak player] in player?.askToLoad(.quick) })
         }
-        entries += items(for: states, modifiers: .command, isAllowed: canUse) { [weak player] in player?.load($0) }
+        entries += items(for: states, modifiers: .command, isAllowed: canUse) { [weak player] in player?.askToLoad(.kept($0)) }
         if !states.isEmpty {
             let delete = NSMenuItem(title: String(localized: "Delete"), action: nil, keyEquivalent: "")
             let submenu = NSMenu(title: String(localized: "Delete"))
@@ -182,7 +199,7 @@ final class StatesMenu: LiveMenu {
     ) -> [NSMenuItem] {
         states.enumerated().map { index, state in
             let item = ActionItem(
-                state.date.formatted(date: .abbreviated, time: .standard),
+                GameSave.kept(state).title,
                 key: index < 9 ? String(index + 1) : "",
                 modifiers: modifiers,
                 isAllowed: isAllowed

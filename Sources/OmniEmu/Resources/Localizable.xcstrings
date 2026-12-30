@@ -50,6 +50,52 @@
         }
       }
     },
+    "%@\nOmniEmu is free software under the %@: you may change it and pass it on under the same terms. It comes with absolutely no warranty." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@\nOmniEmu ist freie Software unter der %2$@: Du darfst sie ändern und unter denselben Bedingungen weitergeben. Es besteht keinerlei Garantie."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@\nOmniEmu is free software under the %2$@: you may change it and pass it on under the same terms. It comes with absolutely no warranty."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@\nOmniEmu es software libre bajo la %2$@: puedes modificarlo y distribuirlo en los mismos términos. No ofrece ninguna garantía."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@\nOmniEmu est un logiciel libre sous %2$@ : vous pouvez le modifier et le redistribuer aux mêmes conditions. Il est fourni sans aucune garantie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@\nOmniEmu è software libero con licenza %2$@: puoi modificarlo e ridistribuirlo alle stesse condizioni. Non offre alcuna garanzia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@\nOmniEmu は %2$@ に基づくフリーソフトウェアです。同じ条件のもとで変更や再配布ができます。完全に無保証です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@\nO OmniEmu é software livre sob a %2$@: você pode modificá-lo e distribuí-lo nos mesmos termos. Ele não tem nenhuma garantia."
+          }
+        }
+      }
+    },
     "%@ (custom)" : {
       "localizations" : {
         "de" : {
@@ -326,94 +372,48 @@
         }
       }
     },
-    "%@ and Mouse (Left Stick)" : {
+    "%@ games are encrypted, and OmniEmu does not come with the keys. Please use the ones from a console you own." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ und Maus (linker Stick)"
+            "value" : "%@-Spiele sind verschlüsselt, und OmniEmu enthält die Schlüssel nicht. Bitte verwende die einer Konsole, die dir gehört."
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ and Mouse (Left Stick)"
+            "value" : "%@ games are encrypted, and OmniEmu does not come with the keys. Please use the ones from a console you own."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ y ratón (stick izquierdo)"
+            "value" : "Los juegos de %@ están cifrados y OmniEmu no incluye las claves. Usa las de una consola que tengas."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ et souris (stick gauche)"
+            "value" : "Les jeux %@ sont chiffrés, et OmniEmu n’est pas fourni avec les clés. Utilisez celles d’une console qui vous appartient."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ e mouse (levetta sinistra)"
+            "value" : "I giochi per %@ sono cifrati e OmniEmu non include le chiavi. Usa quelle di una console che possiedi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@とマウス（左スティック）"
+            "value" : "%@ のゲームは暗号化されていますが、OmniEmu にキーは含まれていません。ご自身がお持ちの本体のキーを使ってください。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ e Mouse (Analógico Esquerdo)"
-          }
-        }
-      }
-    },
-    "%@ and Mouse (Right Stick)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ und Maus (rechter Stick)"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ and Mouse (Right Stick)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ y ratón (stick derecho)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ et souris (stick droit)"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ e mouse (levetta destra)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@とマウス（右スティック）"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ e Mouse (Analógico Direito)"
+            "value" : "Os jogos de %@ são criptografados, e o OmniEmu não inclui as chaves. Use as de um console que você possui."
           }
         }
       }
@@ -506,6 +506,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conta do %@ (app de desenvolvedor da Twitch)"
+          }
+        }
+      }
+    },
+    "%@ and Mouse (Left Stick)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ und Maus (linker Stick)"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ and Mouse (Left Stick)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ y ratón (stick izquierdo)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ et souris (stick gauche)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ e mouse (levetta sinistra)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@とマウス（左スティック）"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ e Mouse (Analógico Esquerdo)"
+          }
+        }
+      }
+    },
+    "%@ and Mouse (Right Stick)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ und Maus (rechter Stick)"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ and Mouse (Right Stick)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ y ratón (stick derecho)"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ et souris (stick droit)"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ e mouse (levetta destra)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@とマウス（右スティック）"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ e Mouse (Analógico Direito)"
           }
         }
       }
@@ -1088,6 +1180,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jogos de %@ precisam de uma BIOS"
+          }
+        }
+      }
+    },
+    "%@ games need an emulator of their own: there is no built-in core for them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@-Spiele brauchen einen eigenen Emulator: Für sie gibt es keinen eingebauten Core."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ games need an emulator of their own: there is no built-in core for them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los juegos de %@ necesitan su propio emulador: no hay un núcleo integrado para ellos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les jeux %@ ont besoin de leur propre émulateur : il n’y a pas de cœur intégré pour eux."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giochi %@ richiedono un emulatore a parte: non esiste un core integrato per loro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のゲームには専用のエミュレータが必要です。内蔵コアはありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os jogos de %@ precisam de um emulador próprio: não há núcleo integrado para eles."
           }
         }
       }
@@ -4148,6 +4286,52 @@
         }
       }
     },
+    "A downloaded update is installed when OmniEmu quits. Updates never interrupt a game." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein geladenes Update wird installiert, wenn OmniEmu beendet wird. Updates unterbrechen nie ein Spiel."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A downloaded update is installed when OmniEmu quits. Updates never interrupt a game."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una actualización descargada se instala al salir de OmniEmu. Las actualizaciones nunca interrumpen un juego."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une mise à jour téléchargée est installée lorsque vous quittez OmniEmu. Les mises à jour n’interrompent jamais un jeu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un aggiornamento scaricato viene installato alla chiusura di OmniEmu. Gli aggiornamenti non interrompono mai un gioco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードしたアップデートは OmniEmu の終了時にインストールされます。ゲーム中にアップデートが割り込むことはありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uma atualização baixada é instalada quando o OmniEmu é encerrado. As atualizações nunca interrompem um jogo."
+          }
+        }
+      }
+    },
     "A light gun is connected. macOS has to allow a few things before OmniEmu can use it. Next unlocks once each step below is done." : {
       "localizations" : {
         "de" : {
@@ -4236,6 +4420,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Um Wii Remote real controla o jogo sozinho, com o que estiver conectado nele. Não há nada para definir aqui.\n\nSe vários jogadores tiverem um, o primeiro a se conectar recebe o menor número de jogador. As luzes mostram qual.\n\nPara apontar, é preciso uma barra de sensores."
+          }
+        }
+      }
+    },
+    "Add the keys" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel hinzufügen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add the keys"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade las claves"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter les clés"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi le chiavi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーを追加"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicione as chaves"
           }
         }
       }
@@ -4563,52 +4793,6 @@
         }
       }
     },
-    "Add Platform" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plattform hinzufügen"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add Platform"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir plataforma"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter une plateforme"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi piattaforma"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プラットフォームを追加"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar Plataforma"
-          }
-        }
-      }
-    },
     "Add a Wiimote…" : {
       "localizations" : {
         "de" : {
@@ -4845,52 +5029,6 @@
         }
       }
     },
-    "Add…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hinzufügen …"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "追加…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar…"
-          }
-        }
-      }
-    },
     "Adventure" : {
       "localizations" : {
         "de" : {
@@ -5076,6 +5214,52 @@
         }
       }
     },
+    "All Games" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Spiele"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Games"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los juegos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les jeux"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i giochi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのゲーム"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos os Jogos"
+          }
+        }
+      }
+    },
     "All games" : {
       "localizations" : {
         "de" : {
@@ -5164,6 +5348,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todas as plataformas"
+          }
+        }
+      }
+    },
+    "Allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erlauben"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
           }
         }
       }
@@ -5302,6 +5532,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permita que o OmniEmu execute em segundo plano em Geral → Itens de Início e Extensões."
+          }
+        }
+      }
+    },
+    "Allow a TV to show your games?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einem Fernseher erlauben, deine Spiele zu zeigen?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow a TV to show your games?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir que un televisor muestre tus juegos?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser un téléviseur à afficher vos jeux ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consentire a un televisore di mostrare i tuoi giochi?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テレビにゲームを表示することを許可しますか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir que uma TV mostre seus jogos?"
           }
         }
       }
@@ -5720,6 +5996,98 @@
         }
       }
     },
+    "Another game is running on the Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf dem Mac läuft bereits ein anderes Spiel."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another game is running on the Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya hay otro juego en marcha en el Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre jeu est en cours sur le Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul Mac è già in esecuzione un altro gioco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macで別のゲームが実行中です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outro jogo já está em execução no Mac."
+          }
+        }
+      }
+    },
+    "Any Mouse" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beliebige Maus"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Any Mouse"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquier ratón"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N’importe quelle souris"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualsiasi mouse"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべてのマウス"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualquer mouse"
+          }
+        }
+      }
+    },
     "Any version works, such as %@; the file is %@. OmniEmu checks its contents, so any name will do." : {
       "localizations" : {
         "de" : {
@@ -5768,52 +6136,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qualquer versão serve, por exemplo %1$@; o arquivo tem %2$@. O OmniEmu verifica o conteúdo, então o nome não importa."
-          }
-        }
-      }
-    },
-    "Any Mouse" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beliebige Maus"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Any Mouse"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cualquier ratón"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "N’importe quelle souris"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qualsiasi mouse"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "すべてのマウス"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qualquer mouse"
           }
         }
       }
@@ -6182,6 +6504,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Imagens"
+          }
+        }
+      }
+    },
+    "At the arcade, this would have cost %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Spielhalle hätte das %@ gekostet"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At the arcade, this would have cost %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el salón recreativo, esto habría costado %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À la salle d’arcade, cela aurait coûté %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In sala giochi sarebbe costato %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームセンターなら%@かかっていました"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No fliperama, isso teria custado %@"
           }
         }
       }
@@ -7032,6 +7400,52 @@
         }
       }
     },
+    "Balanced" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausgewogen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Balanced"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Equilibrado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Équilibré"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilanciato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バランス"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Equilibrado"
+          }
+        }
+      }
+    },
     "Beat 'em Up" : {
       "localizations" : {
         "de" : {
@@ -7078,6 +7492,98 @@
         }
       }
     },
+    "Best Performance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beste Leistung"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best Performance"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máximo rendimiento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Performances maximales"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prestazioni migliori"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パフォーマンス優先"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melhor desempenho"
+          }
+        }
+      }
+    },
+    "Best Quality" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beste Qualität"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Best Quality"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máxima calidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualité maximale"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qualità migliore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画質優先"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melhor qualidade"
+          }
+        }
+      }
+    },
     "Billiards" : {
       "localizations" : {
         "de" : {
@@ -7120,6 +7626,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sinuca"
+          }
+        }
+      }
+    },
+    "Black button" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schwarze Taste"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Black button"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botón negro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche noire"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsante nero"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "黒ボタン"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botão preto"
           }
         }
       }
@@ -7719,6 +8271,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Player Integrado"
+          }
+        }
+      }
+    },
+    "Built-in Keyboard" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrierte Tastatur"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in Keyboard"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teclado integrado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clavier intégré"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tastiera integrata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵キーボード"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teclado integrado"
           }
         }
       }
@@ -8420,6 +9018,98 @@
         }
       }
     },
+    "Buy Me a Coffee" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaffee spendieren"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy Me a Coffee"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitarme a un café"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M’offrir un café"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offrimi un caffè"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コーヒーをおごる"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagar um café"
+          }
+        }
+      }
+    },
+    "Buy Me a Coffee…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kaffee spendieren …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buy Me a Coffee…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitarme a un café…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "M’offrir un café…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offrimi un caffè…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コーヒーをおごる…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagar um café…"
+          }
+        }
+      }
+    },
     "By %@" : {
       "localizations" : {
         "de" : {
@@ -8929,98 +9619,6 @@
         }
       }
     },
-    "Cabinet screen" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatenbildschirm"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cabinet screen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pantalla arcade"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Écran de la borne"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schermo del cabinato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャビネットの画面"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tela do gabinete"
-          }
-        }
-      }
-    },
-    "Cabinet screen index must be zero or a positive whole number." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Bildschirmnummer des Automaten muss null oder eine positive ganze Zahl sein."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cabinet screen index must be zero or a positive whole number."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El número de pantalla del mueble arcade debe ser cero o un entero positivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le numéro d’écran de la borne doit être zéro ou un entier positif."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il numero dello schermo del cabinato deve essere zero o un intero positivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "キャビネットの画面番号は 0 以上の整数にしてください。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O número da tela do gabinete deve ser zero ou um inteiro positivo."
-          }
-        }
-      }
-    },
     "Cache directory" : {
       "localizations" : {
         "de" : {
@@ -9395,6 +9993,52 @@
         }
       }
     },
+    "Change Disc" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc wechseln"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change Disc"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar de disco"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de disque"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia disco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスクを交換"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trocar Disco"
+          }
+        }
+      }
+    },
     "Changes apply immediately and are shared with cabinet mode." : {
       "localizations" : {
         "de" : {
@@ -9483,6 +10127,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As alterações valem na hora."
+          }
+        }
+      }
+    },
+    "Changes the next time you start the game" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändert sich beim nächsten Start des Spiels"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes the next time you start the game"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia la próxima vez que inicies el juego"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prend effet au prochain lancement du jeu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia al prossimo avvio del gioco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次回ゲームを起動したときに変わります"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muda na próxima vez que você iniciar o jogo"
           }
         }
       }
@@ -9851,6 +10541,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escolher Pasta…"
+          }
+        }
+      }
+    },
+    "Choose an Emulator…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emulator auswählen …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an Emulator…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir un emulador…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir un émulateur…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli un emulatore…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "エミュレータを選択…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher um Emulador…"
           }
         }
       }
@@ -10730,6 +11466,104 @@
         }
       }
     },
+    "Coins: %lld × %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Münzen: %1$lld × %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Coins: %1$lld × %2$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coins: %1$lld × %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monedas: %1$lld × %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièces : %1$lld × %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monete: %1$lld × %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コイン：%1$lld × %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moedas: %1$lld × %2$@"
+          }
+        }
+      }
+    },
+    "Collections" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammlungen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collections"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colecciones"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collections"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raccolte"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コレクション"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coleções"
+          }
+        }
+      }
+    },
     "Comboy" : {
       "localizations" : {
         "de" : {
@@ -11232,6 +12066,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nomes dos consoles"
+          }
+        }
+      }
+    },
+    "Consoles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konsolen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consoles"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consolas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consoles"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Console"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲーム機"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consoles"
           }
         }
       }
@@ -12493,6 +13373,52 @@
         }
       }
     },
+    "Currency" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Währung"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Currency"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moneda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devise"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valuta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通貨"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moeda"
+          }
+        }
+      }
+    },
     "Cursor" : {
       "localizations" : {
         "de" : {
@@ -12581,6 +13507,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recortar"
+          }
+        }
+      }
+    },
+    "Cutscene" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmsequenz"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cutscene"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinemática"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinématique"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ムービー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cena em vídeo"
           }
         }
       }
@@ -12952,6 +13924,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Catálogos de jogos de DOS"
+          }
+        }
+      }
+    },
+    "Dance Stage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanzbühne"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dance Stage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pista de baile"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piste de danse"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedana da ballo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダンスステージ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pista de Dança"
           }
         }
       }
@@ -13554,6 +14572,98 @@
         }
       }
     },
+    "Disc" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disque"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスク"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco"
+          }
+        }
+      }
+    },
+    "Disc %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc %lld"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disque %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスク%lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco %lld"
+          }
+        }
+      }
+    },
     "Docked controllers shown on the cabinet's Control Selector panel (P swaps panels). Shooting one filters the library to games for that controller. Changes apply to an open cabinet too." : {
       "localizations" : {
         "de" : {
@@ -13693,6 +14803,98 @@
         }
       }
     },
+    "Don’t Allow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht erlauben"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Allow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permitir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne pas autoriser"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non consentire"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "許可しない"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não Permitir"
+          }
+        }
+      }
+    },
+    "Don’t Ask Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht mehr fragen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don’t Ask Again"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No volver a preguntar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus demander"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non chiedere più"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今後は表示しない"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não perguntar novamente"
+          }
+        }
+      }
+    },
     "Double-click a path to edit it. Removing a folder leaves its files alone." : {
       "localizations" : {
         "de" : {
@@ -13735,6 +14937,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clique duas vezes em um caminho para editá-lo. Remover uma pasta não mexe nos arquivos dela."
+          }
+        }
+      }
+    },
+    "Double-click to split off the spine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppelklicken, um den Rücken abzutrennen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-click to split off the spine"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haz doble clic para separar el lomo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Double-cliquez pour séparer la tranche"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fai doppio clic per separare il dorso"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダブルクリックで背表紙を切り離します"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clique duas vezes para separar a lombada"
           }
         }
       }
@@ -13827,6 +15075,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para baixo"
+          }
+        }
+      }
+    },
+    "Down Arrow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pfeil nach unten"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Down Arrow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flecha abajo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche bas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freccia giù"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下矢印"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seta para Baixo"
           }
         }
       }
@@ -13965,52 +15259,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Baixar e instalar atualizações automaticamente"
-          }
-        }
-      }
-    },
-    "Download built-in core" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Integrierten Core laden"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download built-in core"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descargar el núcleo integrado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Télécharger le cœur intégré"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scarica il core integrato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内蔵コアをダウンロード"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Baixar o núcleo integrado"
           }
         }
       }
@@ -14577,48 +15825,186 @@
         }
       }
     },
-    "Downloads %@ and plays this platform's games inside OmniEmu." : {
+    "Drag & Drop %@ Games Here" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lädt %@ und spielt die Spiele dieser Plattform direkt in OmniEmu."
+            "value" : "%@-Spiele hierher ziehen"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Downloads %@ and plays this platform's games inside OmniEmu."
+            "value" : "Drag & Drop %@ Games Here"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descarga %@ y ejecuta los juegos de esta plataforma dentro de OmniEmu."
+            "value" : "Arrastra aquí tus juegos de %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Télécharge %@ et lance les jeux de cette plateforme directement dans OmniEmu."
+            "value" : "Glissez vos jeux %@ ici"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scarica %@ e avvia i giochi di questa piattaforma dentro OmniEmu."
+            "value" : "Trascina qui i giochi %@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ をダウンロードし、このプラットフォームのゲームを OmniEmu 内でプレイします。"
+            "value" : "%@ のゲームをここにドラッグ＆ドロップ"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Baixa %@ e roda os jogos desta plataforma dentro do OmniEmu."
+            "value" : "Arraste Jogos de %@ para Cá"
+          }
+        }
+      }
+    },
+    "Drag & Drop Games Here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiele hierher ziehen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag & Drop Games Here"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra aquí tus juegos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glissez vos jeux ici"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina qui i giochi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームをここにドラッグ＆ドロップ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste Jogos para Cá"
+          }
+        }
+      }
+    },
+    "Drag pictures onto the slots, from here or from the Finder." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziehe Bilder von hier oder aus dem Finder auf die Felder."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag pictures onto the slots, from here or from the Finder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra imágenes a los espacios, desde aquí o desde el Finder."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser des images sur les emplacements, d’ici ou du Finder."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina le immagini negli spazi, da qui o dal Finder."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ここまたはFinderから画像を各枠にドラッグしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste imagens para os espaços, daqui ou do Finder."
+          }
+        }
+      }
+    },
+    "Drag the line to the edge of the spine. The narrow part becomes the spine." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziehe die Linie an die Kante des Rückens. Der schmale Teil wird zum Rücken."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag the line to the edge of the spine. The narrow part becomes the spine."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra la línea hasta el borde del lomo. La parte estrecha será el lomo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faites glisser la ligne jusqu’au bord de la tranche. La partie étroite devient la tranche."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trascina la linea sul bordo del dorso. La parte stretta diventa il dorso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "線を背表紙の端までドラッグしてください。幅の狭い方が背表紙になります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arraste a linha até a borda da lombada. A parte estreita vira a lombada."
           }
         }
       }
@@ -14669,48 +16055,48 @@
         }
       }
     },
-    "Drag pictures onto the slots, from here or from the Finder." : {
+    "Drag your keys here" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ziehe Bilder von hier oder aus dem Finder auf die Felder."
+            "value" : "Zieh deine Schlüssel hierher"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Drag pictures onto the slots, from here or from the Finder."
+            "value" : "Drag your keys here"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arrastra imágenes a los espacios, desde aquí o desde el Finder."
+            "value" : "Arrastra aquí tus claves"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Faites glisser des images sur les emplacements, d’ici ou du Finder."
+            "value" : "Faites glisser vos clés ici"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trascina le immagini negli spazi, da qui o dal Finder."
+            "value" : "Trascina qui le tue chiavi"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ここまたはFinderから画像を各枠にドラッグしてください。"
+            "value" : "キーをここにドラッグ"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arraste imagens para os espaços, daqui ou do Finder."
+            "value" : "Arraste suas chaves para cá"
           }
         }
       }
@@ -15045,6 +16431,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Banco de dados de jogos do DuckStation"
+          }
+        }
+      }
+    },
+    "During Cutscenes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bei Filmsequenzen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "During Cutscenes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante las cinemáticas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendant les cinématiques"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante i filmati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ムービー中"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante as Cenas em Vídeo"
           }
         }
       }
@@ -16343,6 +17775,52 @@
         }
       }
     },
+    "Fast-Forward Cutscenes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filmsequenzen vorspulen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fast-Forward Cutscenes"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avanzar rápido las cinemáticas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accélérer les cinématiques"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avanza veloce nei filmati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ムービーを早送り"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avançar Cenas em Vídeo"
+          }
+        }
+      }
+    },
     "Faster" : {
       "localizations" : {
         "de" : {
@@ -17447,6 +18925,98 @@
         }
       }
     },
+    "Flight Stick and Throttle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuerknüppel und Schubregler"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flight Stick and Throttle"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Palanca de vuelo y acelerador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manche de vol et manette des gaz"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloche e manetta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操縦桿とスロットル"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manche de Voo e Acelerador"
+          }
+        }
+      }
+    },
+    "Flight Yoke" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuerhorn"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flight Yoke"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volante de vuelo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volant de vol"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volantino di volo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操縦ハンドル"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manche em U"
+          }
+        }
+      }
+    },
     "Flyer" : {
       "localizations" : {
         "de" : {
@@ -17673,6 +19243,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tela Cheia"
+          }
+        }
+      }
+    },
+    "Full-screen display" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vollbild-Monitor"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full-screen display"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitor de pantalla completa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran pour le plein écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitor a schermo intero"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フルスクリーン用ディスプレイ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monitor de tela cheia"
           }
         }
       }
@@ -18873,6 +20489,52 @@
         }
       }
     },
+    "Get Apple's Metal Shader Converter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apples Metal Shader Converter laden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get Apple's Metal Shader Converter"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obtener Metal Shader Converter de Apple"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obtenir Metal Shader Converter d’Apple"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ottieni Metal Shader Converter di Apple"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple の Metal Shader Converter を入手"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obter o Metal Shader Converter da Apple"
+          }
+        }
+      }
+    },
     "Get Credentials…" : {
       "localizations" : {
         "de" : {
@@ -19895,6 +21557,52 @@
         }
       }
     },
+    "Handlebars" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lenker"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handlebars"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manillar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guidon"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manubrio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ハンドルバー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guidão"
+          }
+        }
+      }
+    },
     "Handy Gam*Boy" : {
       "localizations" : {
         "de" : {
@@ -19983,6 +21691,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hat %lld"
+          }
+        }
+      }
+    },
+    "Help" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hilfe"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Help"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aide"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aiuto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ヘルプ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajuda"
+          }
+        }
+      }
+    },
+    "Hide Consoles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konsolen ausblenden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide Consoles"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar consolas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer les consoles"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi console"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲーム機を隠す"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar Consoles"
           }
         }
       }
@@ -20084,6 +21884,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Início"
+          }
+        }
+      }
+    },
+    "Home and Grid show ticked platforms and their games. Consoles lists them all. Nothing is deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start und Raster zeigen Plattformen mit Häkchen und ihre Spiele. Konsolen listet alle auf. Es wird nichts gelöscht."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home and Grid show ticked platforms and their games. Consoles lists them all. Nothing is deleted."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio y Cuadrícula muestran las plataformas marcadas y sus juegos. Consolas las muestra todas. No se elimina nada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accueil et Grille affichent les plateformes cochées et leurs jeux. Consoles les affiche toutes. Rien n’est supprimé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Home e Griglia mostrano le piattaforme selezionate e i loro giochi. Console le elenca tutte. Non viene eliminato nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「ホーム」と「グリッド」にはチェックを付けたプラットフォームとそのゲームが表示されます。「ゲーム機」にはすべて表示されます。何も削除されません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Início e Grade mostram as plataformas marcadas e seus jogos. Consoles lista todas. Nada é apagado."
           }
         }
       }
@@ -20222,6 +22068,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Host"
+          }
+        }
+      }
+    },
+    "How to get them from your console" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "So bekommst du sie von deiner Konsole"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "How to get them from your console"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cómo obtenerlas de tu consola"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment les obtenir depuis votre console"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come ottenerle dalla tua console"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "お使いの本体から取り出す方法"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Como obtê-las do seu console"
           }
         }
       }
@@ -20928,6 +22820,52 @@
         }
       }
     },
+    "Installed: %@. Still missing: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installiert: %@. Es fehlt noch: %@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installed: %@. Still missing: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado: %@. Aún falta: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installé : %@. Il manque encore : %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installato: %@. Manca ancora: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "インストール済み：%@。不足：%@。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instalado: %@. Ainda falta: %@."
+          }
+        }
+      }
+    },
     "Installing %@ took too long and was stopped." : {
       "localizations" : {
         "de" : {
@@ -21062,6 +23000,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Instala as novas versões do OmniEmu"
+          }
+        }
+      }
+    },
+    "It can list your library and start games on this Mac. Allow it only if the TV shows the code %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er kann deine Mediathek auflisten und Spiele auf diesem Mac starten. Erlaube es nur, wenn der Fernseher den Code %@ zeigt."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can list your library and start games on this Mac. Allow it only if the TV shows the code %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podrá ver tu biblioteca e iniciar juegos en este Mac. Permítelo solo si el televisor muestra el código %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il pourra parcourir votre bibliothèque et lancer des jeux sur ce Mac. Autorisez-le uniquement si le téléviseur affiche le code %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Potrà elencare la tua libreria e avviare giochi su questo Mac. Consenti solo se il televisore mostra il codice %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリの一覧表示と、このMacでのゲームの起動ができるようになります。テレビにコード%@が表示されている場合のみ許可してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ela poderá listar sua biblioteca e iniciar jogos neste Mac. Permita somente se a TV mostrar o código %@."
           }
         }
       }
@@ -21304,6 +23288,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Joystick"
+          }
+        }
+      }
+    },
+    "Keeps a new state with a picture of the game. It stays when you quit." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legt einen neuen Zustand mit einem Bild des Spiels an. Er bleibt nach dem Beenden erhalten."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps a new state with a picture of the game. It stays when you quit."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda un estado nuevo con una imagen del juego. Se conserva al salir."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserve un nouvel état avec une image du jeu. Il est gardé quand vous quittez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserva un nuovo stato con un’immagine del gioco. Rimane dopo l’uscita."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームの画像付きで新しいステートを保存します。終了しても残ります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guarda um novo estado com uma imagem do jogo. Ele é mantido quando você sai."
           }
         }
       }
@@ -21740,6 +23770,52 @@
         }
       }
     },
+    "Looking for the keys…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel werden gesucht …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for the keys…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando las claves…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche des clés…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricerca delle chiavi…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーを探しています…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurando as chaves…"
+          }
+        }
+      }
+    },
     "LT" : {
       "shouldTranslate" : false
     },
@@ -22061,6 +24137,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esquerda"
+          }
+        }
+      }
+    },
+    "Left Arrow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pfeil nach links"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left Arrow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flecha izquierda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche gauche"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freccia sinistra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "左矢印"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seta para a Esquerda"
           }
         }
       }
@@ -23261,48 +25383,140 @@
         }
       }
     },
-    "Load State" : {
+    "Load State…" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zustand laden"
+            "value" : "Zustand laden …"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Load State"
+            "value" : "Load State…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cargar estado"
+            "value" : "Cargar estado…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Charger un état"
+            "value" : "Charger un état…"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Carica stato"
+            "value" : "Carica stato…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ステートを読み込む"
+            "value" : "ステートを読み込む…"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Carregar Estado"
+            "value" : "Carregar Estado…"
+          }
+        }
+      }
+    },
+    "Load this state?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Zustand laden?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load this state?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cargar este estado?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charger cet état ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caricare questo stato?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このステートを読み込みますか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carregar este estado?"
+          }
+        }
+      }
+    },
+    "Loading" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caricamento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ロード中"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carregando"
           }
         }
       }
@@ -23996,52 +26210,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alterações de portas do MAME"
-          }
-        }
-      }
-    },
-    "Mouse this player uses" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Maus dieses Spielers"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mouse this player uses"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ratón que usa este jugador"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Souris utilisée par ce joueur"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mouse usato da questo giocatore"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このプレイヤーが使うマウス"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mouse usado por este jogador"
           }
         }
       }
@@ -25119,6 +27287,52 @@
     "Mode" : {
       "shouldTranslate" : false
     },
+    "Motorcycle Handlebars" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motorradlenker"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motorcycle Handlebars"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manillar de moto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guidon de moto"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manubrio da moto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バイクのハンドルバー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guidão de Moto"
+          }
+        }
+      }
+    },
     "Motorized slide" : {
       "localizations" : {
         "de" : {
@@ -25299,6 +27513,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mouse ou trackball"
+          }
+        }
+      }
+    },
+    "Mouse this player uses" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maus dieses Spielers"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse this player uses"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ratón que usa este jugador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Souris utilisée par ce joueur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse usato da questo giocatore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプレイヤーが使うマウス"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mouse usado por este jogador"
           }
         }
       }
@@ -26140,6 +28400,52 @@
         }
       }
     },
+    "Next Disc" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächste Disc"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next Disc"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco siguiente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disque suivant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disco successivo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次のディスク"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Próximo Disco"
+          }
+        }
+      }
+    },
     "Next Screenshot" : {
       "localizations" : {
         "de" : {
@@ -26231,6 +28537,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controle do Nintendo 64"
+          }
+        }
+      }
+    },
+    "No Picture" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Bild"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Picture"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin imagen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune image"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessuna immagine"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画像なし"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem Imagem"
           }
         }
       }
@@ -27014,6 +29366,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não Conectado"
+          }
+        }
+      }
+    },
+    "Not Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht jetzt"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas maintenant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non ora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今はしない"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agora não"
           }
         }
       }
@@ -28088,48 +30486,94 @@
         }
       }
     },
-    "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the cabinet display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving." : {
+    "On the Game's Pause Screen" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kalibrierung in der Gun für RetroShooter-Guns (Retro-Shooter-Pistole, MX24, RS3 Reaper) – andere Modelle brauchen ihre eigene Kalibrierung. Öffnet den Fadenkreuz-Bildschirm im Vollbild auf dem Automaten: Schieße mit einer Gun auf die vier Ziele; sie speichert das Ergebnis selbst und alle Emulatoren nutzen es. Ersetzt die in der Gun gespeicherte Kalibrierung. Esc bricht ohne Speichern ab."
+            "value" : "Im Pausenbildschirm des Spiels"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the cabinet display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving."
+            "value" : "On the Game's Pause Screen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calibración integrada para pistolas RetroShooter (pistola Retro Shooter, MX24, RS3 Reaper); otros modelos necesitan su propia calibración. Abre la pantalla de ajuste de la mira a pantalla completa en el mueble arcade: dispara a las cuatro dianas con una pistola; ella misma guarda el resultado y todos los emuladores lo usan. Sustituye la calibración almacenada en la pistola. Esc cancela sin guardar."
+            "value" : "En la pantalla de pausa del juego"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calibrage intégré des pistolets RetroShooter (pistolet Retro Shooter, MX24, RS3 Reaper) — les autres modèles ont leur propre calibrage. Ouvre l’écran de réglage du viseur en plein écran sur la borne : tirez dans le mille des quatre cibles avec un pistolet ; il mémorise lui-même le résultat, utilisé par tous les émulateurs. Remplace le calibrage mémorisé dans le pistolet. Échap annule sans enregistrer."
+            "value" : "Sur l’écran de pause du jeu"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calibrazione integrata per le pistole RetroShooter (pistola Retro Shooter, MX24, RS3 Reaper) — gli altri modelli richiedono la propria. Apre a tutto schermo sul cabinato la schermata di regolazione del mirino: spara al centro dei quattro bersagli con una pistola; il risultato resta nella pistola e vale per tutti gli emulatori. Sostituisce la calibrazione memorizzata nella pistola. Esc annulla senza salvare."
+            "value" : "Nella schermata di pausa del gioco"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "RetroShooter ガン（Retro Shooter ピストル、MX24、RS3 Reaper）の本体キャリブレーションです。他の機種には専用のキャリブレーションが必要です。キャビネットの画面に全画面の照準設定が開くので、1 丁のガンで 4 つの的の中心を撃ってください。結果はガン自体に保存され、すべてのエミュレータで使われます。ガンに保存されているキャリブレーションは置き換わります。Esc キーで保存せずにキャンセルします。"
+            "value" : "ゲームのポーズ画面"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Calibração própria das pistolas RetroShooter (pistola Retro Shooter, MX24, RS3 Reaper) — outros modelos precisam da calibração deles. Abre a tela cheia de ajuste da mira no gabinete: atire no centro dos quatro alvos com uma pistola; ela mesma guarda o resultado e todos os emuladores o usam. Substitui a calibração gravada na pistola. Esc cancela sem salvar."
+            "value" : "Na Tela de Pausa do Jogo"
+          }
+        }
+      }
+    },
+    "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the full-screen display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kalibrierung in der Gun für RetroShooter-Guns (Retro-Shooter-Pistole, MX24, RS3 Reaper) – andere Modelle brauchen ihre eigene Kalibrierung. Öffnet den Fadenkreuz-Bildschirm auf dem Vollbild-Monitor: Schieße mit einer Gun auf die vier Ziele; sie speichert das Ergebnis selbst und alle Emulatoren nutzen es. Ersetzt die in der Gun gespeicherte Kalibrierung. Esc bricht ohne Speichern ab."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On-gun calibration for RetroShooter guns (Retro Shooter pistol, MX24, RS3 Reaper) — other gun models need their own calibration. Opens the fullscreen crosshair-setting screen on the full-screen display: shoot the four bullseyes with one gun; the gun stores the result itself and every emulator uses it. Replaces the calibration stored on the gun. Esc cancels without saving."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibración integrada para pistolas RetroShooter (pistola Retro Shooter, MX24, RS3 Reaper); otros modelos necesitan su propia calibración. Abre la pantalla de ajuste de la mira en el monitor de pantalla completa: dispara a las cuatro dianas con una pistola; ella misma guarda el resultado y todos los emuladores lo usan. Sustituye la calibración almacenada en la pistola. Esc cancela sin guardar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrage intégré des pistolets RetroShooter (pistolet Retro Shooter, MX24, RS3 Reaper) — les autres modèles ont leur propre calibrage. Ouvre l’écran de réglage du viseur sur l’écran choisi pour le plein écran : tirez dans le mille des quatre cibles avec un pistolet ; il mémorise lui-même le résultat, utilisé par tous les émulateurs. Remplace le calibrage mémorisé dans le pistolet. Échap annule sans enregistrer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibrazione integrata per le pistole RetroShooter (pistola Retro Shooter, MX24, RS3 Reaper) — gli altri modelli richiedono la propria. Apre sul monitor a schermo intero la schermata di regolazione del mirino: spara al centro dei quattro bersagli con una pistola; il risultato resta nella pistola e vale per tutti gli emulatori. Sostituisce la calibrazione memorizzata nella pistola. Esc annulla senza salvare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RetroShooter ガン（Retro Shooter ピストル、MX24、RS3 Reaper）の本体キャリブレーションです。他の機種には専用のキャリブレーションが必要です。フルスクリーン用ディスプレイに照準設定が開くので、1 丁のガンで 4 つの的の中心を撃ってください。結果はガン自体に保存され、すべてのエミュレータで使われます。ガンに保存されているキャリブレーションは置き換わります。Esc キーで保存せずにキャンセルします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calibração própria das pistolas RetroShooter (pistola Retro Shooter, MX24, RS3 Reaper) — outros modelos precisam da calibração deles. Abre o ajuste da mira no monitor de tela cheia: atire no centro dos quatro alvos com uma pistola; ela mesma guarda o resultado e todos os emuladores o usam. Substitui a calibração gravada na pistola. Esc cancela sem salvar."
           }
         }
       }
@@ -28228,6 +30672,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Um destes basta para começar, %1$@ cada: %2$@. Seu arquivo pode ter outro nome; o OmniEmu verifica o conteúdo."
+          }
+        }
+      }
+    },
+    "Only encrypted games need this: disc images (.wud, .wux) and downloads with a title.tmd. Drag in your console's otp.bin, or a keys.txt with its common key. Disc images also need the disc's own key; add those in a keys.txt, one per line." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur verschlüsselte Spiele brauchen das: Disc-Images (.wud, .wux) und Downloads mit einer title.tmd. Zieh die otp.bin deiner Konsole hierher oder eine keys.txt mit ihrem Common Key. Disc-Images brauchen auch den Schlüssel der jeweiligen Disc; füge diese in einer keys.txt hinzu, einen pro Zeile."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only encrypted games need this: disc images (.wud, .wux) and downloads with a title.tmd. Drag in your console's otp.bin, or a keys.txt with its common key. Disc images also need the disc's own key; add those in a keys.txt, one per line."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo lo necesitan los juegos cifrados: imágenes de disco (.wud, .wux) y descargas con un title.tmd. Arrastra el otp.bin de tu consola o un keys.txt con su clave común. Las imágenes de disco también necesitan la clave del propio disco; añádelas en un keys.txt, una por línea."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seuls les jeux chiffrés en ont besoin : les images disque (.wud, .wux) et les téléchargements avec un title.tmd. Faites glisser le fichier otp.bin de votre console, ou un keys.txt avec sa clé commune. Les images disque ont aussi besoin de la clé du disque ; ajoutez-les dans un keys.txt, une par ligne."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serve solo ai giochi cifrati: immagini disco (.wud, .wux) e download con un title.tmd. Trascina l’otp.bin della tua console, o un keys.txt con la sua chiave comune. Le immagini disco richiedono anche la chiave del disco; aggiungile in un keys.txt, una per riga."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "必要なのは暗号化されたゲームだけです。ディスクイメージ（.wud、.wux）と、title.tmd のあるダウンロード版が該当します。お使いの本体の otp.bin か、コモンキーを書いた keys.txt をドラッグしてください。ディスクイメージにはディスクごとのキーも必要です。keys.txt に 1 行に 1 つずつ書いて追加してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só os jogos criptografados precisam disso: imagens de disco (.wud, .wux) e downloads com um title.tmd. Arraste o otp.bin do seu console ou um keys.txt com a chave comum dele. Imagens de disco também precisam da chave do próprio disco; adicione-as em um keys.txt, uma por linha."
           }
         }
       }
@@ -28332,52 +30822,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outros"
-          }
-        }
-      }
-    },
-    "Other MAME software list…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Andere MAME-Softwareliste …"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Other MAME software list…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otra lista de software de MAME…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autre liste logicielle MAME…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Altra lista software di MAME…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "その他の MAME ソフトウェアリスト…"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Outra lista de software do MAME…"
           }
         }
       }
@@ -29080,6 +31524,98 @@
         }
       }
     },
+    "Pause Timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer anhalten"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause Timer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar el temporizador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre le chronomètre en pause"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Metti in pausa il timer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイマーを一時停止"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar o Cronômetro"
+          }
+        }
+      }
+    },
+    "Performance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leistung"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Performance"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rendimiento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Performances"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prestazioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "パフォーマンス"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desempenho"
+          }
+        }
+      }
+    },
     "Picture" : {
       "localizations" : {
         "de" : {
@@ -29455,6 +31991,9 @@
       "shouldTranslate" : false
     },
     "PlayStation 3" : {
+      "shouldTranslate" : false
+    },
+    "PlayStation 4" : {
       "shouldTranslate" : false
     },
     "PlayStation Controller (digital)" : {
@@ -30579,6 +33118,52 @@
         }
       }
     },
+    "Price of a coin" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preis einer Münze"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price of a coin"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio de una moneda"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prix d’une pièce"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prezzo di una moneta"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コイン1枚の金額"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preço de uma moeda"
+          }
+        }
+      }
+    },
     "Provides" : {
       "localizations" : {
         "de" : {
@@ -31514,6 +34099,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Botão do cano traseiro"
+          }
+        }
+      }
+    },
+    "Recently Played" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kürzlich gespielt"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recently Played"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugados recientemente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joués récemment"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giocati di recente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近プレイしたゲーム"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogados Recentemente"
           }
         }
       }
@@ -32641,52 +35272,6 @@
         }
       }
     },
-    "Replaces the state you saved before. It stays when you quit." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ersetzt den zuvor gespeicherten Zustand. Er bleibt nach dem Beenden erhalten."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replaces the state you saved before. It stays when you quit."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sustituye el estado guardado antes. Se conserva al salir."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remplace l’état enregistré précédemment. Il est conservé quand vous quittez."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sostituisce lo stato salvato prima. Resta anche dopo l’uscita."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以前保存したステートを置き換えます。終了後も残ります。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Substitui o estado salvo antes. Ele continua guardado ao sair."
-          }
-        }
-      }
-    },
     "Rescan" : {
       "localizations" : {
         "de" : {
@@ -32913,6 +35498,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reiniciar Jogo"
+          }
+        }
+      }
+    },
+    "Reset Timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer zurücksetzen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reset Timer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer el temporizador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réinitialiser le chronomètre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azzera il timer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイマーをリセット"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zerar o Cronômetro"
           }
         }
       }
@@ -33376,6 +36007,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Direita"
+          }
+        }
+      }
+    },
+    "Right Arrow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pfeil nach rechts"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Right Arrow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flecha derecha"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche droite"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freccia destra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "右矢印"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seta para a Direita"
           }
         }
       }
@@ -36495,6 +39172,52 @@
     "Share" : {
       "shouldTranslate" : false
     },
+    "Share Timer Between Discs" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer für alle Discs gemeinsam"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share Timer Between Discs"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir el temporizador entre discos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager le chronomètre entre les disques"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Condividi il timer tra i dischi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ディスク間でタイマーを共有"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartilhar o Cronômetro entre Discos"
+          }
+        }
+      }
+    },
     "Sharp Pixels" : {
       "localizations" : {
         "de" : {
@@ -36587,6 +39310,98 @@
         }
       }
     },
+    "Show" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exibir"
+          }
+        }
+      }
+    },
+    "Show Consoles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konsolen einblenden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Consoles"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar consolas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les consoles"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra console"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲーム機を表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Consoles"
+          }
+        }
+      }
+    },
     "Show Filters" : {
       "localizations" : {
         "de" : {
@@ -36675,6 +39490,144 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar Página do Jogo"
+          }
+        }
+      }
+    },
+    "Show Library on TV" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mediathek auf dem Fernseher zeigen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Library on TV"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar biblioteca en el televisor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la bibliothèque sur le téléviseur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra libreria sul televisore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリをテレビに表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar Biblioteca na TV"
+          }
+        }
+      }
+    },
+    "Show Status Bar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Statusleiste einblenden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Status Bar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar la barra de estado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la barre d’état"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra la barra di stato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステータスバーを表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar a Barra de Status"
+          }
+        }
+      }
+    },
+    "Show Timer in Full Screen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer im Vollbild einblenden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Timer in Full Screen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar el temporizador en pantalla completa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le chronomètre en plein écran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il timer a schermo intero"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フルスクリーンでタイマーを表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar o Cronômetro em Tela Cheia"
           }
         }
       }
@@ -36817,6 +39770,52 @@
         }
       }
     },
+    "Show in library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Bibliothek zeigen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in library"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar en la biblioteca"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher dans la bibliothèque"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra nella libreria"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ライブラリに表示"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar na biblioteca"
+          }
+        }
+      }
+    },
     "Show or Hide Controls" : {
       "localizations" : {
         "de" : {
@@ -36905,6 +39904,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar o ano abaixo do título dos jogos"
+          }
+        }
+      }
+    },
+    "Shows the states you saved, with a picture of each." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt die gespeicherten Zustände, jeweils mit einem Bild."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows the states you saved, with a picture of each."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra los estados que guardaste, cada uno con una imagen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche les états que vous avez enregistrés, chacun avec une image."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra gli stati che hai salvato, ciascuno con un’immagine."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存したステートを画像付きで表示します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra os estados que você salvou, cada um com uma imagem."
           }
         }
       }
@@ -37691,6 +40736,52 @@
         }
       }
     },
+    "Size" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taille"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dimensioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サイズ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamanho"
+          }
+        }
+      }
+    },
     "Skip" : {
       "localizations" : {
         "de" : {
@@ -37825,52 +40916,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suave"
-          }
-        }
-      }
-    },
-    "Software list machine, such as c64" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Maschine der Softwareliste, z. B. c64"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Software list machine, such as c64"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Máquina de la lista de software, como c64"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Machine de la liste logicielle, par exemple c64"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Macchina della lista software, ad esempio c64"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ソフトウェアリストの機種（例: c64）"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Máquina da lista de software, como c64"
           }
         }
       }
@@ -38519,6 +41564,52 @@
         }
       }
     },
+    "Speedrun timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speedrun-Timer"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speedrun timer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporizador de speedrun"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chronomètre de speedrun"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer dello speedrun"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スピードランタイマー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cronômetro de speedrun"
+          }
+        }
+      }
+    },
     "Spinner" : {
       "localizations" : {
         "de" : {
@@ -38561,6 +41652,98 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spinner"
+          }
+        }
+      }
+    },
+    "Split" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dividir"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diviser"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dividi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "分割"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dividir"
+          }
+        }
+      }
+    },
+    "Split Off Spine…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rücken abtrennen …"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Split Off Spine…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separar el lomo…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Séparer la tranche…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separa il dorso…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "背表紙を切り離す…"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Separar Lombada…"
           }
         }
       }
@@ -38707,6 +41890,52 @@
     "Start" : {
       "shouldTranslate" : false
     },
+    "Start Timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer starten"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Timer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar el temporizador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrer le chronomètre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avvia il timer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイマーを開始"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar o Cronômetro"
+          }
+        }
+      }
+    },
     "Start/Pause" : {
       "localizations" : {
         "de" : {
@@ -38795,6 +42024,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Iniciando…"
+          }
+        }
+      }
+    },
+    "State Saved" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spielstand gesichert"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "State Saved"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado guardado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "État enregistré"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stato salvato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステートを保存しました"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado salvo"
           }
         }
       }
@@ -38933,6 +42208,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volante e Pedais"
+          }
+        }
+      }
+    },
+    "Steering Wheel with Clutch" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lenkrad mit Kupplung"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steering Wheel with Clutch"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volante con embrague"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volant avec embrayage"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volante con frizione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "クラッチ付きハンドル"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volante com Embreagem"
           }
         }
       }
@@ -39209,6 +42530,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alavanca para cima"
+          }
+        }
+      }
+    },
+    "Stop Timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer anhalten"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop Timer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener el temporizador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le chronomètre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ferma il timer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイマーを停止"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parar o Cronômetro"
           }
         }
       }
@@ -40243,6 +43610,52 @@
         }
       }
     },
+    "That picture cannot be split there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Bild lässt sich dort nicht teilen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That picture cannot be split there."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La imagen no se puede dividir ahí."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’image ne peut pas être divisée à cet endroit."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'immagine non può essere divisa in quel punto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画像はその位置では分割できません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A imagem não pode ser dividida nesse ponto."
+          }
+        }
+      }
+    },
     "That picture is too narrow to be a back, spine and front in one." : {
       "localizations" : {
         "de" : {
@@ -40589,6 +44002,98 @@
         }
       }
     },
+    "The console's key is installed. You can add more keys at any time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel der Konsole ist installiert. Du kannst jederzeit weitere Schlüssel hinzufügen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The console's key is installed. You can add more keys at any time."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave de la consola está instalada. Puedes añadir más claves cuando quieras."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé de la console est installée. Vous pouvez ajouter d’autres clés à tout moment."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chiave della console è installata. Puoi aggiungere altre chiavi in qualsiasi momento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本体のキーはインストール済みです。キーはいつでも追加できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chave do console está instalada. Você pode adicionar mais chaves a qualquer momento."
+          }
+        }
+      }
+    },
+    "The console's key is not in that file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Schlüssel der Konsole ist nicht in dieser Datei."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The console's key is not in that file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clave de la consola no está en ese archivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé de la console n’est pas dans ce fichier."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La chiave della console non è in quel file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "そのファイルには本体のキーがありません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A chave do console não está nesse arquivo."
+          }
+        }
+      }
+    },
     "The DOS game catalogs could not be downloaded." : {
       "localizations" : {
         "de" : {
@@ -40631,6 +44136,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível baixar os catálogos de jogos de DOS."
+          }
+        }
+      }
+    },
+    "The light gun in Cabinet Mode, converted from the original 3D model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lightgun im Automatenmodus, aus dem originalen 3D-Modell konvertiert"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The light gun in Cabinet Mode, converted from the original 3D model"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La pistola de luz del modo arcade, convertida a partir del modelo 3D original"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pistolet optique du mode borne, converti à partir du modèle 3D d’origine"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La pistola ottica della modalità cabinato, convertita dal modello 3D originale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャビネットモードのガン（元の3Dモデルから変換）"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pistola de luz do Modo Gabinete, convertida do modelo 3D original"
           }
         }
       }
@@ -40815,6 +44366,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O player integrado executa os jogos de %@."
+          }
+        }
+      }
+    },
+    "The coin slots of a two-player cabinet show this price. After the game, OmniEmu tells you what you would have spent at the arcade." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Münzschlitze eines Automaten für zwei Spieler zeigen diesen Preis. Nach dem Spiel sagt dir OmniEmu, was du in der Spielhalle ausgegeben hättest."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coin slots of a two-player cabinet show this price. After the game, OmniEmu tells you what you would have spent at the arcade."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las ranuras de una máquina para dos jugadores muestran este precio. Al terminar la partida, OmniEmu te dice cuánto habrías gastado en el salón recreativo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les monnayeurs d’une borne à deux joueurs affichent ce prix. Après la partie, OmniEmu vous indique ce que vous auriez dépensé à la salle d’arcade."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le gettoniere di un cabinato per due giocatori mostrano questo prezzo. Dopo la partita, OmniEmu ti dice quanto avresti speso in sala giochi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2人用筐体のコイン投入口にこの金額が表示されます。ゲームが終わると、ゲームセンターで使ったはずの金額をOmniEmuが表示します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As entradas de moedas de um gabinete para dois jogadores mostram este preço. Depois do jogo, o OmniEmu informa quanto você teria gastado no fliperama."
           }
         }
       }
@@ -41142,6 +44739,98 @@
         }
       }
     },
+    "The full-screen display must be zero or a positive whole number." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Vollbild-Monitor muss null oder eine positive ganze Zahl sein."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The full-screen display must be zero or a positive whole number."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El monitor de pantalla completa debe ser cero o un entero positivo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’écran pour le plein écran doit être zéro ou un entier positif."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il monitor a schermo intero deve essere zero o un intero positivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フルスクリーン用ディスプレイは 0 以上の整数にしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O monitor de tela cheia deve ser zero ou um inteiro positivo."
+          }
+        }
+      }
+    },
+    "The game could not start." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Spiel konnte nicht gestartet werden."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The game could not start."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar el juego."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le jeu n’a pas pu démarrer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile avviare il gioco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームを起動できませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível iniciar o jogo."
+          }
+        }
+      }
+    },
     "The game did not save and quit. It is still running: save inside the game before you quit." : {
       "localizations" : {
         "de" : {
@@ -41424,6 +45113,52 @@
         }
       }
     },
+    "The price of a coin must be a number above zero." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Preis einer Münze muss eine Zahl über null sein."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The price of a coin must be a number above zero."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El precio de una moneda debe ser un número mayor que cero."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le prix d’une pièce doit être un nombre supérieur à zéro."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il prezzo di una moneta deve essere un numero maggiore di zero."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コイン1枚の金額は0より大きい数にしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O preço de uma moeda deve ser um número maior que zero."
+          }
+        }
+      }
+    },
     "The sequence for %@ can only hold MAME input codes separated by spaces, such as KEYCODE_A OR JOYCODE_1_BUTTON1." : {
       "localizations" : {
         "de" : {
@@ -41516,6 +45251,52 @@
         }
       }
     },
+    "The state could not be saved." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Spielstand konnte nicht gesichert werden."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The state could not be saved."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido guardar el estado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’état n’a pas pu être enregistré."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile salvare lo stato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ステートを保存できませんでした。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível salvar o estado."
+          }
+        }
+      }
+    },
     "The title the library shows. Leave empty to use the game's own title." : {
       "localizations" : {
         "de" : {
@@ -41604,52 +45385,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A unidade deles não tem Lixo, então isso não pode ser desfeito. Os arquivos ocupam %@."
-          }
-        }
-      }
-    },
-    "Then add its game folders and choose the emulator that runs them." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Füge dann die Spieleordner hinzu und wähle den Emulator, der sie startet."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Then add its game folders and choose the emulator that runs them."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Después, añade sus carpetas de juegos y elige el emulador que los ejecuta."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez ensuite ses dossiers de jeux et choisissez l’émulateur qui les lance."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Poi aggiungi le sue cartelle dei giochi e scegli l’emulatore che li avvia."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "次にゲームフォルダを追加し、起動するエミュレータを選びます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Depois, adicione as pastas de jogos e escolha o emulador que os executa."
           }
         }
       }
@@ -42080,6 +45815,52 @@
         }
       }
     },
+    "Throttle" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasregler"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Throttle"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acelerador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accélérateur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceleratore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スロットル"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acelerador"
+          }
+        }
+      }
+    },
     "Tilt" : {
       "localizations" : {
         "de" : {
@@ -42122,6 +45903,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inclinação"
+          }
+        }
+      }
+    },
+    "Timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temporizador"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chronomètre"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Timer"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タイマー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cronômetro"
           }
         }
       }
@@ -42306,6 +46133,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marcar ou Desmarcar como Favorito"
+          }
+        }
+      }
+    },
+    "Touchpad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel táctil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pavé tactile"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "タッチパッド"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchpad"
           }
         }
       }
@@ -42683,6 +46556,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desativado. Ative o OmniEmu em Privacidade e Segurança → Monitoramento de Entrada."
+          }
+        }
+      }
+    },
+    "Twin Joysticks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei Joysticks"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twin Joysticks"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joysticks dobles"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deux joysticks"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppio joystick"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ツインジョイスティック"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joysticks Duplos"
           }
         }
       }
@@ -43235,6 +47154,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Para cima"
+          }
+        }
+      }
+    },
+    "Up Arrow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pfeil nach oben"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up Arrow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flecha arriba"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche haut"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freccia su"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上矢印"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seta para Cima"
           }
         }
       }
@@ -45147,6 +49112,144 @@
         }
       }
     },
+    "While Loading" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beim Laden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While Loading"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante las cargas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendant les chargements"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante i caricamenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ロード中"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Durante o Carregamento"
+          }
+        }
+      }
+    },
+    "While OmniEmu Is Paused" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Während OmniEmu pausiert"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While OmniEmu Is Paused"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mientras OmniEmu está en pausa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand OmniEmu est en pause"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentre OmniEmu è in pausa"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmuの一時停止中"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enquanto o OmniEmu Está Pausado"
+          }
+        }
+      }
+    },
+    "White button" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiße Taste"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "White button"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botón blanco"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche blanche"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsante bianco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "白ボタン"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Botão branco"
+          }
+        }
+      }
+    },
     "Wii" : {
       "shouldTranslate" : false
     },
@@ -45334,6 +49437,12 @@
         }
       }
     },
+    "Wii U" : {
+      "shouldTranslate" : false
+    },
+    "Wii U GamePad" : {
+      "shouldTranslate" : false
+    },
     "Window" : {
       "localizations" : {
         "de" : {
@@ -45428,6 +49537,104 @@
     },
     "X" : {
       "shouldTranslate" : false
+    },
+    "Xbox" : {
+      "shouldTranslate" : false
+    },
+    "Xbox 360" : {
+      "shouldTranslate" : false
+    },
+    "Xbox 360 Controller" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xbox 360 Controller"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xbox 360 Controller"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mando Xbox 360"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manette Xbox 360"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controller Xbox 360"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xbox 360コントローラー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controle do Xbox 360"
+          }
+        }
+      }
+    },
+    "Xbox Controller" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xbox Controller"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xbox Controller"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mando Xbox"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manette Xbox"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controller Xbox"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Xboxコントローラー"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Controle do Xbox"
+          }
+        }
+      }
     },
     "Xbox-style gamepad" : {
       "localizations" : {
@@ -45570,6 +49777,52 @@
         }
       }
     },
+    "Yoke" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuerhorn"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yoke"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volante de vuelo"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volant de vol"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volantino"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "操縦ハンドル"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manche em U"
+          }
+        }
+      }
+    },
     "You can change this later in Preferences > Platforms." : {
       "localizations" : {
         "de" : {
@@ -45704,6 +49957,236 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Você precisa do software do sistema do PlayStation 3, um arquivo chamado PS3UPDAT.PUP. Se ele estiver instalado no RPCS3, o OmniEmu o copia de lá."
+          }
+        }
+      }
+    },
+    "You need two files. One is a text file such as keys.txt with the key the console decrypts its games with: 32 hexadecimal digits on a line. The other is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du brauchst zwei Dateien. Die eine ist eine Textdatei wie keys.txt mit dem Schlüssel, mit dem die Konsole ihre Spiele entschlüsselt: 32 Hexadezimalziffern in einer Zeile. Die andere ist Apples Metal Shader Converter: Installiere ihn mit einem kostenlosen Apple Account von Apples Website und klicke dann auf „Erneut suchen“."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need two files. One is a text file such as keys.txt with the key the console decrypts its games with: 32 hexadecimal digits on a line. The other is Apple's Metal Shader Converter: install it from Apple's site with a free Apple Account, then click Search Again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas dos archivos. Uno es un archivo de texto como keys.txt con la clave con la que la consola descifra sus juegos: 32 dígitos hexadecimales en una línea. El otro es Metal Shader Converter de Apple: instálalo desde el sitio de Apple con una cuenta de Apple gratuita y haz clic en «Buscar de nuevo»."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il vous faut deux fichiers. Le premier est un fichier texte comme keys.txt avec la clé avec laquelle la console déchiffre ses jeux : 32 chiffres hexadécimaux sur une ligne. Le second est Metal Shader Converter d’Apple : installez-le depuis le site d’Apple avec un compte Apple gratuit, puis cliquez sur « Rechercher à nouveau »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ti servono due file. Uno è un file di testo come keys.txt con la chiave con cui la console decifra i suoi giochi: 32 cifre esadecimali su una riga. L’altro è Metal Shader Converter di Apple: installalo dal sito di Apple con un Apple Account gratuito, poi fai clic su “Cerca di nuovo”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2 つのファイルが必要です。1 つは、本体がゲームの復号に使うキーを 16 進数 32 桁で 1 行に書いた、keys.txt などのテキストファイルです。もう 1 つは Apple の Metal Shader Converter です。無料の Apple Account で Apple のサイトからインストールし、「もう一度検索」をクリックしてください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você precisa de dois arquivos. Um é um arquivo de texto como keys.txt com a chave com que o console descriptografa os jogos: 32 dígitos hexadecimais em uma linha. O outro é o Metal Shader Converter da Apple: instale-o do site da Apple com uma Conta Apple gratuita e clique em “Buscar de Novo”."
+          }
+        }
+      }
+    },
+    "You need two files: the console's boot ROM, mcpx_1.0.bin (512 bytes), and the BIOS “COMPLEX 4627” 1.03, Complex_4627v1.03.bin (1 MB). A console's unchanged BIOS does not start games. OmniEmu checks the contents, so any names will do." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du brauchst zwei Dateien: das Boot-ROM der Konsole, mcpx_1.0.bin (512 Byte), und das BIOS „COMPLEX 4627“ 1.03, Complex_4627v1.03.bin (1 MB). Mit dem unveränderten BIOS einer Konsole starten keine Spiele. OmniEmu prüft den Inhalt, der Name ist also egal."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need two files: the console's boot ROM, mcpx_1.0.bin (512 bytes), and the BIOS “COMPLEX 4627” 1.03, Complex_4627v1.03.bin (1 MB). A console's unchanged BIOS does not start games. OmniEmu checks the contents, so any names will do."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas dos archivos: la ROM de arranque de la consola, mcpx_1.0.bin (512 bytes), y la BIOS «COMPLEX 4627» 1.03, Complex_4627v1.03.bin (1 MB). Con la BIOS original de una consola no se inician los juegos. OmniEmu comprueba el contenido, así que sirve cualquier nombre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il vous faut deux fichiers : la ROM de démarrage de la console, mcpx_1.0.bin (512 octets), et le BIOS « COMPLEX 4627 » 1.03, Complex_4627v1.03.bin (1 Mo). Le BIOS d’origine d’une console ne lance pas les jeux. OmniEmu vérifie le contenu, le nom importe donc peu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ti servono due file: la ROM di avvio della console, mcpx_1.0.bin (512 byte), e il BIOS “COMPLEX 4627” 1.03, Complex_4627v1.03.bin (1 MB). Con il BIOS originale di una console i giochi non si avviano. OmniEmu controlla il contenuto, quindi il nome non conta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2つのファイルが必要です。本体のブートROM（mcpx_1.0.bin、512バイト）と、BIOS「COMPLEX 4627」1.03（Complex_4627v1.03.bin、1 MB）です。本体の元のBIOSではゲームが起動しません。OmniEmuは中身を確認するので、ファイル名は何でもかまいません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você precisa de dois arquivos: a ROM de inicialização do console, mcpx_1.0.bin (512 bytes), e a BIOS “COMPLEX 4627” 1.03, Complex_4627v1.03.bin (1 MB). Com a BIOS original de um console, os jogos não iniciam. O OmniEmu verifica o conteúdo, então qualquer nome serve."
+          }
+        }
+      }
+    },
+    "Your %@ games appear here once you have added some." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine %@-Spiele erscheinen hier, sobald du welche hinzugefügt hast."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your %@ games appear here once you have added some."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus juegos de %@ aparecerán aquí cuando añadas alguno."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos jeux %@ apparaîtront ici dès que vous en aurez ajouté."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi giochi %@ appariranno qui quando ne avrai aggiunti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ のゲームを追加すると、ここに表示されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seus jogos de %@ aparecem aqui depois que você adicionar alguns."
+          }
+        }
+      }
+    },
+    "Your games appear here once you have added some." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Spiele erscheinen hier, sobald du welche hinzugefügt hast."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your games appear here once you have added some."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus juegos aparecerán aquí cuando añadas alguno."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos jeux apparaîtront ici dès que vous en aurez ajouté."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi giochi appariranno qui quando ne avrai aggiunti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームを追加すると、ここに表示されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seus jogos aparecem aqui depois que você adicionar alguns."
+          }
+        }
+      }
+    },
+    "You’ve saved %@ at the arcade with OmniEmu. Buy me a coffee?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit OmniEmu hast du in der Spielhalle schon %@ gespart. Spendierst du mir einen Kaffee?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ve saved %@ at the arcade with OmniEmu. Buy me a coffee?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con OmniEmu has ahorrado %@ en el salón recreativo. ¿Me invitas a un café?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec OmniEmu, vous avez économisé %@ à la salle d’arcade. Vous m’offrez un café ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con OmniEmu hai risparmiato %@ in sala giochi. Mi offri un caffè?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmuのおかげで、ゲームセンター代を%@節約できました。コーヒーを1杯おごってくれませんか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com o OmniEmu, você já economizou %@ no fliperama. Que tal me pagar um café?"
           }
         }
       }
@@ -47476,48 +51959,428 @@
         }
       }
     },
-    "Built-in Keyboard" : {
+    "Add the core" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Integrierte Tastatur"
+            "value" : "Core hinzufügen"
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in Keyboard"
+            "value" : "Add the core"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Teclado integrado"
+            "value" : "Añade el núcleo"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clavier intégré"
+            "value" : "Ajouter le cœur"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tastiera integrata"
+            "value" : "Aggiungi il core"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "内蔵キーボード"
+            "value" : "コアを追加"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Teclado integrado"
+            "value" : "Adicione o núcleo"
+          }
+        }
+      }
+    },
+    "Added. Still missing: %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hinzugefügt. Es fehlt noch: %@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added. Still missing: %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadido. Todavía falta: %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouté. Il manque encore : %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiunto. Manca ancora: %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "追加しました。まだ足りないもの: %@。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionado. Ainda falta: %@."
+          }
+        }
+      }
+    },
+    "OmniEmu does not include a core for %@ games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu enthält keinen Core für %@-Spiele. Wähle unter Einstellungen > Plattformen einen anderen Emulator, oder sieh dort nach, wohin ein selbst gebauter Core gehört."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu does not include a core for %@ games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu no incluye un núcleo para los juegos de %@. Elige otro emulador en Preferencias > Plataformas, o mira allí dónde poner un núcleo que hayas compilado tú."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu n’inclut pas de cœur pour les jeux %@. Choisissez un autre émulateur dans Préférences > Plateformes, ou voyez-y où placer un cœur que vous avez compilé vous-même."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu non include un core per i giochi %@. Scegli un altro emulatore in Preferenze > Piattaforme, oppure guarda lì dove mettere un core compilato da te."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu には %@ のゲーム用のコアは含まれていません。「環境設定」>「プラットフォーム」で別のエミュレータを選ぶか、ご自身でビルドしたコアの置き場所をそこで確認してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O OmniEmu não inclui um núcleo para jogos de %@. Escolha outro emulador em Preferências > Plataformas ou veja lá onde colocar um núcleo que você mesmo compilou."
+          }
+        }
+      }
+    },
+    "OmniEmu does not include or offer a core for %@ games. If you have built one yourself, put %@, and the folder of libraries that belongs to it, in this folder:\n%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu enthält keinen Core für %1$@-Spiele und bietet auch keinen an. Wenn du selbst einen gebaut hast, lege %2$@ und den zugehörigen Bibliotheksordner in diesen Ordner:\n%3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "OmniEmu does not include or offer a core for %1$@ games. If you have built one yourself, put %2$@, and the folder of libraries that belongs to it, in this folder:\n%3$@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu does not include or offer a core for %1$@ games. If you have built one yourself, put %2$@, and the folder of libraries that belongs to it, in this folder:\n%3$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu no incluye ni ofrece un núcleo para los juegos de %1$@. Si has compilado uno tú, pon %2$@ y su carpeta de bibliotecas en esta carpeta:\n%3$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu n’inclut ni ne propose de cœur pour les jeux %1$@. Si vous en avez compilé un vous-même, placez %2$@ et son dossier de bibliothèques dans ce dossier :\n%3$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu non include né offre un core per i giochi %1$@. Se ne hai compilato uno tu, metti %2$@ e la relativa cartella di librerie in questa cartella:\n%3$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu には %1$@ のゲーム用のコアは含まれておらず、提供もしていません。ご自身でビルドした場合は、%2$@ と付属のライブラリフォルダを次のフォルダに入れてください。\n%3$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O OmniEmu não inclui nem oferece um núcleo para jogos de %1$@. Se você mesmo compilou um, coloque %2$@ e a pasta de bibliotecas dele nesta pasta:\n%3$@"
+          }
+        }
+      }
+    },
+    "Thanks to %@ for making %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Danke an %1$@ für %2$@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Thanks to %1$@ for making %2$@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thanks to %1$@ for making %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gracias a %1$@ por crear %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merci à %1$@ pour la création de %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grazie a %1$@ per aver creato %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@ を制作した %1$@ に感謝します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agradecemos a %1$@ por criar %2$@."
+          }
+        }
+      }
+    },
+    "Screens" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildschirme"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screens"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pantallas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrans"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schermi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telas"
+          }
+        }
+      }
+    },
+    "TV" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernseher"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisor"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléviseur"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisore"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テレビ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV"
+          }
+        }
+      }
+    },
+    "GamePad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GamePad"
+          }
+        }
+      }
+    },
+    "TV and GamePad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernseher und GamePad"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV and GamePad"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisor y GamePad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléviseur et GamePad"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Televisore e GamePad"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "テレビとGamePad"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV e GamePad"
           }
         }
       }

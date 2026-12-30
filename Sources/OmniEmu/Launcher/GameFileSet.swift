@@ -31,6 +31,10 @@ struct GameFileSet: Equatable, Sendable {
         "srm", "sav", "rtc",
     ]
 
+    /// The type of the folder with the contents of an Xbox 360 package, which
+    /// itself has none.
+    private static let packageFolderType = "data"
+
     /// - Parameter folderNames: folders beside the game that are part of it.
     init(game: URL, folderNames: [String] = [], on disk: FileReading & FileDescribing) throws {
         folder = game.deletingLastPathComponent()
@@ -46,7 +50,8 @@ struct GameFileSet: Equatable, Sendable {
         try addFile(game.lastPathComponent, on: disk)
         try addReferences(of: game.lastPathComponent, on: disk)
         let stem = game.deletingPathExtension().lastPathComponent.lowercased()
-        let folderNames = Set(folderNames.map { $0.lowercased() })
+        var folderNames = Set(folderNames.map { $0.lowercased() })
+        if game.pathExtension.isEmpty { folderNames.insert("\(stem).\(Self.packageFolderType)") }
         for entry in try disk.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: []) {
             let name = entry.lastPathComponent
             if entry.deletingPathExtension().lastPathComponent.lowercased() == stem,

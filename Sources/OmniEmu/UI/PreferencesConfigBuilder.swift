@@ -69,6 +69,7 @@ enum PreferencesConfigBuilder {
             try PreferencesModel.mameMappingsConfig(draft: features.mameMappings, existing: saved.mameMappings)
         }
         take(\.cabinetScreenIndex) { try PreferencesModel.cabinetScreenIndex(features.cabinetScreen) }
+        take(\.coinPrice) { try PreferencesModel.coinPrice(features.coinPrice, currency: features.coinCurrency) }
         if let ports = features.mamePorts {
             take(\.mamePortOverrides) { try ports.overrides() }
         }

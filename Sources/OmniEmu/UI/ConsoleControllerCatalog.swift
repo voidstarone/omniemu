@@ -25,6 +25,13 @@ enum ConsoleControllerCatalog {
     /// Namco's analog pad that twists in the middle to steer.
     static let neGconKey = "psx-negcon"
     static let arcadeWheelKey = "arcade-wheel"
+    /// For the few driving cabinets with a clutch and four gears.
+    static let arcadeClutchWheelKey = "arcade-wheel-clutch"
+    static let arcadeHandlebarsKey = "arcade-handlebars"
+    static let arcadeYokeKey = "arcade-yoke"
+    static let arcadeFlightStickKey = "arcade-flight-stick"
+    static let arcadeTwinSticksKey = "arcade-twin-sticks"
+    static let arcadeDanceStageKey = "arcade-dance-stage"
     /// A knob to turn beside a joystick, whichever kind MAME says it is.
     static let arcadeSpinnerKey = "arcade-spinner"
     static let arcadeTrackballKey = "arcade-trackball"
@@ -49,7 +56,10 @@ enum ConsoleControllerCatalog {
     /// layouts: do not rename them.
     private static let choices = [
         "psx": ["psx", digitalPlayStationKey, neGconKey],
-        "arcade": ["arcade", arcadeSpinnerKey, arcadeTrackballKey, arcadeWheelKey],
+        "arcade": [
+            "arcade", arcadeWheelKey, arcadeClutchWheelKey, arcadeHandlebarsKey, arcadeFlightStickKey, arcadeYokeKey,
+            arcadeTwinSticksKey, arcadeSpinnerKey, arcadeTrackballKey, arcadeDanceStageKey,
+        ],
         "ps2": ["ps2", drivingForceKey, drivingForceProKey],
         "ps3": ["ps3", logitechG27Key],
         "wii": ["wii", sidewaysWiiRemoteKey, wiiRemoteKey, classicWiiKey, gameCubeOnWiiKey],
@@ -95,14 +105,31 @@ enum ConsoleControllerCatalog {
         labels.map { control("button_" + $0.key.lowercased(), $0) }
     }
 
-    private static let playStationButtons = buttons("Cross", "Circle", "Square", "Triangle") + [
+    private static let playStationMainButtons = buttons("Cross", "Circle", "Square", "Triangle") + [
         control("shoulder_left", "L1", topEdge), control("shoulder_right", "R1", topEdge),
         control("trigger_left", "L2", topEdge), control("trigger_right", "R2", topEdge),
-    ] + buttons("Select", "Start")
+    ]
+    private static let playStationButtons = playStationMainButtons + buttons("Select", "Start")
 
     private static let twinSticks = [
         stick("stick_left", "Left Stick", pressable: true), stick("stick_right", "Right Stick", pressable: true),
     ]
+
+    /// Both Xboxes' pads are shown as the later one. The first had two more
+    /// buttons on its face where that has shoulders.
+    private static func xboxPad(_ displayName: LocalizedStringResource, _ shoulders: [Control]) -> ControllerModelDescriptor {
+        ControllerModelDescriptor(
+            displayName: displayName,
+            resourceName: "pad_xbox",
+            controls: dpad + [
+                control("button_a", "A", node: "button_south"), control("button_b", "B", node: "button_east"),
+                control("button_x", "X", node: "button_west"), control("button_y", "Y", node: "button_north"),
+            ] + shoulders + [
+                control("trigger_left", "LT", topEdge), control("trigger_right", "RT", topEdge),
+                control("button_select", "Back"), control("button_start", "Start"),
+            ] + twinSticks
+        )
+    }
 
     // MARK: Wheels
     // One model stands for every wheel: rim, buttons, pedals and shifter.
@@ -158,9 +185,14 @@ enum ConsoleControllerCatalog {
         ControllerModelDescriptor(
             displayName: displayName,
             resourceName: resourceName,
-            controls: controls + (1...6).map { control("button_\($0)", "Button \($0)") } + buttons("Start", "Coin"),
+            controls: controls + arcadeButtons(6),
             restAngle: ControllerViewAngle(yaw: 20, pitch: 25)
         )
+    }
+
+    /// The numbered buttons, Start and Coin every arcade panel has.
+    private static func arcadeButtons(_ count: Int) -> [Control] {
+        (1...count).map { control("button_\($0)", "Button \($0)") } + buttons("Start", "Coin")
     }
 
     /// Atari's two controllers with a knob share one housing.
@@ -186,8 +218,59 @@ enum ConsoleControllerCatalog {
             "Arcade Trackball", "pad_arcade_trackball", [stick("trackball", "Trackball")]
         )),
         // Games use the numbered buttons for gears, views and the like, each
-        // in its own way.
-        Entry(consoleKeys: [arcadeWheelKey], model: wheel("Steering Wheel and Pedals", gasAndBrake + clutch + [
+        // in its own way. The shifter's two ways are buttons 5 and 6, and
+        // button 3 the view, as in OutRun 2.
+        Entry(consoleKeys: [arcadeWheelKey], model: ControllerModelDescriptor(
+            displayName: "Steering Wheel and Pedals",
+            resourceName: "pad_arcade_wheel",
+            controls: [Control(id: "steering", label: "Steering", nodeNames: ["wheel"], kind: .turn)] + gasAndBrake
+                + arcadeButtons(10)
+        )),
+        Entry(consoleKeys: [arcadeHandlebarsKey], model: ControllerModelDescriptor(
+            displayName: "Motorcycle Handlebars",
+            resourceName: "pad_arcade_handlebars",
+            controls: [
+                stick("bars", "Handlebars"), control("pedal_gas", "Throttle", node: "throttle"),
+                control("pedal_brake", "Brake", node: "brake_lever"),
+            ] + arcadeButtons(6),
+            restAngle: ControllerViewAngle(pitch: 20)
+        )),
+        Entry(consoleKeys: [arcadeFlightStickKey], model: ControllerModelDescriptor(
+            displayName: "Flight Stick and Throttle",
+            resourceName: "pad_arcade_flight_stick",
+            controls: [
+                stick("stick", "Flight Stick"),
+                Control(id: "throttle", label: "Throttle", nodeNames: ["throttle"], kind: .lever),
+            ] + arcadeButtons(6),
+            restAngle: ControllerViewAngle(yaw: 20, pitch: 30)
+        )),
+        // Triggers 1 and 4 are on the far side of the grips.
+        Entry(consoleKeys: [arcadeYokeKey], model: ControllerModelDescriptor(
+            displayName: "Flight Yoke",
+            resourceName: "pad_arcade_yoke",
+            controls: [
+                stick("yoke", "Yoke"),
+                control("button_1", "Button 1", ControllerViewAngle(yaw: 180)), control("button_2", "Button 2"),
+                control("button_3", "Button 3"), control("button_4", "Button 4", ControllerViewAngle(yaw: 180)),
+            ] + buttons("Start", "Coin"),
+            restAngle: ControllerViewAngle(yaw: 15, pitch: 25)
+        )),
+        Entry(consoleKeys: [arcadeTwinSticksKey], model: ControllerModelDescriptor(
+            displayName: "Twin Joysticks",
+            resourceName: "pad_arcade_twin_sticks",
+            controls: [stick("stick_left", "Left Stick"), stick("stick_right", "Right Stick")] + arcadeButtons(4),
+            restAngle: ControllerViewAngle(yaw: 20, pitch: 25)
+        )),
+        Entry(consoleKeys: [arcadeDanceStageKey], model: ControllerModelDescriptor(
+            displayName: "Dance Stage",
+            resourceName: "pad_arcade_dance_stage",
+            controls: [
+                control("dpad_up", "Up Arrow"), control("dpad_down", "Down Arrow"),
+                control("dpad_left", "Left Arrow"), control("dpad_right", "Right Arrow"),
+            ] + arcadeButtons(6),
+            restAngle: ControllerViewAngle(yaw: 10, pitch: 35)
+        )),
+        Entry(consoleKeys: [arcadeClutchWheelKey], model: wheel("Steering Wheel with Clutch", gasAndBrake + clutch + [
             control("button_1", "Button 1", node: "button_cross"), control("button_2", "Button 2", node: "button_circle"),
             control("button_3", "Button 3", node: "button_square"), control("button_4", "Button 4", node: "button_triangle"),
             control("button_5", "Button 5", node: "shoulder_left"),
@@ -229,6 +312,14 @@ enum ConsoleControllerCatalog {
             displayName: "DualShock 3",
             resourceName: "pad_ps3",
             controls: dpad + playStationButtons + buttons("PS") + twinSticks
+        )),
+        // Games use the touchpad's click, never the Share button.
+        Entry(consoleKeys: ["ps4"], model: ControllerModelDescriptor(
+            displayName: "DualShock 4",
+            resourceName: "pad_ds4",
+            controls: dpad + playStationMainButtons + [
+                control("button_select", "Touchpad", node: "touchpad"), control("button_start", "Options"),
+            ] + buttons("PS") + twinSticks
         )),
         Entry(consoleKeys: [logitechG27Key], model: wheel(
             "Logitech G27 Wheel", gasAndBrake + clutch + playStationWheelButtons + stickButtons + [
@@ -318,6 +409,23 @@ enum ConsoleControllerCatalog {
                 control("button_plus", "+"),
             ]
         )),
+        Entry(consoleKeys: ["wiiu"], model: ControllerModelDescriptor(
+            displayName: "Wii U GamePad",
+            resourceName: "pad_wiiu",
+            controls: dpad + buttons("A", "B", "X", "Y") + leftAndRightShoulders + [
+                control("trigger_left", "ZL", ControllerViewAngle(yaw: 180)),
+                control("trigger_right", "ZR", ControllerViewAngle(yaw: 180)),
+            ] + twinSticks + [
+                control("button_plus", "+"),
+                control("button_minus", "−"),
+            ] + buttons("Home")
+        )),
+        Entry(consoleKeys: ["xbox"], model: xboxPad("Xbox Controller", [
+            control("shoulder_left", "White button", topEdge), control("shoulder_right", "Black button", topEdge),
+        ])),
+        Entry(consoleKeys: ["xbox360"], model: xboxPad("Xbox 360 Controller", [
+            control("shoulder_left", "LB", topEdge), control("shoulder_right", "RB", topEdge),
+        ])),
         Entry(consoleKeys: ["gb"], model: ControllerModelDescriptor(
             displayName: "Game Boy",
             regionalNames: [.southKorea: "Mini Comboy"],

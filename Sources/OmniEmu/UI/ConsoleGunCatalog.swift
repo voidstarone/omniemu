@@ -117,7 +117,8 @@ enum ConsoleGunCatalog {
             control("button_start", "Start", ControllerViewAngle(yaw: -90)),
             control("button_select", "Select", ControllerViewAngle(yaw: 90)),
         ], [
-            "button_move": [.east], "button_cross": [.select], "button_circle": [.leftShoulder],
+            // The d-pad, which a Move lacks, has the places of the four symbols.
+            "button_move": [.east], "button_cross": [.select, .dpadDown], "button_circle": [.leftShoulder, .dpadRight],
             "button_square": [.dpadLeft], "button_triangle": [.dpadUp], "button_select": [.start],
         ], aimedWith: "sphere"),
         gun(zapperKey, ["nes"], "NES Zapper", "gun_zapper", [

@@ -6,7 +6,7 @@ import XCTest
 @MainActor
 final class CoverDragTests: XCTestCase {
     private final class PlainScans: BoxScanFinding {
-        func boxScans(for game: GameDefinition) async -> BoxScans? { BoxScans(back: plain(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), width: 70), spine: plain(NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1), width: 8)) }
+        func boxScans(for game: GameDefinition, backLayout: BoxBackLayout?) async -> BoxScans? { BoxScans(back: plain(NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), width: 70), spine: plain(NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1), width: 8)) }
 
         private func plain(_ color: NSColor, width: CGFloat) -> Data? {
             let image = NSImage(size: NSSize(width: width, height: 100), flipped: false) { rect in

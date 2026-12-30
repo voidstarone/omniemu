@@ -53,19 +53,18 @@ private final class FilterCheckboxRow: NSView {
     }
 }
 
-/// Desktop filter sidebar: search field, favorites toggle, then one stack of
+/// Desktop filter sidebar: favorites toggle, then one stack of
 /// checkboxes per facet (console, genre, controller, players, decade). Options
 /// within a facet OR together; facets AND together. The view keeps the checked
 /// option ids across reloads and reports the composed `FilterState`.
 @MainActor
 final class FilterSidebarView: NSView {
-    private let searchField = NSSearchField()
     private let favoritesCheckbox = NSButton(checkboxWithTitle: String(localized: "★ Favorites"), target: nil, action: nil)
     private let scrollView = NSScrollView()
     private let contentStack = NSStackView()
     private var sections: [FilterFacet] = []
     private var belowFavorites: NSLayoutConstraint?
-    private var belowSearch: NSLayoutConstraint?
+    private var belowTop: NSLayoutConstraint?
 
     /// Filters left out. A filter that is hidden no longer applies; the
     /// owner reloads the games.
@@ -76,8 +75,8 @@ final class FilterSidebarView: NSView {
             if hidesFavorites { favoritesCheckbox.state = .off }
             favoritesCheckbox.isHidden = hidesFavorites
             belowFavorites?.isActive = false
-            belowSearch?.isActive = false
-            (hidesFavorites ? belowSearch : belowFavorites)?.isActive = true
+            belowTop?.isActive = false
+            (hidesFavorites ? belowTop : belowFavorites)?.isActive = true
             selection.clear(hiddenFacets)
             reload(facets: sections)
         }
@@ -87,20 +86,17 @@ final class FilterSidebarView: NSView {
     /// Checked option ids per facet, preserved across reloads.
     private var selection = FilterSidebarSelection()
 
-    /// Called when the effective filter changes (search, favorites, or any
+    /// Called when the effective filter changes (favorites, or any
     /// checkbox).
     var onFilterChange: (() -> Void)?
 
     /// Called with a console's key when its row's menu asks for a scan.
     var onScanConsole: ((String) -> Void)?
 
-    /// The complete filter the sidebar currently expresses: search text,
-    /// favorites toggle and every facet's checked options.
-    var currentFilter: FilterState {
-        selection.filter(
-            favoritesOnly: favoritesCheckbox.state == .on,
-            search: searchField.stringValue
-        )
+    /// `search` together with what the sidebar currently expresses: favorites
+    /// toggle and every facet's checked options.
+    func filter(search: String) -> FilterState {
+        selection.filter(favoritesOnly: favoritesCheckbox.state == .on, search: search)
     }
 
     override init(frame frameRect: NSRect) {
@@ -108,28 +104,11 @@ final class FilterSidebarView: NSView {
         build()
     }
 
-    /// Focuses the search field and selects its text, so typing replaces
-    /// the current search.
-    func focusSearch() {
-        guard let window else { return }
-        window.makeKeyAndOrderFront(nil)
-        if window.makeFirstResponder(searchField) {
-            searchField.selectText(nil)
-        }
-    }
-
     required init?(coder: NSCoder) {
         fatalError("init(coder:) not supported")
     }
 
     private func build() {
-        searchField.placeholderString = String(localized: "Search")
-        searchField.target = self
-        searchField.action = #selector(searchChanged)
-        searchField.sendsSearchStringImmediately = true
-        searchField.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(searchField)
-
         favoritesCheckbox.target = self
         favoritesCheckbox.action = #selector(favoritesToggled)
         favoritesCheckbox.translatesAutoresizingMaskIntoConstraints = false
@@ -151,13 +130,9 @@ final class FilterSidebarView: NSView {
 
         let belowFavorites = scrollView.topAnchor.constraint(equalTo: favoritesCheckbox.bottomAnchor, constant: 6)
         self.belowFavorites = belowFavorites
-        belowSearch = scrollView.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10)
+        belowTop = scrollView.topAnchor.constraint(equalTo: topAnchor, constant: 4)
         NSLayoutConstraint.activate([
-            searchField.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            searchField.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
-            searchField.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
-
-            favoritesCheckbox.topAnchor.constraint(equalTo: searchField.bottomAnchor, constant: 10),
+            favoritesCheckbox.topAnchor.constraint(equalTo: topAnchor, constant: 12),
             favoritesCheckbox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
 
             belowFavorites,
@@ -242,10 +217,6 @@ final class FilterSidebarView: NSView {
         label.font = .systemFont(ofSize: 11, weight: .semibold)
         label.textColor = .secondaryLabelColor
         return label
-    }
-
-    @objc private func searchChanged() {
-        onFilterChange?()
     }
 
     @objc private func favoritesToggled() {

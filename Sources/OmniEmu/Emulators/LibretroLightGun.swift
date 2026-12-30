@@ -1,4 +1,5 @@
 import Foundation
+import PlayerControl
 
 /// A console's light gun as its core knows it: what goes into which port,
 /// and the core options that hide the crosshair, which real guns do not
@@ -33,6 +34,9 @@ struct LibretroLightGun: Equatable, Sendable {
     var actions: [String: String] = [:]
     /// What single buttons do besides, where no input of the gun is it.
     var constantActions: [String: GunPadButton] = [:]
+    /// Buttons that do an input's work as well, as long as nothing else is
+    /// on them.
+    var spareButtons: [String: [GunPadButton]] = [:]
 
     /// The names inputs called alike have on every gun.
     private static let usualActions = [
@@ -52,14 +56,14 @@ struct LibretroLightGun: Equatable, Sendable {
     private static let superScope = LibretroLightGun(
         key: ConsoleGunCatalog.superScopeKey, games: ["snes": .others],
         devices: [1: 260],
-        options: ["snes9x_superscope_crosshair": "0"],
+        options: [:],
         actions: ["button_fire": "trigger", "button_cursor": "a", "switch_turbo": "b", "button_pause": "start"]
     )
-    /// The second Justifier plugs into the first, which Snes9x calls port 2.
+    /// The second Justifier plugs into the first, which the core calls port 2.
     private static let snesJustifiers = LibretroLightGun(
         key: ConsoleGunCatalog.snesJustifierKey, games: ["snes": .titled([konami])],
         devices: [1: 516, 2: 772],
-        options: ["snes9x_justifier1_crosshair": "0", "snes9x_justifier2_crosshair": "0"]
+        options: [:]
     )
     private static let menacer = LibretroLightGun(
         key: ConsoleGunCatalog.menacerKey, games: ["genesis": .others, "segacd": .others],
@@ -69,7 +73,8 @@ struct LibretroLightGun: Equatable, Sendable {
     )
     /// The Master System takes it in the first port; the pad moves over.
     private static let phaser = LibretroLightGun(
-        key: ConsoleGunCatalog.phaserKey, games: ["sms": .others], devices: [0: 260], options: [:]
+        key: ConsoleGunCatalog.phaserKey, games: ["sms": .others], devices: [0: 260],
+        options: ["gearsystem_lightgun_input": "Light Gun", "gearsystem_lightgun_crosshair": "Disabled"]
     )
     private static let genesisJustifiers = LibretroLightGun(
         key: ConsoleGunCatalog.genesisJustifierKey,
@@ -150,7 +155,9 @@ struct LibretroLightGun: Equatable, Sendable {
         devices: [:],
         options: ["mame_lightgun_mode": "lightgun"],
         actions: ["button_2": "a", "button_3": "b", "button_coin": "select"],
-        constantActions: ["offscreen": .faceWest]
+        constantActions: ["offscreen": .faceWest],
+        // Not every gun's rear barrel button is heard on the TV.
+        spareButtons: ["button_coin": [.leftShoulder, .dpadRight]]
     )
 
     static let all = [
@@ -163,6 +170,16 @@ struct LibretroLightGun: Equatable, Sendable {
         all.first { $0.games[consoleKey]?.isNamed(title) == true } ?? all.first { $0.games[consoleKey] == .others }
     }
 
+    static func gun(for game: GameDefinition) -> LibretroLightGun? {
+        guard game.isLightGun else { return nil }
+        return gun(consoleKey: game.consoleKey, title: game.title)
+    }
+
+    /// Whether an input of the console's gun does anything in the player.
+    func playsWith(input: String) -> Bool { allActions[input] != nil }
+
+    private var allActions: [String: String] { Self.usualActions.merging(actions) { _, own in own } }
+
     /// The player's flags for the gun itself; its ports and options join
     /// the console's in `portArguments`.
     var arguments: [String] {
@@ -171,14 +188,21 @@ struct LibretroLightGun: Equatable, Sendable {
 
     /// The player's flags for what the guns' buttons do.
     func buttonArguments(_ layouts: [Int: GunLayout]) -> [String] {
-        let actions = Self.usualActions.merging(actions) { _, own in own }
+        buttonTexts(layouts).flatMap { [GunButtonsText.option, $0] }
+    }
+
+    /// The same without the flag, for a player that already runs.
+    func buttonTexts(_ layouts: [Int: GunLayout]) -> [String] {
+        let actions = allActions
         return layouts.sorted { $0.key < $1.key }.flatMap { slot, layout in
-            layout.bindings.keys.sorted().flatMap { input -> [String] in
+            let taken = Set(layout.bindings.keys.filter { actions[$0] != nil }.flatMap { layout.buttons(for: $0) }.map(\.rawButton))
+            return layout.bindings.keys.sorted().flatMap { input -> [String] in
                 guard let action = actions[input] else { return [] }
-                let buttons = layout.buttons(for: input).map { String($0.rawButton) }.joined(separator: ",")
-                return ["--gun-button", "\(slot):\(action)=\(buttons)"]
-            } + constantActions.sorted { $0.key < $1.key }.flatMap {
-                ["--gun-button", "\(slot):\($0.key)=\($0.value.rawButton)"]
+                let spare = spareButtons[input, default: []].map(\.rawButton).filter { !taken.contains($0) }
+                let buttons = (layout.buttons(for: input).map(\.rawButton) + spare).map { String($0) }.joined(separator: ",")
+                return ["\(slot):\(action)=\(buttons)"]
+            } + constantActions.sorted { $0.key < $1.key }.map {
+                "\(slot):\($0.key)=\($0.value.rawButton)"
             }
         }
     }

@@ -122,7 +122,7 @@ final class LibretroFirmwareTests: XCTestCase {
         let store = LibretroFirmwareStoreImpl(directory: root.appendingPathComponent("System"), files: fs)
         XCTAssertFalse(store.add([root.appendingPathComponent("ps1/games/mslug.zip")], for: system))
         store.collect(for: system, near: [root.appendingPathComponent("ps1/games")])
-        XCTAssertEqual(try fs.readData(from: root.appendingPathComponent("System/fbneo/neogeo.zip")), bios)
+        XCTAssertEqual(try fs.readData(from: root.appendingPathComponent("System/mame/neogeo.zip")), bios)
 
         let renamed = root.appendingPathComponent("my bios.zip")
         try fs.writeData(bios, to: renamed, options: [])

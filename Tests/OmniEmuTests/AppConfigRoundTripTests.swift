@@ -33,6 +33,12 @@ final class AppConfigRoundTripTests: XCTestCase {
             showsBoxesIn3D: false,
             hiddenSidebarFilterIDs: ["decade"],
             consoleNameRegion: .japan,
+            coinPrice: CoinPriceChoice(amount: Decimal(string: "0.35"), currency: "GBP"),
+            features: {
+                var choices = FeatureChoices()
+                choices.set(.cabinetMode, isOn: true)
+                return choices
+            }(),
             thumbnailSystems: ["mame:gb": "Nintendo - Game Boy"],
             recoil: RecoilConfig(enabled: false, host: "10.0.0.2", port: 9001,
                                  gunSlots: [RecoilGunSlotConfig(serialPath: "/dev/cu.x", driver: "rs3-reaper")],

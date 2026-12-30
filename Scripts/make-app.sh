@@ -10,21 +10,34 @@
 # Usage:
 #   Scripts/make-app.sh            build and sign
 #   Scripts/make-app.sh --open     build, sign, and launch
+#   Scripts/make-app.sh --private  build with what must not be given to others,
+#                                  into dist/private; goes with --open
 set -euo pipefail
+
+PRIVATE=
+OPEN=
+for argument in "$@"; do
+    case "$argument" in
+        --private) PRIVATE=1 ;;
+        --open) OPEN=1 ;;
+        *) echo "usage: Scripts/make-app.sh [--private] [--open]" >&2; exit 64 ;;
+    esac
+done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="$ROOT/.build"
 PRODUCTS="$BUILD_DIR/Build/Products/Release"
-DIST_DIR="$ROOT/dist"
+DIST_DIR="$ROOT/dist${PRIVATE:+/private}"
 APP="$DIST_DIR/OmniEmu.app"
 
 xcodebuild -project "$ROOT/OmniEmu.xcodeproj" -scheme OmniEmu \
     -configuration Release \
     -derivedDataPath "$BUILD_DIR" \
     -allowProvisioningUpdates \
+    OMNIEMU_BUILD_KIND="${PRIVATE:+OMNIEMU_PRIVATE}" \
     build
 
-"$ROOT/Scripts/check-bundle.sh" "$PRODUCTS/OmniEmu.app"
+"$ROOT/Scripts/check-bundle.sh" ${PRIVATE:+--private} "$PRODUCTS/OmniEmu.app"
 
 rm -rf "$APP"
 mkdir -p "$DIST_DIR"
@@ -52,6 +65,6 @@ fi
 
 echo "Built: $APP"
 
-if [[ "${1:-}" == "--open" ]]; then
+if [ -n "$OPEN" ]; then
 	open "$APP"
 fi

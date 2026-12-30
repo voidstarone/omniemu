@@ -22,6 +22,8 @@ struct MachineMetadata: Codable, Sendable {
     let buttons: Int
     /// Most players the machine takes; nil when MAME gives none.
     let players: Int?
+    /// How many coin switches it has; nil when MAME says nothing of its inputs.
+    let coins: Int?
 }
 
 /// Metadata for one software-list entry from `mame <machine> -listsoftware`.
@@ -113,6 +115,7 @@ final class MAMEMetadataStore {
         // v4: MAME >= 0.280-ish moved buttons onto <control> and split
         // joy8way into type="joy" ways="8"; v3 caches lost both.
         // v5: the player count.
+        // v6: the coin switches.
         let cacheURL = version.map {
             cacheDirectory.appendingPathComponent(listPrefix + $0 + listSuffix, isDirectory: false)
         }
@@ -142,7 +145,7 @@ final class MAMEMetadataStore {
     }
 
     private nonisolated static let listPrefix = "machines-"
-    private nonisolated static let listSuffix = "-v5.json"
+    private nonisolated static let listSuffix = "-v6.json"
 
     /// The machine lists already made, the newest version first. Blocking.
     nonisolated static func machineLists(in directory: URL, files: FileReading) -> [(version: String, file: URL)] {

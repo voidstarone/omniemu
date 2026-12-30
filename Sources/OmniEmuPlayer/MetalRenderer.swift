@@ -4,7 +4,7 @@ import PlayerControl
 import Metal
 import QuartzCore
 
-/// Draws frames into a Metal layer through the chosen filter, where the
+/// Draws frames into its target, a Metal layer unless told otherwise, through the chosen filter, where the
 /// framing puts them, and the cabinet around them if there is one.
 @MainActor
 final class MetalRenderer {
@@ -26,11 +26,25 @@ final class MetalRenderer {
         var stripe: Float
     }
 
+    /// `CabinetCut` for the shader.
+    private struct Cut {
+        var width: Float
+        var start: Float
+        var blend: Float
+
+        init(_ cut: CabinetCut) { (width, start, blend) = (Float(cut.width), Float(cut.start), Float(cut.blend)) }
+    }
+
     var filter = PictureFilter.pixels
-    /// Lights the cabinet's coin button up.
-    var isCoinButtonLit = false
+    /// How the cabinet's coin slots are lit, by player.
+    var coinSlotGlow: [CoinSlots.Glow] = []
+    /// What is printed on each coin slot, above them, and on the marquee.
+    private var coinPrint: MTLTexture?
+    private var headingPrint: MTLTexture?
+    private var titlePrint: MTLTexture?
 
     let layer = CAMetalLayer()
+    private let target: PictureTarget
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipelines: [PictureFilter: MTLRenderPipelineState]
@@ -43,15 +57,19 @@ final class MetalRenderer {
 
     /// Drawn over the picture, with openings to see it through.
     private struct Cabinet {
-        let framing: CabinetFramingImpl
+        let framing: any CabinetFraming
         let texture: MTLTexture
+        let slot: MTLTexture?
         let pipeline: MTLRenderPipelineState
         let glowPipeline: MTLRenderPipelineState
     }
 
     /// A cabinet without its image is left out, and the picture is as large
     /// as it fits.
-    init(cabinet: (framing: CabinetFramingImpl, image: CGImage)? = nil) throws {
+    init(
+        cabinet: CabinetPicture? = nil,
+        makeTarget: (MTLDevice, CAMetalLayer) throws -> PictureTarget = { LayerTargetImpl(layer: $1) }
+    ) throws {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw SetupError.noDevice
         }
@@ -65,6 +83,7 @@ final class MetalRenderer {
         // than this many frames are ever in flight.
         layer.maximumDrawableCount = 3
         textures = Array(repeating: nil, count: layer.maximumDrawableCount + 1)
+        target = try makeTarget(device, layer)
 
         let library = try device.makeLibrary(source: PictureShaders.source, options: nil)
         let descriptor = MTLRenderPipelineDescriptor()
@@ -91,7 +110,8 @@ final class MetalRenderer {
         descriptor.fragmentFunction = library.makeFunction(name: PictureShaders.glow)
         framing = cabinet.framing
         self.cabinet = try Cabinet(
-            framing: cabinet.framing, texture: texture, pipeline: pipeline,
+            framing: cabinet.framing, texture: texture,
+            slot: cabinet.slot.flatMap { Self.texture(of: $0, device: device, queue: queue) }, pipeline: pipeline,
             glowPipeline: device.makeRenderPipelineState(descriptor: descriptor)
         )
     }
@@ -100,8 +120,20 @@ final class MetalRenderer {
         framing.placement(aspectRatio: aspectRatio, in: view)
     }
 
-    /// Nil without a cabinet, or one without a button.
-    func coinTarget(in view: CGSize) -> PicturePlacement? { cabinet?.framing.coinTarget(in: view) }
+    /// Nil without a cabinet, or one without coin slots.
+    var coinPanel: CoinPanel? { cabinet?.framing.art.coinPanel }
+
+    func show(coinPrint image: CGImage) { coinPrint = Self.texture(of: image, device: device, queue: queue) }
+
+    func show(_ prints: CabinetPrints) {
+        titlePrint = prints.title.flatMap { Self.texture(of: $0, device: device, queue: queue) }
+        headingPrint = prints.heading.flatMap { Self.texture(of: $0, device: device, queue: queue) }
+    }
+
+    /// None without a cabinet, or in one without coin slots.
+    func coinSlots(aspectRatio: Double, in view: CGSize) -> [CoinSlotPlacement] {
+        cabinet?.framing.coinSlots(aspectRatio: aspectRatio, in: view) ?? []
+    }
 
     /// With smaller versions of itself, so that it stays smooth when shrunk.
     private static func texture(of image: CGImage, device: MTLDevice, queue: MTLCommandQueue) -> MTLTexture? {
@@ -130,7 +162,7 @@ final class MetalRenderer {
     func resize(to size: CGSize, scale: CGFloat) {
         guard size.width > 0, size.height > 0 else { return }
         layer.contentsScale = scale
-        layer.drawableSize = size
+        target.resize(to: size)
     }
 
     func draw(_ frame: VideoFrame, aspectRatio: Double) {
@@ -151,25 +183,25 @@ final class MetalRenderer {
         }
     }
 
-    /// The texture is asked for once a drawable is free, so that no more
+    /// The texture is asked for once the target has room, so that no more
     /// frames than there are textures are in flight.
     private func draw(aspectRatio: Double, texture makeTexture: () -> MTLTexture?) {
         guard let pipeline = pipelines[filter],
-              let drawable = layer.nextDrawable(),
+              let place = target.next(),
               let texture = makeTexture(),
               let commands = queue.makeCommandBuffer() else { return }
         let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].texture = place.texture
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
-        let size = layer.drawableSize
-        let place = framing.placement(aspectRatio: aspectRatio, in: size)
+        let size = target.size
+        let picture = framing.placement(aspectRatio: aspectRatio, in: size)
         var uniforms = Uniforms(
-            center: SIMD2(place.center),
-            extent: SIMD2(place.extent),
-            outputSize: SIMD2(Float(place.extent.x * size.width), Float(place.extent.y * size.height)),
+            center: SIMD2(picture.center),
+            extent: SIMD2(picture.extent),
+            outputSize: SIMD2(Float(picture.extent.x * size.width), Float(picture.extent.y * size.height)),
             lines: Float(PictureFilter.televisionLines(height: texture.height)),
             stripe: Float(max(1, (size.height / 1440).rounded()))
         )
@@ -178,14 +210,16 @@ final class MetalRenderer {
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentTexture(texture, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        if let cabinet { draw(cabinet, in: size, with: encoder) }
+        if let cabinet { draw(cabinet, aspectRatio: aspectRatio, in: size, with: encoder) }
         encoder.endEncoding()
-        commands.present(drawable)
+        place.show(commands)
         commands.commit()
     }
 
-    private func draw(_ cabinet: Cabinet, in view: CGSize, with encoder: MTLRenderCommandEncoder) {
-        let frame = cabinet.framing.artFrame(in: view)
+    private func draw(_ cabinet: Cabinet, aspectRatio: Double, in view: CGSize, with encoder: MTLRenderCommandEncoder) {
+        let art = cabinet.framing.artPlacement(aspectRatio: aspectRatio, in: view)
+        let frame = art.frame
+        var cut = Cut(art.cut)
         var uniforms = Uniforms(
             center: SIMD2(Float(frame.midX / view.width * 2 - 1), Float(frame.midY / view.height * 2 - 1)),
             extent: SIMD2(Float(frame.width / view.width), Float(frame.height / view.height)),
@@ -193,15 +227,45 @@ final class MetalRenderer {
         )
         encoder.setRenderPipelineState(cabinet.pipeline)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&cut, length: MemoryLayout<Cut>.stride, index: 1)
         encoder.setFragmentTexture(cabinet.texture, index: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
-        guard isCoinButtonLit, let button = cabinet.framing.coinButton(in: view) else { return }
-        uniforms.center = SIMD2(button.center)
-        // The light spills over the edge.
-        uniforms.extent = SIMD2(button.extent * 1.5)
+        cut = Cut(.none)
+        encoder.setFragmentBytes(&cut, length: MemoryLayout<Cut>.stride, index: 1)
+        let framing = cabinet.framing
+        let slots = framing.coinSlots(aspectRatio: aspectRatio, in: view)
+        var prints: [(MTLTexture?, PicturePlacement?)] = slots.map { (cabinet.slot, $0.picture) }
+        prints += slots.map { (coinPrint, $0.lens) }
+        prints.append((headingPrint, framing.coinHeading(aspectRatio: aspectRatio, in: view)))
+        prints.append((titlePrint, titlePrint.flatMap {
+            framing.title(shape: Double($0.width) / Double($0.height), aspectRatio: aspectRatio, in: view)
+        }))
+        for case let (print?, place?) in prints {
+            uniforms.center = SIMD2(place.center)
+            uniforms.extent = SIMD2(place.extent)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setFragmentTexture(print, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
         encoder.setRenderPipelineState(cabinet.glowPipeline)
-        encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        for (slot, glow) in zip(slots, coinSlotGlow) {
+            guard var strength = Self.strength(of: glow) else { continue }
+            uniforms.center = SIMD2(slot.lens.center)
+            // The light spills over the edge.
+            uniforms.extent = SIMD2(slot.lens.extent * 1.5)
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&strength, length: MemoryLayout<Float>.stride, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+    }
+
+    /// Of the light added to a slot; nil for none.
+    private static func strength(of glow: CoinSlots.Glow) -> Float? {
+        switch glow {
+        case .usual: nil
+        case .aimed: 0.45
+        case .coinFalling: 1
+        }
     }
 
     private func upload(_ frame: VideoFrame) -> MTLTexture? {

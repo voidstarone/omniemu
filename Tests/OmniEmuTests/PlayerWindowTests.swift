@@ -18,6 +18,9 @@ private final class FakeWindow: PlayerWindowShowing {
     }
     var onFrontChange: (() -> Void)?
     var onQuit: (() -> Void)?
+    let states: SavedStateControlling = RemotePlayer(gameDescription()) { _ in }
+    var overlayHost: (any GameOverlayHostWindow)?
+    var onOverlayHostChange: (() -> Void)?
     private(set) var reports: [PlayerReport] = []
     private(set) var isShown = false
     func receive(_ report: PlayerReport) { reports.append(report) }
@@ -63,12 +66,15 @@ final class PlayerWindowsTests: XCTestCase {
         let windows = makeWindows()
         windows.gameStarted(pid: 7, connection: connection)
         XCTAssertTrue(windows.hostsGame(ofProcess: 7))
+        XCTAssertNil(windows.states(ofProcess: 7))
         XCTAssertTrue(made.isEmpty, "the core is still loading")
         connection.report?(.started(gameDescription()))
         let layer = PlayerReport.layer(SharedLayer(contextID: 3, start: 0, width: 1))
         connection.report?(layer)
         XCTAssertEqual(made.first?.window.isShown, true)
         XCTAssertEqual(made.first?.window.reports, [layer])
+        XCTAssertTrue(windows.states(ofProcess: 7) === made.first?.window.states)
+        XCTAssertNil(windows.states(ofProcess: 6))
         windows.gameEnded(pid: 6)
         XCTAssertEqual(made.first?.window.isShown, true, "another process")
         windows.gameEnded(pid: 7)
@@ -90,6 +96,8 @@ final class PlayerWindowsTests: XCTestCase {
 
     func testAGameGetsTimeToSaveBeforeItIsCutOff() {
         let windows = makeWindows()
+        var quits = 0
+        windows.onQuitAsked = { quits += 1 }
         windows.gameStarted(pid: 7, connection: connection)
         connection.report?(.started(gameDescription()))
         let window = made[0].window
@@ -97,6 +105,7 @@ final class PlayerWindowsTests: XCTestCase {
         window.onQuit?()
         XCTAssertEqual(connection.sent, [.quit])
         XCTAssertEqual(killed, [])
+        XCTAssertEqual(quits, 2, "a frozen game must go on each time")
         time += PlayerWindowsImpl.timeToSave
         window.onQuit?()
         XCTAssertEqual(killed, [7])
@@ -135,7 +144,7 @@ final class RemotePlayerTests: XCTestCase {
         player.isPaused = true
         player.volume = 0.25
         player.filter = .crt
-        player.load(SavedState(file: URL(fileURLWithPath: "/s/a b.state"), date: Date()))
+        player.load(.kept(SavedState(file: URL(fileURLWithPath: "/s/a b.state"), date: Date())))
         XCTAssertEqual(sent, [.paused(true), .volume(0.25), .filter(.crt), .loadState("a b.state"), .paused(false)])
         XCTAssertFalse(player.isPaused)
     }
@@ -144,7 +153,7 @@ final class RemotePlayerTests: XCTestCase {
         let states = [SavedState(file: URL(fileURLWithPath: "/s/Ünï\n.state"), date: Date(timeIntervalSinceReferenceDate: 1.5))]
         let reports: [PlayerReport] = [
             .started(gameDescription(guns: true)), .layer(SharedLayer(contextID: 9, start: 0.5, width: 0.5)),
-            .states(states, hasQuickState: true), .canUseStates(false), .failed(title: "A", reason: "line\nbreak"),
+            .states(states, hasQuickState: true), .canUseStates(false), .timer(RunTimer(seconds: 12.5, isRunning: true)), .runHold(.film), .runHold(nil), .disc(2), .failed(title: "A", reason: "line\nbreak"),
             .devices(PlayerDevices(
                 players: [.init(number: 1, choice: .keyboard, usesKeyboard: true, specialKeys: [4: [13]]), .init(number: 2, choice: InputDevice.none)],
                 gamepads: [.init(id: GamepadID(kind: "dualSense", number: 2), name: "Pad")]
@@ -189,6 +198,31 @@ final class StatesMenuTests: XCTestCase {
         XCTAssertEqual(enabled(menu), [true, true, true, true], "too late an answer must not block the shortcuts")
     }
 
+    /// From a menu, whose end must not let the game go on meanwhile.
+    func testLoadingWaitsForTheAnswerAndHoldsTheGame() throws {
+        var sent: [HostMessage] = [], answers: [@MainActor (Bool) -> Void] = []
+        let player = RemotePlayer(gameDescription()) { sent.append($0) }
+        player.keep([kept], hasQuickState: false)
+        player.onAskToLoad = { save, answer in
+            XCTAssertEqual(save, .kept(self.kept))
+            answers.append(answer)
+        }
+        let menu = StatesMenu(player: player)
+        menu.refill()
+        let index = try XCTUnwrap(menu.items.firstIndex { $0.keyEquivalent == "1" })
+        player.isHeld = true
+        menu.performActionForItem(at: index)
+        player.isHeld = false
+        XCTAssertEqual(sent, [.held(true), .held(true), .held(true)])
+        menu.performActionForItem(at: index)
+        XCTAssertEqual(answers.count, 1, "asked once")
+        answers[0](false)
+        XCTAssertEqual(sent.suffix(1), [.held(false)])
+        menu.performActionForItem(at: index)
+        answers[1](true)
+        XCTAssertEqual(sent.suffix(3), [.held(false), .loadState("a.state"), .paused(false)])
+    }
+
     func testACoreWithoutStatesNeverOffersThem() {
         let (menu, player) = makeMenu(.never)
         player.isHeld = true
@@ -218,6 +252,23 @@ final class HostedGameViewTests: XCTestCase {
         XCTAssertEqual(view.layer?.sublayers?.last?.frame, CGRect(x: 200, y: 0, width: 200, height: 300))
         let widths = sent.compactMap { if case .view(let viewport) = $0 { viewport.width } else { nil } }
         XCTAssertEqual(widths, [800, 800, 400])
+    }
+
+    func testAFrozenGameLearnsOnlyTheLastSize() {
+        var sent: [HostMessage] = []
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let view = HostedGameView(showsPointer: true, hosting: PlainLayers(), notifications: NotificationCenter()) { sent.append($0) }
+        window.contentView = view
+        view.show(SharedLayer(contextID: 1, start: 0, width: 1))
+        sent = []
+        view.isFrozen = true
+        view.setFrameSize(NSSize(width: 700, height: 500))
+        view.setFrameSize(NSSize(width: 640, height: 480))
+        XCTAssertEqual(sent, [])
+        view.isFrozen = false
+        let widths = sent.compactMap { if case .view(let viewport) = $0 { viewport.width } else { nil } }
+        XCTAssertEqual(widths, [640])
     }
 
     func testKeysAreLetGoWithTheKeyboard() throws {
@@ -303,6 +354,28 @@ final class ReleaseTapTests: XCTestCase {
 }
 
 @MainActor
+final class ScreensMenuTests: XCTestCase {
+    func testTheControllersOwnScreenIsChosen() throws {
+        var sent: [HostMessage] = []
+        var game = gameDescription()
+        let plain = ScreensMenu(player: RemotePlayer(game) { _ in })
+        plain.refill()
+        XCTAssertTrue(plain.items.isEmpty, "a console with one screen")
+        game.screens = .tv
+        let player = RemotePlayer(game) { sent.append($0) }
+        let menu = ScreensMenu(player: player)
+        menu.refill()
+        let item = try XCTUnwrap(menu.items.first { $0.title == "GamePad" })
+        NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item)
+        XCTAssertEqual(sent, [.screens(.gamePad)])
+        menu.refill()
+        menu.update()
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["GamePad"])
+        XCTAssertEqual(Set(menu.items.map(\.keyEquivalent)).count, ConsoleScreens.allCases.count)
+    }
+}
+
+@MainActor
 final class SpeedMenuTests: XCTestCase {
     func testAComputersSpeedIsChosenOrStepped() throws {
         var sent: [HostMessage] = []
@@ -323,6 +396,198 @@ final class SpeedMenuTests: XCTestCase {
         menu.update()
         XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Unlimited"])
         XCTAssertEqual(menu.items.first?.isEnabled, false, "nothing is faster")
+    }
+}
+
+@MainActor
+final class PerformanceMenuTests: XCTestCase {
+    private struct Codes: KeyNaming {
+        func name(of key: KeyInput) -> String { String(key.code) }
+    }
+
+    private var sent: [HostMessage] = []
+
+    private func menu(_ choice: PerformanceChoice) -> PerformanceMenu {
+        var game = gameDescription()
+        game.performance = choice
+        player = RemotePlayer(game) { self.sent.append($0) }
+        let menu = PerformanceMenu(player: player!)
+        menu.refill()
+        return menu
+    }
+
+    /// The menu does not keep it.
+    private var player: RemotePlayer?
+
+    func testAPresetIsChosenWhileTheGameRuns() throws {
+        let menu = menu(PerformanceChoice(preset: .balanced, presets: PerformancePreset.allCases, effect: .atOnce))
+        XCTAssertEqual(menu.items.map(\.title), ["Best Performance", "Balanced", "Best Quality"])
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Balanced"])
+        let item = try XCTUnwrap(menu.items.last)
+        NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item)
+        XCTAssertEqual(sent, [.performance(.quality)])
+        menu.refill()
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Best Quality"])
+        XCTAssertTrue(menu.items.allSatisfy { !$0.keyEquivalent.isEmpty })
+    }
+
+    func testTheMenuSaysWhenAChangeHasToWait() {
+        let menu = menu(PerformanceChoice(preset: .quality, presets: [.balanced, .quality], effect: .atNextStart))
+        XCTAssertEqual(menu.items.map(\.title), ["Changes the next time you start the game", "Balanced", "Best Quality"])
+    }
+
+    /// The PlayStation has the most buttons.
+    func testTheWindowIsNeverNarrowerThanTheFullestControlBar() {
+        var game = gameDescription()
+        game.discs = [1, 2]
+        game.disc = 1
+        game.forwardsFilms = false
+        game.performance = PerformanceChoice(preset: .balanced, presets: PerformancePreset.allCases, effect: .atOnce)
+        let player = RemotePlayer(game) { _ in }
+        let bar = ControlBar(
+            player: player, keyNames: Codes(), timerDisplays: TimerDisplays(statusBar: FakeSwitch(), overlay: FakeSwitch())
+        )
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 450), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 600, height: 450)
+        PlayerWindowController.fit(window, to: bar)
+        XCTAssertGreaterThan(window.contentMinSize.width, bar.fittingSize.width)
+        XCTAssertLessThan(window.contentMinSize.width, 700)
+        XCTAssertEqual(window.contentRect(forFrameRect: window.frame).size, window.contentMinSize)
+        PlayerWindowController.fit(window, to: NSView())
+        XCTAssertGreaterThan(window.contentMinSize.width, bar.fittingSize.width, "never narrower than it was")
+    }
+
+    func testOnlyAGameWithPresetsHasTheMenu() {
+        func titles(_ choice: PerformanceChoice?) -> [String] {
+            var game = gameDescription()
+            game.performance = choice
+            let player = RemotePlayer(game) { _ in }
+            let bar = PlayerMenuBar(
+                player: player, keyNames: Codes(), timerDisplays: TimerDisplays(statusBar: FakeSwitch(), overlay: FakeSwitch()),
+                notifications: NotificationCenter(), toggleFullScreen: nil, toggleControls: {}
+            )
+            return bar.menu.items.compactMap(\.submenu?.title)
+        }
+        XCTAssertFalse(titles(nil).contains("Performance"))
+        XCTAssertTrue(titles(PerformanceChoice(preset: .balanced, presets: [.balanced, .quality], effect: .atOnce)).contains("Performance"))
+    }
+}
+
+@MainActor
+private final class FakeSwitch: DisplaySwitching {
+    var isOn = false
+    var isUsable = true
+}
+
+@MainActor
+final class TimerMenuTests: XCTestCase {
+    private var sent: [HostMessage] = []
+
+    private func press(_ title: String, in menu: LiveMenu) throws {
+        menu.refill()
+        let item = try XCTUnwrap(menu.items.first { $0.title == title }, title)
+        NSApp.sendAction(try XCTUnwrap(item.action), to: item.target, from: item)
+    }
+
+    func testTheTimerStartsStopsAndResets() throws {
+        let player = RemotePlayer(gameDescription()) { self.sent.append($0) }
+        let statusBar = FakeSwitch(), overlay = FakeSwitch()
+        let menu = TimerMenu(player: player, displays: TimerDisplays(statusBar: statusBar, overlay: overlay))
+        menu.refill()
+        menu.update()
+        XCTAssertEqual(menu.items.first { $0.title == "Reset Timer" }?.isEnabled, false)
+        try press("Start Timer", in: menu)
+        player.learn(RunTimer(seconds: 61, isRunning: true))
+        try press("Stop Timer", in: menu)
+        try press("Reset Timer", in: menu)
+        XCTAssertEqual(sent, [.runTimer(true), .runTimer(false), .resetTimer])
+        XCTAssertEqual(menu.items.first?.title, "1:01.00")
+        try press("Show Status Bar", in: menu)
+        XCTAssertTrue(statusBar.isOn)
+        XCTAssertFalse(overlay.isOn)
+        statusBar.isUsable = false
+        menu.refill()
+        menu.update()
+        XCTAssertEqual(menu.items.first { $0.title == "Show Status Bar" }?.isEnabled, false, "in full screen")
+        try press("Show Timer in Full Screen", in: menu)
+        XCTAssertTrue(overlay.isOn)
+        menu.refill()
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Show Status Bar", "Show Timer in Full Screen", "While OmniEmu Is Paused"])
+    }
+
+    func testTheTimerWaitsForWhatIsTicked() throws {
+        var game = gameDescription()
+        game.runHolds = [.emulatorPause, .loading]
+        let player = RemotePlayer(game) { self.sent.append($0) }
+        let menu = TimerMenu(player: player, displays: TimerDisplays(statusBar: FakeSwitch(), overlay: FakeSwitch()))
+        menu.refill()
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["While OmniEmu Is Paused"])
+        XCTAssertFalse(menu.items.contains { $0.title == "During Cutscenes" }, "this game does not tell")
+        try press("While Loading", in: menu)
+        XCTAssertEqual(sent, [.runHolds([.emulatorPause, .loading])])
+        player.learn(.loading)
+        XCTAssertEqual(player.currentRunHold, .loading)
+        player.isPaused = true
+        XCTAssertEqual(player.currentRunHold, .emulatorPause)
+        player.learn(nil)
+        try press("While OmniEmu Is Paused", in: menu)
+        XCTAssertNil(player.currentRunHold, "the timer goes on")
+    }
+
+    func testFilmsAreForwardedOnlyWhereTheyAreNoticed() throws {
+        var game = gameDescription()
+        XCTAssertNil(FilmItem.item(for: RemotePlayer(game) { _ in }))
+        game.forwardsFilms = false
+        let player = RemotePlayer(game) { self.sent.append($0) }
+        let menu = GameMenu(player: player, toggleFullScreen: nil, toggleControls: {})
+        try press("Fast-Forward Cutscenes", in: menu)
+        menu.refill()
+        XCTAssertEqual(menu.items.first { $0.title == "Fast-Forward Cutscenes" }?.state, .on)
+        try press("Fast-Forward Cutscenes", in: menu)
+        XCTAssertEqual(sent, [.forwardFilms(true), .forwardFilms(false)])
+    }
+
+    func testTheStatusBarChangesDiscs() throws {
+        var game = gameDescription()
+        XCTAssertNil(StatusBar(player: RemotePlayer(game) { _ in }).subviews.first { $0 is NSButton && !$0.isHidden })
+        game.discs = [1, 2, 4]
+        game.disc = 1
+        let player = RemotePlayer(game) { self.sent.append($0) }
+        let bar = StatusBar(player: player)
+        bar.frame = NSRect(x: 0, y: 0, width: 600, height: StatusBar.height)
+        bar.layoutSubtreeIfNeeded()
+        let button = try XCTUnwrap(bar.subviews.compactMap { $0 as? NSButton }.first)
+        XCTAssertEqual(button.title, "Disc 1")
+        XCTAssertIdentical(bar.hitTest(NSPoint(x: button.frame.midX, y: button.frame.midY)), button)
+        XCTAssertNil(bar.hitTest(NSPoint(x: 400, y: 10)), "clicks elsewhere are the game's")
+
+        let menu = DiscMenu(player: player)
+        try press("Disc 4", in: menu)
+        try press("Next Disc", in: menu)
+        player.learn(disc: 4)
+        bar.showDisc()
+        XCTAssertEqual(button.title, "Disc 4")
+        try press("Next Disc", in: menu)
+        XCTAssertEqual(sent, [.insertDisc(4), .insertDisc(2), .insertDisc(1)])
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Disc 4"])
+    }
+
+    func testOnlyAGameOnSeveralDiscsSharesItsTimer() throws {
+        func menu(_ game: PlayerDescription) -> (TimerMenu, RemotePlayer) {
+            let player = RemotePlayer(game) { self.sent.append($0) }
+            return (TimerMenu(player: player, displays: TimerDisplays(statusBar: FakeSwitch(), overlay: FakeSwitch())), player)
+        }
+        var game = gameDescription()
+        let (single, onlyDisc) = menu(game)
+        single.refill()
+        XCTAssertFalse(single.items.contains { $0.title == "Share Timer Between Discs" })
+        game.sharesTimer = true
+        let (several, player) = menu(game)
+        try press("Share Timer Between Discs", in: several)
+        XCTAssertEqual(sent, [.shareTimer(false)])
+        XCTAssertEqual(player.sharesTimer, false)
+        withExtendedLifetime(onlyDisc) {}
     }
 }
 
@@ -421,13 +686,18 @@ final class PlayerViewPointerTests: XCTestCase {
 
     private var sent: [HostMessage] = []
     private let lock = FakeLock()
+    private let statusBar = StatusBar(player: nil)
+    private let timerOverlay = TimerOverlay()
 
-    private func makeView() -> (view: PlayerView, game: HostedGameView, window: NSWindow) {
+    private func makeView(keepsGameSize: Bool = false) -> (view: PlayerView, game: HostedGameView, window: NSWindow) {
         let player = RemotePlayer(gameDescription()) { _ in }
         let game = HostedGameView(showsPointer: false, hosting: NoLayers(), notifications: NotificationCenter()) { self.sent.append($0) }
         let view = PlayerView(
-            game: game, bar: ControlBar(player: player, keyNames: Codes()), followsMouse: true, pointerLock: lock,
-            notifications: NotificationCenter()
+            game: game,
+            bar: ControlBar(
+                player: player, keyNames: Codes(), timerDisplays: TimerDisplays(statusBar: FakeSwitch(), overlay: FakeSwitch())
+            ),
+            statusBar: statusBar, timerOverlay: timerOverlay, keepsGameSize: keepsGameSize, followsMouse: true, pointerLock: lock, notifications: NotificationCenter()
         )
         let window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -447,6 +717,43 @@ final class PlayerViewPointerTests: XCTestCase {
         XCTAssertTrue(lock.isLocked)
         view.steersWithMouse = false
         XCTAssertFalse(lock.isLocked)
+        withExtendedLifetime(window) {}
+    }
+
+    func testTheStatusBarTakesRoomOnlyWhereNobodyAimsByTheScreen() {
+        func gameFrames(keepsGameSize: Bool) -> [CGRect] {
+            let (view, game, window) = makeView(keepsGameSize: keepsGameSize)
+            defer { withExtendedLifetime(window) {} }
+            return [false, true, false].map {
+                view.showsStatusBar = $0
+                view.layoutSubtreeIfNeeded()
+                return game.frame
+            }
+        }
+        let whole = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let above = CGRect(x: 0, y: StatusBar.height, width: 800, height: 600 - StatusBar.height)
+        XCTAssertEqual(gameFrames(keepsGameSize: false), [whole, above, whole])
+        XCTAssertEqual(gameFrames(keepsGameSize: true), [whole, whole, whole])
+    }
+
+    func testInFullScreenTheTimerLiesOverThePictureInsteadOfBelowIt() {
+        let (view, game, window) = makeView()
+        view.showsStatusBar = true
+        view.showsTimerInFullScreen = true
+        XCTAssertTrue(timerOverlay.isHidden, "in a window")
+        XCTAssertFalse(statusBar.isHidden)
+        view.isFullScreen = true
+        view.layoutSubtreeIfNeeded()
+        XCTAssertFalse(timerOverlay.isHidden)
+        XCTAssertTrue(statusBar.isHidden)
+        XCTAssertEqual(game.frame, view.bounds, "the picture keeps its size")
+        XCTAssertTrue(view.bounds.contains(timerOverlay.frame))
+        XCTAssertNil(timerOverlay.hitTest(NSPoint(x: timerOverlay.frame.midX, y: timerOverlay.frame.midY)), "shots pass")
+        view.showsTimerInFullScreen = false
+        XCTAssertTrue(timerOverlay.isHidden)
+        XCTAssertTrue(statusBar.isHidden, "it belongs to the window")
+        view.isFullScreen = false
+        XCTAssertFalse(statusBar.isHidden)
         withExtendedLifetime(window) {}
     }
 

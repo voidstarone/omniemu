@@ -6,6 +6,8 @@ struct ChosenMedia: Equatable, Sendable {
     var pictures: [MediaSlot: [Data]] = [:]
     /// Slots to show nothing in, whatever the sources have.
     var leftEmpty: Set<MediaSlot> = []
+    /// Slots whose picture the user took the spine off.
+    var split: Set<MediaSlot> = []
 
     func isAutomatic(_ slot: MediaSlot) -> Bool { pictures[slot] == nil && !leftEmpty.contains(slot) }
 }
@@ -21,6 +23,12 @@ protocol GameMediaEditing: AnyObject {
     func availableMedia(for game: GameDefinition) -> AsyncStream<ArtworkOption>
     /// Fills the slot; a wraparound also fills the front, back and spine.
     func setMedia(_ pictures: [Data], in slot: MediaSlot, for game: GameDefinition) async throws
+    /// Where to start the line that splits the slot's picture, as a share of
+    /// its width; nil when it has no spine to split off.
+    func suggestedSplit(of picture: Data, in slot: MediaSlot, for game: GameDefinition) async -> CGFloat?
+    /// Cuts the picture along the line: the wide part goes into the slot, the
+    /// narrow one becomes the spine.
+    func split(_ picture: Data, at line: CGFloat, in slot: MediaSlot, for game: GameDefinition) async throws
     /// Shows nothing in the slot.
     func leaveEmpty(_ slot: MediaSlot, for game: GameDefinition) async throws
     /// Lets the sources fill the slot again.
@@ -43,7 +51,10 @@ extension MetadataServices: GameMediaEditing {
                 if !pictures.isEmpty { found[slot] = pictures }
             }
         }
-        return ChosenMedia(pictures: pictures, leftEmpty: infoOverrides.overrides(for: game.id).emptyMediaSlots ?? [])
+        let overrides = infoOverrides.overrides(for: game.id)
+        return ChosenMedia(
+            pictures: pictures, leftEmpty: overrides.emptyMediaSlots ?? [], split: overrides.splitMediaSlots ?? []
+        )
     }
 
     func automaticBox(for game: GameDefinition) async -> [MediaSlot: Data] {
@@ -75,6 +86,21 @@ extension MetadataServices: GameMediaEditing {
             changes[.boxSpine] = [wrap.spine]
         }
         try await write(changes, for: game)
+    }
+
+    func suggestedSplit(of picture: Data, in slot: MediaSlot, for game: GameDefinition) async -> CGFloat? {
+        guard let side = slot.spineSide else { return nil }
+        let depth = GamePackaging.spineDepth(consoleKey: game.consoleKey)
+        return await BackgroundDiskWork.value {
+            BoxSplit.suggestedLine(for: picture, usualSide: side, spineDepth: depth)
+        }
+    }
+
+    func split(_ picture: Data, at line: CGFloat, in slot: MediaSlot, for game: GameDefinition) async throws {
+        guard let side = slot.spineSide,
+              let split = await BackgroundDiskWork.value({ BoxSplit(cutting: picture, at: line, usualSide: side) })
+        else { throw GameMediaError.cannotSplit }
+        try await write([slot: [split.face], .boxSpine: [split.spine]], splitting: [slot], for: game)
     }
 
     func leaveEmpty(_ slot: MediaSlot, for game: GameDefinition) async throws {
@@ -110,7 +136,8 @@ extension MetadataServices: GameMediaEditing {
     }
 
     private func write(
-        _ slots: [MediaSlot: [Data]], leavingEmpty: Set<MediaSlot> = [], for game: GameDefinition
+        _ slots: [MediaSlot: [Data]], leavingEmpty: Set<MediaSlot> = [], splitting: Set<MediaSlot> = [],
+        for game: GameDefinition
     ) async throws {
         let store = lookup.media
         let identity = GameIdentity(of: game)
@@ -121,6 +148,8 @@ extension MetadataServices: GameMediaEditing {
         var overrides = infoOverrides.overrides(for: game.id)
         let empty = (overrides.emptyMediaSlots ?? []).subtracting(slots.keys).union(leavingEmpty)
         overrides.emptyMediaSlots = empty.isEmpty ? nil : empty
+        let split = (overrides.splitMediaSlots ?? []).subtracting(slots.keys).union(splitting)
+        overrides.splitMediaSlots = split.isEmpty ? nil : split
         if overrides != infoOverrides.overrides(for: game.id) { infoOverrides.set(overrides, for: game.id) }
         if slots[.boxFront] != nil {
             lookup.resolver.invalidate(emulatorID: game.emulatorID, shortName: game.shortName)
@@ -164,7 +193,7 @@ extension MetadataServices: GamePictureFinding {
 }
 
 extension MetadataServices: BoxScanFinding {
-    func boxScans(for game: GameDefinition) async -> BoxScans? {
+    func boxScans(for game: GameDefinition, backLayout: BoxBackLayout?) async -> BoxScans? {
         let chosen = await chosenMedia(for: game)
         var scans = BoxScans(back: chosen.pictures[.boxBack]?.first, spine: chosen.pictures[.boxSpine]?.first)
         if chosen.isAutomatic(.boxBack) || chosen.isAutomatic(.boxSpine) {
@@ -172,6 +201,10 @@ extension MetadataServices: BoxScanFinding {
             if chosen.isAutomatic(.boxBack) { scans.back = found?.back }
             if chosen.isAutomatic(.boxSpine) { scans.spine = found?.spine }
         }
-        return scans == BoxScans() ? nil : scans
+        guard scans != BoxScans() else { return nil }
+        // The user's own line stands.
+        guard let backLayout, !chosen.split.contains(.boxBack) else { return scans }
+        let fillsSpine = chosen.isAutomatic(.boxSpine)
+        return await BackgroundDiskWork.value { [scans] in scans.separated(by: backLayout, fillsSpine: fillsSpine) }
     }
 }

@@ -346,5 +346,6 @@ private struct EmptyDisk: FileSystem, VolumeListing {
     func removeItem(at url: URL) throws {}
     func writeData(_ data: Data, to url: URL, options: Data.WritingOptions) throws {}
     func mountedVolumeRoots() -> Set<String> { [] }
+    func mountedNetworkRoots() -> Set<String> { [] }
     func mountedVolumes() -> [MountedVolume] { [] }
 }

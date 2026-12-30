@@ -1,6 +1,6 @@
 import Foundation
 
-/// Selected fields from a PS3 PARAM.SFO file: the game title (TITLE), the
+/// Selected fields from a PlayStation 3 or 4 PARAM.SFO file: the game title (TITLE), the
 /// disc serial (TITLE_ID) and the content category (CATEGORY). Enough for
 /// RPCS3 folder games to show a real name instead of the folder serial,
 /// and to tell an installed game from an update or game data.
@@ -23,6 +23,18 @@ struct ParamSFOData: Equatable, Sendable {
         static let hddGame = "HG"
         /// Disc game data: updates and installed data of disc games.
         static let gameData = "GD"
+    }
+
+    /// The title made presentable, or nil when there is none. It often
+    /// carries trademark signs ("The Shoot™").
+    var displayTitle: String? {
+        guard let title = title?
+            .replacingOccurrences(of: "™", with: "")
+            .replacingOccurrences(of: "®", with: "")
+            .trimmingCharacters(in: .whitespaces),
+            !title.isEmpty
+        else { return nil }
+        return DiscNaming.prettify(title)
     }
 }
 

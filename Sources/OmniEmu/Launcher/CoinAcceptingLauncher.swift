@@ -14,3 +14,12 @@ protocol CoinAcceptingLauncher: GameLauncher {
     @discardableResult
     func launch(_ game: GameDefinition, lightGuns: Bool, credits: Int) -> Bool
 }
+
+/// A launcher whose games can be played on a TV.
+@MainActor
+protocol StreamingLauncher: GameLauncher {
+    func canStream(_ game: GameDefinition) -> Bool
+    /// - Parameter address: the TV's IPv4 address.
+    @discardableResult
+    func launch(_ game: GameDefinition, lightGuns: Bool, onTV address: String) -> Bool
+}

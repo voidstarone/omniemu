@@ -128,6 +128,7 @@ enum LaunchBoxPlatforms {
         "psx": "Sony Playstation",
         "ps2": "Sony Playstation 2",
         "ps3": "Sony Playstation 3",
+        "ps4": "Sony Playstation 4",
         "snes": "Super Nintendo Entertainment System",
         "nes": "Nintendo Entertainment System",
         "gb": "Nintendo Game Boy",
@@ -152,8 +153,11 @@ enum LaunchBoxPlatforms {
         "ngp": "SNK Neo Geo Pocket",
         "ngpc": "SNK Neo Geo Pocket Color",
         "dos": "MS-DOS",
+        "xbox": "Microsoft Xbox",
+        "xbox360": "Microsoft Xbox 360",
         "gamecube": "Nintendo GameCube",
         "wii": "Nintendo Wii",
+        "wiiu": "Nintendo Wii U",
     ]
 
     static let consoleKeyByPlatform: [String: String] = Dictionary(

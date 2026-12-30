@@ -1,19 +1,21 @@
-/// A button drawn on the cabinet that a player shoots to drop in a coin.
+/// What a gun does to the coin slots drawn on a cabinet: a shot at one drops in
+/// a coin.
 public struct CoinButton: Equatable, Sendable {
     private var wasFiring = false
     private var isHeld = false
 
     public init() {}
 
-    /// Whether this shot is a coin. The game gets nothing of a shot at the
-    /// button, however long the trigger is held or wherever the gun then
-    /// goes. `place` is where the button is in the view, as `gun`'s aim.
-    public mutating func isShot(by gun: inout GunState, at place: PicturePlacement) -> Bool {
-        let isNew = gun.trigger && !wasFiring && place.contains(gun)
+    /// Which slot this shot is a coin for, if any. The game gets nothing of a
+    /// shot at a slot, however long the trigger is held or wherever the gun
+    /// then goes. `places` are where the slots are in the view, as `gun`'s aim.
+    public mutating func slot(shotBy gun: inout GunState, at places: [PicturePlacement]) -> Int? {
+        let aimed = places.firstIndex { $0.contains(gun) }
+        let isNew = gun.trigger && !wasFiring && aimed != nil
         wasFiring = gun.trigger
         isHeld = gun.trigger && (isHeld || isNew)
         if isHeld { gun.trigger = false }
-        return isNew
+        return isNew ? aimed : nil
     }
 }
 
