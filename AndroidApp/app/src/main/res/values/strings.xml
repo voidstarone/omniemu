@@ -2,6 +2,9 @@
     <string name="app_name" translatable="false">OmniEmu</string>
     <string name="all_games">All Games</string>
     <string name="light_gun_games">Light Gun Games</string>
+    <string name="controllers">Controllers</string>
+    <string name="pads_here">Here</string>
+    <string name="pads_on_mac">On the Mac</string>
     <string name="play">Play</string>
     <string name="enlarge_cover">Enlarge Cover</string>
     <string name="ok">OK</string>

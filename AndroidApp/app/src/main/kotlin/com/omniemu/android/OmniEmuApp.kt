@@ -4,6 +4,7 @@ import android.app.Application
 import com.omniemu.android.mac.HttpMacConnection
 import com.omniemu.android.mac.MacLink
 import com.omniemu.android.mac.MacPictures
+import com.omniemu.android.mac.PadLink
 import com.omniemu.android.mac.PreferencesMacMemory
 import com.omniemu.android.mac.UdpMacFinder
 import com.omniemu.android.stream.AudioTrackSpeaker
@@ -26,6 +27,7 @@ class OmniEmuApp : Application() {
             pictures = MacPictures({ link.connection }, Dispatchers.Default),
             stream = StreamReceiver(::MediaCodecDecoder, AudioTrackSpeaker()),
             stopping = Dispatchers.IO,
+            pads = PadLink { link.connection },
         )
     }
 }

@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import com.omniemu.android.R
 import com.omniemu.android.protocol.Game
 import com.omniemu.android.protocol.Library
+import com.omniemu.android.protocol.PadPlace
 import com.omniemu.android.protocol.Shelf
 
 /** A cover before its picture is there. */
@@ -70,6 +71,7 @@ private val CARD_HEIGHT = 132.dp
 
 /**
  * @param hidden whose cover is away on its page
+ * @param padPlace where the Mac's pads play; null hides the choice
  * @param onOpen with where the cover is seen
  */
 @Composable
@@ -78,6 +80,8 @@ fun ShelvesView(
     onlyLightGunGames: Boolean,
     hidden: Game?,
     onFilter: (Boolean) -> Unit,
+    padPlace: PadPlace?,
+    onPads: (PadPlace) -> Unit,
     onOpen: (Game, Origin) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -87,23 +91,41 @@ fun ShelvesView(
     }
     val insets = WindowInsets.safeDrawing.add(WindowInsets(top = 16.dp, bottom = 24.dp)).asPaddingValues()
     LazyColumn(modifier.fillMaxSize(), contentPadding = insets, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        item { Bar(hasFilter, onlyLightGunGames, onFilter) }
+        item {
+            Bar {
+                if (padPlace != null) PadSwitch(padPlace, onPads)
+                if (hasFilter) GunFilter(onlyLightGunGames, onFilter)
+            }
+        }
         items(shown.shelves) { shelf -> ShelfView(shelf, hidden, onOpen) }
     }
 }
 
 @Composable
-private fun Bar(hasFilter: Boolean, onlyLightGunGames: Boolean, onFilter: (Boolean) -> Unit) {
+private fun Bar(choices: @Composable () -> Unit) {
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = SIDE),
         horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Label(stringResource(R.string.app_name), size = 24.sp, weight = FontWeight.Bold)
-        if (!hasFilter) return@FlowRow
-        Row(Modifier.background(Palette.line, CircleShape).padding(2.dp)) {
-            FilterButton(stringResource(R.string.all_games), !onlyLightGunGames) { onFilter(false) }
-            FilterButton(stringResource(R.string.light_gun_games), onlyLightGunGames) { onFilter(true) }
-        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { choices() }
+    }
+}
+
+@Composable
+private fun GunFilter(onlyLightGunGames: Boolean, onFilter: (Boolean) -> Unit) {
+    Row(Modifier.background(Palette.line, CircleShape).padding(2.dp)) {
+        FilterButton(stringResource(R.string.all_games), !onlyLightGunGames) { onFilter(false) }
+        FilterButton(stringResource(R.string.light_gun_games), onlyLightGunGames) { onFilter(true) }
+    }
+}
+
+@Composable
+private fun PadSwitch(place: PadPlace, onPads: (PadPlace) -> Unit) {
+    Row(Modifier.background(Palette.line, CircleShape).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Label(stringResource(R.string.controllers), Modifier.padding(horizontal = 14.dp), size = 14.sp, color = Palette.quiet, lines = 1)
+        FilterButton(stringResource(R.string.pads_here), place == PadPlace.TV) { onPads(PadPlace.TV) }
+        FilterButton(stringResource(R.string.pads_on_mac), place == PadPlace.MAC) { onPads(PadPlace.MAC) }
     }
 }
 

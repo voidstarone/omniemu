@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.omniemu.android.mac.LinkState
 import com.omniemu.android.mac.Mac
 import com.omniemu.android.mac.MacLink
+import com.omniemu.android.mac.PadLink
 import com.omniemu.android.mac.Pictures
 import com.omniemu.android.protocol.Game
 import com.omniemu.android.protocol.GameOptions
 import com.omniemu.android.protocol.GamePage
+import com.omniemu.android.protocol.PadPlace
+import com.omniemu.android.protocol.PadPress
 import com.omniemu.android.protocol.PlayState
 import com.omniemu.android.protocol.SavedState
 import com.omniemu.android.stream.GameStream
@@ -43,6 +46,9 @@ sealed interface MenuState {
     data class AsksToLoad(val state: SavedState, val options: GameOptions) : MenuState
     data object Waits : MenuState
 
+    /** @property id of the setting whose choices are shown */
+    data class Setting(val id: String, val options: GameOptions) : MenuState
+
     /** @property text null when it went wrong */
     data class Says(val text: String?, val options: GameOptions?) : MenuState
 }
@@ -56,13 +62,17 @@ data class AppState(
     val failure: Failure? = null,
     val bill: String? = null,
     val menu: MenuState? = null,
-)
+) {
+    /** Nothing is open over the shelves. */
+    val isAtHome: Boolean get() = game == null && !isStarting && failure == null && bill == null
+}
 
 class AppViewModel(
     private val link: MacLink,
     val pictures: Pictures,
     val stream: GameStream,
     private val stopping: CoroutineContext,
+    private val pads: PadLink,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AppState())
     private var starting: Job? = null
@@ -73,6 +83,9 @@ class AppViewModel(
     val linkState: StateFlow<LinkState> = link.state
     val play: StateFlow<PlayState> = link.play
     val gun = TouchGun()
+
+    /** Where the Mac's pads play; null while that is unknown. */
+    val padPlace: StateFlow<PadPlace?> = pads.place
 
     /** There is another Mac to go back to. */
     val canChooseMac: Boolean get() = link.macsFound > 1
@@ -93,6 +106,26 @@ class AppViewModel(
 
     /** While the app is in front. */
     suspend fun followMac() = link.run()
+
+    /** While the app is in front, which the Mac goes by. */
+    suspend fun followPads(keys: RemoteKeys) = pads.run { take(it, keys) }
+
+    fun movePads(place: PadPlace) {
+        viewModelScope.launch { pads.move(place) }
+    }
+
+    private fun take(press: PadPress, keys: RemoteKeys) {
+        val state = mutableState.value
+        val isPlaying = stream.state.value is StreamState.Playing
+        when {
+            press == PadPress.MENU -> if (isPlaying) if (state.menu == null) openMenu() else closeMenu()
+            // The game on the Mac has it already.
+            isPlaying && state.menu == null -> Unit
+            // A pad could not open the app again.
+            press == PadPress.BACK && !isPlaying && state.isAtHome -> Unit
+            else -> keys.press(press)
+        }
+    }
 
     fun leaveFront() {
         if (stream.state.value is StreamState.Playing) openMenu()
@@ -209,6 +242,12 @@ class AppViewModel(
 
     fun saveState() = change("/menu/save")
     fun loadState(state: SavedState) = change("/menu/load/${state.token}")
+
+    /** The choices stay, to try another. */
+    fun choose(setting: String, choice: String) = ask(posts = true, "/menu/set/$setting/$choice") {
+        if (it == null) MenuState.Says(null, null) else MenuState.Setting(setting, it)
+    }
+
     fun exitGame() = stream.quitGame()
 
     private fun hold(isHeld: Boolean) {

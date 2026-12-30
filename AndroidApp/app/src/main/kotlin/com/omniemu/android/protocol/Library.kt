@@ -64,8 +64,21 @@ data class GamePage(val buttons: List<String>, val facts: List<List<String>>, va
 
 data class SavedState(val token: String, val title: String)
 
+data class SettingChoice(val token: String, val title: String, val isChosen: Boolean)
+
+/**
+ * Something about the running game that can be changed. The Mac knows what it is and does.
+ * @property value what it is now, in words
+ */
+data class GameSetting(val id: String, val title: String, val value: String, val choices: List<SettingChoice>)
+
 /** What the menu over a running game offers. */
-data class GameOptions(val canUseStates: Boolean, val states: List<SavedState>, val said: String?) {
+data class GameOptions(
+    val canUseStates: Boolean,
+    val states: List<SavedState>,
+    val said: String?,
+    val settings: List<GameSetting> = emptyList(),
+) {
     companion object {
         fun parse(text: String): GameOptions {
             val lines = lines(text).toList()
@@ -73,6 +86,10 @@ data class GameOptions(val canUseStates: Boolean, val states: List<SavedState>, 
                 canUseStates = listOf("states", "usable") in lines,
                 states = lines.filter { it.size == 3 && it[0] == "state" }.map { SavedState(it[1], it[2]) },
                 said = lines.firstOrNull { it.size == 2 && it[0] == "said" }?.get(1),
+                settings = lines.filter { it.size == 4 && it[0] == "setting" }.map { (_, id, title, value) ->
+                    val choices = lines.filter { it.size == 5 && it[0] == "choice" && it[1] == id }
+                    GameSetting(id, title, value, choices.map { SettingChoice(it[2], it[3], it[4] == "1") })
+                },
             )
         }
     }

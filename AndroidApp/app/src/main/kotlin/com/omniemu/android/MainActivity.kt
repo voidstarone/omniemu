@@ -24,7 +24,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bars, bars)
-        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { model.followMac() } }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { model.followMac() }
+                launch { model.followPads(WindowRemoteKeys(this@MainActivity)) }
+            }
+        }
         setContent { OmniEmuScreen(model, leave = ::finish) }
     }
 

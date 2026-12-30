@@ -61,7 +61,7 @@ fun OmniEmuScreen(model: AppViewModel, leave: () -> Unit) {
             if (playing != null) {
                 GameView(model.stream, playing, model.gun.takeIf { state.game?.isLightGun == true }, model::openMenu)
                 state.menu?.let {
-                    val actions = MenuActions(model::closeMenu, model::showMenu, model::saveState, model::loadState, model::exitGame)
+                    val actions = MenuActions(model::closeMenu, model::showMenu, model::saveState, model::loadState, model::choose, model::exitGame)
                     GameMenuView(state.game?.title.orEmpty(), it, actions)
                 }
             } else {
@@ -85,12 +85,14 @@ private fun HomeView(link: LinkState.Ready, state: AppState, model: AppViewModel
     var shown by remember { mutableStateOf<Game?>(null) }
     var from by remember { mutableStateOf<Origin?>(null) }
     LaunchedEffect(state.game) { state.game?.let { shown = it } }
+    val padPlace by model.padPlace.collectAsStateWithLifecycle()
     BackHandler { if (model.canChooseMac) model.searchAgain() else leave() }
 
     ShelvesView(
         link.library, state.onlyLightGunGames,
         modifier = Modifier.closedToRemote(shown != null),
         hidden = shown, onFilter = model::showOnlyLightGunGames,
+        padPlace = padPlace, onPads = model::movePads,
         onOpen = { game, place ->
             from = place
             model.open(game)

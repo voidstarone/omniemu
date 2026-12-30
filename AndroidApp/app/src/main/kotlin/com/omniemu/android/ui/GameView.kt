@@ -135,6 +135,7 @@ class MenuActions(
     val show: (MenuState) -> Unit,
     val save: () -> Unit,
     val load: (SavedState) -> Unit,
+    val choose: (setting: String, choice: String) -> Unit,
     val exit: () -> Unit,
 )
 
@@ -145,6 +146,7 @@ fun GameMenuView(title: String, menu: MenuState, actions: MenuActions) {
         when (menu) {
             is MenuState.Main -> actions.resume()
             is MenuState.States -> main(menu.options)
+            is MenuState.Setting -> main(menu.options)
             is MenuState.AsksToLoad -> actions.show(MenuState.States(menu.options))
             is MenuState.Says -> main(menu.options)
             MenuState.Waits -> Unit
@@ -157,6 +159,7 @@ fun GameMenuView(title: String, menu: MenuState, actions: MenuActions) {
             buttons = menu.options.states.map { state -> DialogButton(state.title) { actions.show(MenuState.AsksToLoad(state, menu.options)) } } +
                 DialogButton(stringResource(R.string.back)) { main(menu.options) },
         )
+        is MenuState.Setting -> SettingMenu(menu, actions) { main(menu.options) }
         is MenuState.AsksToLoad -> DialogView(
             stringResource(R.string.load_question), stringResource(R.string.load_warning),
             listOf(
@@ -173,6 +176,18 @@ fun GameMenuView(title: String, menu: MenuState, actions: MenuActions) {
 }
 
 @Composable
+private fun SettingMenu(menu: MenuState.Setting, actions: MenuActions, back: () -> Unit) {
+    val setting = menu.options.settings.firstOrNull { it.id == menu.id }
+    DialogView(
+        setting?.title.orEmpty(),
+        buttons = setting?.choices.orEmpty().map { choice ->
+            DialogButton(if (choice.isChosen) "✓ ${choice.title}" else choice.title) { actions.choose(menu.id, choice.token) }
+        } + DialogButton(stringResource(R.string.back), back),
+        chosen = setting?.choices.orEmpty().indexOfFirst { it.isChosen }.coerceAtLeast(0),
+    )
+}
+
+@Composable
 private fun MainMenu(title: String, options: GameOptions?, actions: MenuActions) {
     DialogView(
         title.ifEmpty { stringResource(R.string.paused) },
@@ -184,6 +199,9 @@ private fun MainMenu(title: String, options: GameOptions?, actions: MenuActions)
                 if (options.states.isNotEmpty()) {
                     add(DialogButton(stringResource(R.string.load_state_more)) { actions.show(MenuState.States(options)) })
                 }
+            }
+            options?.settings.orEmpty().forEach { setting ->
+                add(DialogButton("${setting.title}: ${setting.value}") { actions.show(MenuState.Setting(setting.id, options!!)) })
             }
             add(DialogButton(stringResource(R.string.exit_game), actions.exit))
         },
