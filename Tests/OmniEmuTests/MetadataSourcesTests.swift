@@ -238,15 +238,15 @@ final class MetadataSourcesTests: XCTestCase {
         XCTAssertNil(IGDBResponse.bestMatch([game("Point Blank")], for: key))
     }
 
-    private static let service = OmniEmuService(baseURL: URL(string: "https://omniemu.ratbum.com/api/igdb")!, appKey: "k3y")
-    private static let searchURL = "https://omniemu.ratbum.com/api/igdb/v1/games/search"
+    private static let service = OmniEmuService(baseURL: URL(string: "https://omniemu.voidstar.one/api/igdb")!, appKey: "k3y")
+    private static let searchURL = "https://omniemu.voidstar.one/api/igdb/v1/games/search"
 
     func testOmniEmuServiceComesFromInfoPlistAndNeedsHTTPS() {
         XCTAssertEqual(
-            OmniEmuService.from(infoDictionary: ["OmniEmuServiceURL": "https://omniemu.ratbum.com/api/igdb", "OmniEmuServiceKey": "k"]),
-            OmniEmuService(baseURL: URL(string: "https://omniemu.ratbum.com/api/igdb")!, appKey: "k")
+            OmniEmuService.from(infoDictionary: ["OmniEmuServiceURL": "https://omniemu.voidstar.one/api/igdb", "OmniEmuServiceKey": "k"]),
+            OmniEmuService(baseURL: URL(string: "https://omniemu.voidstar.one/api/igdb")!, appKey: "k")
         )
-        XCTAssertNil(OmniEmuService.from(infoDictionary: ["OmniEmuServiceURL": "http://omniemu.ratbum.com/api/igdb"]))
+        XCTAssertNil(OmniEmuService.from(infoDictionary: ["OmniEmuServiceURL": "http://omniemu.voidstar.one/api/igdb"]))
         XCTAssertNil(OmniEmuService.from(infoDictionary: [:]))
         XCTAssertNotNil(OmniEmuService.fromBundle(Bundle(for: AppDelegate.self)), "the app's Info.plist names the service")
     }

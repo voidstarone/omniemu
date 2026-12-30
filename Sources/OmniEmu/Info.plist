@@ -27,7 +27,7 @@
 	<key>OmniEmuServiceKey</key>
 	<string>xUvTo26eaUt5Llp7Tn+EJ6A6KZLv3o0MY15pgWqdYzo=</string>
 	<key>OmniEmuServiceURL</key>
-	<string>https://omniemu.ratbum.com/api/igdb</string>
+	<string>https://omniemu.voidstar.one/api/igdb</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>

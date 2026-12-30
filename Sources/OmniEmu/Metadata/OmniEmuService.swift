@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where OmniEmu's own web service lives (omniemu.ratbum.com) and the key the
+/// Where OmniEmu's own web service lives (omniemu.voidstar.one) and the key the
 /// app sends it. Read from Info.plist (`OmniEmuServiceURL`,
 /// `OmniEmuServiceKey`) so a build can point at another deployment. The key
 /// ships inside the app: it keeps casual callers out, it is not a secret.

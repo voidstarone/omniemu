@@ -10,7 +10,7 @@ protocol IGDBQuerying: Sendable {
 }
 
 /// Asks IGDB through OmniEmu's proxy (Server/igdb-proxy, served at
-/// omniemu.ratbum.com/api/igdb), which holds the Twitch credentials IGDB
+/// omniemu.voidstar.one/api/igdb), which holds the Twitch credentials IGDB
 /// needs: the app sends a title and platform, the proxy answers with
 /// IGDB's own JSON. Requests are spaced to stay inside the proxy's limit
 /// of 60 a minute per address; when it still answers 429, the lookup waits
