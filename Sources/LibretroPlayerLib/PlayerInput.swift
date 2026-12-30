@@ -74,9 +74,15 @@ extension PlayerInputLayout {
         }
         input.analog.left = stick(Self.leftStick)
         input.analog.right = stick(Self.rightStick)
+        for stick in AnalogStick.allCases where isPushedByMouse(stick) { input.analog.skipDeadZone(of: stick) }
         input.analog.leftTrigger = value(JoypadButton.l2.rawValue)
         input.analog.rightTrigger = value(JoypadButton.r2.rawValue)
         return input
+    }
+
+    private func isPushedByMouse(_ stick: AnalogStick) -> Bool {
+        let first = stick == .left ? Self.leftStick : Self.rightStick
+        return (first ..< first + 4).contains { sources[$0]?.contains { MouseSource(number: $0)?.isMotion == true } == true }
     }
 
     /// Whether the left stick of the device does something of its own.

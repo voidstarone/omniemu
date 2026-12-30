@@ -31,8 +31,16 @@ final class BuiltInControlsTests: XCTestCase {
 
     private final class ScriptedMouse: MouseCapture {
         var onEnd: ((MouseInput?) -> Void)?
+        private(set) var isListening = false
         func start(in window: NSWindow?) {}
-        func stop() {}
+        func listen(in window: NSWindow?) { isListening = true }
+        func stop() { isListening = false }
+
+        func move(_ axis: MouseAxis, _ half: PadAxis.Half) {
+            guard isListening else { return }
+            isListening = false
+            onEnd?(.motion(axis, half))
+        }
     }
 
     private let playStation = PadLayoutScope.console(key: "psx")
@@ -82,6 +90,33 @@ final class BuiltInControlsTests: XCTestCase {
         XCTAssertEqual(layout.device, .keyboard)
         XCTAssertEqual(layout.sources[0], [49])
         XCTAssertEqual(layout.sources[8], [7])
+    }
+
+    func testMovingTheMouseSetsAChosenStickAtOnce() throws {
+        let mouse = ScriptedMouse()
+        let pane = try XCTUnwrap(presenter([BackendID.libretro], mouse: mouse).makeControlsPane())
+        _ = pane.view
+        func input(_ id: String) throws -> ConsoleInput { try XCTUnwrap(pane.editor?.inputs.first { $0.id == id }) }
+        func bindings() -> PadBindings { store.bindings(for: playStation, player: 1, kind: .keyboard) }
+
+        pane.select(try input("stick_right.up"))
+        mouse.move(.y, .negative)
+        XCTAssertEqual(bindings()["stick_right.up"], [.mouse(.motion(.y, .negative))])
+        XCTAssertEqual(bindings()["stick_right.down"], [.mouse(.motion(.y, .positive))])
+        XCTAssertEqual(pane.selectedInput?.id, "stick_right.left")
+        mouse.move(.x, .negative)
+        XCTAssertEqual(bindings()["stick_right.right"], [.mouse(.motion(.x, .positive))])
+        XCTAssertFalse(mouse.isListening, "the stick is done")
+
+        pane.select(try input("button_cross"))
+        XCTAssertFalse(mouse.isListening, "the pointer is on its way somewhere")
+        pane.select(try input("stick_left.up"))
+        XCTAssertTrue(mouse.isListening)
+        press(13, in: pane)
+        XCTAssertEqual(bindings()["stick_left.up"], [.key(KeyInput(code: 13))])
+        XCTAssertFalse(mouse.isListening, "whoever sets keys goes on with keys")
+        pane.select(nil)
+        XCTAssertFalse(mouse.isListening)
     }
 
     func testGunsAreOfferedOnlyAlongWithLightGuns() throws {

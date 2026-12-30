@@ -438,8 +438,8 @@ final class PlayerInputTests: XCTestCase {
         held.motion.nextFrame()
         let input = layout.input(from: held)
         XCTAssertEqual(input.buttons, JoypadState([.b, .right]))
-        XCTAssertEqual(input.analog.right.x, 0.5)
-        XCTAssertEqual(input.analog.right.y, 0.125)
+        XCTAssertGreaterThan(input.analog.right.x, 0.5, "past the dead zone")
+        XCTAssertEqual(input.analog.right.y / input.analog.right.x, 0.25, accuracy: 1e-5, "the way the mouse went")
         for _ in 0 ..< 10 { held.motion.nextFrame() }
         XCTAssertEqual(layout.input(from: held).analog.right, SIMD2(0, 0), "stops with the mouse")
         XCTAssertEqual(layout.input(from: held.withoutMouse), PlayerInput(), "a light gun's mouse presses nothing")

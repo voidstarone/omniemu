@@ -646,19 +646,33 @@ final class ControlsPaneController: NSViewController {
 
     /// Chooses an input on the controller and in the list; the next press
     /// sets it. Nil stops listening for one.
-    func select(_ input: ConsoleInput?, adding: Bool = false) {
+    /// - Parameter readsMouse: false where the player is likely to move the
+    ///   mouse for another reason.
+    func select(_ input: ConsoleInput?, adding: Bool = false, readsMouse: Bool = true) {
         selectedInput = input
         isAdding = adding && input != nil
         stage.selectedInputID = input?.id
         refreshList()
         updateMouseButton()
+        readsMouse && listensToMouse ? mouse.listen(in: view.window) : mouse.stop()
         if input != nil { view.window?.makeFirstResponder(view) }
     }
 
-    /// Moving the mouse to its next target would set the input by accident, so
-    /// it is read only after a click here.
+    /// Whether moving the mouse sets the chosen input. Only what a stick or
+    /// dial does is worth it: for a button, the way to the next target would
+    /// set it by accident.
+    private var listensToMouse: Bool {
+        guard takesLayout, usesMouse, let selectedInput else { return false }
+        return selectedInput.stickName != nil && selectedInput.direction != nil
+    }
+
+    /// The mouse is what the player has, or part of their keyboard.
+    private var usesMouse: Bool { pad?.isMouse == true || kind == .keyboard }
+
+    /// Buttons of the mouse also work the window, so they are read only after a
+    /// click here, and so is everything where moving it does nothing.
     private func updateMouseButton() {
-        mouseButton.isHidden = pad?.isMouse != true && kind != .keyboard
+        mouseButton.isHidden = !usesMouse && (!subject.takesKeyboard || gunKey != nil)
         mouseButton.isEnabled = takesLayout && selectedInput != nil
         mouseButton.title = !takesLayout ? String(localized: "Set by the emulator")
             : selectedInput == nil ? String(localized: "Choose an input to set") : String(localized: "Click, then move or press")
@@ -673,7 +687,7 @@ final class ControlsPaneController: NSViewController {
     private func mouseEnded(_ input: MouseInput?) {
         updateMouseButton()
         // Beside a keyboard, the mouse is part of it.
-        if let input { take(PadPress(kind: kind == .keyboard ? .keyboard : .mouse, input: .mouse(input))) }
+        if let input { take(PadPress(kind: subject.takesKeyboard ? .keyboard : .mouse, input: .mouse(input))) }
     }
 
     /// Choosing the chosen input again lets go of it.
@@ -718,7 +732,8 @@ final class ControlsPaneController: NSViewController {
         var assigned: [ConsoleInput] = []
         edit { assigned = $0.assign(press.input, to: input) }
         // Moving on by itself would confuse VoiceOver.
-        select(accessibility.isVoiceOverRunning ? input : controlList.input(after: assigned))
+        let next = accessibility.isVoiceOverRunning ? input : controlList.input(after: assigned)
+        select(next, readsMouse: press.input.isMouseMotion && next?.controlID == input.controlID && next != input)
     }
 
     /// The player whose pad was pressed. A pad nobody uses goes to the

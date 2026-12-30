@@ -84,6 +84,11 @@ extension PadInput {
         }
     }
 
+    /// The mouse moving, not a button of it.
+    var isMouseMotion: Bool {
+        if case .mouse(.motion) = self { true } else { false }
+    }
+
     /// The other way round on the same stick or half axis; nil for
     /// anything that goes only one way.
     var opposite: PadInput? {

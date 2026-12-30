@@ -95,14 +95,26 @@ final class DeviceSeatingTests: XCTestCase {
             held.motion.move(x: 4, y: -4)
             held.motion.nextFrame()
             let layout = seats(choices: [1: .keyboardAndMouse(stick)])[0].keyboard
-            var input = layout?.input(from: held) ?? PlayerInput()
-            input.analog.skipDeadZone(of: stick)
+            let input = layout?.input(from: held) ?? PlayerInput()
             let (look, move) = stick == .right ? (input.analog.right, input.analog.left) : (input.analog.left, input.analog.right)
             XCTAssertGreaterThan(look.x, 0.2)
             XCTAssertEqual(look.y, look.x, accuracy: 1e-5)
             XCTAssertEqual(move, SIMD2(0, 1), "W")
             XCTAssertTrue(input.buttons[.r])
         }
+    }
+
+    func testAMouseBoundInTheSettingsIsNotLostInTheDeadZoneEither() {
+        let layout = PlayerInputLayout(player: 1, device: .keyboard, sources: [
+            20: [MouseSource.right.number], 21: [MouseSource.left.number], 16: [2],
+        ])
+        var held = KeysAndMouse(keys: [2])
+        XCTAssertEqual(layout.input(from: held).analog.right, SIMD2())
+        held.motion.move(x: 2, y: 0)
+        held.motion.nextFrame()
+        let input = layout.input(from: held)
+        XCTAssertGreaterThan(input.analog.right.x, 0.2)
+        XCTAssertEqual(input.analog.left, SIMD2(1, 0), "keys push all the way, as ever")
     }
 
     func testAMouseAtRestPushesNothingAndAFastOneNoFurtherThanAStickGoes() {

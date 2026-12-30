@@ -105,6 +105,7 @@ final class NoGuns: GunPressMonitor {
 final class NoMouse: MouseCapture {
     var onEnd: ((MouseInput?) -> Void)?
     func start(in window: NSWindow?) {}
+    func listen(in window: NSWindow?) {}
     func stop() {}
 }
 

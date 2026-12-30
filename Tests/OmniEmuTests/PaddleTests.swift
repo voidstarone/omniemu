@@ -142,6 +142,7 @@ final class MouseDeviceTests: XCTestCase {
     private final class FakeCapture: MouseCapture {
         var onEnd: ((MouseInput?) -> Void)?
         func start(in window: NSWindow?) {}
+        func listen(in window: NSWindow?) {}
         func stop() {}
     }
 

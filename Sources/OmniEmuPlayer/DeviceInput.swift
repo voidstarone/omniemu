@@ -146,8 +146,7 @@ final class DeviceInput {
             } ?? PlayerInput()
             let held = seat.ownKeyboard.map { held.on($0) } ?? held.besides(ownKeyboards)
             let used = seat.ownMouse.map { held.on(mouse: $0) } ?? held.besides(mice: ownMice)
-            guard var keys = seat.keyboard?.input(from: used) else { return pad }
-            if let stick = seat.mouseStick { keys.analog.skipDeadZone(of: stick) }
+            guard let keys = seat.keyboard?.input(from: used) else { return pad }
             return pad.union(keys)
         }
     }
