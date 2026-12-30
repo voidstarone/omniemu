@@ -4,6 +4,7 @@
 
 typedef struct {
     int leaves;          // the TV closes the app
+    int front;           // 1: it is in front, -1: no more, 0: no news
     int across, down;    // steps with the arrows
     int ok, back;
     int remote_back;     // the same, but not from a gun

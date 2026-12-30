@@ -4,6 +4,7 @@
 #include "box_paint.h"
 #include "boxes.h"
 #include "game_menu.h"
+#include "pad_link.h"
 #include "paint.h"
 #include "pictures.h"
 #include "receiver.h"
@@ -26,8 +27,16 @@ static void show_pointer(int shows, Uint32 now) {
     sdl_show_pointer(shows);
 }
 
+// Waits for the user, whose pads on the Mac do what the remote does.
+static void wait_for_user(receiver *r, pad_link *pads, int wait_ms, pad_reach reach, input *in) {
+    input_wait(&r->board, wait_ms, in);
+    if (in->front) pad_link_rest(pads, in->front < 0);
+    pad_presses pressed = pad_link_take(pads);
+    pads_use(&pressed, reach, in);
+}
+
 // Leaves the screen to the game. Returns 0 when there is none.
-static int follow_game(receiver *r, app *a, mac_link *mac, game_menu *menu, input *in) {
+static int follow_game(receiver *r, app *a, mac_link *mac, pad_link *pads, game_menu *menu, input *in) {
     static receiver_state drawn = RECEIVER_WAITING;
     receiver_state state = (receiver_state)atomic_load(&r->state);
     int plays = state == RECEIVER_PLAYING || state == RECEIVER_SILENT;
@@ -44,7 +53,7 @@ static int follow_game(receiver *r, app *a, mac_link *mac, game_menu *menu, inpu
         receiver_pause(r, 0);
         return 0;
     }
-    input_wait(&r->board, menu->is_open ? MENU_MS : GAME_MS, in);
+    wait_for_user(r, pads, menu->is_open ? MENU_MS : GAME_MS, menu->is_open ? PADS_DO_ALL : PADS_OPEN_MENU, in);
     if (in->leaves) a->leaves = 1;
     int was_open = menu->is_open;
     static link_news news;
@@ -64,14 +73,14 @@ static int follow_game(receiver *r, app *a, mac_link *mac, game_menu *menu, inpu
     return 1;
 }
 
-static void run(receiver *r, app *a, mac_link *mac) {
+static void run(receiver *r, app *a, mac_link *mac, pad_link *pads) {
     input in = {0};
     static game_menu menu;
     Uint32 last = sdl.GetTicks(), draws_until = last + DRAWS_AFTER_CHANGE_MS;
     while (!a->leaves) {
-        if (follow_game(r, a, mac, &menu, &in)) { last = sdl.GetTicks(); draws_until = last + DRAWS_AFTER_CHANGE_MS; continue; }
+        if (follow_game(r, a, mac, pads, &menu, &in)) { last = sdl.GetTicks(); draws_until = last + DRAWS_AFTER_CHANGE_MS; continue; }
         int draws = (Sint32)(draws_until - sdl.GetTicks()) > 0;
-        input_wait(&r->board, draws ? 0 : IDLE_MS, &in);
+        wait_for_user(r, pads, draws ? 0 : IDLE_MS, app_is_at_home(a) ? PADS_STAY : PADS_DO_ALL, &in);
         if (in.leaves) break;
         Uint32 now = sdl.GetTicks();
         float seconds = (float)(now - last) / 1000;
@@ -90,6 +99,7 @@ int main(void) {
     static sound_buffer sound;
     static receiver game;
     static mac_link mac;
+    static pad_link pads;
     static app library;
     if (!freopen(LOG_FILE, "w", stderr)) return 1;
     setvbuf(stderr, NULL, _IOLBF, 0);
@@ -100,11 +110,12 @@ int main(void) {
     game.decoder = ndl_decoder(APP_ID);
     game.sound = &sound;
     speaker_open(&sound);
-    int is_ready = game.decoder && receiver_start(&game) == 0 && link_start(&mac) == 0 && pictures_start(renderer, &mac) == 0;
+    int is_ready = game.decoder && receiver_start(&game) == 0 && link_start(&mac) == 0 && pictures_start(renderer, &mac) == 0 && pad_link_start(&pads, &mac) == 0;
     if (is_ready) {
         int has_boxes = box_paint_start(renderer) == 0 && boxes_start(&mac) == 0;
-        app_start(&library, &mac);
-        run(&game, &library, &mac);
+        app_start(&library, &mac, &pads);
+        run(&game, &library, &mac, &pads);
+        pad_link_stop(&pads);
         if (has_boxes) boxes_stop();
         pictures_stop();
         link_stop(&mac);

@@ -95,15 +95,21 @@ static int check(mac_link *l) {
 }
 
 static void do_wishes(mac_link *l) {
-    char page[TOKEN_SIZE], play[TOKEN_SIZE], path[64], options[sizeof l->wanted_options];
+    char page[TOKEN_SIZE], play[TOKEN_SIZE], path[64], options[sizeof l->wanted_options], pads[sizeof l->wanted_pads];
     pthread_mutex_lock(&l->lock);
     memcpy(page, l->wanted_page, sizeof page);
     memcpy(play, l->wanted_play, sizeof play);
     int players = l->wanted_players, posts = l->options_post;
     memcpy(options, l->wanted_options, sizeof options);
     l->wanted_options[0] = 0;
+    memcpy(pads, l->wanted_pads, sizeof pads);
+    l->wanted_pads[0] = 0;
     l->wanted_page[0] = 0;
     pthread_mutex_unlock(&l->lock);
+    if (*pads) {
+        snprintf(path, sizeof path, "/pads/%s", pads);
+        free(ask(l, "POST", path).body);
+    }
     if (*play) {
         snprintf(path, sizeof path, "/play/%s?players=%d", play, players);
         http_answer a = ask(l, "POST", path);
@@ -163,7 +169,7 @@ static void *run(void *argument) {
         pthread_mutex_lock(&l->lock);
         // A Mac that plays is busy, not gone.
         if (silent >= LOST_AFTER && !l->is_busy_elsewhere) { l->news.state = LINK_SEARCHING; continue; }
-        if (!l->runs || l->wanted_page[0] || l->wanted_play[0] || l->wanted_options[0] || l->wants_search) continue;
+        if (!l->runs || l->wanted_page[0] || l->wanted_play[0] || l->wanted_options[0] || l->wanted_pads[0] || l->wants_search) continue;
         int is_launching = l->news.play == PLAY_COPYING || l->news.play == PLAY_STARTING;
         wait_locked(l, l->is_busy_elsewhere ? POLL_RESTING_MS : is_launching ? POLL_SOON_MS : POLL_MS);
     }
@@ -212,6 +218,7 @@ void link_play(mac_link *l, const char *token, int players) {
 void link_ask_options(mac_link *l, int posts, const char *path) {
     LOCKED((snprintf(l->wanted_options, sizeof l->wanted_options, "%s", path), l->options_post = posts));
 }
+void link_move_pads(mac_link *l, const char *place) { LOCKED(snprintf(l->wanted_pads, sizeof l->wanted_pads, "%s", place)); }
 void link_rest(mac_link *l, int rests) {
     pthread_mutex_lock(&l->lock);
     int changes = l->is_busy_elsewhere != rests;

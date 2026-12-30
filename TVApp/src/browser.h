@@ -14,7 +14,11 @@
 typedef struct { float x, y, w, h; } area;
 int area_has(area a, float x, float y);
 
-enum { ROW_BAR = -1, BAR_BUTTONS = 2 }; // the bar on top chooses between all games and gun games
+// The bar on top chooses between all games and gun games, and where the Mac's pads play.
+enum { ROW_BAR = -1 };
+typedef enum { BAR_ALL_GAMES, BAR_GUN_GAMES, BAR_PADS_HERE, BAR_PADS_ON_MAC, BAR_BUTTONS } bar_button;
+// The button in force of each pair, or -1 to leave the pair out.
+typedef struct { int games, pads; } bar_state;
 
 typedef struct {
     float *widths; // of its covers
@@ -25,14 +29,18 @@ typedef struct {
 typedef struct {
     const library *games;
     browser_shelf shelves[SHELVES_MOST];
-    int has_bar, bar_button, bar_active; // chosen, and in force
+    bar_state bar;
+    int bar_button; // the chosen one
     int row;
     float y, wanted_y;
     int follows; // the view goes where the choice is; not while a pointer is used
 } browser;
 
-// Keeps the choice where it can. `bar_active`: the button in force, or -1 for no bar.
-void browser_show(browser *b, const library *games, int bar_active);
+// Keeps the choice where it can.
+void browser_show(browser *b, const library *games, bar_state bar);
+void browser_set_bar(browser *b, bar_state bar);
+int browser_has_bar(const browser *b);
+int browser_has_button(const browser *b, int button);
 void browser_free(browser *b);
 void browser_move(browser *b, int across, int down);
 int browser_step(browser *b, float seconds);                         // 1 while anything moves

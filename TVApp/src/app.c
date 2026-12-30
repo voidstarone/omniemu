@@ -9,9 +9,10 @@ enum { POINTER_STAYS_MS = 3000, HINT_AFTER_MS = 6000, NOTHING_COMES_AFTER_MS = 2
 #define CLICK_WAY 6.0f // in points: a hand does not click quite still
 #define TURN_STEP 30.0f // degrees
 
-void app_start(app *a, mac_link *mac) {
+void app_start(app *a, mac_link *mac, pad_link *pads) {
     memset(a, 0, sizeof *a);
     a->mac = mac;
+    a->pads = pads;
 }
 
 void app_end(app *a) {
@@ -20,11 +21,26 @@ void app_end(app *a) {
     library_free(a->all);
 }
 
+static bar_state bar_of(const app *a) {
+    bar_state bar = {library_has_guns(a->all) ? (a->guns.only_guns ? BAR_GUN_GAMES : BAR_ALL_GAMES) : -1, -1};
+    if (a->pad_place != PADS_UNKNOWN) bar.pads = a->pad_place == PADS_ON_TV ? BAR_PADS_HERE : BAR_PADS_ON_MAC;
+    return bar;
+}
+
 static void show_games(app *a) {
     library *old = a->guns_only;
     a->guns_only = a->guns.only_guns ? library_only_guns(a->all) : NULL;
-    browser_show(&a->shelves, a->guns_only ? a->guns_only : a->all, library_has_guns(a->all) ? a->guns.only_guns : -1);
+    browser_show(&a->shelves, a->guns_only ? a->guns_only : a->all, bar_of(a));
     library_free(old);
+}
+
+// Returns 1 if they went elsewhere.
+static int follow_pads(app *a) {
+    pad_place place = pad_link_place(a->pads);
+    if (place == a->pad_place) return 0;
+    a->pad_place = place;
+    if (a->all) browser_set_bar(&a->shelves, bar_of(a));
+    return 1;
 }
 
 static void take_library(app *a) {
@@ -153,13 +169,29 @@ static void open_page(app *a) {
 
 static void press_chosen(app *a) {
     if (a->shelves.row != ROW_BAR) { open_page(a); return; }
-    gun_choice_answer(&a->guns, a->shelves.bar_button);
-    show_games(a);
+    switch ((bar_button)a->shelves.bar_button) {
+    case BAR_ALL_GAMES: case BAR_GUN_GAMES:
+        gun_choice_answer(&a->guns, a->shelves.bar_button == BAR_GUN_GAMES);
+        show_games(a);
+        break;
+    case BAR_PADS_HERE: link_move_pads(a->mac, pad_place_word(PADS_ON_TV)); break;
+    case BAR_PADS_ON_MAC: link_move_pads(a->mac, pad_place_word(PADS_ON_MAC)); break;
+    case BAR_BUTTONS: break;
+    }
 }
 
 static void go_back(app *a) {
     if (a->news.macs.count > 1) link_search_again(a->mac);
     else a->leaves = 1;
+}
+
+int app_is_at_home(const app *a) {
+    switch (a->shows) {
+    case ASKS_NOTHING: return !a->page.is_open && a->news.macs.count <= 1;
+    case ASKS_MAC: case SAYS_WAIT: case SAYS_REFUSED: return 1;
+    case ASKS_GUNS: case SAYS_STARTING: case SAYS_FAILED: case SAYS_SPENT: return 0;
+    }
+    return 0;
 }
 
 static void step_shelves(app *a, const input *in, uint32_t now, float seconds) {
@@ -233,6 +265,7 @@ int app_step(app *a, const input *in, uint32_t now, float seconds) {
     link_news before = a->news;
     link_get(a->mac, &a->news);
     int changes = memcmp(&before, &a->news, sizeof before) != 0;
+    changes |= follow_pads(a);
     take_library(a);
     if (a->all) {
         int was_only = a->guns.only_guns;

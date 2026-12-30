@@ -39,7 +39,7 @@ typedef struct {
     char key[KEY_SIZE], revision[TOKEN_SIZE];
     // What the user wants next.
     char wanted_page[TOKEN_SIZE], wanted_play[TOKEN_SIZE];
-    char wanted_options[128];
+    char wanted_options[128], wanted_pads[8];
     int options_post, wanted_players, chosen_mac, wants_search;
 } mac_link;
 
@@ -52,5 +52,6 @@ void link_search_again(mac_link *l);
 void link_ask_page(mac_link *l, const char *token);
 void link_play(mac_link *l, const char *token, int players); // 2: at linked boards
 void link_ask_options(mac_link *l, int posts, const char *path); // for the menu over a game
+void link_move_pads(mac_link *l, const char *place); // whoever asks for the pads hears how it went
 void link_rest(mac_link *l, int rests); // while a game plays, the network is its own
 int link_who(mac_link *l, struct in_addr *address, char key[KEY_SIZE]); // 1 when there is a Mac to ask

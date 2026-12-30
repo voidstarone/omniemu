@@ -90,6 +90,11 @@ void game_page_parse(game_page *page, const char *token, char *text) {
     }
 }
 
+static int find_setting(const game_options *o, const char *id) {
+    for (int i = 0; i < o->setting_count; i++) if (strcmp(o->settings[i].id, id) == 0) return i;
+    return -1;
+}
+
 #define TAKE(to, from) snprintf(to, sizeof to, "%s", from)
 void game_options_parse(game_options *o, char *text) {
     memset(o, 0, sizeof *o);
@@ -105,6 +110,15 @@ void game_options_parse(game_options *o, char *text) {
             TAKE(o->inputs[o->input_count].id, f[2]);
             TAKE(o->inputs[o->input_count].name, f[3]);
             TAKE(o->inputs[o->input_count++].buttons, f[4]);
+        } else if (fields == 4 && strcmp(f[0], "setting") == 0 && o->setting_count < SETTINGS_MOST) {
+            TAKE(o->settings[o->setting_count].id, f[1]);
+            TAKE(o->settings[o->setting_count].title, f[2]);
+            TAKE(o->settings[o->setting_count++].value, f[3]);
+        } else if (fields == 5 && strcmp(f[0], "choice") == 0 && o->choice_count < CHOICES_MOST && find_setting(o, f[1]) >= 0) {
+            o->choices[o->choice_count].setting = find_setting(o, f[1]);
+            TAKE(o->choices[o->choice_count].token, f[2]);
+            TAKE(o->choices[o->choice_count].title, f[3]);
+            o->choices[o->choice_count++].is_chosen = strcmp(f[4], "1") == 0;
         }
     }
 }

@@ -42,13 +42,18 @@ typedef struct {
 void game_page_parse(game_page *page, const char *token, char *text);
 
 // What the menu over a running game offers.
-enum { STATES_MOST = 60, INPUTS_MOST = 64 };
+enum { STATES_MOST = 60, INPUTS_MOST = 64, SETTINGS_MOST = 12, CHOICES_MOST = 96 };
 typedef struct {
     int has_states;
     struct { char token[TOKEN_SIZE], title[64]; } states[STATES_MOST];
     int state_count;
     struct { int slot; char id[32], name[48], buttons[72]; } inputs[INPUTS_MOST]; // of the guns
     int input_count;
+    // What else can be changed; the Mac knows what it is and does. `value`: what it is now, in words.
+    struct { char id[24], title[48], value[96]; } settings[SETTINGS_MOST];
+    int setting_count;
+    struct { int setting, is_chosen; char token[40], title[96]; } choices[CHOICES_MOST];
+    int choice_count;
     char said[96]; // for the user
 } game_options;
 

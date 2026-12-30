@@ -3,12 +3,15 @@
 #include "gun_choice.h"
 #include "input.h"
 #include "link.h"
+#include "pad_link.h"
 #include "view.h"
 
 typedef enum { ASKS_NOTHING, ASKS_MAC, ASKS_GUNS, SAYS_WAIT, SAYS_REFUSED, SAYS_STARTING, SAYS_FAILED, SAYS_SPENT } app_dialog;
 
 typedef struct {
     mac_link *mac;
+    pad_link *pads;
+    pad_place pad_place; // as the bar shows it
     link_news news;
     library *all, *guns_only; // the second only while it is shown
     browser shelves;
@@ -28,7 +31,8 @@ typedef struct {
     int leaves;
 } app;
 
-void app_start(app *a, mac_link *mac);
+void app_start(app *a, mac_link *mac, pad_link *pads);
+int app_is_at_home(const app *a); // Back would leave the app
 int app_step(app *a, const input *in, uint32_t now, float seconds); // 1 while something moves
 void app_draw(app *a);
 void app_game_began(app *a);

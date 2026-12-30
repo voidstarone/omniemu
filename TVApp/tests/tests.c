@@ -12,6 +12,7 @@
 #include "http.h"
 #include "keys.h"
 #include "macs.h"
+#include "pads.h"
 #include "sound_buffer.h"
 #include "turn.h"
 
@@ -56,13 +57,13 @@ static void test_library(void) {
     assert(guns->count == 2 && guns->shelves[1].count == 1 && strcmp(guns->shelves[1].games[0].token, "aa") == 0);
 
     browser b = {0};
-    browser_show(&b, all, 0);
+    browser_show(&b, all, (bar_state){0, -1});
     assert(b.row == 0);
     browser_move(&b, 0, 1); browser_move(&b, 1, 0); browser_move(&b, 1, 0);
     assert(b.row == 1 && strcmp(browser_chosen(&b)->token, "aa") == 0);
-    browser_show(&b, guns, 1);
+    browser_show(&b, guns, (bar_state){1, -1});
     assert(b.row == 1 && strcmp(browser_chosen(&b)->token, "aa") == 0); // the choice stays with the game
-    browser_show(&b, all, 0);
+    browser_show(&b, all, (bar_state){0, -1});
     browser_move(&b, 0, 5);
     assert(b.row == 2);
     for (int i = 0; i < 200; i++) browser_step(&b, 0.016f);
@@ -73,9 +74,9 @@ static void test_library(void) {
     assert(!browser_at(&b, 2, tile.y + 5, &row, &column));
     browser_move(&b, 0, -9); browser_move(&b, 1, 0);
     assert(b.row == ROW_BAR && b.bar_button == 1 && !browser_chosen(&b));
-    browser_move(&b, 0, 1); assert(b.row == 0 && b.bar_button == b.bar_active);
+    browser_move(&b, 0, 1); assert(b.row == 0 && b.bar_button == b.bar.games);
     library *none = library_parse(strdup("omniemu\t1\n"));
-    browser_show(&b, none, -1);
+    browser_show(&b, none, (bar_state){-1, -1});
     browser_move(&b, 1, 1); browser_step(&b, 0.016f);
     assert(!browser_chosen(&b));
     browser_free(&b);
@@ -85,6 +86,74 @@ static void test_library(void) {
     char text[] = "button\tContinue\nbutton\t2 Players\nbutton\tno\nfact\t0\t2001\nfact\t1\tPlayStation 2\nfact\t9\tno\nsummary\tShoot.\n";
     game_page_parse(&page, "aa", text);
     assert(page.fact_count[0] == 1 && page.fact_count[1] == 1 && strcmp(page.summary, "Shoot.") == 0);
+}
+
+static void test_bar(void) {
+    library *all = some_games();
+    browser b = {0};
+    browser_show(&b, all, (bar_state){BAR_ALL_GAMES, -1});
+    browser_move(&b, 0, -1); browser_move(&b, 1, 0); browser_move(&b, 1, 0);
+    assert(b.row == ROW_BAR && b.bar_button == BAR_GUN_GAMES); // no pads yet
+    browser_set_bar(&b, (bar_state){BAR_ALL_GAMES, BAR_PADS_ON_MAC});
+    assert(b.bar_button == BAR_GUN_GAMES);                      // the choice stays
+    browser_move(&b, 1, 0); assert(b.bar_button == BAR_PADS_HERE);
+    browser_show(&b, all, (bar_state){BAR_ALL_GAMES, BAR_PADS_HERE});
+    assert(b.row == ROW_BAR && b.bar_button == BAR_PADS_HERE);
+    area here = browser_bar_button(&b, BAR_PADS_HERE), mac = browser_bar_button(&b, BAR_PADS_ON_MAC), games = browser_bar_button(&b, 0);
+    assert(here.x > 250 && here.x + here.w == mac.x && mac.x + mac.w < games.x);
+    int row, column;
+    assert(browser_at(&b, mac.x + 5, mac.y + 5, &row, &column) && row == ROW_BAR && column == BAR_PADS_ON_MAC);
+    browser_set_bar(&b, (bar_state){-1, BAR_PADS_HERE});
+    assert(browser_bar_button(&b, BAR_PADS_ON_MAC).x > mac.x);  // at the right edge
+    browser_move(&b, -1, 0); assert(b.bar_button == BAR_PADS_HERE);
+    browser_set_bar(&b, (bar_state){-1, -1});
+    assert(b.row == 0 && !browser_at(&b, games.x + 5, games.y + 5, &row, &column));
+    browser_free(&b);
+    library_free(all);
+}
+
+static void test_pads(void) {
+    pad_presses p = {0};
+    char text[] = "pads\ttv\npress\tright\npress\tok\npress\tnonsense\npress\tback\n", other[] = "omniemu\t1\n", odd[] = "pads\tmoon\n";
+    assert(pad_news_parse(text, &p) == PADS_ON_TV && p.count == 3 && strcmp(pad_place_word(PADS_ON_MAC), "mac") == 0);
+    pad_presses none = {0};
+    assert(pad_news_parse(other, &none) == PADS_UNKNOWN && pad_news_parse(odd, &none) == PADS_UNKNOWN && !none.count);
+    input in = {0};
+    pads_use(&p, PADS_DO_ALL, &in); assert(in.across == 1 && in.ok && in.remote_back && !in.menu);
+    in = (input){0}; pads_use(&p, PADS_STAY, &in); assert(in.ok && !in.back);
+    p.all[p.count++] = PAD_MENU;
+    in = (input){0}; pads_use(&p, PADS_OPEN_MENU, &in); assert(in.menu && !in.ok && !in.across && !in.back && !in.remote_back);
+}
+
+static void test_menu_settings(void) {
+    static game_options o, changed;
+    char text[] = "states\tnone\nsetting\tpicture\tPicture\tSlot Mask\n"
+                  "choice\tpicture\ta\tA\t0\nchoice\tpicture\tb\tB\t0\nchoice\tpicture\tc\tC\t0\nchoice\tpicture\td\tD\t0\n"
+                  "choice\tpicture\te\tE\t0\nchoice\tpicture\tf\tF\t0\nchoice\tpicture\tslotMask\tSlot Mask\t1\n"
+                  "setting\tplayer1\tPlayer 1\tAutomatic (Blue Controller)\nchoice\tplayer1\tautomatic\tAutomatic\t1\nchoice\tnobody\tx\tX\t1\n";
+    char fewer[] = "states\tnone\nsetting\tpicture\tPicture\tA\nchoice\tpicture\ta\tA\t1\n";
+    game_options_parse(&o, text);
+    game_options_parse(&changed, fewer);
+    assert(o.setting_count == 2 && o.choice_count == 8 && o.choices[7].setting == 1);
+    game_menu m = {0};
+    menu_answer old = {&o, 1}, now = {&o, 2}, later = {&changed, 3};
+    const input idle = {0}, ok = {.ok = 1}, down = {.down = 1}, back = {.back = 1};
+    game_menu_step(&m, &(input){.menu = 1}, "A", old);
+    game_menu_step(&m, &idle, "A", now);
+    assert(m.dialog.count == 3 && strcmp(m.labels[1], "Settings\xE2\x80\xA6") == 0);
+    game_menu_step(&m, &down, "A", now); game_menu_step(&m, &ok, "A", now);
+    assert(m.screen == MENU_SETTINGS && strcmp(m.labels[1], "Player 1:  Automatic (Blue Controller)") == 0);
+    game_menu_step(&m, &ok, "A", now);
+    assert(m.screen == MENU_CHOICES && m.page == 1 && m.dialog.chosen == 0 && strcmp(m.labels[0], "\xE2\x80\xA2  Slot Mask") == 0);
+    game_menu_step(&m, &down, "A", now); game_menu_step(&m, &ok, "A", now); // More
+    assert(m.page == 0 && m.dialog.count == 8);
+    m.wish[0] = 0;
+    game_menu_step(&m, &ok, "A", now);
+    assert(strcmp(m.wish, "/menu/set/picture/a") == 0 && m.wish_posts && m.screen == MENU_CHOICES); // to try another
+    game_menu_step(&m, &back, "A", now); game_menu_step(&m, &down, "A", now); game_menu_step(&m, &ok, "A", now);
+    assert(m.screen == MENU_CHOICES && m.setting == 1);
+    game_menu_step(&m, &idle, "A", later); assert(m.screen == MENU_SETTINGS); // the player is gone
+    game_menu_step(&m, &back, "A", later); assert(m.screen == MENU_MAIN);
 }
 
 static void test_gun_choice(void) {
@@ -300,6 +369,9 @@ int main(void) {
     gun_event(&g, 1, 21, 1); gun_report(&g, report); assert(report[10] == 2);                 // now Y is down
 
     test_library();
+    test_bar();
+    test_pads();
+    test_menu_settings();
     test_gun_choice();
     test_macs();
     test_http();

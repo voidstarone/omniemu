@@ -34,10 +34,20 @@ static void point(input *out, float x, float y, int is_held) {
     out->has_pointer = 1;
 }
 
+static void on_window(int event, input *out) {
+    switch (event) {
+    case SDL_WINDOWEVENT_HIDDEN: case SDL_WINDOWEVENT_MINIMIZED: case SDL_WINDOWEVENT_FOCUS_LOST: out->front = -1; break;
+    case SDL_WINDOWEVENT_SHOWN: case SDL_WINDOWEVENT_RESTORED: case SDL_WINDOWEVENT_EXPOSED: case SDL_WINDOWEVENT_FOCUS_GAINED: out->front = 1; break;
+    default: return;
+    }
+    fprintf(stderr, "window event %d\n", event);
+}
+
 static void on_event(const SDL_Event *e, input *out) {
     switch (e->type) {
     case SDL_QUIT: out->leaves = 1; break;
-    case SDL_KEYDOWN: on_key(&e->key.keysym, out); break;
+    case SDL_WINDOWEVENT: on_window(e->window.event, out); break;
+    case SDL_KEYDOWN: out->front = 1; on_key(&e->key.keysym, out); break;
     case SDL_MOUSEMOTION:
         point(out, (float)e->motion.x / PIXELS_PER_POINT, (float)e->motion.y / PIXELS_PER_POINT, !!(e->motion.state & SDL_BUTTON_LMASK));
         break;

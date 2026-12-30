@@ -52,15 +52,23 @@ void view_silence(void) {
 }
 
 static void draw_bar(const browser *b) {
-    static const char *const names[BAR_BUTTONS] = {"All Games", "Light Gun Games"};
-    area first = browser_bar_button(b, 0), last = browser_bar_button(b, BAR_BUTTONS - 1);
-    if (first.y + first.h < 0) return;
-    paint_text("OmniEmu", SHELF_MARGIN, first.y + 2, 0, 22, BOLD, WHITE);
-    paint_round((area){first.x, first.y, last.x + last.w - first.x, first.h}, 17, (color){255, 255, 255, 20});
+    static const char *const names[BAR_BUTTONS] = {"All Games", "Light Gun Games", "Here", "On the Mac"};
+    area top = browser_bar_button(b, 0);
+    if (top.y + top.h < 0) return;
+    paint_text("OmniEmu", SHELF_MARGIN, top.y + 2, 0, 22, BOLD, WHITE);
+    for (int i = 0; i < BAR_BUTTONS; i += 2) {
+        area first = browser_bar_button(b, i), last = browser_bar_button(b, i + 1);
+        if (browser_has_button(b, i)) paint_round((area){first.x, first.y, last.x + last.w - first.x, first.h}, 17, (color){255, 255, 255, 20});
+    }
+    if (browser_has_button(b, BAR_PADS_HERE)) {
+        area here = browser_bar_button(b, BAR_PADS_HERE);
+        paint_text_centred("Controllers", (area){here.x - 96, here.y, 92, here.h}, 13, SEMIBOLD, QUIET);
+    }
     for (int i = 0; i < BAR_BUTTONS; i++) {
+        if (!browser_has_button(b, i)) continue;
         area a = browser_bar_button(b, i);
         int is_chosen = b->row == ROW_BAR && b->bar_button == i;
-        if (is_chosen || i == b->bar_active) paint_round(a, 17, is_chosen ? WHITE : (color){255, 255, 255, 60});
+        if (is_chosen || i == b->bar.games || i == b->bar.pads) paint_round(a, 17, is_chosen ? WHITE : (color){255, 255, 255, 60});
         paint_text_centred(names[i], a, 13, SEMIBOLD, is_chosen ? BLACK : WHITE);
     }
 }
@@ -93,7 +101,7 @@ static void draw_tile(browser *b, int row, int column, const char *hidden) {
 }
 
 void view_shelves(browser *b, const char *hidden) {
-    if (b->has_bar) draw_bar(b);
+    if (browser_has_bar(b)) draw_bar(b);
     for (int row = 0; row < b->games->count; row++) {
         const shelf *s = &b->games->shelves[row];
         area title = browser_title(b, row);

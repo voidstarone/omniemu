@@ -72,7 +72,23 @@ OmniEmu from the TV's home screen.
 The TV app looks for Macs by itself. The first time, it shows a four-digit code,
 and OmniEmu on the Mac asks about the TV. Click Allow if the code is the same.
 
-In a game, Back on the remote opens the menu with save states and Exit Game.
+In a game, Back on the remote opens the menu with save states, settings such as the
+picture and who plays with which controller, and Exit Game.
+
+## Controllers
+
+Controllers connected to the Mac also work the TV apps: an app gets them when it
+opens, and the Mac has them back a few seconds after it closes. The d-pad or left
+stick moves, A (Cross) chooses, B (Circle) goes back, and the PS or Xbox button opens
+the menu over a game. A game that runs on the Mac keeps the controllers.
+
+To move them by hand, use Controllers at the top of the TV app, or Library > Use
+Controllers on TV on the Mac. The choice lasts until the TV app closes.
+
+To play with three or more on a console that needs a multitap, such as PlayStation,
+connect all controllers before you start the game.
+
+## If something does not work
 
 - **The TV finds no Mac:** check that Show Library on TV is on, and that no guest
   network or VPN separates the two.

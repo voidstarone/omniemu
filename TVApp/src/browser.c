@@ -22,7 +22,10 @@ static float tile_height(const shelf *s) { return s->is_recent ? CARD_HEIGHT : C
 static float shelf_height(const shelf *s) {
     return TITLE_HEIGHT + tile_height(s) + (s->is_recent ? 0 : CAPTION_HEIGHT) + SHELF_GAP;
 }
-static float bar_room(const browser *b) { return b->has_bar ? BAR_HEIGHT + 16 : 0; }
+int browser_has_button(const browser *b, int button) { return (button < BAR_PADS_HERE ? b->bar.games : b->bar.pads) >= 0; }
+int browser_has_bar(const browser *b) { return b->bar.games >= 0 || b->bar.pads >= 0; }
+static int first_button(const browser *b) { return b->bar.games >= 0 ? b->bar.games : b->bar.pads >= 0 ? b->bar.pads : 0; }
+static float bar_room(const browser *b) { return browser_has_bar(b) ? BAR_HEIGHT + 16 : 0; }
 static float top_of(const browser *b, int row) {
     float y = TOP + bar_room(b);
     for (int i = 0; i < row; i++) y += shelf_height(&b->games->shelves[i]);
@@ -52,8 +55,14 @@ static int find(const library *l, const char *token, int is_recent, int *row, in
     return 0;
 }
 
-void browser_show(browser *b, const library *games, int bar_active) {
-    int has_bar = bar_active >= 0;
+void browser_set_bar(browser *b, bar_state bar) {
+    b->bar = bar;
+    if (!browser_has_bar(b)) { if (b->row == ROW_BAR && b->games && b->games->count) b->row = 0; }
+    else if (b->row != ROW_BAR || !browser_has_button(b, b->bar_button)) b->bar_button = first_button(b);
+}
+
+void browser_show(browser *b, const library *games, bar_state bar) {
+    int bar_button = b->bar_button;
     // The old library may be gone already.
     char token[TOKEN_SIZE] = "";
     int was_recent = 0, was_on_bar = b->games && b->row == ROW_BAR;
@@ -61,8 +70,7 @@ void browser_show(browser *b, const library *games, int bar_active) {
     if (before) { memcpy(token, before->token, sizeof token); was_recent = b->games->shelves[b->row].is_recent; }
     browser_free(b);
     b->games = games;
-    b->has_bar = has_bar;
-    b->bar_active = b->bar_button = has_bar ? bar_active : 0;
+    b->bar = bar;
     b->follows = 1;
     for (int s = 0; s < games->count; s++) {
         float *widths = malloc(sizeof *widths * (size_t)games->shelves[s].count);
@@ -70,19 +78,27 @@ void browser_show(browser *b, const library *games, int bar_active) {
         b->shelves[s].widths = widths;
     }
     int column = 0;
-    if (was_on_bar && has_bar) b->row = ROW_BAR;
+    if (was_on_bar && browser_has_bar(b)) b->row = ROW_BAR;
     else if (*token && find(games, token, was_recent, &b->row, &column)) b->shelves[b->row].column = column;
     else b->row = games->count ? 0 : ROW_BAR;
+    b->bar_button = bar_button;
+    browser_set_bar(b, bar);
+}
+
+// To the next one that is there.
+static void move_on_bar(browser *b, int across) {
+    int to = b->bar_button;
+    do to += across > 0 ? 1 : -1; while (to >= 0 && to < BAR_BUTTONS && !browser_has_button(b, to));
+    if (to >= 0 && to < BAR_BUTTONS) b->bar_button = to;
 }
 
 void browser_move(browser *b, int across, int down) {
     b->follows = 1;
-    if (!b->games->count) return;
-    int first = b->has_bar ? ROW_BAR : 0;
-    if (down) b->row = (int)limit((float)(b->row + down), (float)first, (float)(b->games->count - 1));
-    if (b->row != ROW_BAR) b->bar_button = b->bar_active;
+    int first = browser_has_bar(b) ? ROW_BAR : 0;
+    if (down && b->games->count) b->row = (int)limit((float)(b->row + down), (float)first, (float)(b->games->count - 1));
+    if (b->row != ROW_BAR) b->bar_button = first_button(b);
     if (!across) return;
-    if (b->row == ROW_BAR) { b->bar_button = (int)limit((float)(b->bar_button + across), 0, BAR_BUTTONS - 1); return; }
+    if (b->row == ROW_BAR) { if (browser_has_bar(b)) move_on_bar(b, across); return; }
     int *column = &b->shelves[b->row].column;
     *column = (int)limit((float)(*column + across), 0, (float)(b->games->shelves[b->row].count - 1));
 }
@@ -162,13 +178,15 @@ area browser_tile(const browser *b, int row, int column) {
 }
 
 area browser_bar_button(const browser *b, int button) {
-    const float width = 128;
-    return (area){POINTS_WIDE - SHELF_MARGIN - width * (float)(BAR_BUTTONS - button), TOP - b->y, width, BAR_HEIGHT};
+    // From the right: the games, and beside them the pads.
+    const float width = button < BAR_PADS_HERE ? 128 : 92, right = POINTS_WIDE - SHELF_MARGIN;
+    float end = button < BAR_PADS_HERE || b->bar.games < 0 ? right : right - 2 * 128 - 24;
+    return (area){end - width * (float)(2 - button % 2), TOP - b->y, width, BAR_HEIGHT};
 }
 
 int browser_at(const browser *b, float x, float y, int *row, int *column) {
-    for (int i = 0; b->has_bar && i < BAR_BUTTONS; i++)
-        if (area_has(browser_bar_button(b, i), x, y)) { *row = ROW_BAR; *column = i; return 1; }
+    for (int i = 0; i < BAR_BUTTONS; i++)
+        if (browser_has_button(b, i) && area_has(browser_bar_button(b, i), x, y)) { *row = ROW_BAR; *column = i; return 1; }
     for (int s = 0; s < b->games->count; s++) {
         area first = browser_tile(b, s, 0);
         // The caption belongs to it.

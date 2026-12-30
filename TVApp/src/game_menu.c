@@ -3,7 +3,7 @@
 #include <string.h>
 
 enum { ROWS = 6 }; // of a list, besides More and Back
-typedef enum { RESUME, SAVE, STATES, STATE, LOAD, BUTTONS, INPUT, USUAL, MORE, MAIN, EXIT_GAME } action;
+typedef enum { RESUME, SAVE, STATES, STATE, LOAD, SETTINGS, SETTING, CHOICE, BUTTONS, INPUT, USUAL, MORE, MAIN, EXIT_GAME } action;
 
 // MARK: - What is on screen
 
@@ -36,6 +36,7 @@ static void draw_main(game_menu *m, const input *in, const game_options *o) {
         add(m, SAVE, 0, "Save State");
         if (o->state_count) add(m, STATES, 0, "Load State\xE2\x80\xA6");
     }
+    if (o && o->setting_count) add(m, SETTINGS, 0, "Settings\xE2\x80\xA6");
     for (int i = 0; guns && i < GUN_SLOTS; i++) {
         if (!in->gun[i].is_there || !has_inputs(o, i + 1)) continue;
         char label[64];
@@ -57,6 +58,36 @@ static void draw_states(game_menu *m, const game_options *o) {
     add_list_end(m, o->state_count);
 }
 
+static void draw_settings(game_menu *m, const game_options *o) {
+    start(m, "Settings", NULL, 1);
+    if (m->page * ROWS >= o->setting_count) m->page = 0;
+    for (int i = m->page * ROWS; i < o->setting_count && i < (m->page + 1) * ROWS; i++) {
+        char label[160];
+        snprintf(label, sizeof label, "%s:  %s", o->settings[i].title, o->settings[i].value);
+        add(m, SETTING, i, label);
+    }
+    add_list_end(m, o->setting_count);
+}
+
+static int count_choices(const game_options *o, int setting) {
+    int count = 0;
+    for (int i = 0; i < o->choice_count; i++) count += o->choices[i].setting == setting;
+    return count;
+}
+
+static void draw_choices(game_menu *m, const game_options *o) {
+    int count = count_choices(o, m->setting);
+    start(m, o->settings[m->setting].title, NULL, 1);
+    if (m->page * ROWS >= count) m->page = 0;
+    for (int i = 0, row = 0; i < o->choice_count; i++) {
+        if (o->choices[i].setting != m->setting || row++ / ROWS != m->page) continue;
+        char label[128];
+        snprintf(label, sizeof label, o->choices[i].is_chosen ? "\xE2\x80\xA2  %s" : "%s", o->choices[i].title);
+        add(m, CHOICE, i, label);
+    }
+    add_list_end(m, count);
+}
+
 static void draw_buttons(game_menu *m, const game_options *o) {
     start(m, "Gun Buttons", "Choose what to change.", 1);
     int count = 0;
@@ -73,6 +104,8 @@ static void draw_buttons(game_menu *m, const game_options *o) {
 
 static void draw(game_menu *m, const input *in, const game_options *o) {
     if (!o && m->screen != MENU_WAITS && m->screen != MENU_SAYS) m->screen = MENU_MAIN;
+    // A pad that went may have taken its player along.
+    if (m->screen == MENU_CHOICES && m->setting >= o->setting_count) m->screen = MENU_SETTINGS;
     switch (m->screen) {
     case MENU_MAIN: draw_main(m, in, o); break;
     case MENU_STATES: draw_states(m, o); break;
@@ -81,6 +114,8 @@ static void draw(game_menu *m, const input *in, const game_options *o) {
         add(m, LOAD, m->state, "Load");
         add(m, STATES, 0, "Cancel");
         break;
+    case MENU_SETTINGS: draw_settings(m, o); break;
+    case MENU_CHOICES: draw_choices(m, o); break;
     case MENU_BUTTONS: draw_buttons(m, o); break;
     case MENU_TAKES_BUTTON:
         snprintf(m->text, sizeof m->text, "Press a button on gun %d. Or use the remote.", m->slot);
@@ -128,6 +163,17 @@ static void set_button(game_menu *m, const game_options *o, int number, int butt
     m->dialog.chosen = 0;
 }
 
+// Starts at what is chosen now.
+static void open_choices(game_menu *m, const game_options *o, int setting) {
+    go_to(m, MENU_CHOICES);
+    m->setting = setting;
+    for (int i = 0, row = 0; i < o->choice_count; i++) {
+        if (o->choices[i].setting != setting) continue;
+        if (o->choices[i].is_chosen) { m->page = row / ROWS; m->dialog.chosen = row % ROWS; }
+        row++;
+    }
+}
+
 static menu_choice press(game_menu *m, const game_options *o, int number) {
     int what = m->does[m->dialog.chosen].what, which = m->does[m->dialog.chosen].which;
     char path[128];
@@ -141,6 +187,12 @@ static menu_choice press(game_menu *m, const game_options *o, int number) {
         ask(m, number, 1, path);
         m->closes_after = 1;
         go_to(m, MENU_WAITS);
+        break;
+    case SETTINGS: go_to(m, MENU_SETTINGS); break;
+    case SETTING: open_choices(m, o, which); break;
+    case CHOICE: // the choices stay, to try another
+        snprintf(path, sizeof path, "/menu/set/%s/%s", o->settings[m->setting].id, o->choices[which].token);
+        ask(m, number, 1, path);
         break;
     case BUTTONS: m->slot = which; go_to(m, MENU_BUTTONS); break;
     case INPUT: m->input = which; m->is_let_go = 0; go_to(m, MENU_TAKES_BUTTON); break;
@@ -157,7 +209,8 @@ static void go_back(game_menu *m) {
     case MENU_MAIN: game_menu_close(m); break;
     case MENU_ASKS_TO_LOAD: go_to(m, MENU_STATES); break;
     case MENU_TAKES_BUTTON: go_to(m, MENU_BUTTONS); break;
-    case MENU_STATES: case MENU_BUTTONS: case MENU_WAITS: case MENU_SAYS: go_to(m, MENU_MAIN); break;
+    case MENU_CHOICES: go_to(m, MENU_SETTINGS); break;
+    case MENU_STATES: case MENU_SETTINGS: case MENU_BUTTONS: case MENU_WAITS: case MENU_SAYS: go_to(m, MENU_MAIN); break;
     }
 }
 
