@@ -16,7 +16,7 @@ export interface RouterDependencies {
   logError?: (error: unknown) => void;
   /**
    * Path prefix the Worker is mounted under ("/api/igdb" when routed at
-   * omniemu.ratbum.com/api/igdb/*). Requests outside it are 404s.
+   * omniemu.voidstar.one/api/igdb/*). Requests outside it are 404s.
    */
   basePath?: string;
 }

@@ -10,8 +10,8 @@ the Worker.
 
 This folder is independent of the Xcode project and is not part of `project.yml`.
 
-It is served from the Mamer site at `https://omniemu.ratbum.com/api/igdb/`, so the app calls
-`https://omniemu.ratbum.com/api/igdb/v1/games/search`. Every path in this document is relative to
+It is served at `https://omniemu.voidstar.one/api/igdb/`, so the app calls
+`https://omniemu.voidstar.one/api/igdb/v1/games/search`. Every path in this document is relative to
 that base path (the `BASE_PATH` var in `wrangler.toml`; leave it empty to serve from the root).
 
 ## API
@@ -175,10 +175,11 @@ npx wrangler secret put MAMER_APP_KEY    # the MamerServiceKey value in Sources/
 npx wrangler deploy
 ```
 
-The route in `wrangler.toml` (`omniemu.ratbum.com/api/igdb/*` in the `ratbum.com` zone) needs the
-zone on the same Cloudflare account and a proxied (orange-cloud) DNS record for
-`omniemu.ratbum.com`; the rest of the site keeps being served as before. Check it with
-`curl https://omniemu.ratbum.com/api/igdb/v1/health`.
+`omniemu.voidstar.one` is a custom domain of the Worker, so Cloudflare makes its DNS record and
+certificate. Check it with `curl https://omniemu.voidstar.one/api/igdb/v1/health`.
+
+OmniEmu 0.2 and 0.2.1 have `omniemu.ratbum.com` built in. Keep its route in `wrangler.toml` and its
+proxied (orange-cloud) DNS record for as long as people use them.
 
 `namespace_id` under `[[ratelimits]]` is any integer that is unique to this limiter within your
 Cloudflare account. Change it if `1001` is already in use.

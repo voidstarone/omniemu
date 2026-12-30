@@ -238,11 +238,11 @@ describe("Router base path", () => {
 
   it("serves the routes under the base path only", async () => {
     const router = routerAt("/api/igdb");
-    const health = await router.handle(new Request("https://omniemu.ratbum.com/api/igdb/v1/health"));
+    const health = await router.handle(new Request("https://omniemu.voidstar.one/api/igdb/v1/health"));
     expect(health.status).toBe(200);
-    const outside = await router.handle(new Request("https://omniemu.ratbum.com/v1/health"));
+    const outside = await router.handle(new Request("https://omniemu.voidstar.one/v1/health"));
     expect(outside.status).toBe(404);
-    const lookalike = await router.handle(new Request("https://omniemu.ratbum.com/api/igdbx/v1/health"));
+    const lookalike = await router.handle(new Request("https://omniemu.voidstar.one/api/igdbx/v1/health"));
     expect(lookalike.status).toBe(404);
   });
 

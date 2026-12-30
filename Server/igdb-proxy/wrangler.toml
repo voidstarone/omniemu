@@ -1,17 +1,19 @@
 name = "mamer-igdb-proxy"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"
-# Served from the Mamer site, so the Cache API works (it does nothing on
-# *.workers.dev). The ratbum.com zone must be on this Cloudflare account and
-# omniemu.ratbum.com must be proxied (orange cloud) in its DNS.
+# OmniEmu calls omniemu.voidstar.one. Cloudflare makes the DNS record and the
+# certificate of a custom domain. Versions 0.2 and 0.2.1 have
+# omniemu.ratbum.com built in, so its route has to stay; that name must be
+# proxied (orange cloud) in its DNS. Both zones must be on this account.
 workers_dev = false
 routes = [
+  { pattern = "omniemu.voidstar.one", custom_domain = true },
   { pattern = "omniemu.ratbum.com/api/igdb/*", zone_name = "ratbum.com" },
 ]
 
 [vars]
-# Must match the route above: the app calls
-# https://omniemu.ratbum.com/api/igdb/v1/games/search
+# Must match the routes above: the app calls
+# https://omniemu.voidstar.one/api/igdb/v1/games/search
 BASE_PATH = "/api/igdb"
 
 # KV namespace that shares the Twitch app access token across isolates.
