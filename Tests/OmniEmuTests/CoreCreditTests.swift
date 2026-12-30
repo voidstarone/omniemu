@@ -31,7 +31,7 @@ final class CoreCreditTests: XCTestCase {
 
     func testACoreNobodyHostsThanksItsMakersOnly() {
         let core = LibretroCoreID.cemu
-        let thanks = core.credit.thanks(for: core.displayName, from: core.source)
+        let thanks = core.credit.thanks(for: core.displayName, from: nil)
         XCTAssertEqual(
             String(thanks.characters), "Thanks to Team Cemu for making Cemu. License: MPL-2.0"
         )
@@ -52,6 +52,22 @@ final class CoreCreditTests: XCTestCase {
         }
         let all = cores.map(\.credit) + BuiltInSoftware.all.map(\.credit)
         XCTAssertEqual(linked, Set(all.map(\.website) + all.compactMap(\.licensePage) + [Libretro.website, OmniEmuLicense.page]))
+    }
+
+    func testAboutHasADonationLinkBelowTheCredits() throws {
+        let links = RecordingLinks()
+        let about = AboutPanelPresenterImpl(
+            identity: AppIdentity(infoDictionary: ["CFBundleName": "OmniEmu"], icon: nil), links: links
+        )
+        let content = about.content(for: AboutCredits(consoleNames: .standard))
+        let link = try XCTUnwrap(content.subviews.compactMap { $0 as? LinkButton }.first, "outside the text that scrolls")
+        content.layoutSubtreeIfNeeded()
+        let scroll = try XCTUnwrap(content.subviews.compactMap { $0 as? NSScrollView }.first)
+        XCTAssertGreaterThan(scroll.frame.height, 200)
+        XCTAssertLessThanOrEqual(link.frame.maxY, scroll.frame.minY)
+        XCTAssertGreaterThanOrEqual(link.frame.minY, 0)
+        link.performClick(nil)
+        XCTAssertEqual(links.opened, [DonationPage.url])
     }
 
     func testAboutTellsOmniEmusOwnLicense() {

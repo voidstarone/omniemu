@@ -19,5 +19,15 @@ struct LibretroCoreSource: Hashable, Sendable {
         downloads: "https://buildbot.libretro.com/nightly/apple/osx/\(architecture)/latest/"
     )
 
+    /// Our own builds, each a release beside OmniEmu's; Apple silicon only.
+    #if arch(arm64)
+    static let omniEmu: LibretroCoreSource? = LibretroCoreSource(
+        name: "OmniEmu", website: "https://github.com/voidstarone/omniemu/releases",
+        downloads: "https://github.com/voidstarone/omniemu/releases/download/"
+    )
+    #else
+    static let omniEmu: LibretroCoreSource? = nil
+    #endif
+
     func url(of core: LibretroCoreID) -> URL? { URL(string: "\(downloads)\(core.fileName).zip") }
 }

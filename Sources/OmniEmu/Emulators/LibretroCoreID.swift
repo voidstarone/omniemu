@@ -12,8 +12,8 @@ struct LibretroCoreID: Hashable, Sendable {
     var supportFolder: String?
     /// The build server's zip with that folder; nil when named the same.
     var supportArchive: String?
-    /// The zip with the core, for one the build server does not have.
-    var archive: URL?
+    /// The zip with the core, for one of our own builds.
+    var release: PinnedDownload?
     /// The folder of libraries the core loads from beside it, which comes in
     /// the same zip.
     var librariesFolder: String?
@@ -24,6 +24,17 @@ struct LibretroCoreID: Hashable, Sendable {
     var performance: PerformanceTuning?
 
     var fileName: String { "\(name)_libretro.dylib" }
+}
+
+private extension PinnedDownload {
+    /// A core's zip in OmniEmu's releases. A new build is a new tag, as older
+    /// copies of OmniEmu go on asking for the old one.
+    static func core(_ name: String, build: Int, sha256: String, size: Int64) -> PinnedDownload {
+        PinnedDownload(
+            url: URL(string: "https://github.com/voidstarone/omniemu/releases/download/core-\(name)-\(build)/\(name)_libretro.zip")!,
+            sha256: sha256, size: size
+        )
+    }
 }
 
 /// The cores the built-in player uses.
@@ -47,8 +58,9 @@ extension LibretroCoreID {
         credit: SoftwareCredit(
             authors: ["ares team", "Near"], license: "GPL-3.0-only", website: "https://ares-emu.net"
         ),
+        release: .core("ares", build: 1, sha256: "8ea5bd20a516a497e02cdd9d2d54fd31367a520bf423e3f5fc539fcb2b4ce92c", size: 1405751),
         librariesFolder: "ares_libretro_libs",
-        source: nil
+        source: .omniEmu
     )
     static let gearsystem = LibretroCoreID(
         name: "gearsystem", displayName: "Gearsystem",
@@ -108,15 +120,16 @@ extension LibretroCoreID {
     )
     /// Our build: shadPS4 in a process of its own, as it needs an Intel
     /// program's memory to itself, and a core that passes on what it draws
-    /// and plays. See Scripts/ps4-core.
+    /// and plays. See Scripts/ps4-core. Not offered for download: shadPS4
+    /// holds FDK-AAC, whose license does not go with the GPL.
     static let shadPS4 = LibretroCoreID(
         name: "shadps4", displayName: "shadPS4",
         credit: SoftwareCredit(
             authors: ["shadPS4 Emulator Project"], license: "GPL-2.0-or-later",
             website: "https://github.com/shadps4-emu/shadPS4"
         ),
-        archive: URL(string: "https://github.com/voidstarone/shadPS4/releases/download/omniemu1/shadps4_libretro.zip"),
         librariesFolder: "shadps4_libretro_libs",
+        source: nil,
         performance: .shadPS4
     )
     /// Our build: Cemu in a process of its own, and a core that passes on what
@@ -124,8 +137,9 @@ extension LibretroCoreID {
     static let cemu = LibretroCoreID(
         name: "cemu", displayName: "Cemu",
         credit: SoftwareCredit(authors: ["Team Cemu"], license: "MPL-2.0", website: "https://cemu.info"),
+        release: .core("cemu", build: 1, sha256: "bf96340ecec78cc15be74afcdefbd591b49cf3623ca94d1ded283d705915501a", size: 22825777),
         librariesFolder: "cemu_libretro_libs",
-        source: nil
+        source: .omniEmu
     )
     /// Our build: macXenos in a process of its own, as with `cemu`. See
     /// Scripts/xbox360-core.
@@ -135,8 +149,9 @@ extension LibretroCoreID {
             authors: ["bourbonicfisky", "Ben Vanik", "Xenia Canary Contributors"], license: "BSD-3-Clause",
             website: "https://github.com/bourbonicfisky/macXenos"
         ),
+        release: .core("macxenos", build: 1, sha256: "da1ac7eec851f3db20fe2b6e0646fa30cca238b8d163e0395c0e25d5a32b8b9e", size: 8387807),
         librariesFolder: "macxenos_libretro_libs",
-        source: nil,
+        source: .omniEmu,
         performance: .macXenos
     )
     static let beetlePCEFast = LibretroCoreID(
@@ -185,14 +200,16 @@ extension LibretroCoreID {
     /// them, which MAME itself lacks.
     static let namcoSystem23 = LibretroCoreID(
         name: "namcos23", displayName: "MAME (System 23)", credit: mame.credit,
-        archive: URL(string: "https://github.com/voidstarone/mame/releases/download/namcos23-omniemu1/namcos23_libretro.dylib.zip")
+        release: .core("namcos23", build: 1, sha256: "24eae0e5d192bd36a45500887ac2a4aec0322aee7111536a77c102a7e68f7ff3", size: 12421641),
+        source: .omniEmu
     )
     /// Our build: upstream's stops in the middle of games where macOS lacks
     /// what its OpenGL renderer asks for. See Scripts/xemu-core.
     static let xemu = LibretroCoreID(
         name: "xemu", displayName: "xemu", credit: xemuChihiro.credit,
-        archive: URL(string: "https://github.com/voidstarone/xemu-libretro/releases/download/xbox-omniemu1/xemu_libretro.zip"),
+        release: .core("xemu", build: 1, sha256: "66569d5b718cd9842b74441e7f51abcbc2182058ac87c1e05843dafebb2e8250", size: 11210199),
         librariesFolder: "xemu_libretro_libs",
+        source: .omniEmu,
         performance: .xemu
     )
     /// The same for the arcade board made of an Xbox, with options that link
@@ -203,8 +220,9 @@ extension LibretroCoreID {
             authors: ["xemu-project team", "Matt Borgerson", "Réda Chérif-Touil", "Zer0one"],
             license: "GPLv2", website: "https://github.com/Zer0one/xemu-libretro"
         ),
-        archive: URL(string: "https://github.com/voidstarone/xemu-libretro/releases/download/chihiro-omniemu1/xemu_chihiro_libretro.zip"),
+        release: .core("xemu_chihiro", build: 1, sha256: "931486dd9b3a4283bb53827889569bf15526c9ba6e0f0f27a8fa0ee09bd07568", size: 11376378),
         librariesFolder: "xemu_chihiro_libretro_libs",
+        source: .omniEmu,
         performance: .xemuChihiro
     )
     /// Runs the game's own DOS program from its zip or folder.

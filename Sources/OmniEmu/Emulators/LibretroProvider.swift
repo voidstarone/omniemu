@@ -449,7 +449,8 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher, St
             return String(localized: "\(game.consoleTitle) games need the console's BIOS file. To add yours, open Preferences > Platforms, select \(game.consoleTitle) and follow the steps in its Emulator tab.")
         }
         let core = LibretroRunChoice.core(for: game) ?? system.core
-        guard cores.installedCore(core) == nil else { return nil }
+        // After a failed update, for one without a connection, the old build plays.
+        guard cores.installedCore(core) == nil || (cores.isOutdated(core) && cores.failure(of: core) == nil) else { return nil }
         guard core.source != nil else {
             return String(localized: "OmniEmu does not include a core for \(game.consoleTitle) games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself.")
         }

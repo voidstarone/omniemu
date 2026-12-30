@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Downloads a published MAME and SDL, checks both, and makes one folder of
@@ -65,10 +64,7 @@ struct MAMESetup: EmulatorSetup {
     }
 
     private func check(_ file: URL, against item: PinnedDownload) throws {
-        let digest = SHA256.hash(data: try files.readData(from: file))
-        guard digest.map({ String(format: "%02x", $0) }).joined() == item.sha256 else {
-            throw EmulatorInstallError(String(localized: "The download from \(item.url.host ?? "") is not the expected file, so it was not used."))
-        }
+        guard item.matches(try files.readData(from: file)) else { throw EmulatorInstallError(item.mismatchText) }
     }
 
     private func addSDL(from image: URL, to copy: URL) throws {

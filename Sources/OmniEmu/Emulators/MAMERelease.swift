@@ -1,11 +1,41 @@
+import CryptoKit
+import FileAccess
 import Foundation
 
 /// A file on the web that must be exactly the one OmniEmu was tested with.
-struct PinnedDownload: Equatable, Sendable {
+struct PinnedDownload: Hashable, Sendable {
     let url: URL
     /// Lowercase hexadecimal.
     let sha256: String
     let size: Int64
+
+    func matches(_ data: Data) -> Bool {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == sha256
+    }
+
+    /// For the user, when the file is another one.
+    var mismatchText: String {
+        String(localized: "The download from \(url.host ?? "") is not the expected file, so it was not used.")
+    }
+}
+
+/// Lets a download through only when it is the pinned file.
+struct PinnedDownloaderImpl: FileDownloading {
+    let pinned: PinnedDownload
+    let downloader: FileDownloading
+    let files: FileReading & FileWriting
+
+    func download(_ url: URL, to destination: URL) async -> HTTPResponse {
+        let response = await downloader.download(url, to: destination)
+        guard case .ok = response else { return response }
+        do {
+            if pinned.matches(try files.readData(from: destination)) { return response }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        try? files.removeItem(at: destination)
+        return .failed(pinned.mismatchText)
+    }
 }
 
 /// A published build of MAME for the Mac, and the SDL it needs.

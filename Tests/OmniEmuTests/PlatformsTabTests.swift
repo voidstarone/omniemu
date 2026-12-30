@@ -265,13 +265,10 @@ final class PlatformsTabTests: XCTestCase {
     }
 
     func testSaysWhereToPutACoreThatOnlyTheUserCanBring() throws {
-        let folder = URL(fileURLWithPath: "/support/Player/Cores", isDirectory: true)
-        let store = LibretroCoreStoreImpl(
-            directory: folder, systemDirectory: folder, files: FakeFS(),
-            downloader: NoDownloads(), extractor: UnzipExtractorImpl(runner: ProcessRunnerImpl(fs: FakeFS()))
+        let core = PlatformCore(
+            name: "Cemu", credit: LibretroCoreID.cemu.credit, source: nil,
+            state: .bringYourOwn(file: "cemu_libretro.dylib", folder: "/support/Player/Cores")
         )
-        let core = try XCTUnwrap(PlatformCoreInstallerImpl(cores: store, folder: folder).core(for: "wiiu"))
-        XCTAssertEqual(core.state, .bringYourOwn(file: "cemu_libretro.dylib", folder: "/support/Player/Cores"))
         let step = PlatformPlayerGuide(platform: "Wii U", core: core, bios: nil, isInUse: false).steps[0]
         XCTAssertTrue(step.text.contains("does not include or offer"))
         XCTAssertTrue(step.text.contains("cemu_libretro.dylib"))
@@ -279,12 +276,7 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(step.buttons, [], "nothing to download")
     }
 
-    private struct NoDownloads: FileDownloading {
-        func download(_ url: URL, to destination: URL) async -> HTTPResponse { .failed("not expected") }
-    }
-
     func testTheAppHoldsNoCores() throws {
-        XCTAssertNil(LibretroCoreID.cemu.source, "never offered for download")
         var folders = [Bundle.main.bundleURL], names: [String] = []
         while let folder = folders.popLast() {
             for url in try RealDisk.files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: []) {

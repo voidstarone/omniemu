@@ -26,6 +26,7 @@ and runs on that Mac only (`collect.sh` refuses such a build). Set `CMAKE` to a
 script that adds `-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew` when it configures;
 the copy of `glslang` that comes with the project is then built in.
 
-OmniEmu downloads the Xbox core from the release `xbox-omniemu1` of
-`voidstarone/xemu-libretro`, as `xemu_libretro.zip` with `xemu_libretro.dylib`
-and the folder `xemu_libretro_libs` at its top.
+OmniEmu downloads the cores from its own releases `core-xemu-<build>` and
+`core-xemu_chihiro-<build>`, each a zip with the core and its folder of
+libraries at the top. Build in a folder whose path may be public: the core
+holds the paths of its source files.

@@ -1,3 +1,4 @@
+import CryptoKit
 import PlayerControl
 import XCTest
 @testable import OmniEmu
@@ -14,6 +15,8 @@ private final class FakeCores: LibretroCoreStore {
     func install(_ core: LibretroCoreID) { requested.append(core.name) }
     func failure(of core: LibretroCoreID) -> String? { failures[core.name] }
     func isInstalling(_ core: LibretroCoreID) -> Bool { false }
+    var outdated: Set<String> = []
+    func isOutdated(_ core: LibretroCoreID) -> Bool { outdated.contains(core.name) }
     func addObserver(_ handler: @escaping @MainActor () -> Void) {}
 }
 
@@ -341,7 +344,6 @@ final class LibretroProviderTests: XCTestCase {
             XCTAssertEqual(value("--state-support"), StateSupport.never.rawValue)
             XCTAssertEqual(value("--players"), "5")
         }
-        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: .cemu))
         XCTAssertTrue(LibretroProvider.imports(for: try XCTUnwrap(LibretroSystem.system(forConsoleKey: "wiiu"))).folders)
     }
 
@@ -360,8 +362,21 @@ final class LibretroProviderTests: XCTestCase {
             XCTAssertTrue(provider(files: ["/g/\(file)"]).launcher.launch(game, lightGuns: false), console)
             XCTAssertEqual(process.arguments?.prefix(4), ["--core", "/cores/ares_libretro.dylib", "--game", "/g/\(file)"])
         }
-        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: .ares), "not on any website yet")
     }
+
+    #if arch(arm64)
+    func testOurOwnCoresComeFromOmniEmusReleases() throws {
+        let own = LibretroSystem.all.map(\.core).filter { $0.source == .omniEmu } + [.namcoSystem23, .xemuChihiro]
+        XCTAssertEqual(Set(own.map(\.name)), ["ares", "cemu", "macxenos", "namcos23", "xemu", "xemu_chihiro"])
+        for core in own {
+            let release = try XCTUnwrap(core.release, core.name)
+            XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: core), release.url)
+            XCTAssertTrue(release.url.path.hasPrefix("/voidstarone/omniemu/releases/download/core-\(core.name)-"), core.name)
+            XCTAssertNotNil(release.sha256.wholeMatch(of: /[0-9a-f]{64}/), core.name)
+            XCTAssertGreaterThan(release.size, 0)
+        }
+    }
+    #endif
 
     func testListsAndStartsEveryKindOfXbox360Game() async throws {
         cores.installed = ["macxenos"]
@@ -394,14 +409,10 @@ final class LibretroProviderTests: XCTestCase {
     }
 
     func testACoreWithoutADownloadIsNotFetched() throws {
-        let launcher = try XCTUnwrap(provider().launcher as? LaunchReadinessChecking)
-        let game = GameDefinition.fixture(emulatorID: BackendID.libretro, mediaPath: "/games/Kart.wua", consoleKey: "wiiu")
-        XCTAssertEqual(
-            launcher.launchProblem(for: game),
-            "OmniEmu does not include a core for \(game.consoleTitle) games. Pick another emulator in Preferences > Platforms, or see there where to put a core you built yourself."
-        )
-        XCTAssertEqual(cores.requested, [])
-        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: .cemu))
+        // As our own cores are on an Intel Mac.
+        var core = LibretroCoreID.cemu
+        core.source = nil
+        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: core))
     }
 
     func testDiscConsolesTakeGunsInTheFirstPorts() {
@@ -1028,7 +1039,12 @@ final class LibretroProviderTests: XCTestCase {
         XCTAssertFalse(launcher.launch(nesGame, lightGuns: false))
         XCTAssertNil(process.arguments)
 
+        cores.installed = ["nestopia"]
+        cores.outdated = ["nestopia"]
+        XCTAssertNotNil(launcher.launchProblem(for: nesGame), "a newer build comes first")
         cores.failures = ["nestopia": "offline"]
+        XCTAssertNil(launcher.launchProblem(for: nesGame), "the old build still plays")
+        cores.installed = []
         XCTAssertEqual(
             launcher.launchProblem(for: nesGame),
             "The Nestopia core could not be downloaded (offline). Trying again now."
@@ -1113,13 +1129,73 @@ final class LibretroCoreStoreTests: XCTestCase {
         XCTAssertTrue(fs.fileExists(atPath: system.appendingPathComponent("PPSSPP/font.zim").path))
     }
 
+    /// A core of ours whose zip is what `Downloader` leaves behind.
+    private func ownCore(zip: String, name: String = "own") -> LibretroCoreID {
+        let digest = SHA256.hash(data: Data(zip.utf8)).map { String(format: "%02x", $0) }.joined()
+        return LibretroCoreID(
+            name: name, displayName: "Own", credit: core.credit,
+            release: PinnedDownload(url: URL(string: "https://example.com/own.zip")!, sha256: digest, size: 1),
+            librariesFolder: "own_libretro_libs"
+        )
+    }
+
+    private struct ZipDownloader: FileDownloading {
+        let fs: FileSystem
+        let zip: String
+
+        func download(_ url: URL, to destination: URL) async -> HTTPResponse {
+            do {
+                try fs.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try fs.writeData(Data(zip.utf8), to: destination, options: [])
+                return .ok(Data())
+            } catch { return .failed(error.localizedDescription) }
+        }
+    }
+
+    private func makeStore(zip: String) -> LibretroCoreStoreImpl {
+        LibretroCoreStoreImpl(
+            directory: directory, systemDirectory: directory, files: fs,
+            downloader: ZipDownloader(fs: fs, zip: zip), extractor: Extractor(fs: fs)
+        )
+    }
+
+    func testRefusesACoreThatIsNotThePinnedOne() async throws {
+        let own = ownCore(zip: "good"), store = makeStore(zip: "tampered with")
+        store.install(own)
+        try await waitUntil { store.failure(of: own) != nil }
+        XCTAssertNil(store.installedCore(own))
+        XCTAssertFalse(fs.fileExists(atPath: directory.appendingPathComponent("own_libretro_libs").path))
+    }
+
+    func testReplacesItsOwnOlderBuildOnly() async throws {
+        let old = ownCore(zip: "1"), new = ownCore(zip: "2")
+        let first = makeStore(zip: "1")
+        first.install(old)
+        try await waitUntil { first.installedCore(old) != nil && !first.isInstalling(old) }
+        XCTAssertFalse(first.isOutdated(old))
+
+        let second = makeStore(zip: "2")
+        XCTAssertTrue(second.isOutdated(new))
+        let library = directory.appendingPathComponent("own_libretro_libs/font.zim")
+        try fs.writeData(Data("old".utf8), to: library, options: [])
+        second.install(new)
+        try await waitUntil { !second.isInstalling(new) }
+        XCTAssertNil(second.failure(of: new))
+        XCTAssertFalse(second.isOutdated(new))
+        XCTAssertEqual(try fs.readData(from: library), Data("core".utf8))
+
+        // One without a note of ours is the user's.
+        try fs.removeItem(at: directory.appendingPathComponent("own_libretro.build"))
+        XCTAssertFalse(second.isOutdated(old))
+    }
+
     func testInstallsTheLibrariesACoreBringsBesideIt() async throws {
-        let xemu = LibretroCoreID.xemuChihiro
+        let xemu = ownCore(zip: "zip", name: "xemu_chihiro")
         let system = directory.appendingPathComponent("System")
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs))
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: ZipDownloader(fs: fs, zip: "zip"), extractor: Extractor(fs: fs))
         store.install(xemu)
         try await waitUntil { store.installedCore(xemu) != nil }
-        XCTAssertTrue(fs.fileExists(atPath: directory.appendingPathComponent("xemu_chihiro_libretro_libs/font.zim").path))
+        XCTAssertTrue(fs.fileExists(atPath: directory.appendingPathComponent("own_libretro_libs/font.zim").path))
     }
 
     func testFailedDownloadIsReported() async throws {

@@ -62,7 +62,7 @@ struct PlatformPlayerGuide: Equatable {
         case .missing:
             return Step(
                 title: title,
-                text: String(localized: "The \(core.name) core runs \(platform) games. It is a free download from libretro."),
+                text: String(localized: "The \(core.name) core runs \(platform) games. It is a free download from \(core.source?.name ?? Libretro.name)."),
                 buttons: [Button(title: String(localized: "Download Core"), action: .downloadCore)]
             )
         case .bringYourOwn(let file, let folder):

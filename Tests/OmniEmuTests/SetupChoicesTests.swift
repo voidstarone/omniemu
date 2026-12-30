@@ -17,6 +17,7 @@ final class FakeSetupCores: LibretroCoreStore {
         installing.insert(core.name)
         observers.forEach { $0() }
     }
+    func isOutdated(_ core: LibretroCoreID) -> Bool { false }
     func finish(_ core: LibretroCoreID) {
         installing.remove(core.name)
         observers.forEach { $0() }
@@ -78,7 +79,7 @@ final class SetupChoicesTests: XCTestCase {
         XCTAssertEqual(
             offers.reduce(0) { $0 + $1.consoles.count }, LibretroSystem.all.filter { $0.core.source != nil }.count
         )
-        XCTAssertFalse(offers.contains { $0.core == .cemu }, "there is nothing to download")
+        XCTAssertEqual(offers.contains { $0.core == .cemu }, LibretroCoreSource.omniEmu != nil, "only where it runs")
         let gambatte = try XCTUnwrap(offers.first { $0.core == .gambatte })
         XCTAssertFalse(gambatte.isOnDemand)
         XCTAssertEqual(gambatte.consoles.map(\.key), ["gb", "gbc"])
@@ -91,7 +92,7 @@ final class SetupChoicesTests: XCTestCase {
         XCTAssertEqual(try row(.core("rpcs3"), in: choices).status, "When needed")
         XCTAssertEqual(try row(.core("nestopia"), in: choices).status, "Download")
         choices.startDownloads()
-        XCTAssertEqual(cores.installing, ["nestopia", "gambatte"])
+        XCTAssertEqual(cores.installing, ["nestopia", "gambatte", "ares"])
     }
 
     func testMAMEIsNotDownloadedWhereTheBuiltInPlayerRunsArcade() throws {
@@ -127,7 +128,7 @@ final class SetupChoicesTests: XCTestCase {
         choices.select(.emulator(BackendID.mame), true)
         choices.startDownloads()
 
-        XCTAssertEqual(cores.installing, ["gambatte", "mgba"])
+        XCTAssertEqual(cores.installing, ["gambatte", "mgba", "ares"])
         XCTAssertEqual(installer.installCount, 1)
         XCTAssertFalse(try row(.core("mgba"), in: choices).canToggle)
         XCTAssertFalse(try row(.emulator(BackendID.mame), in: choices).canToggle)
