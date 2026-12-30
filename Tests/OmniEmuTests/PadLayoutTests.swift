@@ -617,6 +617,19 @@ final class PadLayoutSheetTests: XCTestCase {
         XCTAssertEqual(store.bindings(for: scope, player: 1, family: .dualSense)["button_cross"], [.south])
     }
 
+    func testPadsGoByTheNameTheUserGaveThem() throws {
+        let store = makeStore()
+        let pane = try makePane(.console(key: "psx"), store: store)
+        func titles(_ view: NSView) -> [String] {
+            ((view as? NSPopUpButton)?.itemTitles ?? []) + view.subviews.flatMap(titles)
+        }
+        let pad = TestPads.dualSense.reference
+        pane.show(connected: [pad], ownNames: ["aabb01": "Blue Controller"])
+        XCTAssertTrue(titles(pane.view).contains("Blue Controller"))
+        pane.show(connected: [pad], ownNames: ["aabb01": pad.name])
+        XCTAssertTrue(titles(pane.view).contains(pad.title), "nobody renamed it")
+    }
+
     func testSwitchingThePlayStationControllerSwapsInputsAndGoesBackToTheSystems() throws {
         let store = makeStore()
         store.setPad(TestPads.dualSense.reference, forPlayer: 1)

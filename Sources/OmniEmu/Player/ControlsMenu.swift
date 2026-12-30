@@ -143,7 +143,7 @@ final class ControlsMenu: LiveMenu {
     }
 }
 
-private extension ForceFeedback {
+extension ForceFeedback {
     var title: String {
         switch self {
         case .off: String(localized: "Off")

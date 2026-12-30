@@ -35,6 +35,8 @@ struct ConnectedDevices {
     let systemPads: SystemPads
     /// The same pads by their HID identity.
     let hidPads: PadFinder
+    /// What the user called them.
+    let bluetoothNames: BluetoothNameReading
     let keyboards: KeyboardListing
     let mice: MouseListing
     let wiiRemotes: WiiRemoteFinder
@@ -42,10 +44,11 @@ struct ConnectedDevices {
     /// A port, not open yet.
     let makeSerialPort: () -> SerialPortWriting
 
-    static func live() -> ConnectedDevices {
+    static func live(processes: ProcessRunner) -> ConnectedDevices {
         ConnectedDevices(
             systemPads: SystemPadsImpl(),
             hidPads: SystemPadFinderImpl(),
+            bluetoothNames: BluetoothNamesImpl(runner: processes),
             keyboards: InputListerImpl(ignoring: PhysicalGunIdentity.isGun),
             mice: InputListerImpl(ignoring: PhysicalGunIdentity.isGun),
             wiiRemotes: WiiRemoteFinderImpl(),
@@ -88,6 +91,8 @@ struct HostServices {
         let files = FileSystemImpl()
         let processes = ProcessRunnerImpl(fs: files)
         let desktop = DesktopServices.live()
+        let devices = ConnectedDevices.live(processes: processes)
+        let padNames = PadOwnNamesImpl(pads: SystemPadFinderImpl(), bluetooth: devices.bluetoothNames)
         let playerWindows = desktop.makePlayerWindows(files: files)
         return HostServices(
             files: files,
@@ -98,12 +103,18 @@ struct HostServices {
             locale: .current,
             processes: processes,
             makeProcessLauncher: { ProcessLauncherImpl() },
-            makePlayerLauncher: { HostedPlayerLauncherImpl(windows: playerWindows) { ProcessLauncherImpl(prepare: $0) } },
+            makePlayerLauncher: {
+                HostedPlayerLauncherImpl(
+                    windows: playerWindows,
+                    connect: { PadNamingConnectionImpl(PlayerConnectionImpl(to: $0), naming: padNames) },
+                    makeProcess: { ProcessLauncherImpl(prepare: $0) }
+                )
+            },
             playerWindows: playerWindows,
             network: URLSessionHTTPClientImpl(files: files),
             zips: UnzipExtractorImpl(runner: processes),
             gameFiles: .live(files: files),
-            devices: .live(),
+            devices: devices,
             desktop: desktop
         )
     }

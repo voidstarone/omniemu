@@ -14,6 +14,7 @@ final class NoPlayerWindows: PlayerWindowHosting {
     var onOverlayPlaceChange: (() -> Void)?
     func overlayPlace(forGame pid: Int32) -> GameOverlayPlace? { nil }
     func states(ofProcess pid: Int32) -> SavedStateControlling? { nil }
+    func controls(ofProcess pid: Int32) -> PlayerControlling? { nil }
     func hostsGame(ofProcess pid: Int32) -> Bool { false }
     func gameStarted(pid: Int32, connection: PlayerConnecting) {}
     func gameEnded(pid: Int32) {}

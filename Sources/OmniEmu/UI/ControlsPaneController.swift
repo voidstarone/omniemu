@@ -10,6 +10,7 @@ struct ControlsPaneServices {
     let makeMouseCapture: () -> MouseCapture
     let makeJoystickObserver: () -> JoystickConnectionObserver
     let mice: MouseListing
+    let bluetoothNames: BluetoothNameReading
     let keyNames: KeyNaming
     let accessibility: AccessibilityReading
     let links: LinkOpening
@@ -82,6 +83,9 @@ final class ControlsPaneController: NSViewController {
     private var connected: [PadReference] = []
     private var connectedMice: [ConnectedMouse] = []
     private let mouseLister: MouseListing
+    private let bluetoothNames: BluetoothNameReading
+    /// What the user called their pads, by serial number.
+    private var ownNames: [String: String] = [:]
     private(set) var player = 1
     /// The gun whose buttons are being set. Only a choice of what to look at:
     /// light gun games always launch with the guns on.
@@ -137,6 +141,7 @@ final class ControlsPaneController: NSViewController {
         connections = services.makeJoystickObserver()
         accessibility = services.accessibility
         mouseLister = services.mice
+        bluetoothNames = services.bluetoothNames
         keyNames = services.keyNames
         links = services.links
         notifications = services.notifications
@@ -500,18 +505,19 @@ final class ControlsPaneController: NSViewController {
     private func refreshPads() {
         let asked = subject
         refreshTask?.cancel()
-        refreshTask = Task { [weak self, mouseLister] in
+        refreshTask = Task { [weak self, mouseLister, bluetoothNames] in
             // Several devices often change at once.
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled else { return }
             let pads = await asked.listPads()
-            let mice = await Task.detached { mouseLister.mice() }.value
+            let (mice, names) = await Task.detached { (mouseLister.mice(), bluetoothNames.names()) }.value
             guard let self, !Task.isCancelled, self.subject.scope == asked.scope else { return }
-            self.show(connected: pads.filter(\.isPlayable).map(\.reference), mice: mice)
+            self.show(connected: pads.filter(\.isPlayable).map(\.reference), mice: mice, ownNames: names)
         }
     }
 
-    func show(connected pads: [PadReference], mice: [ConnectedMouse] = []) {
+    func show(connected pads: [PadReference], mice: [ConnectedMouse] = [], ownNames: [String: String] = [:]) {
+        self.ownNames = ownNames
         connectedMice = mice
         let joysticks = connected.filter(\.isJoystick)
         connected = pads
@@ -613,6 +619,12 @@ final class ControlsPaneController: NSViewController {
         reloadMousePopup()
     }
 
+    /// A pad nobody renamed has the name of its model there.
+    private func title(of pad: PadReference) -> String {
+        guard let name = pad.serial.flatMap({ ownNames[$0] }), name != pad.name else { return pad.title }
+        return name
+    }
+
     private func reloadPadPopup() {
         reloadMousePopup()
         padPopup.isEnabled = gunKey == nil
@@ -624,7 +636,7 @@ final class ControlsPaneController: NSViewController {
         }
         let choices = padChoices
         Self.fill(padPopup, with: [subject.takesKeyboard ? String(localized: "Automatic") : String(localized: "Emulator's own settings")] + choices.map { choice in
-            connected.contains { $0.isSamePad(as: choice) } || choice == subject.realControllers[controllerKey]?.reference ? choice.title : String(localized: "\(choice.title) (not connected)")
+            connected.contains { $0.isSamePad(as: choice) } || choice == subject.realControllers[controllerKey]?.reference ? title(of: choice) : String(localized: "\(title(of: choice)) (not connected)")
         })
         padPopup.menu?.insertItem(.separator(), at: 1)
         if choices.isEmpty {

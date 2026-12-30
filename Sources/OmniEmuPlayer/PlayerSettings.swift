@@ -52,12 +52,13 @@ final class PlayerSettingsImpl: PlayerSettings {
     private let usualFilter: PictureFilter
 
     /// A game in a cabinet looks best on a tube, and has a setting apart.
+    /// Whoever plays on the TV is not at the Mac's keyboard, so devices are chosen apart, too.
     /// - Parameter discSet: what all discs of the game go by, if it has several.
-    init(console: String, game: String, discSet: String?, inCabinet: Bool, defaults: UserDefaults) {
+    init(console: String, game: String, discSet: String?, inCabinet: Bool, onTV: Bool, defaults: UserDefaults) {
         self.defaults = defaults
         filterKey = inCabinet ? "filter.\(console).cabinet" : "filter.\(console)"
-        devicesKey = "devices.\(console)"
-        miceKey = "mice.\(console)"
+        devicesKey = onTV ? "devices.\(console).tv" : "devices.\(console)"
+        miceKey = onTV ? "mice.\(console).tv" : "mice.\(console)"
         speedKey = "speed.\(console).\(game)"
         screensKey = "screens.\(console).\(game)"
         performanceKey = "performance.\(console)"

@@ -46,10 +46,17 @@ extension PadFamily {
     }
 }
 
-/// Lists pads from the HID system, for emulators without an SDL library
-/// to ask. The order means nothing, and neither do player numbers.
-struct SystemPadFinderImpl: PadFinder {
-    func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] {
+/// Lists the pads of the HID system, which knows their serial numbers.
+protocol HIDPadListing: Sendable {
+    /// The order means nothing, and neither do player numbers.
+    func attached() -> [ConnectedPad]
+}
+
+/// Also for emulators without an SDL library to ask.
+struct SystemPadFinderImpl: PadFinder, HIDPadListing {
+    func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] { attached() }
+
+    func attached() -> [ConnectedPad] {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         IOHIDManagerSetDeviceMatchingMultiple(manager, [kHIDUsage_GD_GamePad, kHIDUsage_GD_Joystick].map {
             [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop, kIOHIDDeviceUsageKey: $0]

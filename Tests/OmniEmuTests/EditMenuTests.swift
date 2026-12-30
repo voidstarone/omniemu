@@ -31,7 +31,7 @@ final class LibraryAndViewMenuTests: XCTestCase {
         let actions = AppMainMenu.Actions(
             target: self, showAbout: #selector(NSObject.description), checkForUpdates: #selector(NSObject.description), showPreferences: #selector(NSObject.description), toggleSindenMode: #selector(NSObject.description),
             rescanLibrary: #selector(NSObject.description), fetchMetadata: #selector(NSObject.description),
-            fetchAllMetadata: #selector(NSObject.description), toggleTVLibrary: #selector(NSObject.description), openDonationPage: #selector(NSObject.description)
+            fetchAllMetadata: #selector(NSObject.description), toggleTVLibrary: #selector(NSObject.description), toggleTVPads: #selector(NSObject.description), openDonationPage: #selector(NSObject.description)
         )
         let back = try XCTUnwrap(AppMainMenu.makeLibraryMenu(actions).items.first)
         XCTAssertEqual(back.action, #selector(LibraryViewController.goBack(_:)))

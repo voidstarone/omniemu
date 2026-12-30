@@ -99,8 +99,8 @@ struct StreamHostImpl: PlayerHostReporting {
 
     func report(_ report: PlayerReport) {
         switch report {
-        case .started, .states, .canUseStates, .coins, .failed: omniEmu.report(report)
-        case .layer, .devices, .timer, .runHold, .disc: break
+        case .started, .states, .canUseStates, .devices, .coins, .failed: omniEmu.report(report)
+        case .layer, .timer, .runHold, .disc: break
         }
     }
 }

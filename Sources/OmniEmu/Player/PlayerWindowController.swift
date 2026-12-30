@@ -149,6 +149,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
     }
 
     var states: SavedStateControlling { player }
+    var controls: PlayerControlling { player }
 
     var isInFront: Bool { window.isMainWindow }
 

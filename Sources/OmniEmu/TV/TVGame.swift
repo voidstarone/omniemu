@@ -6,16 +6,23 @@ final class TVGameImpl: PlayerWindowShowing {
     let isInFront = false
     var onFrontChange: (() -> Void)?
     var onQuit: (() -> Void)?
-    var states: SavedStateControlling { player }
+    var states: SavedStateControlling { kept }
+    var controls: PlayerControlling { player }
     let overlayHost: (any GameOverlayHostWindow)? = nil
     var onOverlayHostChange: (() -> Void)?
-    private let player: TVGameStates
+    private let kept: TVGameStates
+    private let player: RemotePlayer
 
     init(_ description: PlayerDescription, send: @escaping (HostMessage) -> Void) {
-        player = TVGameStates(support: description.stateSupport, send: send)
+        kept = TVGameStates(support: description.stateSupport, send: send)
+        player = RemotePlayer(description, send: send)
     }
 
-    func receive(_ report: PlayerReport) { player.learn(report) }
+    func receive(_ report: PlayerReport) {
+        kept.learn(report)
+        if case .devices(let devices) = report { player.devices = devices }
+    }
+
     func show() {}
     func close() {}
 }

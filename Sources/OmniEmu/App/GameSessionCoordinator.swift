@@ -16,6 +16,7 @@ final class GameSessionCoordinator {
     private let memory: GameMemoryRelieving
     private let playerWindows: PlayerWindowHosting
     private let tv: TVPlayRecording
+    private let pads: PadRouteFollowing
     private let coinCounter: ArcadeCoinCounting
     /// Put into the running arcade game so far.
     private var coins = 0
@@ -38,6 +39,7 @@ final class GameSessionCoordinator {
         memory: GameMemoryRelieving,
         playerWindows: PlayerWindowHosting,
         tv: TVPlayRecording,
+        pads: PadRouteFollowing,
         coinCounter: ArcadeCoinCounting,
         app: AppActivating,
         missingVolumes: MissingVolumeFlow,
@@ -47,6 +49,7 @@ final class GameSessionCoordinator {
         self.app = app
         self.missingVolumes = missingVolumes
         self.tv = tv
+        self.pads = pads
         self.coinCounter = coinCounter
         self.aimCorrectionSync = aimCorrectionSync
         self.currentConfig = currentConfig
@@ -172,6 +175,7 @@ final class GameSessionCoordinator {
 
     private func gameDidLaunch(_ game: GameDefinition, context: GameLaunchService.Context, pid: Int32) {
         history.recordPlay(of: game.id)
+        pads.gameStarted(pid: pid, at: context.isOnTV ? .tv : .mac)
         if case .tv = context { return tv.launched(TVRunningGame(game: game, pid: pid)) }
         memory.gameDidStart()
         // The border helper would take the library for the window of a game
@@ -181,6 +185,7 @@ final class GameSessionCoordinator {
     }
 
     private func gameEnded(_ game: GameDefinition, context: GameLaunchService.Context) {
+        pads.gameEnded(at: context.isOnTV ? .tv : .mac)
         // Whatever the user does on the Mac meanwhile goes on.
         // Told after two-player cabinets only: the others just add up.
         let inserted = game.isPlayedLinked && coins > 0 ? ArcadeCoins(coins: coins) : nil

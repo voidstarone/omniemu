@@ -30,6 +30,7 @@ struct LaunchServices {
     let platformBIOS: PlatformBIOSInstallerImpl
     /// Shows the library on TVs, while the user wants that.
     let tvLibrary: TVLibraryService
+    let padRoute: PadRouting
     let coinPrice: CoinPriceTag
 
     /// Never leave an emulator running after OmniEmu quits. Querying the
@@ -198,7 +199,16 @@ struct LaunchServicesFactory {
         libraryController.gameRemover = GameRemovalCoordinator(
             library: library, deleter: GameFileDeleterImpl(files: files), prompts: GameRemovalPromptsImpl()
         )
+        let padRoute = PadRouteImpl(player: host.playerWindows)
+        let homeButton = SharedHomeButton(monitor: CombinedHomeButtonMonitorImpl(
+            monitors: [
+                HIDHomeButtonMonitorImpl(),
+                GameControllerHomeButtonMonitorImpl(notifications: desktop.notifications),
+            ],
+            uptime: desktop.uptime
+        ))
         let cabinetController = makeCabinet(
+            padRoute: padRoute,
             library: library,
             favorites: stores.favorites,
             metadata: metadata,
@@ -220,15 +230,9 @@ struct LaunchServicesFactory {
             suspension: suspension.games,
             controls: LibretroGameControlImpl(states: host.playerWindows, sender: PlayerCommandSenderImpl(center: host.desktop.helperSignals)),
             hotKey: ShiftTabHotKeyImpl(),
-            homeButton: CombinedHomeButtonMonitorImpl(
-                monitors: [
-                    HIDHomeButtonMonitorImpl(),
-                    GameControllerHomeButtonMonitorImpl(notifications: desktop.notifications),
-                ],
-                uptime: desktop.uptime
-            ),
+            homeButton: homeButton.monitor { padRoute.place == .mac },
             gamepad: PollingGameOverlayGamepadInputImpl(
-                source: MFiGamepadSource(notifications: desktop.notifications)
+                source: RoutedGamepadSource(MFiGamepadSource(notifications: desktop.notifications)) { padRoute.place == .mac }
             ),
             frontmostApp: GameWindowFrontmostAppObserverImpl(
                 apps: desktop.frontmostApp, windows: host.playerWindows, ownPID: host.processID
@@ -256,6 +260,7 @@ struct LaunchServicesFactory {
             ),
             playerWindows: host.playerWindows,
             tv: tvPlayer,
+            pads: padRoute,
             coinCounter: ArcadeCoinStoreImpl(paths: config.paths, fs: files),
             app: desktop.app,
             missingVolumes: MissingVolumeFlow(
@@ -295,15 +300,22 @@ struct LaunchServicesFactory {
             padLayouts: padLayouts,
             platformBIOS: platformBIOS,
             tvLibrary: makeTVLibrary(
-                library: library, home: home.model, launchService: launchService, player: tvPlayer, layouts: stores.padLayouts, window: mainWindowController
+                library: library, home: home.model, launchService: launchService, player: tvPlayer, layouts: stores.padLayouts, window: mainWindowController,
+                pads: TVPadsImpl(
+                    route: padRoute,
+                    source: MFiGamepadSource(notifications: desktop.notifications, sticksAreDpad: true),
+                    homeButton: homeButton.monitor { padRoute.place == .tv },
+                    uptime: desktop.uptime, sleep: { try? await Task.sleep(for: $0) }
+                )
             ),
+            padRoute: padRoute,
             coinPrice: coinPrice
         )
     }
 
     private func makeTVLibrary(
         library: GameLibrary, home: HomeModel, launchService: GameLaunchService, player: TVPlaying,
-        layouts: GunLayoutEditing, window: MainWindowController
+        layouts: GunLayoutEditing, window: MainWindowController, pads: TVPadsAnswering
     ) -> TVLibraryService {
         TVLibraryService(
             server: TVServerImpl(beacon: TVBeaconImpl(mac: TVMac(defaults: desktop.defaults, name: Host.current().localizedName))),
@@ -327,8 +339,11 @@ struct LaunchServicesFactory {
             player: player,
             menu: TVGameMenuImpl(
                 playing: player, states: host.playerWindows, player: host.playerWindows, layouts: layouts,
+                controls: host.playerWindows,
+                settings: [TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting()],
                 sleep: { try? await Task.sleep(for: $0) }
-            )
+            ),
+            pads: pads
         )
     }
 
@@ -342,6 +357,7 @@ struct LaunchServicesFactory {
             makeMouseCapture: { MouseCaptureImpl() },
             makeJoystickObserver: { JoystickConnectionObserverImpl() },
             mice: host.devices.mice,
+            bluetoothNames: host.devices.bluetoothNames,
             keyNames: KeyNamingImpl(),
             accessibility: desktop.accessibility,
             links: desktop.links,
@@ -693,6 +709,7 @@ struct LaunchServicesFactory {
     }
 
     private func makeCabinet(
+        padRoute: PadRouting,
         library: GameLibrary,
         favorites: FavoriteStore,
         metadata: MetadataServices,
@@ -724,7 +741,10 @@ struct LaunchServicesFactory {
             menuBarHeight: desktop.menuBarHeight,
             propModels: SelectorPropModels(resources: host.bundle),
             gamepad: GamepadController(
-                sources: [HIDGamepadSource(), MFiGamepadSource(notifications: desktop.notifications)]
+                sources: [
+                    HIDGamepadSource(),
+                    RoutedGamepadSource(MFiGamepadSource(notifications: desktop.notifications)) { padRoute.place == .mac },
+                ]
             ),
             cursorVisibility: CursorVisibilityImpl()
         )

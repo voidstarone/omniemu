@@ -8,10 +8,17 @@ protocol PlayerStatesFinding: AnyObject {
     func states(ofProcess pid: Int32) -> SavedStateControlling?
 }
 
+/// Finds what can be changed in a game in the built-in player.
+@MainActor
+protocol PlayerControlsFinding: AnyObject {
+    /// Nil while it does not run.
+    func controls(ofProcess pid: Int32) -> PlayerControlling?
+}
+
 /// The windows of games in the built-in player, which runs them in a process
 /// of its own.
 @MainActor
-protocol PlayerWindowHosting: GameOverlayPlacing, PlayerStatesFinding, PlayerTelling {
+protocol PlayerWindowHosting: GameOverlayPlacing, PlayerStatesFinding, PlayerControlsFinding, PlayerTelling {
     /// The next game starts from cabinet mode and covers the screen.
     var isInCabinet: Bool { get set }
     /// The next game is played on the TV and has no window here.
@@ -40,6 +47,7 @@ protocol PlayerWindowShowing: AnyObject {
     var onFrontChange: (() -> Void)? { get set }
     var onQuit: (() -> Void)? { get set }
     var states: SavedStateControlling { get }
+    var controls: PlayerControlling { get }
     /// What the in-game overlay covers; nil where that is the whole screen.
     var overlayHost: (any GameOverlayHostWindow)? { get }
     /// Called when that changes, or when the window moves, changes size,
@@ -90,6 +98,8 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
     func hostsGame(ofProcess pid: Int32) -> Bool { game?.pid == pid }
 
     func states(ofProcess pid: Int32) -> SavedStateControlling? { game?.pid == pid ? game?.window?.states : nil }
+
+    func controls(ofProcess pid: Int32) -> PlayerControlling? { game?.pid == pid ? game?.window?.controls : nil }
 
     func tell(_ message: HostMessage, toProcess pid: Int32) {
         if game?.pid == pid { game?.connection.send(message) }

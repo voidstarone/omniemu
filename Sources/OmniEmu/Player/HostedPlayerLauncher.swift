@@ -6,16 +6,21 @@ final class HostedPlayerLauncherImpl: ProcessLaunching {
     typealias ProcessPreparing = @MainActor (Process) -> Void
 
     private let windows: PlayerWindowHosting
+    private let connect: @MainActor (Process) -> PlayerConnecting
     private let makeProcess: (@escaping ProcessPreparing) -> ProcessLaunching
-    private lazy var process = makeProcess { [weak self] in self?.connection = PlayerConnectionImpl(to: $0) }
+    private lazy var process = makeProcess { [weak self] in self?.connection = self?.connect($0) }
     private var connection: PlayerConnecting?
     /// The player whose game is in a window.
     private var shownPID: Int32?
 
     /// - Parameter makeProcess: gets what is to be done to a process before
     ///   it runs.
-    init(windows: PlayerWindowHosting, makeProcess: @escaping (@escaping ProcessPreparing) -> ProcessLaunching) {
+    init(
+        windows: PlayerWindowHosting, connect: @escaping @MainActor (Process) -> PlayerConnecting,
+        makeProcess: @escaping (@escaping ProcessPreparing) -> ProcessLaunching
+    ) {
         self.windows = windows
+        self.connect = connect
         self.makeProcess = makeProcess
     }
 

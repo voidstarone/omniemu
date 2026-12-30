@@ -16,13 +16,19 @@ final class MFiGamepadSource: GamepadSource {
         let value: Wrapped
     }
 
+    private static let stickThreshold: Float = 0.6
+
     private var controllers: [GCController] = []
     private var previousButtons: [ObjectIdentifier: Set<Int>] = [:]
     private var observers: [NSObjectProtocol] = []
     private let notifications: NotificationCenter
 
-    init(notifications: NotificationCenter) {
+    private let sticksAreDpad: Bool
+
+    /// - Parameter sticksAreDpad: the left stick steers too.
+    init(notifications: NotificationCenter, sticksAreDpad: Bool = false) {
         self.notifications = notifications
+        self.sticksAreDpad = sticksAreDpad
     }
 
     var dpad: (x: Int, y: Int) {
@@ -35,6 +41,10 @@ final class MFiGamepadSource: GamepadSource {
             if pad.right.isPressed { x += 1 }
             if pad.up.isPressed { y += 1 }
             if pad.down.isPressed { y -= 1 }
+            guard sticksAreDpad else { continue }
+            let stick = gamepad.leftThumbstick
+            if abs(stick.xAxis.value) > Self.stickThreshold { x += stick.xAxis.value > 0 ? 1 : -1 }
+            if abs(stick.yAxis.value) > Self.stickThreshold { y += stick.yAxis.value > 0 ? 1 : -1 }
         }
         x = Swift.min(Swift.max(x, -1), 1)
         y = Swift.min(Swift.max(y, -1), 1)

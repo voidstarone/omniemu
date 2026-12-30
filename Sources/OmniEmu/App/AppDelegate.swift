@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             fetchMetadata: #selector(fetchMetadata(_:)),
             fetchAllMetadata: #selector(fetchAllMetadata(_:)),
             toggleTVLibrary: #selector(toggleTVLibrary(_:)),
+            toggleTVPads: #selector(toggleTVPads(_:)),
             openDonationPage: #selector(openDonationPage(_:))
         ), in: assembler.menuHost)
         assembler.features.follow(.cabinetMode, as: menu) { [weak menu] in menu?.showCabinetMode(offered: $0) }
@@ -240,6 +241,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleTVLibrary(_ sender: Any?) {
         assembler.tvSwitch.isOn.toggle()
         services?.tvLibrary.setEnabled(assembler.tvSwitch.isOn)
+    }
+
+    /// Until the TV app is closed.
+    @objc private func toggleTVPads(_ sender: Any?) {
+        guard let route = services?.padRoute else { return }
+        route.move(to: route.place == .tv ? .mac : .tv)
     }
 
     @objc private func showAbout(_ sender: Any?) {
@@ -538,6 +545,9 @@ extension AppDelegate: NSMenuItemValidation {
         case #selector(toggleTVLibrary(_:)):
             menuItem.state = assembler.tvSwitch.isOn ? .on : .off
             return true
+        case #selector(toggleTVPads(_:)):
+            menuItem.state = services?.padRoute.place == .tv ? .on : .off
+            return services?.padRoute.isTVThere == true
         case #selector(rescanLibrary(_:)):
             return services?.library.isScanning == false
         case #selector(fetchMetadata(_:)):

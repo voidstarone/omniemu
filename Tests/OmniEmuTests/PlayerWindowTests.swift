@@ -19,6 +19,7 @@ private final class FakeWindow: PlayerWindowShowing {
     var onFrontChange: (() -> Void)?
     var onQuit: (() -> Void)?
     let states: SavedStateControlling = RemotePlayer(gameDescription()) { _ in }
+    let controls: PlayerControlling = RemotePlayer(gameDescription()) { _ in }
     var overlayHost: (any GameOverlayHostWindow)?
     var onOverlayHostChange: (() -> Void)?
     private(set) var reports: [PlayerReport] = []

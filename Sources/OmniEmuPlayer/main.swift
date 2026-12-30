@@ -102,7 +102,7 @@ let player: GamePlayer
 do {
     let settings = PlayerSettingsImpl(
         console: options.console, game: options.game.lastPathComponent, discSet: options.discSet,
-        inCabinet: options.cabinet != nil, defaults: .standard
+        inCabinet: options.cabinet != nil, onTV: destination != nil, defaults: .standard
     )
     if let speed = options.speedControl?.coreOptions(for: settings.speed) { options.coreOptions.merge(speed) { $1 } }
     if let screens = options.screenControl?.coreOptions(for: settings.screens) { options.coreOptions.merge(screens) { $1 } }

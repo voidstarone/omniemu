@@ -24,6 +24,8 @@ public enum HostMessage: Codable, Equatable, Sendable {
     /// Gives a player, counted from 1, a mouse to themselves; nil leaves it to
     /// the settings.
     case assignMouse(MouseID?, player: Int)
+    /// Whether the pads play this game, or something elsewhere.
+    case takesPads(Bool)
     /// What the guns' buttons do from now on, each as `GunButtonsText`.
     case gunButtons([String])
     case keepState

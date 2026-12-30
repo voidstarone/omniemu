@@ -9,6 +9,11 @@ final class TVLibraryTests: XCTestCase {
         func stop() {}
     }
 
+    private final class NoPads: TVPadsAnswering {
+        func answer(_ request: TVRequest, from key: String) async -> [[String]]? { [["asked", key]] }
+        func stop() {}
+    }
+
     private final class RecordingPlayer: TVPlaying {
         var state = TVPlayState.idle
         var running: TVRunningGame?
@@ -37,6 +42,11 @@ final class TVLibraryTests: XCTestCase {
             asked.append("\(side) \(Int(height)) \(scale)")
             return shape == nil ? nil : Data([2])
         }
+    }
+
+    private final class FakeControls: PlayerControlsFinding {
+        var player: PlayerControlling?
+        func controls(ofProcess pid: Int32) -> PlayerControlling? { pid == 7 ? player : nil }
     }
 
     private final class FakeStates: SavedStateControlling, PlayerStatesFinding, PlayerTelling {
@@ -78,6 +88,8 @@ final class TVLibraryTests: XCTestCase {
     private let boxes = FakeBoxes()
     private let states = FakeStates()
     private let layouts = FakeLayouts()
+    private let controls = FakeControls()
+    private let settings: [TVGameSettingMaking] = [TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting()]
 
     override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
 
@@ -94,7 +106,8 @@ final class TVLibraryTests: XCTestCase {
             server: NoServer(), approval: TVApprovalImpl(defaults: defaults, prompt: prompt),
             source: .init(games: { games }, lastPlayed: { [:] }, summary: { _ in "Two\nlines" }, continuesSavedPlace: { _ in true }),
             pictures: pictures, boxes: boxes, player: player,
-            menu: TVGameMenuImpl(playing: player, states: states, player: states, layouts: layouts, sleep: { _ in self.states.waited() })
+            menu: TVGameMenuImpl(playing: player, states: states, player: states, layouts: layouts, controls: controls, settings: settings, sleep: { _ in self.states.waited() }),
+            pads: NoPads()
         )
     }
 
@@ -170,6 +183,15 @@ final class TVLibraryTests: XCTestCase {
         XCTAssertEqual(unknown.status, .notFound)
         let page = await service.answer(try request("GET /game/\(token)"))
         XCTAssertTrue(String(decoding: page.body, as: UTF8.self).hasSuffix("summary\tTwo lines\n"))
+    }
+
+    func testOnlyAnAllowedTVHearsOfThePads() async throws {
+        let service = service([])
+        let before = await service.answer(try request("GET /pads"))
+        XCTAssertEqual(before.status, .needsApproval)
+        try await approve(service)
+        let after = await service.answer(try request("GET /pads"))
+        XCTAssertEqual(after, .lines([["asked", Self.key]]))
     }
 
     func testSizesStayWithinReason() async throws {
@@ -266,7 +288,7 @@ final class TVLibraryTests: XCTestCase {
         try await approve(service)
         player.running = TVRunningGame(game: game("Ico"), pid: 7)
         states.savedStates = [SavedState(file: URL(fileURLWithPath: "/s/old.state"), date: .distantPast)]
-        let never = TVGameMenuImpl(playing: player, states: states, player: states, layouts: layouts, sleep: { _ in })
+        let never = TVGameMenuImpl(playing: player, states: states, player: states, layouts: layouts, controls: controls, settings: settings, sleep: { _ in })
         let lines = await never.answer(try request("POST /menu/save"))
         XCTAssertNotEqual(lines?.first, ["said", "State Saved"])
     }
@@ -292,6 +314,44 @@ final class TVLibraryTests: XCTestCase {
         }
     }
 
+    func testTheMenuChangesThePicture() async throws {
+        let service = service([])
+        try await approve(service)
+        player.running = TVRunningGame(game: game("Ico"), pid: 7)
+        var sent: [HostMessage] = []
+        controls.player = RemotePlayer(PlayerDescription(
+            title: "", usesGuns: false, isLinked: false, filters: [.pixels, .crt], filter: .pixels, volume: 1
+        )) { sent.append($0) }
+        var lines = try await text("GET /menu", service)
+        XCTAssertTrue(lines.contains("setting\tpicture\tPicture\tSharp Pixels"), "\(lines)")
+        XCTAssertTrue(lines.contains("choice\tpicture\tcrt\tCRT\t0"))
+        XCTAssertFalse(lines.contains { $0.hasPrefix("setting\tforce") }, "no motor in this game")
+        lines = try await text("POST /menu/set/picture/crt", service)
+        XCTAssertTrue(lines.contains("choice\tpicture\tcrt\tCRT\t1"))
+        XCTAssertEqual(sent, [.filter(.crt)])
+        for bad in ["picture/curvedCRT", "sound/crt"] {
+            lines = try await text("POST /menu/set/\(bad)", service)
+            XCTAssertEqual(lines, [], bad)
+        }
+    }
+
+    func testTheMenuGivesPlayersTheirPadsButNoKeyboard() throws {
+        let first = GamepadID(kind: "dualSense", number: 1), second = GamepadID(kind: "dualSense", number: 2)
+        var sent: [HostMessage] = []
+        let remote = RemotePlayer(gameDescription()) { sent.append($0) }
+        remote.devices = PlayerDevices(
+            players: [.init(number: 1, gamepad: first, usesKeyboard: true), .init(number: 2, choice: .gamepad(second), gamepad: second), .init(number: 3)],
+            gamepads: [.init(id: first, name: "DualSense"), .init(id: second, name: "DualSense")]
+        )
+        let settings = TVControllerSettings().settings(of: remote)
+        XCTAssertEqual(settings.map(\.id), ["player1", "player2"], "nobody is there for the third")
+        XCTAssertEqual(settings.map(\.value), ["Automatic (DualSense 1)", "DualSense 2"])
+        XCTAssertEqual(settings[0].choices.map(\.token), ["automatic", "dualSense-1", "dualSense-2", "none"])
+        XCTAssertEqual(settings.map(\.chosen), ["automatic", "dualSense-2"])
+        try XCTUnwrap(settings[0].choices.last).choose()
+        XCTAssertEqual(sent, [.assign(InputDevice.none, player: 1)])
+    }
+
     func testAGameOnTheTVHasNoWindowButStates() {
         final class Connection: PlayerConnecting {
             var sent: [HostMessage] = []
@@ -309,6 +369,8 @@ final class TVLibraryTests: XCTestCase {
         connection.report?(.started(gameDescription()))
         connection.report?(.states([], hasQuickState: true))
         XCTAssertEqual(windows.states(ofProcess: 7)?.hasQuickState, true)
+        connection.report?(.devices(PlayerDevices(players: [.init(number: 1)])))
+        XCTAssertEqual(windows.controls(ofProcess: 7)?.devices.players.count, 1)
         windows.states(ofProcess: 7)?.saveState()
         windows.tell(.reset, toProcess: 6)
         XCTAssertEqual(connection.sent, [.keepState])

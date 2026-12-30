@@ -296,6 +296,9 @@ final class GamePlayer: NSObject {
             forceFeedback = strength
             if strength == .off { devices.stopForces() }
             follower?.send(.host(message))
+        case .takesPads(let takesPads):
+            devices.takesPads = takesPads
+            follower?.send(.host(message))
         case .gunButtons(let texts):
             guns?.use(GunButtonLayout.layouts(from: texts))
             follower?.send(.host(message))

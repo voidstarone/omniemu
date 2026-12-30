@@ -40,20 +40,25 @@ final class TVGameMenuImpl: TVGameMenuing {
     private let states: PlayerStatesFinding
     private let player: PlayerTelling
     private let layouts: GunLayoutEditing
+    private let controls: PlayerControlsFinding
+    private let settings: [TVGameSettingMaking]
     private let sleep: @MainActor (Duration) async -> Void
 
     init(
         playing: TVPlaying, states: PlayerStatesFinding, player: PlayerTelling, layouts: GunLayoutEditing,
+        controls: PlayerControlsFinding, settings: [TVGameSettingMaking],
         sleep: @escaping @MainActor (Duration) async -> Void
     ) {
         self.playing = playing
         self.states = states
         self.player = player
         self.layouts = layouts
+        self.controls = controls
+        self.settings = settings
         self.sleep = sleep
     }
 
-    /// `/menu`, `/menu/save`, `/menu/load/<state>` and
+    /// `/menu`, `/menu/save`, `/menu/load/<state>`, `/menu/set/<setting>/<choice>` and
     /// `/menu/gun/<slot>/<input>?button=<number>`, or without a number for
     /// the usual button.
     func answer(_ request: TVRequest) async -> [[String]]? {
@@ -71,6 +76,9 @@ final class TVGameMenuImpl: TVGameMenuing {
             guard let game = states.states(ofProcess: running.pid), game.canUseStates,
                   let save = game.saves.first(where: { Self.token(of: $0) == path[1] }) else { return nil }
             game.load(save)
+            return lines(for: running)
+        case ("POST", "set", 3):
+            guard await choose(path[2], for: path[1], in: running) else { return nil }
             return lines(for: running)
         case ("POST", "gun", 3):
             guard let slot = Int(path[1]),
@@ -97,6 +105,30 @@ final class TVGameMenuImpl: TVGameMenuing {
         switch save {
         case .kept(let state): TVLibrary.token(of: state.file.lastPathComponent)
         case .quick: "quick"
+        }
+    }
+
+    // MARK: - Settings
+
+    private func settings(of running: TVRunningGame) -> [TVGameSetting] {
+        guard let player = controls.controls(ofProcess: running.pid) else { return [] }
+        return settings.flatMap { $0.settings(of: player) }
+    }
+
+    /// Returns once the game says so too, or false for a choice there is not.
+    private func choose(_ token: String, for id: String, in running: TVRunningGame) async -> Bool {
+        func setting() -> TVGameSetting? { settings(of: running).first { $0.id == id } }
+        guard let choice = setting()?.choices.first(where: { $0.token == token }) else { return false }
+        choice.choose()
+        for _ in 0 ..< Self.patience where setting()?.chosen != token { await sleep(Self.pause) }
+        return true
+    }
+
+    private func settingLines(for running: TVRunningGame) -> [[String]] {
+        settings(of: running).flatMap { setting in
+            [["setting", setting.id, setting.title, setting.value]] + setting.choices.map {
+                ["choice", setting.id, $0.token, $0.title, $0.token == setting.chosen ? "1" : "0"]
+            }
         }
     }
 
@@ -128,7 +160,7 @@ final class TVGameMenuImpl: TVGameMenuing {
     // MARK: - What the TV reads
 
     private func lines(for running: TVRunningGame) -> [[String]] {
-        stateLines(states.states(ofProcess: running.pid)) + gunLines(for: running.game)
+        stateLines(states.states(ofProcess: running.pid)) + settingLines(for: running) + gunLines(for: running.game)
     }
 
     private func stateLines(_ game: SavedStateControlling?) -> [[String]] {

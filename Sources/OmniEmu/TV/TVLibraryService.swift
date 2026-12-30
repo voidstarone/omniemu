@@ -23,10 +23,11 @@ final class TVLibraryService {
     private let boxes: TVBoxDrawing
     private let player: TVPlaying
     private let menu: TVGameMenuing
+    private let pads: TVPadsAnswering
 
     init(
         server: TVServing, approval: TVApproving, source: Source, pictures: TVPictureDrawing, boxes: TVBoxDrawing,
-        player: TVPlaying, menu: TVGameMenuing
+        player: TVPlaying, menu: TVGameMenuing, pads: TVPadsAnswering
     ) {
         self.server = server
         self.approval = approval
@@ -35,6 +36,7 @@ final class TVLibraryService {
         self.boxes = boxes
         self.player = player
         self.menu = menu
+        self.pads = pads
     }
 
     func setEnabled(_ isEnabled: Bool) {
@@ -42,6 +44,7 @@ final class TVLibraryService {
             server.start { [weak self] in await self?.answer($0) ?? TVResponse(status: .notFound) }
         } else {
             server.stop()
+            pads.stop()
         }
     }
 
@@ -58,6 +61,8 @@ final class TVLibraryService {
             return .lines(library.lines)
         case (_, "menu", _):
             return await menu.answer(request).map(TVResponse.lines) ?? TVResponse(status: .notFound)
+        case (_, "pads", _):
+            return await pads.answer(request, from: key).map(TVResponse.lines) ?? TVResponse(status: .notFound)
         case ("GET", let kind?, let token?):
             guard let game = game(token) else { return TVResponse(status: .notFound) }
             return await answer(kind, about: game, side: request.path.dropFirst(2).first, query: request.query)

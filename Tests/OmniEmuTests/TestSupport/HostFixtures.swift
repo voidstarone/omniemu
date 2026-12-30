@@ -129,6 +129,10 @@ struct NoKeyboards: KeyboardListing {
     func keyboards() -> [ConnectedKeyboard] { [] }
 }
 
+struct NoBluetoothNames: BluetoothNameReading {
+    func names() -> [String: String] { [:] }
+}
+
 struct NoMice: MouseListing {
     func mice() -> [ConnectedMouse] { [] }
 }
@@ -136,7 +140,7 @@ struct NoMice: MouseListing {
 @MainActor
 extension ConnectedDevices {
     static let none = ConnectedDevices(
-        systemPads: NoPads(), hidPads: NoPads(), keyboards: NoKeyboards(), mice: NoMice(), wiiRemotes: NoWiiRemotes(), serialPorts: NoSerialPorts(),
+        systemPads: NoPads(), hidPads: NoPads(), bluetoothNames: NoBluetoothNames(), keyboards: NoKeyboards(), mice: NoMice(), wiiRemotes: NoWiiRemotes(), serialPorts: NoSerialPorts(),
         makeSerialPort: { FakeSerialPort() }
     )
 }

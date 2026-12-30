@@ -50,6 +50,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
         let fetchMetadata: Selector
         let fetchAllMetadata: Selector
         let toggleTVLibrary: Selector
+        let toggleTVPads: Selector
         let openDonationPage: Selector
     }
 
@@ -210,6 +211,9 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
         let tvItem = NSMenuItem(title: String(localized: "Show Library on TV"), action: actions.toggleTVLibrary, keyEquivalent: "")
         tvItem.target = actions.target
         libraryMenu.addItem(tvItem)
+        let padsItem = NSMenuItem(title: String(localized: "Use Controllers on TV"), action: actions.toggleTVPads, keyEquivalent: "")
+        padsItem.target = actions.target
+        libraryMenu.addItem(padsItem)
         return libraryMenu
     }
 
