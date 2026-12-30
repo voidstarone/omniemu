@@ -33,15 +33,18 @@ struct DesktopServices {
 
     static func live() -> DesktopServices {
         let app = NSApplication.shared, workspace = NSWorkspace.shared, process = ProcessInfo.processInfo
+        let links = LinkOpenerImpl(workspace: workspace)
         return DesktopServices(
             app: AppActivatorImpl(app: app),
             quitter: AppQuitterImpl(app: app),
             menuHost: app,
-            aboutPanel: AboutPanelPresenterImpl(app: app),
+            aboutPanel: AboutPanelPresenterImpl(
+                identity: AppIdentity(infoDictionary: Bundle.main.infoDictionary ?? [:], icon: app.applicationIconImage), links: links
+            ),
             appearance: AppearanceSwitcherImpl(target: app),
             updates: SparkleUpdaterImpl(infoDictionary: Bundle.main.infoDictionary ?? [:], courtesy: UpdateCourtesy()),
             accessibility: AccessibilityReaderImpl(workspace: workspace),
-            links: LinkOpenerImpl(workspace: workspace),
+            links: links,
             frontmostApp: WorkspaceFrontmostAppObserverImpl(workspace: workspace),
             fileRevealer: { WorkspaceFileRevealerImpl(fs: $0, workspace: workspace) },
             visibleWindows: { app.windows.filter(\.isVisible) },

@@ -15,6 +15,8 @@ struct LibraryVolume: Codable, Hashable, Sendable {
     var gameCount: Int
     var biosCount: Int
     var lastSeen: Date
+    /// Address to connect a network share again, without a password.
+    var shareURL: URL?
 }
 
 /// Reads volume-level properties from a media file's URL. Volume resource
@@ -25,6 +27,7 @@ enum VolumeInspector {
         let name: String
         let uuid: String?
         let isNetwork: Bool
+        var shareURL: URL?
     }
 
     /// Descriptor for the file's volume, or nil when the volume is internal
@@ -33,7 +36,7 @@ enum VolumeInspector {
     nonisolated static func classify(_ fileURL: URL) -> Descriptor? {
         let keys: Set<URLResourceKey> = [
             .volumeURLKey, .volumeNameKey, .volumeUUIDStringKey,
-            .volumeIsLocalKey, .volumeIsInternalKey,
+            .volumeIsLocalKey, .volumeIsInternalKey, .volumeURLForRemountingKey,
         ]
         guard let values = try? fileURL.resourceValues(forKeys: keys) else { return nil }
         guard let volumeURL = values.volume,
@@ -43,7 +46,8 @@ enum VolumeInspector {
             rootPath: volumeURL.path,
             name: values.volumeName ?? volumeURL.lastPathComponent,
             uuid: values.volumeUUIDString,
-            isNetwork: !isLocal
+            isNetwork: !isLocal,
+            shareURL: isLocal ? nil : values.volumeURLForRemounting
         )
     }
 
@@ -73,6 +77,10 @@ final class LibraryVolumeTracker {
         self.registryURL = paths.supportDirectory.appendingPathComponent("volumes.json")
         self.fs = fs
         load()
+    }
+
+    func volume(at rootPath: String) -> LibraryVolume? {
+        records.first { $0.rootPath == rootPath }
     }
 
     /// Records whose volume is not currently mounted, name-sorted. A record
@@ -176,6 +184,7 @@ final class LibraryVolumeTracker {
                 record.gameCount = info.games
                 record.biosCount = info.bios
                 record.lastSeen = now
+                record.shareURL = info.descriptor.shareURL
                 return record
             }
         let known = Set(updated.map(\.rootPath))
@@ -190,7 +199,8 @@ final class LibraryVolumeTracker {
                     isNetwork: info.descriptor.isNetwork,
                     gameCount: info.games,
                     biosCount: info.bios,
-                    lastSeen: now
+                    lastSeen: now,
+                    shareURL: info.descriptor.shareURL
                 )
             }
         updated.append(contentsOf: added)

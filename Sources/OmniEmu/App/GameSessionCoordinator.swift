@@ -16,15 +16,14 @@ final class GameSessionCoordinator {
     private let memory: GameMemoryRelieving
     private let playerWindows: PlayerWindowHosting
     private let tv: TVPlayRecording
-    private let coinPrice: CoinPriceReading
-    private let savings: ArcadeSavingsRecording
-    private let donations: DonationPrompt
+    private let coinCounter: ArcadeCoinCounting
     /// Put into the running arcade game so far.
     private var coins = 0
     /// A Neo Geo at home takes them for nothing.
     private var isPaidFor = false
     private var copySheet: LocalCopySheet?
     private let app: AppActivating
+    private let missingVolumes: MissingVolumeFlow
     private let showEmulator: @MainActor (_ consoleKey: String) -> Void
 
     init(
@@ -39,18 +38,16 @@ final class GameSessionCoordinator {
         memory: GameMemoryRelieving,
         playerWindows: PlayerWindowHosting,
         tv: TVPlayRecording,
-        coinPrice: CoinPriceReading,
-        savings: ArcadeSavingsRecording,
-        donations: DonationPrompt,
+        coinCounter: ArcadeCoinCounting,
         app: AppActivating,
+        missingVolumes: MissingVolumeFlow,
         showEmulator: @escaping @MainActor (_ consoleKey: String) -> Void
     ) {
         self.showEmulator = showEmulator
         self.app = app
+        self.missingVolumes = missingVolumes
         self.tv = tv
-        self.coinPrice = coinPrice
-        self.savings = savings
-        self.donations = donations
+        self.coinCounter = coinCounter
         self.aimCorrectionSync = aimCorrectionSync
         self.currentConfig = currentConfig
         self.gunSerial = gunSerial
@@ -75,6 +72,9 @@ final class GameSessionCoordinator {
         launchService.onLaunchBlocked = { [weak self] reason, context in
             self?.launchBlocked(reason, context: context)
         }
+        launchService.onVolumeMissing = { [weak self] launch, context in
+            self?.volumeMissing(launch, context: context)
+        }
         launchService.onPreparing = { [weak self, weak launchService] game, context, progress in
             self?.showCopying(game, context: context, progress: progress) { launchService?.cancelPreparation() }
         }
@@ -98,7 +98,7 @@ final class GameSessionCoordinator {
         let new = total - coins
         coins = total
         guard new > 0, isPaidFor else { return }
-        Task { [savings, price = coinPrice.price] in await savings.add(coins: new, at: price) }
+        Task { [coinCounter] in await coinCounter.add(coins: new) }
     }
 
     private func gameWillLaunch(_ game: GameDefinition, context: GameLaunchService.Context) {
@@ -132,6 +132,15 @@ final class GameSessionCoordinator {
         case .desktop: showAlert(problem.message, otherEmulatorFor: problem.consoleKey)
         case .cabinet: cabinetController.flashMarquee(problem.message)
         case .tv: tv.failed(problem.message)
+        }
+    }
+
+    /// Only the desktop has a pointer and a keyboard for the questions.
+    private func volumeMissing(_ launch: BlockedLaunch, context: GameLaunchService.Context) {
+        switch context {
+        case .desktop: missingVolumes.handle(launch)
+        case .cabinet: cabinetController.flashMarquee(MissingVolumeText.short(launch.volume))
+        case .tv: tv.failed(MissingVolumeText.short(launch.volume))
         }
     }
 
@@ -173,11 +182,10 @@ final class GameSessionCoordinator {
 
     private func gameEnded(_ game: GameDefinition, context: GameLaunchService.Context) {
         // Whatever the user does on the Mac meanwhile goes on.
-        let tookCoins = isPaidFor && coins > 0
         // Told after two-player cabinets only: the others just add up.
-        let bill = game.isPlayedLinked ? ArcadeBill(coins: coins, price: coinPrice.price) : nil
+        let inserted = game.isPlayedLinked && coins > 0 ? ArcadeCoins(coins: coins) : nil
         coins = 0
-        if case .tv = context { return tv.ended(bill: bill) }
+        if case .tv = context { return tv.ended(coins: inserted) }
         memory.gameEnded()
         var unsavedGame: GameDefinition?
         overlay.onPlaceNotSaved = { unsavedGame = $0 }
@@ -195,29 +203,16 @@ final class GameSessionCoordinator {
             mainWindowController.window?.makeKeyAndOrderFront(nil)
             if let notice {
                 let advice = String(localized: "Launching it again starts it from the beginning.")
-                showAlert(notice, details: ([advice] + (bill.map { ["\($0.title). \($0.details)"] } ?? [])).joined(separator: "\n\n"))
-            } else if tookCoins {
-                tellCosts(bill)
+                showAlert(notice, details: ([advice] + (inserted.map { [$0.text] } ?? [])).joined(separator: "\n\n"))
+            } else if let inserted {
+                showAlert(inserted.text)
             }
         case .cabinet:
             // Game over: take the pad back for cabinet navigation.
             cabinetController.restoreAfterGame()
-            if let notice = notice ?? bill?.title { cabinetController.flashMarquee(notice) }
+            if let notice = notice ?? inserted?.text { cabinetController.flashMarquee(notice) }
         case .tv:
             break
-        }
-    }
-
-    /// What the game would have cost, and now and then a word on donations.
-    private func tellCosts(_ bill: ArcadeBill?) {
-        Task {
-            // Seen first, as asking counts even when nobody could see it.
-            guard let window = mainWindowController.window else { return }
-            if let sum = await donations.asking.sumToAskWith(at: coinPrice.price) {
-                donations.show(sum: sum, bill: bill, on: window)
-            } else if let bill {
-                showAlert(bill.title, details: bill.details)
-            }
         }
     }
 

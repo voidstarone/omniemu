@@ -6600,52 +6600,6 @@
         }
       }
     },
-    "At the arcade, this would have cost %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In der Spielhalle hätte das %@ gekostet"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At the arcade, this would have cost %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En el salón recreativo, esto habría costado %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "À la salle d’arcade, cela aurait coûté %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In sala giochi sarebbe costato %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ゲームセンターなら%@かかっていました"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No fliperama, isso teria custado %@"
-          }
-        }
-      }
-    },
     "Atari 2600" : {
       "shouldTranslate" : false
     },
@@ -9481,6 +9435,52 @@
         }
       }
     },
+    "Coins inserted: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingeworfene Münzen: %lld"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coins inserted: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monedas insertadas: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièces insérées : %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monete inserite: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投入したコイン：%lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moedas inseridas: %lld"
+          }
+        }
+      }
+    },
     "CRT, Aperture Grille" : {
       "localizations" : {
         "de" : {
@@ -11605,58 +11605,6 @@
         }
       }
     },
-    "Coins: %lld × %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Münzen: %1$lld × %2$@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Coins: %1$lld × %2$@"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coins: %1$lld × %2$@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monedas: %1$lld × %2$@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pièces : %1$lld × %2$@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monete: %1$lld × %2$@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コイン：%1$lld × %2$@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moedas: %1$lld × %2$@"
-          }
-        }
-      }
-    },
     "Collections" : {
       "localizations" : {
         "de" : {
@@ -11883,6 +11831,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controle do Comboy"
+          }
+        }
+      }
+    },
+    "Connect" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecter"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collega"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接続"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar"
           }
         }
       }
@@ -14984,52 +14978,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não Permitir"
-          }
-        }
-      }
-    },
-    "Don’t Ask Again" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht mehr fragen"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Don’t Ask Again"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No volver a preguntar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ne plus demander"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non chiedere più"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今後は表示しない"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não perguntar novamente"
           }
         }
       }
@@ -29694,52 +29642,6 @@
         }
       }
     },
-    "Not Now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht jetzt"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not Now"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ahora no"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas maintenant"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non ora"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今はしない"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agora não"
-          }
-        }
-      }
-    },
     "Not assigned" : {
       "localizations" : {
         "de" : {
@@ -43934,6 +43836,52 @@
         }
       }
     },
+    "The coin slots of arcade cabinets show this price." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Münzschlitze der Spielautomaten zeigen diesen Preis."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coin slots of arcade cabinets show this price."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las ranuras para monedas de las máquinas recreativas muestran este precio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fentes à pièces des bornes d’arcade affichent ce prix."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fessure per le monete dei cabinati mostrano questo prezzo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アーケード筐体のコイン投入口にこの価格が表示されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As entradas de moedas dos fliperamas mostram este preço."
+          }
+        }
+      }
+    },
     "TV" : {
       "localizations" : {
         "de" : {
@@ -44562,54 +44510,54 @@
         }
       }
     },
-    "The %@ core runs %@ games. It is a free download from libretro." : {
+    "The %@ core runs %@ games. It is a free download from %@." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Core %1$@ startet %2$@-Spiele. Er ist ein kostenloser Download von libretro."
+            "value" : "Der Core %1$@ startet %2$@-Spiele. Er ist ein kostenloser Download von %3$@."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The %1$@ core runs %2$@ games. It is a free download from libretro."
+            "value" : "The %1$@ core runs %2$@ games. It is a free download from %3$@."
           }
         },
         "en-GB" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The %1$@ core runs %2$@ games. It is a free download from libretro."
+            "value" : "The %1$@ core runs %2$@ games. It is a free download from %3$@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El núcleo %1$@ ejecuta los juegos de %2$@. Es una descarga gratuita de libretro."
+            "value" : "El núcleo %1$@ ejecuta los juegos de %2$@. Es una descarga gratuita de %3$@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le cœur %1$@ lance les jeux %2$@. C’est un téléchargement gratuit de libretro."
+            "value" : "Le cœur %1$@ lance les jeux %2$@. C’est un téléchargement gratuit de %3$@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il core %1$@ avvia i giochi %2$@. È un download gratuito da libretro."
+            "value" : "Il core %1$@ avvia i giochi %2$@. È un download gratuito da %3$@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ コアが %2$@ のゲームを起動します。libretro から無料でダウンロードできます。"
+            "value" : "%1$@ コアが %2$@ のゲームを起動します。%3$@ から無料でダウンロードできます。"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O núcleo %1$@ executa jogos de %2$@. É um download gratuito do libretro."
+            "value" : "O núcleo %1$@ executa jogos de %2$@. É um download gratuito do %3$@."
           }
         }
       }
@@ -44886,52 +44834,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O player integrado executa os jogos de %@."
-          }
-        }
-      }
-    },
-    "The coin slots of a two-player cabinet show this price. After the game, OmniEmu tells you what you would have spent at the arcade." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Münzschlitze eines Automaten für zwei Spieler zeigen diesen Preis. Nach dem Spiel sagt dir OmniEmu, was du in der Spielhalle ausgegeben hättest."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The coin slots of a two-player cabinet show this price. After the game, OmniEmu tells you what you would have spent at the arcade."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las ranuras de una máquina para dos jugadores muestran este precio. Al terminar la partida, OmniEmu te dice cuánto habrías gastado en el salón recreativo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les monnayeurs d’une borne à deux joueurs affichent ce prix. Après la partie, OmniEmu vous indique ce que vous auriez dépensé à la salle d’arcade."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le gettoniere di un cabinato per due giocatori mostrano questo prezzo. Dopo la partita, OmniEmu ti dice quanto avresti speso in sala giochi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "2人用筐体のコイン投入口にこの金額が表示されます。ゲームが終わると、ゲームセンターで使ったはずの金額をOmniEmuが表示します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As entradas de moedas de um gabinete para dois jogadores mostram este preço. Depois do jogo, o OmniEmu informa quanto você teria gastado no fliperama."
           }
         }
       }
@@ -45859,6 +45761,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A sequência de %@ só pode conter códigos de entrada do MAME separados por espaços, como KEYCODE_A OR JOYCODE_1_BUTTON1."
+          }
+        }
+      }
+    },
+    "The share “%@” is connected, but under another name than your game folders expect. Update your game folders in Preferences." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Freigabe „%@“ ist verbunden, aber unter einem anderen Namen, als deine Spieleordner erwarten. Aktualisiere die Spieleordner in den Einstellungen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The share “%@” is connected, but under another name than your game folders expect. Update your game folders in Preferences."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El recurso «%@» está conectado, pero con un nombre distinto del que esperan tus carpetas de juegos. Actualiza las carpetas de juegos en Preferencias."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le partage « %@ » est connecté, mais sous un autre nom que celui attendu par vos dossiers de jeux. Mettez à jour vos dossiers de jeux dans les préférences."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La condivisione “%@” è collegata, ma con un nome diverso da quello previsto dalle cartelle dei giochi. Aggiorna le cartelle dei giochi nelle Preferenze."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共有「%@」は接続されていますが、ゲームフォルダの設定とは別の名前になっています。環境設定でゲームフォルダを更新してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O compartilhamento “%@” está conectado, mas com um nome diferente do esperado pelas pastas de jogos. Atualize as pastas de jogos nas Preferências."
           }
         }
       }
@@ -50849,52 +50797,6 @@
         }
       }
     },
-    "You’ve saved %@ at the arcade with OmniEmu. Buy me a coffee?" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mit OmniEmu hast du in der Spielhalle schon %@ gespart. Spendierst du mir einen Kaffee?"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You’ve saved %@ at the arcade with OmniEmu. Buy me a coffee?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Con OmniEmu has ahorrado %@ en el salón recreativo. ¿Me invitas a un café?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avec OmniEmu, vous avez économisé %@ à la salle d’arcade. Vous m’offrez un café ?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Con OmniEmu hai risparmiato %@ in sala giochi. Mi offri un caffè?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmuのおかげで、ゲームセンター代を%@節約できました。コーヒーを1杯おごってくれませんか？"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Com o OmniEmu, você já economizou %@ no fliperama. Que tal me pagar um café?"
-          }
-        }
-      }
-    },
     "Z" : {
       "shouldTranslate" : false
     },
@@ -52124,6 +52026,52 @@
         }
       }
     },
+    "“%@” could not be connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ konnte nicht verbunden werden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” could not be connected"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo conectar «%@»"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de connecter « %@ »"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile collegare “%@”"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」に接続できませんでした"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível conectar “%@”"
+          }
+        }
+      }
+    },
     "“%@” could not be read." : {
       "localizations" : {
         "de" : {
@@ -52366,7 +52314,106 @@
         }
       }
     },
+    "“%@” is not connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ ist nicht verbunden"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is not connected"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%@» no está conectado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est pas connecté"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” non è collegato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」は接続されていません"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” não está conectado"
+          }
+        }
+      }
+    },
+    "“%@” is on the network share “%@”, which is not connected. Connect to it and play?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ liegt auf der Netzwerkfreigabe „%2$@“, die nicht verbunden ist. Verbinden und spielen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is on the network share “%2$@”, which is not connected. Connect to it and play?"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” is on the network share “%2$@”, which is not connected. Connect to it and play?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» está en el recurso de red «%2$@», que no está conectado. ¿Conectarlo y jugar?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » se trouve sur le partage réseau « %2$@ », qui n’est pas connecté. Le connecter et jouer ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” si trova sulla condivisione di rete “%2$@”, che non è collegata. Collegarla e giocare?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」はネットワーク共有「%2$@」にありますが、接続されていません。接続してプレイしますか？"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” está no compartilhamento de rede “%2$@”, que não está conectado. Conectar e jogar?"
+          }
+        }
+      }
+    },
     "“%@” is on the volume “%@”, which is not connected. Connect the volume, then rescan the library." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -52414,6 +52461,58 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“%1$@” está no volume “%2$@”, que não está conectado. Conecte o volume e atualize a biblioteca."
+          }
+        }
+      }
+    },
+    "“%@” is on the volume “%@”, which is not connected. Plug in the drive or connect to the share in the Finder, then start the game again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%1$@“ liegt auf dem Volume „%2$@“, das nicht verbunden ist. Schließe das Laufwerk an oder verbinde die Freigabe im Finder und starte das Spiel dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” is on the volume “%2$@”, which is not connected. Plug in the drive or connect to the share in the Finder, then start the game again."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” is on the volume “%2$@”, which is not connected. Plug in the drive or connect to the share in the Finder, then start the game again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«%1$@» está en el volumen «%2$@», que no está conectado. Conecta la unidad o el recurso compartido en el Finder y vuelve a iniciar el juego."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %1$@ » se trouve sur le volume « %2$@ », qui n’est pas connecté. Branchez le disque ou connectez le partage dans le Finder, puis relancez le jeu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” si trova sul volume “%2$@”, che non è collegato. Collega l’unità o la condivisione nel Finder, poi avvia di nuovo il gioco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」はボリューム「%2$@」にありますが、接続されていません。ドライブを接続するか、Finder で共有に接続してから、もう一度ゲームを起動してください。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%1$@” está no volume “%2$@”, que não está conectado. Conecte a unidade ou o compartilhamento no Finder e inicie o jogo novamente."
           }
         }
       }

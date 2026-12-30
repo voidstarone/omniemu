@@ -14,12 +14,6 @@ struct CoinPrice: Equatable, Sendable {
         if amount < 1, hundredths.isWhole, let sign = Self.hundredthSigns[currency] {
             return hundredths.formatted(.number.grouping(.never).locale(locale)) + sign
         }
-        return written(amount)
-    }
-
-    func total(of coins: Int) -> String { written(amount * Decimal(coins)) }
-
-    private func written(_ amount: Decimal) -> String {
         let style = Decimal.FormatStyle.Currency(code: currency, locale: locale).presentation(.narrow)
         return amount.formatted(amount.isWhole ? style.precision(.fractionLength(0)) : style)
     }
@@ -57,16 +51,6 @@ struct CoinPricing: Sendable {
         "ZAR": 1,
     ]
 
-    /// About ten dollars' worth, by currency.
-    private static let fairSums: [String: Decimal] = [
-        "USD": 10, "GBP": 10, "EUR": 10, "CHF": 10, "CAD": 15, "AUD": 15, "NZD": 15, "JPY": 1500, "KRW": 15000, "BRL": 50,
-        "MXN": 200, "SEK": 100, "NOK": 100, "DKK": 75, "PLN": 40, "HKD": 80, "TWD": 300, "CNY": 75, "INR": 1000, "ZAR": 200,
-    ]
-
-    /// Enough saved to ask for a donation; fifty usual coins where no sum is
-    /// known.
-    static func fairSum(in currency: String) -> Decimal { fairSums[currency] ?? (usualCoins[currency] ?? 1) * 50 }
-
     var macCurrency: String { locale.currency?.identifier ?? "USD" }
 
     /// Those to choose from, by name.
@@ -96,20 +80,4 @@ final class CoinPriceTag: CoinPriceReading {
     var price: CoinPrice
 
     init(price: CoinPrice) { self.price = price }
-}
-
-/// What a game would have cost at the arcade.
-struct ArcadeBill: Equatable {
-    let coins: Int
-    let price: CoinPrice
-
-    /// Nil when nobody put a coin in.
-    init?(coins: Int, price: CoinPrice) {
-        guard coins > 0 else { return nil }
-        self.coins = coins
-        self.price = price
-    }
-
-    var title: String { String(localized: "At the arcade, this would have cost \(price.total(of: coins))") }
-    var details: String { String(localized: "Coins: \(coins) × \(price.text)") }
 }

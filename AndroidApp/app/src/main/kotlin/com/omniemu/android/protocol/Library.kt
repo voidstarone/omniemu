@@ -86,7 +86,7 @@ sealed interface PlayState {
     data object Playing : PlayState
     data class Failed(val reason: String) : PlayState
 
-    /** The game is over; what it would have cost at the arcade. */
+    /** The game is over; how many coins were put in. */
     data class Spent(val bill: String) : PlayState
 
     companion object {

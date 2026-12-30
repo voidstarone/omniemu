@@ -35,6 +35,8 @@ final class FeaturesTabView: NSView {
     private let coinPriceField = NSTextField()
     private let coinCurrencyPopUp = NSPopUpButton()
     private let coinPricing: CoinPricing
+    private let coinsLabel = NSTextField(labelWithString: "")
+    private let coins: ArcadeCoinReading
     private let mamePortEditor = MAMEPortOverridesEditorView()
     /// What is shown only while light guns are offered.
     private var lightGunRows: [NSView] = []
@@ -48,8 +50,9 @@ final class FeaturesTabView: NSView {
     /// at the screen edges and stores the bounds MAME maps to the screen).
     var onCalibrateMAMEAim: (() -> Void)?
 
-    init(coinPricing: CoinPricing) {
+    init(coinPricing: CoinPricing, coins: ArcadeCoinReading) {
         self.coinPricing = coinPricing
+        self.coins = coins
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
         PrefsLayout.configureField(recoilHostField, placeholder: "127.0.0.1", delegate: self)
@@ -142,7 +145,8 @@ final class FeaturesTabView: NSView {
         PrefsLayout.addFullWidth(
             PrefsLayout.labeledRow(String(localized: "Price of a coin"), controls: [coinPriceField, coinCurrencyPopUp]), to: stack
         )
-        PrefsLayout.addFullWidth(PrefsLayout.hintLabel(String(localized: "The coin slots of a two-player cabinet show this price. After the game, OmniEmu tells you what you would have spent at the arcade.")), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.hintLabel(String(localized: "The coin slots of arcade cabinets show this price.")), to: stack)
+        PrefsLayout.addFullWidth(coinsLabel, to: stack)
         addLightGunRow(PrefsLayout.sectionLabel(String(localized: "Light gun calibration")), to: stack)
         addLightGunRow(calibrateGunsButton, to: stack)
         addLightGunRow(calibrateNote, to: stack)
@@ -244,6 +248,11 @@ final class FeaturesTabView: NSView {
 
     // MARK: - Loading
 
+    /// Counts what fell in since it was last shown.
+    func showCoins() {
+        Task { coinsLabel.stringValue = await coins.total().text }
+    }
+
     func load(config: AppConfig) {
         let recoil = config.recoil ?? RecoilConfig(enabled: false)
         recoilEnabledButton.state = recoil.enabled ? .on : .off
@@ -271,6 +280,7 @@ final class FeaturesTabView: NSView {
         }
         coinCurrencyPopUp.selectItem(at: currency ?? 0)
         showUsualCoin()
+        showCoins()
         updateFeatureEnabledStates()
     }
 

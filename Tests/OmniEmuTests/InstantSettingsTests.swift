@@ -24,6 +24,7 @@ final class InstantSettingsTests: XCTestCase {
             config: config, controlChoices: .standard,
             consoleNaming: ConsoleNaming(macRegion: .northAmerica),
             coinPricing: CoinPricing(locale: Locale(identifier: "en_US")),
+            arcadeCoins: ArcadeCoinStoreImpl(paths: config.paths, fs: fs),
             metadataSources: MetadataAgentCatalog.standard(http: OfflineNetwork(), sources: .fake()).descriptors,
             metadataAccounts: MetadataAccountsImpl(agents: [], store: MemoryCredentialStore()),
             gunCalibration: GunCalibrationClient(
@@ -76,6 +77,26 @@ final class InstantSettingsTests: XCTestCase {
             AppConfig.self, from: fs.readData(from: directory.appendingPathComponent("config.plist"))
         )
         XCTAssertEqual(saved.gameTileCaptions, applied[0].gameTileCaptions)
+    }
+
+    func testTheFeaturesTabCountsCoinsWithoutTheirPrice() async throws {
+        let paths = AppPaths(supportDirectory: directory, cacheDirectory: directory)
+        await ArcadeCoinStoreImpl(paths: paths, fs: fs).add(coins: 45)
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        let features = try tab("Features")
+        func isShown() -> Bool { views(NSTextField.self, in: features).contains { $0.stringValue == "Coins inserted: 45" } }
+        for _ in 0 ..< 200 where !isShown() { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(isShown())
+    }
+
+    func testTheDonationLinkIsBelowEveryTab() throws {
+        let content = try XCTUnwrap(controller.window?.contentView)
+        content.layoutSubtreeIfNeeded()
+        let link = try XCTUnwrap(views(LinkButton.self, in: content).first)
+        let tabs = try XCTUnwrap(views(NSTabView.self, in: content).first)
+        XCTAssertFalse(link.isDescendant(of: tabs))
+        XCTAssertLessThanOrEqual(link.convert(link.bounds, to: content).maxY, tabs.frame.minY)
+        XCTAssertEqual(link.title, "Buy Me a Coffee")
     }
 
     func testNoTabMentionsCabinetModeWhileItIsOff() throws {

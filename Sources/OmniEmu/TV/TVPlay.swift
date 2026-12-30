@@ -8,7 +8,7 @@ enum TVPlayState: Equatable {
     case starting
     case playing
     case failed(String)
-    /// The game is over; what it would have cost at the arcade.
+    /// The game is over; how many coins were put in.
     case spent(String)
 
     var fields: [String] {
@@ -52,7 +52,7 @@ protocol TVPlayRecording: AnyObject {
     func launched(_ game: TVRunningGame)
     func failed(_ reason: String)
     /// - Parameter bill: nil when nobody put a coin in.
-    func ended(bill: ArcadeBill?)
+    func ended(coins: ArcadeCoins?)
 }
 
 @MainActor
@@ -73,7 +73,15 @@ final class TVPlayer: TVPlaying, TVPlayRecording {
 
     private func start(_ game: GameDefinition, on address: String) {
         state = .starting
-        guard !launchService.launch(game, lightGuns: false, context: .tv(address: address)), state == .starting else { return }
+        let isOnItsWay = launchService.launch(
+            game, lightGuns: false, context: .tv(address: address), onFailure: { [weak self] in self?.couldNotStart() }
+        )
+        if !isOnItsWay { couldNotStart() }
+    }
+
+    /// Unless the reason is known already.
+    private func couldNotStart() {
+        guard state == .starting else { return }
         state = .failed(
             launchService.isBusy
                 ? String(localized: "Another game is running on the Mac.") : String(localized: "The game could not start.")
@@ -88,9 +96,9 @@ final class TVPlayer: TVPlaying, TVPlayRecording {
 
     func failed(_ reason: String) { state = .failed(reason) }
 
-    func ended(bill: ArcadeBill?) {
+    func ended(coins: ArcadeCoins?) {
         running = nil
         if case .failed = state { return }
-        state = bill.map { .spent("\($0.title). \($0.details)") } ?? .idle
+        state = coins.map { .spent($0.text) } ?? .idle
     }
 }

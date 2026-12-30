@@ -224,26 +224,11 @@ class GameGridViewController: NSViewController, NSCollectionViewDataSource, NSCo
         launch(game)
     }
 
-    /// The one launch path (menu/Return, cabinet select, double click):
-    /// unavailable games explain themselves instead of launching.
+    /// The one launch path (menu/Return, cabinet select, double click).
+    /// Also for games greyed out by the last scan: the launch looks for
+    /// their volume again, and says so when it is not connected.
     func launch(_ game: GameDefinition) {
-        guard game.available else {
-            presentVolumeUnavailable(game)
-            return
-        }
         onLaunch?(game, launchLightGuns)
-    }
-
-    /// Games on a disconnected volume stay listed but cannot launch; say
-    /// why instead of silently ignoring the attempt.
-    private func presentVolumeUnavailable(_ game: GameDefinition) {
-        let volumeName = LibraryVolumeTracker.volumeRoot(game.mediaURL.path)
-            .map { URL(fileURLWithPath: $0).lastPathComponent } ?? "external"
-        let alert = NSAlert()
-        alert.messageText = String(localized: "Game volume not connected")
-        alert.informativeText = String(localized: "“\(game.displayTitle)” is on the volume “\(volumeName)”, which is not connected. Connect the volume, then rescan the library.")
-        alert.addButton(withTitle: String(localized: "OK"))
-        alert.runModal()
     }
 
     func toggleFavoriteSelected() {

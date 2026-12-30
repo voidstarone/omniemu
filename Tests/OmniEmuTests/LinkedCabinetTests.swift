@@ -90,21 +90,16 @@ final class LinkedCabinetTests: XCTestCase {
         XCTAssertNil(GameDefinition.fixture(emulatorID: BackendID.libretro, launchName: "hotd", consoleKey: "arcade").linkedVariant)
     }
 
-    func testTheBillFollowsTheRegion() throws {
+    func testTheCoinPriceFollowsTheRegion() {
         func price(_ locale: String, _ choice: CoinPriceChoice = CoinPriceChoice()) -> CoinPrice {
             CoinPricing(locale: Locale(identifier: locale)).price(for: choice)
         }
         XCTAssertEqual(price("en_US").text, "25¢")
         XCTAssertEqual(price("en_GB").text, "20p")
-        XCTAssertEqual(price("en_GB").total(of: 12), "£2.40")
         XCTAssertEqual(price("en_GB", CoinPriceChoice(amount: 1)).text, "£1")
         XCTAssertEqual(price("en_GB", CoinPriceChoice(currency: "USD")).text, "25¢")
         XCTAssertTrue(["¥100", "￥100"].contains(price("ja_JP").text))
         XCTAssertEqual(price("de_DE").text, "0,20\u{a0}€")
-        XCTAssertNil(ArcadeBill(coins: 0, price: price("en_US")))
-        let bill = try XCTUnwrap(ArcadeBill(coins: 8, price: price("en_US")))
-        XCTAssertTrue(bill.title.contains("$2"))
-        XCTAssertTrue(bill.details.contains("25¢"))
     }
 
     func testAPriceIsTakenWithACommaOrAPoint() throws {

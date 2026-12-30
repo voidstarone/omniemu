@@ -23,7 +23,7 @@ typedef struct {
     char code[5];
     play_state play;
     int percent;       // while copying
-    char reason[256];  // of the failure, or what the game would have cost at the arcade
+    char reason[256];  // of the failure, or how many coins were put in
     game_page page;    // the one asked for last, once it is there
     game_options options; // of the running game
     int has_options, options_number; // counts the answers, also those without any

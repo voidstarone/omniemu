@@ -7,6 +7,14 @@ struct LaunchProblem: Equatable {
     var consoleKey: String?
 }
 
+/// A launch that waits for a volume to be connected.
+struct BlockedLaunch {
+    let game: GameDefinition
+    let volume: MissingVolume
+    /// Launches the game again, the way it was asked for.
+    let retry: @MainActor () -> Void
+}
+
 /// Single launch path for the desktop library and cabinet mode. The launcher
 /// reports process exit through one callback slot; this service owns that
 /// slot for every launch and forwards the result to its owner, so the two
@@ -35,6 +43,9 @@ final class GameLaunchService {
     /// Runs instead of a launch the launcher is not ready for, with the
     /// reason worded for the user.
     var onLaunchBlocked: ((LaunchProblem, Context) -> Void)?
+    /// Runs instead of a launch whose game is on a volume that is not
+    /// connected.
+    var onVolumeMissing: ((BlockedLaunch, Context) -> Void)?
     /// Runs when the game exits, including when the process fails to spawn.
     var onGameEnded: ((GameDefinition, Context) -> Void)?
 
@@ -42,7 +53,8 @@ final class GameLaunchService {
     /// that is over, however it went.
     var onPreparing: ((GameDefinition, Context, LocalCopyProgress?) -> Void)?
 
-    /// A game being copied to this Mac before it starts.
+    /// A game whose volume is looked for, or that is being copied to this
+    /// Mac, before it starts.
     private struct Preparation {
         let id = UUID()
         let game: GameDefinition
@@ -50,6 +62,8 @@ final class GameLaunchService {
         let task: Task<Void, Never>
     }
 
+    /// Looks for a game's volume at every launch; nil trusts the last scan.
+    private let volumes: GameVolumeChecking?
     private let localGames: LocalGameStoring?
     /// Whether the user wants the game copied off a network drive.
     private let copiesToLocal: (GameDefinition) -> Bool
@@ -63,6 +77,7 @@ final class GameLaunchService {
     init(
         library: GameLibrary,
         linkedPlay: LinkedPlayChoosing? = nil,
+        volumes: GameVolumeChecking? = nil,
         localGames: LocalGameStoring? = nil,
         tidyFolders: LocalGameStoring? = nil,
         copiesToLocal: @escaping (GameDefinition) -> Bool = { _ in false },
@@ -70,6 +85,7 @@ final class GameLaunchService {
     ) {
         self.library = library
         self.linkedPlay = linkedPlay
+        self.volumes = volumes
         self.localGames = localGames
         self.tidyFolders = tidyFolders
         self.readsOwnFolder = readsOwnFolder
@@ -116,24 +132,58 @@ final class GameLaunchService {
     /// `credits` are coins inserted at the cabinet; they reach the game
     /// only when `acceptsCoins(for:)` is true for it.
     ///
-    /// A game that is copied to this Mac first starts later; `onStart` runs
-    /// when a game really started. Launching another game meanwhile gives
-    /// the copy up.
+    /// A game on another volume, or one that is copied to this Mac first,
+    /// starts later; `onStart` runs when a game really started, `onFailure`
+    /// when it could not after all. Launching another game meanwhile gives
+    /// this one up, which runs neither.
     @discardableResult
     func launch(
-        _ game: GameDefinition, lightGuns: Bool, context: Context, credits: Int = 0, onStart: (() -> Void)? = nil
+        _ game: GameDefinition, lightGuns: Bool, context: Context, credits: Int = 0,
+        onStart: (() -> Void)? = nil, onFailure: (() -> Void)? = nil
     ) -> Bool {
         let game = context == .cabinet ? cabinetVariant(of: game) : game
-        guard game.available else {
-            NSLog("OmniEmu launch blocked: %@ (%@) media volume not mounted", game.title, game.shortName)
-            return false
+        guard let volumes, LibraryVolumeTracker.volumeRoot(game.mediaURL.path) != nil else {
+            guard game.available else {
+                NSLog("OmniEmu launch blocked: %@ (%@) media volume not mounted", game.title, game.shortName)
+                return false
+            }
+            return launchReachable(
+                game, lightGuns: lightGuns, context: context, credits: credits, onStart: onStart, onFailure: onFailure
+            )
         }
+        guard idleLauncher(for: game) != nil, preparation?.game.id != game.id else { return false }
+        dropPreparation()
+        findVolume(of: game, with: volumes, context: context) { [weak self] missing in
+            guard let self else { return }
+            if let missing {
+                NSLog("OmniEmu launch blocked: %@ (%@) media volume not mounted", game.title, game.shortName)
+                let retry: @MainActor () -> Void = { [weak self] in
+                    self?.launch(
+                        game, lightGuns: lightGuns, context: context, credits: credits, onStart: onStart, onFailure: onFailure
+                    )
+                }
+                self.onVolumeMissing?(BlockedLaunch(game: game, volume: missing, retry: retry), context)
+            } else if self.launchReachable(
+                game, lightGuns: lightGuns, context: context, credits: credits, onStart: onStart, onFailure: onFailure
+            ) {
+                return
+            }
+            onFailure?()
+        }
+        return true
+    }
+
+    /// Launches a game whose volume is connected.
+    private func launchReachable(
+        _ game: GameDefinition, lightGuns: Bool, context: Context, credits: Int,
+        onStart: (() -> Void)?, onFailure: (() -> Void)?
+    ) -> Bool {
         guard let launcher = readyLauncher(for: game, context: context), preparation?.game.id != game.id else { return false }
         dropPreparation()
         guard let store = store(for: game) else {
             return start(game, file: game, with: launcher, lightGuns: lightGuns, context: context, credits: credits, onStart: onStart)
         }
-        prepare(game, in: store, context: context) { [weak self] local in
+        prepare(game, in: store, context: context, onFailure: onFailure) { [weak self] local in
             // The emulator may have changed while the game was copied.
             guard let self, let launcher = self.readyLauncher(for: game, context: context) else { return false }
             return self.start(
@@ -169,8 +219,24 @@ final class GameLaunchService {
         onPreparing?(preparation.game, preparation.context, nil)
     }
 
+    /// Calls `found` with the volume when it is missing, unless the launch
+    /// was given up meanwhile.
+    private func findVolume(
+        of game: GameDefinition, with volumes: GameVolumeChecking, context: Context, found: @escaping (MissingVolume?) -> Void
+    ) {
+        let task = Task { [weak self] in
+            let missing = await volumes.missingVolume(of: game.mediaURL)
+            guard let self, !Task.isCancelled else { return }
+            self.preparation = nil
+            found(missing)
+            if !self.isBusy { self.runIdleWork() }
+        }
+        preparation = Preparation(game: game, context: context, task: task)
+    }
+
     private func prepare(
-        _ game: GameDefinition, in localGames: LocalGameStoring, context: Context, start: @escaping (GameDefinition) -> Bool
+        _ game: GameDefinition, in localGames: LocalGameStoring, context: Context, onFailure: (() -> Void)?,
+        start: @escaping (GameDefinition) -> Bool
     ) {
         var isCurrent: () -> Bool = { false }
         let task = Task { [weak self] in
@@ -191,9 +257,13 @@ final class GameLaunchService {
             self.preparation = nil
             self.onPreparing?(game, context, nil)
             if let local {
-                if !start(local) { localGames.gameEnded(game) }
+                if !start(local) {
+                    localGames.gameEnded(game)
+                    onFailure?()
+                }
             } else if let problem {
                 self.onLaunchBlocked?(LaunchProblem(message: problem), context)
+                onFailure?()
             }
             if !self.isBusy { self.runIdleWork() }
         }
@@ -202,7 +272,8 @@ final class GameLaunchService {
         isCurrent = { [weak self] in self?.preparation?.id == preparation.id }
     }
 
-    private func readyLauncher(for game: GameDefinition, context: Context) -> GameLauncher? {
+    /// nil while any game runs.
+    private func idleLauncher(for game: GameDefinition) -> GameLauncher? {
         guard let launcher = library.launcher(for: game.emulatorID) else { return nil }
         // One game at a time across every backend. While a game runs, its
         // own trigger presses still land on the cabinet grid, and a press
@@ -211,6 +282,11 @@ final class GameLaunchService {
         if library.activeLaunchers.contains(where: { $0.isRunning }) {
             return nil
         }
+        return launcher
+    }
+
+    private func readyLauncher(for game: GameDefinition, context: Context) -> GameLauncher? {
+        guard let launcher = idleLauncher(for: game) else { return nil }
         if let problem = (launcher as? LaunchReadinessChecking)?.launchProblem(for: game) {
             onLaunchBlocked?(LaunchProblem(message: problem, consoleKey: game.consoleKey), context)
             return nil

@@ -75,6 +75,7 @@ targets:
       - framework: Vendor/Sparkle/Sparkle.framework
         embed: true
       - sdk: libsqlite3.tbd
+      - sdk: NetFS.framework
     postBuildScripts:
       # Xcode's own phase looks for the driver under its name in this file, and
       # so misses it when OMNIEMU_ID_PREFIX is another.

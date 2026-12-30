@@ -46,6 +46,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
     /// OmniEmu via the notification on terminate.
     private let gunCalibration: GunCalibrationClient
     private let app: AppActivating
+    private let links: LinkOpening
 
     /// Fills the Controls tab; wired by the app delegate once the library
     /// services exist.
@@ -91,6 +92,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         controlChoices: ControlChoiceCatalog,
         consoleNaming: ConsoleNaming,
         coinPricing: CoinPricing,
+        arcadeCoins: ArcadeCoinReading,
         metadataSources: [AgentDescriptor],
         metadataAccounts: MetadataAccounts,
         gunCalibration: GunCalibrationClient,
@@ -106,7 +108,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         self.consoleNaming = consoleNaming
         let consoleNames = consoleNaming.names(for: config)
         self.appearanceTab = AppearanceTabView(macRegion: consoleNaming.macRegion)
-        self.featuresTab = FeaturesTabView(coinPricing: coinPricing)
+        self.featuresTab = FeaturesTabView(coinPricing: coinPricing, coins: arcadeCoins)
         self.platformsTab = PlatformsTabView(application: application, consoleNames: consoleNames)
         self.cabinetTab = CabinetTabView(catalog: controlChoices)
         self.metadataSourcesTab = MetadataSourcesTabView(
@@ -118,6 +120,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         self.updatesTab = updates.map(UpdatesTabView.init(preferences:))
         self.gunCalibration = gunCalibration
         self.app = app
+        self.links = links
         self.fs = fs
         self.onApply = onApply
         self.onSyncMedia = onSyncMedia
@@ -302,8 +305,12 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
         statusLabel.font = .systemFont(ofSize: 11)
         statusLabel.lineBreakMode = .byTruncatingTail
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         footer.addSubview(statusLabel)
+
+        let donationLink = LinkButton.donation(links: links)
+        footer.addSubview(donationLink)
 
         NSLayoutConstraint.activate([
             separator.topAnchor.constraint(equalTo: footer.topAnchor),
@@ -313,7 +320,10 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
             statusLabel.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 16),
             statusLabel.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
-            statusLabel.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -16),
+            statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: donationLink.leadingAnchor, constant: -12),
+
+            donationLink.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -16),
+            donationLink.centerYAnchor.constraint(equalTo: footer.centerYAnchor),
         ])
         return footer
     }
@@ -470,6 +480,10 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 extension PreferencesWindowController: NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         onClose?()
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        featuresTab.showCoins()
     }
 
     func windowDidResignKey(_ notification: Notification) {

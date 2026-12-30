@@ -259,6 +259,7 @@ final class AppAssemblerImpl: AppAssembling {
             controlChoices: controlChoices,
             consoleNaming: host.consoleNaming,
             coinPricing: host.coinPricing,
+            arcadeCoins: ArcadeCoinStoreImpl(paths: config.paths, fs: host.files),
             metadataSources: MetadataAgentCatalog.standard(http: host.network, sources: .unavailable).descriptors,
             metadataAccounts: accounts ?? standaloneAccounts(config: config),
             gunCalibration: GunCalibrationClient(

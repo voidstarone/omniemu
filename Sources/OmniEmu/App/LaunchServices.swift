@@ -145,9 +145,11 @@ struct LaunchServicesFactory {
         library.dataCarriers = [
             metadata, stores.favorites, stores.playHistory, stores.infoOverrides, stores.fetchedMetadata, stores.padLayouts,
         ]
+        let gameVolumes = GameVolumeCheckImpl(disk: files, makeTracker: makeVolumeTracker())
         let launchService = GameLaunchService(
             library: library,
             linkedPlay: stores.infoOverrides,
+            volumes: gameVolumes,
             localGames: localGames,
             tidyFolders: TidyGameFolderImpl(disk: files),
             copiesToLocal: { [currentConfig = hooks.currentConfig, infoOverrides = stores.infoOverrides] game in
@@ -237,7 +239,6 @@ struct LaunchServicesFactory {
             quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
         )
         let tvPlayer = TVPlayer(launchService: launchService)
-        let savings = ArcadeSavingsStoreImpl(paths: config.paths, fs: files)
         let gameSession = GameSessionCoordinator(
             aimCorrectionSync: aimCorrectionSync,
             currentConfig: hooks.currentConfig,
@@ -255,12 +256,17 @@ struct LaunchServicesFactory {
             ),
             playerWindows: host.playerWindows,
             tv: tvPlayer,
-            coinPrice: coinPrice,
-            savings: savings,
-            donations: DonationPrompt(
-                asking: DonationAskingImpl(savings: savings, defaults: desktop.defaults), links: desktop.links
-            ),
+            coinCounter: ArcadeCoinStoreImpl(paths: config.paths, fs: files),
             app: desktop.app,
+            missingVolumes: MissingVolumeFlow(
+                alerts: MissingVolumeAlertsImpl(window: { [weak mainWindowController] in mainWindowController?.window }),
+                connector: NetFSShareConnectorImpl(),
+                volumes: gameVolumes,
+                // After the game, which needs the share for itself.
+                volumeConnected: { [weak library, weak launchService] in
+                    launchService?.whenIdle { library?.scan() }
+                }
+            ),
             showEmulator: hooks.showEmulator
         )
         gameSession.attach(to: launchService)
@@ -463,13 +469,17 @@ struct LaunchServicesFactory {
         return progress
     }
 
+    private func makeVolumeTracker() -> @Sendable () -> LibraryVolumeTracker {
+        { [files, paths = config.paths] in LibraryVolumeTracker(paths: paths, fs: files) }
+    }
+
     private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
         let currentConfig = hooks.currentConfig
         return LibraryVolumePrompt(
             library: library,
             survey: LibraryVolumeSurvey(
                 disk: files, classifier: { VolumeInspector.classify($0) },
-                makeTracker: { [files, paths = config.paths] in LibraryVolumeTracker(paths: paths, fs: files) }
+                makeTracker: makeVolumeTracker()
             )
         ) {
             currentConfig()?.emulatorsWithPlatformFolders ?? []
