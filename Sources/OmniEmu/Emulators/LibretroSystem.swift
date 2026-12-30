@@ -265,6 +265,10 @@ struct LibretroSystem: Equatable, Sendable {
             $0.firmwareGuide = "https://xemu.app/docs/required-files/"
             $0.firmware = [
                 LibretroFirmware(fileName: "xemu/mcpx_1.0.bin", md5: "d49c52a4102f6df7bcf8d0617ac475ed", size: 512, part: "boot"),
+                // Two images go round as this BIOS; either will do.
+                LibretroFirmware(
+                    fileName: "xemu/Complex_4627v1.03.bin", md5: "21445c6f28fca7285b0f167ea770d1e5", size: 1 << 20, part: "bios"
+                ),
                 LibretroFirmware(
                     fileName: "xemu/Complex_4627v1.03.bin", md5: "39cee882148a87f93cb440b99dde3ceb", size: 1 << 20, part: "bios"
                 ),

@@ -237,6 +237,20 @@ final class XboxImportTests: XCTestCase {
         XCTAssertEqual(try fs.readData(from: URL(fileURLWithPath: "/system/xemu/Complex_4627v1.03.bin")), bios)
     }
 
+    func testEitherVersionOfTheBIOSIsEnough() throws {
+        let system = try XCTUnwrap(LibretroSystem.system(forConsoleKey: "xbox"))
+        let boot = try XCTUnwrap(system.firmware.first { $0.part == "boot" })
+        let versions = system.firmware.filter { $0.part == "bios" }
+        XCTAssertEqual(versions.count, 2)
+        XCTAssertEqual(Set(versions.map(\.fileName)), ["xemu/Complex_4627v1.03.bin"], "the name the core looks for")
+        for version in versions {
+            XCTAssertFalse(system.isComplete(with: [version]), "the boot ROM is needed too")
+            XCTAssertTrue(system.isComplete(with: [boot, version]))
+        }
+        XCTAssertFalse(system.isComplete(with: versions))
+        XCTAssertEqual(BIOSNeed(system: system, region: nil, installed: [boot]).examples, ["Complex_4627v1.03.bin"], "named once")
+    }
+
     func testOneVersionOfASinglePartIsEnough() throws {
         let playStation = try XCTUnwrap(LibretroSystem.system(forConsoleKey: "psx"))
         XCTAssertFalse(playStation.isComplete(with: []))
