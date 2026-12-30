@@ -40,7 +40,7 @@ final class AboutPanelPresenterImpl: AboutPanelPresenting {
                 add(entry.name, .boldSystemFont(ofSize: 11), .labelColor, spaceBefore: 10)
                 add(AttributedString(entry.makers), .systemFont(ofSize: 11), .labelColor)
                 add(AttributedString(entry.purpose), small, .secondaryLabelColor)
-                add(AttributedString(entry.license), small, .secondaryLabelColor)
+                add(entry.license, small, .secondaryLabelColor)
             }
         }
         return text

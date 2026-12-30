@@ -10,13 +10,14 @@ struct AboutCredits: Equatable {
         /// What it does for OmniEmu; for a core, the consoles it runs.
         let purpose: String
         let makers: String
-        let license: String
+        /// Linked to the license's page if the credit has one.
+        let license: AttributedString
 
         init(name: String, purpose: String, credit: SoftwareCredit) {
             self.name = .link(name, to: credit.website)
             self.purpose = purpose
             makers = String(localized: "By \(credit.makers)")
-            license = credit.licenseText
+            license = credit.licensePage.map { .link(credit.licenseText, to: $0) } ?? AttributedString(credit.licenseText)
         }
     }
 

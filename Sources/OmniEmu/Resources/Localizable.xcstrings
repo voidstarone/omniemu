@@ -41280,6 +41280,52 @@
         }
       }
     },
+    "The light gun in Cabinet Mode, converted from the original 3D model" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Lightgun im Automatenmodus, aus dem originalen 3D-Modell konvertiert"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The light gun in Cabinet Mode, converted from the original 3D model"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La pistola de luz del modo arcade, convertida a partir del modelo 3D original"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le pistolet optique du mode borne, converti à partir du modèle 3D d’origine"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La pistola ottica della modalità cabinato, convertita dal modello 3D originale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャビネットモードのガン（元の3Dモデルから変換）"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pistola de luz do Modo Gabinete, convertida do modelo 3D original"
+          }
+        }
+      }
+    },
     "The model for OmniEmu's Controls settings and setup assistant" : {
       "localizations" : {
         "de" : {

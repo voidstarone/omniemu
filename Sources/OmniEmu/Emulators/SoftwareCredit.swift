@@ -8,6 +8,8 @@ struct SoftwareCredit: Hashable, Sendable {
     let license: String
     /// The project's own page.
     let website: String
+    /// The license's own page, for a license that asks for a link to it.
+    var licensePage: String?
 
     /// The makers as a sentence lists them.
     var makers: String { authors.formatted(.list(type: .and)) }
