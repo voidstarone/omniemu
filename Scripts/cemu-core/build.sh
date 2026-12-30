@@ -27,6 +27,11 @@ if [ ! -f "$work/patched" ]; then
     # Before the patch, which is made for a source without them.
     python3 "$root/Scripts/core-keys/console_keys.py" remove "$here/console-keys.txt" "$source" "$work/console-keys.json"
     git -C "$source" apply "$here/omniemu.patch"
+    # Cemu writes a sample disc key to the user's key file. It is taken out
+    # here and not by the patch, which would hold the key itself.
+    keys="$source/src/Cafe/Filesystem/FST/KeyCache.cpp"
+    sed -i '' '/# example key (can be deleted)/d' "$keys"
+    ! grep -Eq '[0-9A-Fa-f]{32}' "$keys" || { echo "a key is left in $keys" >&2; exit 1; }
     touch "$work/patched"
 fi
 cp -R "$here/cemu/" "$source/"
