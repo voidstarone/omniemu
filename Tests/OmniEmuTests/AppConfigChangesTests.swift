@@ -26,6 +26,7 @@ final class AppConfigChangesTests: XCTestCase {
             configDirectory: URL(fileURLWithPath: "/tmp/support")
         )
         config.features.set(.lightGuns, isOn: true)
+        config.features.set(.sinden, isOn: true)
         return config
     }
 

@@ -101,11 +101,11 @@ enum AppConfigChanges {
         return recoil
     }
 
-    /// A nil Sinden config means the mode is off, and so does light guns
+    /// A nil Sinden config means the mode is off, and so does its feature
     /// being off.
     static func sinden(_ config: AppConfig) -> SindenBorderConfig {
         var sinden = config.sindenBorder ?? SindenBorderConfig(enabled: false)
-        sinden.enabled = sinden.enabled && config.usesLightGuns
+        sinden.enabled = sinden.enabled && config.usesSinden
         return sinden
     }
 
@@ -135,6 +135,7 @@ enum AppConfigChanges {
 /// them while the feature is off.
 extension AppConfig {
     var usesLightGuns: Bool { features.isOn(.lightGuns) }
+    var usesSinden: Bool { usesLightGuns && features.isOn(.sinden) }
     var usesGunDriver: Bool { usesLightGuns && gunDaemonEnabled }
     var gunsMoveSystemCursor: Bool { usesGunDriver && gunCursorEnabled }
     var pinsSystemCursor: Bool { usesLightGuns && pinSystemCursor }

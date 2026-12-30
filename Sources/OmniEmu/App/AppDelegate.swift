@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ), in: assembler.menuHost)
         assembler.features.follow(.cabinetMode, as: menu) { [weak menu] in menu?.showCabinetMode(offered: $0) }
         assembler.features.follow(.lightGuns, as: menu) { [weak menu] in menu?.showLightGuns(offered: $0) }
+        assembler.features.follow(.sinden, as: menu) { [weak menu] in menu?.showSinden(offered: $0) }
         Task { await start() }
     }
 
@@ -465,9 +466,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The one Sinden mode switch behind the Game menu and cabinet toggles.
     /// Returns the new state, or nil before the config has loaded and
-    /// while light guns are turned off.
+    /// while the feature is turned off.
     private func flipSindenMode() -> Bool? {
-        guard let config, config.usesLightGuns else { return nil }
+        guard let config, config.usesSinden else { return nil }
         let updated = sinden.toggle(config)
         self.config = updated
         preferencesController?.configChangedElsewhere(updated)

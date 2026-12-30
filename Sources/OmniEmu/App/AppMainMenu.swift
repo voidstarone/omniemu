@@ -12,6 +12,12 @@ protocol LightGunDisplay: AnyObject {
     func showLightGuns(offered: Bool)
 }
 
+/// Shows Sinden mode in the Game menu only along with its feature.
+@MainActor
+protocol SindenDisplay: AnyObject {
+    func showSinden(offered: Bool)
+}
+
 /// Shows the Sinden mode state in the Game menu.
 @MainActor
 protocol SindenStatusDisplay: AnyObject {
@@ -28,7 +34,7 @@ protocol CabinetModeDisplay: AnyObject {
 /// `install` runs, status updates are dropped (there is no item to show
 /// them on yet).
 @MainActor
-final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDisplay, LightGunDisplay {
+final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDisplay, LightGunDisplay, SindenDisplay {
     /// The app-level actions the menu items send.
     struct Actions {
         /// Unowned: menu items hold their target weakly, so the caller
@@ -94,6 +100,10 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
 
     func showLightGuns(offered: Bool) {
         gameItem?.isHidden = !offered
+    }
+
+    func showSinden(offered: Bool) {
+        sindenStatusItem?.isHidden = !offered
     }
 
     private func submenuItem(_ submenu: NSMenu) -> NSMenuItem {
@@ -247,6 +257,7 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
     private func makeSindenStatusItem(_ actions: Actions) -> NSMenuItem {
         let item = NSMenuItem(title: String(localized: "Sinden border: checking…"), action: actions.toggleSindenMode, keyEquivalent: "")
         item.target = actions.target
+        item.isHidden = true
         sindenStatusItem = item
         return item
     }

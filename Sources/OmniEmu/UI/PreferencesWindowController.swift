@@ -38,6 +38,11 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
         get { featuresTab.offersLightGuns }
         set { featuresTab.offersLightGuns = newValue }
     }
+    /// Shown only along with light guns.
+    var offersSinden: Bool {
+        get { featuresTab.offersSinden }
+        set { featuresTab.offersSinden = newValue }
+    }
     private let metadataSourcesTab: MetadataSourcesTabView
     /// Nil for a build that does not update itself.
     private let updatesTab: UpdatesTabView?

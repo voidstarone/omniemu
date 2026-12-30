@@ -24,6 +24,7 @@ final class FeatureTogglesTests: XCTestCase {
         let toggles = FeatureTogglesImpl()
         XCTAssertFalse(toggles.isOn(.cabinetMode))
         XCTAssertFalse(toggles.isOn(.lightGuns))
+        XCTAssertFalse(toggles.isOn(.sinden))
         XCTAssertTrue(toggles.isOn(other))
     }
 
@@ -73,6 +74,10 @@ final class FeatureTogglesTests: XCTestCase {
         XCTAssertTrue(item.isHidden)
         menu.showLightGuns(offered: true)
         XCTAssertFalse(item.isHidden)
+        let sinden = try XCTUnwrap(item.submenu?.items.last)
+        XCTAssertTrue(sinden.isHidden, "a feature of its own")
+        menu.showSinden(offered: true)
+        XCTAssertFalse(sinden.isHidden)
     }
 
     func testTheViewMenuOffersCabinetModeOnlyWhileItIsOn() throws {

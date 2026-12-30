@@ -29,9 +29,9 @@ final class SindenModeCoordinator {
         showStatus(for: config)
     }
 
-    /// Only with light guns: without them nothing asks for a border.
+    /// Only with the feature: without it nothing asks for a border.
     private func startOverlay(for config: AppConfig) {
-        guard overlay == nil, config.usesLightGuns else { return }
+        guard overlay == nil, config.usesSinden else { return }
         overlay = makeOverlay(AppConfigChanges.sinden(config).borderThickness)
     }
 

@@ -119,10 +119,16 @@ final class InstantSettingsTests: XCTestCase {
         func mentionsGuns() -> Bool {
             shown().contains { text in ["gun", "recoil", "sinden"].contains { text.localizedCaseInsensitiveContains($0) } }
         }
+        func mentionsSinden() -> Bool { shown().contains { $0.localizedCaseInsensitiveContains("sinden") } }
         XCTAssertFalse(mentionsGuns())
         XCTAssertTrue(shown().contains("Arcade"))
+        controller.offersSinden = true
+        XCTAssertFalse(mentionsGuns(), "nothing without light guns")
         controller.offersLightGuns = true
+        XCTAssertTrue(mentionsSinden())
+        controller.offersSinden = false
         XCTAssertTrue(mentionsGuns())
+        XCTAssertFalse(mentionsSinden(), "a feature of its own")
     }
 
     func testAnEditKeepsTheFeaturesOfTheConfig() throws {

@@ -41,7 +41,12 @@ final class FeaturesTabView: NSView {
     /// What is shown only while light guns are offered.
     private var lightGunRows: [NSView] = []
     var offersLightGuns = false {
-        didSet { showLightGunRows() }
+        didSet { showOfferedRows() }
+    }
+    /// What is shown only while Sinden guns are offered as well.
+    private var sindenRows: [NSView] = []
+    var offersSinden = false {
+        didSet { showOfferedRows() }
     }
     /// Called with the cabinet screen index when the user asks to calibrate
     /// the guns; the window controller spawns the helper process.
@@ -137,10 +142,10 @@ final class FeaturesTabView: NSView {
         addLightGunRow(PrefsLayout.labeledRow(String(localized: "Port"), controls: [recoilPortField]), to: stack)
         addLightGunRow(recoilNote, to: stack)
         addLightGunRow(recoilSeparator, to: stack)
-        addLightGunRow(PrefsLayout.sectionLabel(String(localized: "Sinden border")), to: stack)
-        addLightGunRow(sindenEnabledButton, to: stack)
-        addLightGunRow(PrefsLayout.labeledRow(String(localized: "Thickness"), controls: [sindenThicknessField]), to: stack)
-        addLightGunRow(sindenNote, to: stack)
+        addSindenRow(PrefsLayout.sectionLabel(String(localized: "Sinden border")), to: stack)
+        addSindenRow(sindenEnabledButton, to: stack)
+        addSindenRow(PrefsLayout.labeledRow(String(localized: "Thickness"), controls: [sindenThicknessField]), to: stack)
+        addSindenRow(sindenNote, to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Arcade")), to: stack)
         PrefsLayout.addFullWidth(
             PrefsLayout.labeledRow(String(localized: "Price of a coin"), controls: [coinPriceField, coinCurrencyPopUp]), to: stack
@@ -186,7 +191,7 @@ final class FeaturesTabView: NSView {
         gunCursorNote.translatesAutoresizingMaskIntoConstraints = false
         addLightGunRow(gunCursorNote, to: stack)
 
-        showLightGunRows()
+        showOfferedRows()
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
@@ -206,8 +211,14 @@ final class FeaturesTabView: NSView {
         lightGunRows.append(view)
     }
 
-    private func showLightGunRows() {
+    private func addSindenRow(_ view: NSView, to stack: NSStackView) {
+        PrefsLayout.addFullWidth(view, to: stack)
+        sindenRows.append(view)
+    }
+
+    private func showOfferedRows() {
         lightGunRows.forEach { $0.isHidden = !offersLightGuns }
+        sindenRows.forEach { $0.isHidden = !(offersLightGuns && offersSinden) }
     }
 
     private func configureCheckbox(_ button: NSButton, title: String) {

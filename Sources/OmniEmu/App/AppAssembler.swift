@@ -279,6 +279,7 @@ final class AppAssemblerImpl: AppAssembling {
         preferences.emulatorInstallers = emulatorInstallers
         features.follow(.cabinetMode, as: preferences) { [weak preferences] in preferences?.offersCabinetMode = $0 }
         features.follow(.lightGuns, as: preferences) { [weak preferences] in preferences?.offersLightGuns = $0 }
+        features.follow(.sinden, as: preferences) { [weak preferences] in preferences?.offersSinden = $0 }
         return preferences
     }
 

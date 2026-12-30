@@ -52,3 +52,10 @@ plutil -replace features.lightGuns -bool true ~/Library/Application\ Support/Omn
 ```
 
 Turning it on does not add the driver to an app that came without it.
+
+The white border for Sinden guns is a feature of its own, `sinden`. It is off in
+every build, and needs `lightGuns` as well:
+
+```sh
+plutil -replace features.sinden -bool true ~/Library/Application\ Support/OmniEmu/config.plist
+```
