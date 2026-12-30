@@ -502,7 +502,7 @@ final class TimerMenuTests: XCTestCase {
         try press("Stop Timer", in: menu)
         try press("Reset Timer", in: menu)
         XCTAssertEqual(sent, [.runTimer(true), .runTimer(false), .resetTimer])
-        XCTAssertEqual(menu.items.first?.title, "1:01.00")
+        XCTAssertEqual(menu.items.first?.title, "1:01.00 (1)")
         try press("Show Status Bar", in: menu)
         XCTAssertTrue(statusBar.isOn)
         XCTAssertFalse(overlay.isOn)
@@ -571,6 +571,38 @@ final class TimerMenuTests: XCTestCase {
         try press("Next Disc", in: menu)
         XCTAssertEqual(sent, [.insertDisc(4), .insertDisc(2), .insertDisc(1)])
         XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Disc 4"])
+    }
+
+    func testTheStatusBarStartsStopsAndResetsTheTimer() throws {
+        let player = RemotePlayer(gameDescription()) { self.sent.append($0) }
+        let bar = StatusBar(player: player)
+        player.onTimerChange = { bar.show($0) }
+        // Away from the origin, as clicks arrive in the outer view's terms.
+        let outer = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 100))
+        outer.addSubview(bar)
+        bar.frame = NSRect(x: 50, y: 20, width: 600, height: StatusBar.height)
+        outer.layoutSubtreeIfNeeded()
+        let place = NSPoint(x: 591, y: 33)
+        let button = try XCTUnwrap(bar.hitTest(place) as? NSButton)
+        XCTAssertEqual(button.toolTip, "Start Timer")
+        let reset = try XCTUnwrap(bar.hitTest(NSPoint(x: 625, y: 33)) as? NSButton)
+        XCTAssertEqual(reset.toolTip, "Reset Timer")
+        XCTAssertFalse(reset.isEnabled, "at zero")
+        XCTAssertNil(bar.hitTest(NSPoint(x: 400, y: 33)), "clicks elsewhere are the game's")
+
+        button.performClick(nil)
+        player.learn(RunTimer(seconds: 3, isRunning: true))
+        XCTAssertEqual(button.toolTip, "Stop Timer")
+        button.performClick(nil)
+        player.learn(RunTimer(seconds: 4))
+        XCTAssertEqual(button.toolTip, "Start Timer")
+        XCTAssertTrue(reset.isEnabled)
+        reset.performClick(nil)
+        player.learn(RunTimer(starts: 1))
+        XCTAssertFalse(reset.isEnabled, "at zero again, whatever its starts")
+        XCTAssertEqual(sent, [.runTimer(true), .runTimer(false), .resetTimer])
+        bar.isHidden = true
+        XCTAssertNil(bar.hitTest(place))
     }
 
     func testOnlyAGameOnSeveralDiscsSharesItsTimer() throws {

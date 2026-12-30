@@ -91,6 +91,26 @@ final class AppearanceModeTests: XCTestCase {
         view.displayIfNeeded()
         XCTAssertLessThan(try gray(view.layer?.backgroundColor), 0.2)
     }
+
+    func testTheBarBelowAGameFollowsTheAppearanceAndTheTimerOnItStaysDark() throws {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let bar = StatusBar(player: nil), overlay = TimerOverlay()
+        for view in [bar, overlay] as [NSView] {
+            view.frame = NSRect(x: 0, y: 0, width: 200, height: 40)
+            window.contentView?.addSubview(view)
+        }
+        for name in [NSAppearance.Name.aqua, .darkAqua, .aqua] {
+            window.appearance = NSAppearance(named: name)
+            [bar, overlay].forEach { $0.displayIfNeeded() }
+            let shade = try gray(bar.layer?.backgroundColor)
+            XCTAssertEqual(bar.effectiveAppearance.isDark, name == .darkAqua)
+            XCTAssertEqual(shade < 0.5, name == .darkAqua)
+            XCTAssertTrue(overlay.effectiveAppearance.isDark)
+            XCTAssertLessThan(try gray(overlay.layer?.backgroundColor), 0.1)
+            XCTAssertEqual(overlay.layer?.cornerRadius, 8)
+        }
+    }
 }
 
 /// Has nothing but the appearance: no guns, no services, no windows.

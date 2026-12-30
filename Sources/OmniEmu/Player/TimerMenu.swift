@@ -12,12 +12,10 @@ final class TimerMenu: LiveMenu {
 
     override func entries(for player: PlayerControlling) -> [NSMenuItem] {
         let timer = player.runTimer
-        let toggle = ActionItem(
-            timer.isRunning ? String(localized: "Stop Timer") : String(localized: "Start Timer"), key: "t"
-        ) { [weak player] in player?.runTimer(!timer.isRunning) }
+        let toggle = ActionItem(timer.toggleTitle, key: "t") { [weak player] in player?.runTimer(!timer.isRunning) }
         // Losing the time of a run takes two modifiers.
         let reset = ActionItem(
-            String(localized: "Reset Timer"), key: "t", modifiers: [.command, .option], isAllowed: { timer != RunTimer() }
+            RunTimer.resetTitle, key: "t", modifiers: [.command, .option], isAllowed: { !timer.isAtZero }
         ) { [weak player] in player?.resetRunTimer() }
         return [
             .sectionHeader(title: timer.text), toggle, reset, .separator(),
@@ -62,6 +60,13 @@ enum FilmItem {
             return item
         }
     }
+}
+
+extension RunTimer {
+    static var resetTitle: String { String(localized: "Reset Timer") }
+
+    /// Of what starts it, or stops it while it runs.
+    var toggleTitle: String { isRunning ? String(localized: "Stop Timer") : String(localized: "Start Timer") }
 }
 
 extension RunHold {

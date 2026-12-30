@@ -52,13 +52,16 @@ public final class RunClock {
     /// Time that turns out not to count.
     public func takeBack(_ seconds: Double) { timer.takeBack(seconds) }
 
-    public func run(_ isRunning: Bool) { timer.isRunning = isRunning }
+    public func run(_ isRunning: Bool) { timer.run(isRunning) }
 
-    /// Back to zero, and stopped.
-    public func reset() { timer = RunTimer() }
+    /// Back to zero, and stopped. Its starts still count.
+    public func reset() { timer.reset() }
 
-    /// Goes back to where a save state has it.
-    public func restore(_ timer: RunTimer) { self.timer = timer }
+    /// Goes back to where a save state has it. The starts since then still
+    /// count.
+    public func restore(_ timer: RunTimer) {
+        self.timer = RunTimer(seconds: timer.seconds, isRunning: timer.isRunning, starts: max(timer.starts, self.timer.starts))
+    }
 
     /// Goes over to another timer, running or not as the present one, which
     /// keeps its time.
@@ -69,8 +72,8 @@ public final class RunClock {
         save()
         kept[place]?.timer = timer
         place = next
-        let seconds = kept[next]?.timer?.seconds ?? (takesTime ? timer.seconds : 0)
-        timer = RunTimer(seconds: seconds, isRunning: timer.isRunning)
+        let from = kept[next]?.timer ?? (takesTime ? timer : RunTimer())
+        timer = RunTimer(seconds: from.seconds, isRunning: timer.isRunning, starts: from.starts)
     }
 
     /// Writes the timer out if it changed, so that a crash costs little.

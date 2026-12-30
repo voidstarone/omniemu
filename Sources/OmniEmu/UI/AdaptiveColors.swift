@@ -19,6 +19,7 @@ extension NSAppearance {
 /// OmniEmu's own colours in the library. Everything else uses the system's.
 enum LibraryColors {
     static let background = NSColor.adaptive(light: .gray(0.97), dark: .gray(0.09))
+    /// Also the one below a game.
     static let statusBar = NSColor.adaptive(light: .gray(0.93), dark: .gray(0.11))
     /// A cover there is no picture of.
     static let plainCover = NSColor.adaptive(light: .gray(0.86), dark: .gray(0.16))

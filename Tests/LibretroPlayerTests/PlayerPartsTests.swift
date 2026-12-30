@@ -746,10 +746,35 @@ final class RunTimerTests: XCTestCase {
         for _ in 0 ..< 90 { clock.advance(by: 1 / 60) }
         clock.run(false)
         clock.advance(by: 1)
-        XCTAssertEqual(clock.timer.text, "0:01.50")
+        XCTAssertEqual(clock.timer.text, "0:01.50 (1)")
         clock.run(true)
         clock.reset()
-        XCTAssertEqual(clock.timer, RunTimer())
+        XCTAssertTrue(clock.timer.isAtZero)
+    }
+
+    func testEveryStartCountsAlsoAfterAResetAndALoadedState() {
+        let clock = makeClock()
+        clock.run(true)
+        clock.run(true)
+        XCTAssertEqual(clock.timer.starts, 1, "it ran already")
+        clock.advance(by: 1)
+        let state = clock.timer
+        clock.run(false)
+        clock.run(true)
+        clock.reset()
+        XCTAssertEqual(clock.timer.text, "0:00.00 (2)")
+        clock.run(true)
+        clock.restore(state)
+        XCTAssertEqual(clock.timer, RunTimer(seconds: 1, isRunning: true, starts: 3))
+        clock.finish()
+        XCTAssertEqual(makeClock().timer.starts, 3, "going on the next time is no start")
+    }
+
+    func testATimerFromBeforeStartsWereCountedIsKept() throws {
+        try fs.writeData(Data(#"{"seconds":3,"isRunning":false}"#.utf8), to: file, options: [])
+        XCTAssertEqual(makeClock().timer, RunTimer(seconds: 3, starts: 1))
+        try fs.writeData(Data(#"{"seconds":0,"isRunning":false}"#.utf8), to: file, options: [])
+        XCTAssertEqual(makeClock().timer, RunTimer())
     }
 
     func testTheTimerGoesOnTheNextTimeTheGameIsPlayed() {
@@ -822,10 +847,10 @@ final class RunTimerTests: XCTestCase {
     }
 
     func testText() {
-        XCTAssertEqual(RunTimer().text, "0:00.00")
-        XCTAssertEqual(RunTimer(seconds: 59.999).text, "0:59.99")
-        XCTAssertEqual(RunTimer(seconds: 3723.45).text, "1:02:03.45")
-        XCTAssertEqual(RunTimer(seconds: .nan).text, "0:00.00")
-        XCTAssertEqual(RunTimer(seconds: -5).text, "0:00.00")
+        XCTAssertEqual(RunTimer().text, "0:00.00 (0)")
+        XCTAssertEqual(RunTimer(seconds: 59.999).text, "0:59.99 (1)")
+        XCTAssertEqual(RunTimer(seconds: 3723.45, starts: 12).text, "1:02:03.45 (12)")
+        XCTAssertEqual(RunTimer(seconds: .nan).text, "0:00.00 (0)")
+        XCTAssertEqual(RunTimer(seconds: -5).text, "0:00.00 (0)")
     }
 }
