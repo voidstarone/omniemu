@@ -1,0 +1,22 @@
+// What the user does, whether with the remote's buttons, its pointer or a light gun.
+#pragma once
+#include "gun_board.h"
+
+typedef struct {
+    int leaves;          // the TV closes the app
+    int across, down;    // steps with the arrows
+    int ok, back;
+    int remote_back;     // the same, but not from a gun
+    int remote_ok, remote_across;
+    int menu;            // the remote's Guide button
+    int has_pointer;     // it moved or clicked, or a gun aims
+    float x, y;          // in points
+    int clicked;
+    int let_go;          // of the button that clicked
+    float drag_x, drag_y; // how far the pointer went with it down
+    float roll;          // of the wheel
+    int guns;            // how many there are
+    gun_view gun[GUN_SLOTS];
+} input;
+
+void input_wait(gun_board *board, int wait_ms, input *out);
