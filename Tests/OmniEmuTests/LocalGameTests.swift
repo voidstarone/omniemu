@@ -97,10 +97,10 @@ final class LocalGameTests: XCTestCase {
         let changed = try await store.localGame(for: game) { _ in }
         XCTAssertEqual(read(changed.mediaURL), "other")
 
-        await store.removeAll()
+        await store.finish()
         XCTAssertNotNil(read(changed.mediaURL), "never deleted under a running game")
         store.gameEnded(game)
-        await store.removeAll()
+        await store.finish()
         XCTAssertEqual(filesLeft(), [])
         XCTAssertTrue(store.isEmpty)
         XCTAssertEqual(read(game.mediaURL), "other")
@@ -121,6 +121,79 @@ final class LocalGameTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? LocalGameError, .noRoom(title: "Big", needed: 13, free: 10))
         }
+    }
+
+    // MARK: - Keeping copies
+
+    /// No process has so high a number.
+    private func earlierRun(_ number: Int32, _ retention: LocalGameRetention = .whileRoom) -> LocalGameStoreImpl {
+        let run = store(processID: 99_999_990 + number)
+        run.retention = retention
+        return run
+    }
+
+    private func play(_ path: String, in store: LocalGameStoreImpl) async throws -> URL {
+        let url = try await store.localGame(for: game(path)) { _ in }.mediaURL
+        store.gameEnded(game(path))
+        return url
+    }
+
+    func testKeptCopiesServeTheNextRun() async throws {
+        try write("one", "a.iso")
+        try write("two", "b.iso")
+        let first = earlierRun(1)
+        _ = try await play("a.iso", in: first)
+        let lost = try await play("b.iso", in: first)
+        await first.finish()
+        XCTAssertEqual(filesLeft().filter { $0.hasSuffix(".iso") }.count, 2)
+        try fs.removeItem(at: lost)
+
+        let next = earlierRun(2)
+        next.takeOverLeftovers()
+        let again = try await next.localGame(for: game("a.iso")) { _ in XCTFail("copied again") }
+        XCTAssertEqual(read(again.mediaURL), "one")
+        XCTAssertTrue(again.mediaURL.path.contains("99999992"), "in the folder of the run that uses it")
+        XCTAssertFalse(filesLeft().contains { $0.hasPrefix("99999991") })
+        next.gameEnded(game("a.iso"))
+        let second = try await play("b.iso", in: next)
+        XCTAssertEqual(read(second), "two", "copied anew once files are missing")
+
+        next.retention = .untilQuit
+        await next.finish()
+        XCTAssertEqual(filesLeft(), [])
+    }
+
+    func testTheNextRunDropsCopiesNoLongerKept() async throws {
+        try write("one", "a.iso")
+        let first = earlierRun(1)
+        _ = try await play("a.iso", in: first)
+        await first.finish()
+        let next = store()
+        next.takeOverLeftovers()
+        await next.finish()
+        XCTAssertEqual(filesLeft(), [])
+    }
+
+    func testTheLimitDropsTheCopiesPlayedLongestAgo() async throws {
+        for name in ["a.iso", "b.iso", "c.iso"] { try write("12345", name) }
+        let store = LocalGameStoreImpl(
+            root: local, recovered: recovered, disk: fs, processID: 1, isRemote: { _ in true }, freeSpace: { _ in 1 << 40 },
+            limit: { $0 == .upTo25GB ? 10 : $0 == .upTo50GB ? 5 : nil }
+        )
+        store.retention = .upTo25GB
+        let a = try await play("a.iso", in: store)
+        let b = try await play("b.iso", in: store)
+        _ = try await play("a.iso", in: store)
+        let c = try await play("c.iso", in: store)
+        XCTAssertNotNil(read(a), "played again since")
+        XCTAssertNil(read(b))
+        XCTAssertNotNil(read(c))
+
+        _ = try await store.localGame(for: game("a.iso")) { _ in }
+        store.retention = .upTo50GB
+        await store.finish()
+        XCTAssertNotNil(read(a), "never the one being played")
+        XCTAssertNil(read(c), "a smaller limit counts at once")
     }
 
     // MARK: - Saves
@@ -148,7 +221,7 @@ final class LocalGameTests: XCTestCase {
         try fs.writeData(Data("mine".utf8), to: copied.appendingPathComponent("SAVE.DAT"), options: [])
         try write("theirs!", "g/SAVE.DAT")
         store.gameEnded(game("g"))
-        await store.removeAll()
+        await store.finish()
         XCTAssertEqual(read(share.appendingPathComponent("g/SAVE.DAT")), "theirs!")
         XCTAssertEqual(read(recovered.appendingPathComponent("Game/g/SAVE.DAT")), "mine")
         XCTAssertEqual(folders, [recovered])
@@ -166,8 +239,8 @@ final class LocalGameTests: XCTestCase {
         _ = try await running.localGame(for: game("a.iso")) { _ in }
 
         let next = store()
-        next.removeLeftovers()
-        await next.removeAll()
+        next.takeOverLeftovers()
+        await next.finish()
         XCTAssertEqual(read(share.appendingPathComponent("g/SAVE.DAT")), "newer")
         XCTAssertFalse(filesLeft().contains { $0.hasPrefix("99999999") })
         XCTAssertTrue(filesLeft().contains { $0.hasSuffix("a.iso") }, "another running OmniEmu keeps its copies")
@@ -181,7 +254,7 @@ final class LocalGameTests: XCTestCase {
         task.cancel()
         let result = await task.result
         XCTAssertThrowsError(try result.get()) { XCTAssertTrue($0 is CancellationError) }
-        await store.removeAll()
+        await store.finish()
         XCTAssertEqual(filesLeft(), [])
     }
 
@@ -193,6 +266,21 @@ final class LocalGameTests: XCTestCase {
         let on = PlatformConfig(key: "psx", copiesRemoteGames: true)
         XCTAssertEqual(try JSONDecoder().decode(PlatformConfig.self, from: JSONEncoder().encode(on)), on)
         XCTAssertTrue(PreferencesModel.normalizedPlatform(on).copiesRemoteGames)
+    }
+
+    func testTheGlobalChoiceIsStoredAndCoversEveryPlatform() throws {
+        XCTAssertEqual(try JSONDecoder().decode(LocalGameSettings.self, from: Data("{}".utf8)), LocalGameSettings())
+        let newer = Data(#"{"copiesAll":true,"retention":"forever"}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(LocalGameSettings.self, from: newer), LocalGameSettings(copiesAll: true))
+        var config = AppConfig(
+            emulators: [], disabledEmulatorIDs: [], cabinetScreenIndex: 0, downloadArtwork: false, thumbnailSystems: [:],
+            recoil: nil, sindenBorder: nil, paths: .fixture, configDirectory: AppPaths.fixture.supportDirectory
+        )
+        config.platforms = [PlatformConfig(key: "psx")]
+        XCTAssertFalse(config.copiesRemoteGame(ofConsole: "psx", own: nil))
+        config.localGames.copiesAll = true
+        XCTAssertTrue(config.copiesRemoteGame(ofConsole: "psx", own: nil))
+        XCTAssertFalse(config.copiesRemoteGame(ofConsole: "psx", own: false), "Get Info still can")
     }
 
     // MARK: - Folders with clutter

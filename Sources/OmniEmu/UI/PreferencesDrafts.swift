@@ -51,6 +51,7 @@ struct MAMEMappingDraft: Equatable {
 struct DirectoriesDraft: Equatable {
     var supportPath: String
     var cachePath: String
+    var localGames = LocalGameSettings()
 }
 
 /// What the Features tab edits, as its controls hold it. Text values are

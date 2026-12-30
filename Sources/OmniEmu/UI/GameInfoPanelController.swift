@@ -263,7 +263,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         let isLocked = needsLocalGames(game.consoleKey)
         copyCheckbox.state = isLocked || own ?? copiesRemoteGames(game.consoleKey) ? .on : .off
         copyCheckbox.isEnabled = !isLocked
-        copyCheckbox.toolTip = isLocked ? GameInfoText.needsLocalGames : String(localized: "The copy is deleted when OmniEmu quits.")
+        copyCheckbox.toolTip = isLocked ? GameInfoText.needsLocalGames : String(localized: "Preferences > Directories sets how long the copy is kept.")
         copyRow?.isHidden = true
         guard let url else { return }
         BackgroundDiskWork.run { [isRemote] in isRemote(url) } then: { [weak self] isRemote in

@@ -130,6 +130,12 @@ final class PlatformsTabTests: XCTestCase {
         XCTAssertEqual(view.copyCheckbox.state, .off)
         XCTAssertTrue(view.copyCheckbox.isEnabled)
         XCTAssertNil(view.copyCheckbox.toolTip)
+
+        draft.copiesAllRemoteGames = true
+        view.reloadCopying()
+        XCTAssertEqual(view.copyCheckbox.state, .on)
+        XCTAssertFalse(view.copyCheckbox.isEnabled)
+        XCTAssertNotNil(view.copyCheckbox.toolTip)
     }
 
     /// Clicks the way the table gets it from its window.

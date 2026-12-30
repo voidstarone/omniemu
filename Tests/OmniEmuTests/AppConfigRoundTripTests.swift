@@ -39,6 +39,7 @@ final class AppConfigRoundTripTests: XCTestCase {
                 choices.set(.cabinetMode, isOn: true)
                 return choices
             }(),
+            localGames: LocalGameSettings(copiesAll: true, retention: .upTo50GB),
             thumbnailSystems: ["mame:gb": "Nintendo - Game Boy"],
             recoil: RecoilConfig(enabled: false, host: "10.0.0.2", port: 9001,
                                  gunSlots: [RecoilGunSlotConfig(serialPath: "/dev/cu.x", driver: "rs3-reaper")],

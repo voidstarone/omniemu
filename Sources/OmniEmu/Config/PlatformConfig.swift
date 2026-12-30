@@ -63,7 +63,7 @@ struct PlatformConfig: Codable, Hashable, Sendable {
 extension AppConfig {
     /// Whether a platform's games are copied off network drives.
     func copiesRemoteGames(ofConsole key: String) -> Bool {
-        needsLocalGames(ofConsole: key) || platforms.first { $0.key == key }?.copiesRemoteGames ?? false
+        needsLocalGames(ofConsole: key) || localGames.copiesAll || platforms.first { $0.key == key }?.copiesRemoteGames ?? false
     }
 
     /// Whether they are copied whatever the user chose.

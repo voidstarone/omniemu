@@ -137,7 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Sinden border: light gun games get the tracking border while the
         // mode is on.
         sinden.start(with: config)
-        localGames.removeLeftovers()
+        localGames.retention = config.localGames.retention
+        localGames.takeOverLeftovers()
         let services = makeLaunchServices(config: config)
         // Stored before anything is shown: the volume prompt runs a modal
         // loop, and callbacks arriving during it resolve through `services`.
@@ -337,6 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Before launch there is nothing running to update: the services
         // are built from this config when setup completes.
         guard let services, let previousConfig else { return }
+        localGames.retention = newConfig.localGames.retention
         recoil.configChanged(from: previousConfig, to: newConfig)
         sinden.configChanged(from: previousConfig, to: newConfig)
         if services.paths != newConfig.paths {
@@ -491,8 +493,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return !cabinet.isActive && !cabinet.isSuspended
     }
 
-    /// Copied games are deleted before OmniEmu is gone, and only once the
-    /// running one has quit and its saves are back on their drive.
+    /// Copied games that are not kept are deleted before OmniEmu is gone, and
+    /// only once the running one has quit and its saves are back on their drive.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         services?.launchService.cancelPreparation()
         guard !localGames.isEmpty else { return .terminateNow }
@@ -502,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             while localGames.isInUse, ContinuousClock.now < deadline {
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            await localGames.removeAll()
+            await localGames.finish()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

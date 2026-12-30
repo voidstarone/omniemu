@@ -83,6 +83,7 @@ enum PreferencesConfigBuilder {
         config.emulators = draft.emulators.map { PreferencesModel.normalizedEmulator($0) }
         config.platforms = (draft.platforms ?? saved.platforms).map { PreferencesModel.normalizedPlatform($0) }
 
+        config.localGames = draft.directories.localGames
         config.downloadArtwork = features.downloadArtwork
         config.pinSystemCursor = features.pinSystemCursor
         config.gunDaemonEnabled = features.gunDaemonEnabled

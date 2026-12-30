@@ -876,6 +876,7 @@
 		BFC2D47CE7D11A839D8822A1 /* twin_racer_stick_2.heic in Resources */ = {isa = PBXBuildFile; fileRef = D45249F2948E9286394EA673 /* twin_racer_stick_2.heic */; };
 		C02DEF8F6A1E867EDE1B6102 /* LocalGameCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10115C4ED1DE4B819E932EEB /* LocalGameCopy.swift */; };
 		C05BB85B229EC0FCF80BCA97 /* MetadataAccountPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC4DEF992E233EC8199B240B /* MetadataAccountPresentation.swift */; };
+		C0909BEE970A0D3185D5C958 /* LocalGameSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3572385A9C08AE52FFAE48B0 /* LocalGameSettings.swift */; };
 		C0974DBEC4ED768E71CAED6A /* MAMEProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04952AA6360FF827909E902C /* MAMEProvider.swift */; };
 		C15EC3DBEDC2E4D6B1F4F0E2 /* PictureSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13E98FC72587934236481A08 /* PictureSample.swift */; };
 		C16A278C90A159D5F4EF895C /* DiscNaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E8A536F15FD03B286EA5E7D /* DiscNaming.swift */; };
@@ -1559,10 +1560,12 @@
 		387A0F6AD9A61184FBF6EFB5 /* Embed Dependencies */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = Contents/Helpers;
-			dstSubfolderSpec = 1;
+			dstPath = "";
+			dstSubfolderSpec = 6;
 			files = (
-				60222EAE66B8F1A609DEE9E0 /* OmniEmuPlayer.app in Embed Dependencies */,
+				F61D2FA952040765C0EBFB42 /* sinden-helper in Embed Dependencies */,
+				FCDFB2310863D9D28E7AA999 /* gun-calibrator in Embed Dependencies */,
+				234E15C1101DEC847E89F8DB /* pad-lister in Embed Dependencies */,
 			);
 			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1581,12 +1584,10 @@
 		7F0BBC8A0B6E0371BD1D733B /* Embed Dependencies */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 6;
+			dstPath = Contents/Helpers;
+			dstSubfolderSpec = 1;
 			files = (
-				F61D2FA952040765C0EBFB42 /* sinden-helper in Embed Dependencies */,
-				FCDFB2310863D9D28E7AA999 /* gun-calibrator in Embed Dependencies */,
-				234E15C1101DEC847E89F8DB /* pad-lister in Embed Dependencies */,
+				60222EAE66B8F1A609DEE9E0 /* OmniEmuPlayer.app in Embed Dependencies */,
 			);
 			name = "Embed Dependencies";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1883,6 +1884,7 @@
 		350A513162D8C5DE1DD10209 /* EmulatorProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmulatorProvider.swift; sourceTree = "<group>"; };
 		3553500C3D850455CCC0ED83 /* LibraryViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryViewController.swift; sourceTree = "<group>"; };
 		3560BF29E446F784392F8610 /* HIDSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HIDSupport.swift; sourceTree = "<group>"; };
+		3572385A9C08AE52FFAE48B0 /* LocalGameSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalGameSettings.swift; sourceTree = "<group>"; };
 		36305DE4DEFCC43BB06CA37F /* GameInfoPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameInfoPresentationTests.swift; sourceTree = "<group>"; };
 		36A2AD03A458D6E19322E623 /* FeaturesTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeaturesTabView.swift; sourceTree = "<group>"; };
 		36FBA0B0873B7CBFC9BBC85D /* StatePictureLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatePictureLoader.swift; sourceTree = "<group>"; };
@@ -4243,6 +4245,7 @@
 				E750B548B80855E1B6577C5A /* GameLaunchService.swift */,
 				816AA4FD9A97703E6740B135 /* LaunchReadinessChecking.swift */,
 				10115C4ED1DE4B819E932EEB /* LocalGameCopy.swift */,
+				3572385A9C08AE52FFAE48B0 /* LocalGameSettings.swift */,
 				25E82E74D60466CCB260C5C3 /* LocalGameStore.swift */,
 				71B08E7EB01E4AD98100C599 /* MAMECoinScript.swift */,
 				D1CAC5995FDBF18C9A47529C /* MAMECtrlrConfig.swift */,
@@ -5977,6 +5980,7 @@
 				BBDB95A4208EBED59D74014F /* LiveSettings.swift in Sources */,
 				3C1C4102CA2B28F3D6F51729 /* LocalCopySheet.swift in Sources */,
 				C02DEF8F6A1E867EDE1B6102 /* LocalGameCopy.swift in Sources */,
+				C0909BEE970A0D3185D5C958 /* LocalGameSettings.swift in Sources */,
 				D5507A05895E7863ED03B7D2 /* LocalGameStore.swift in Sources */,
 				D3378174C06CDD3556768DBF /* LocalMediaHTTPClient.swift in Sources */,
 				C92849EFD225AE765E7033F7 /* MAMECatverStore.swift in Sources */,

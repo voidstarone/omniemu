@@ -62,6 +62,8 @@ final class PlatformsDraft {
     private(set) var selectedKey: String?
     /// Where each platform's default game folder is.
     private(set) var storage: ConsoleStorage?
+    /// The Directories tab has every platform's games copied.
+    var copiesAllRemoteGames = false
     /// What the consoles are called; the platforms are listed by name.
     var consoleNames: ConsoleNames {
         didSet { platforms = sorted(platforms) }
@@ -192,8 +194,15 @@ final class PlatformsDraft {
     }
 
     var copiesRemoteGames: Bool {
-        get { needsLocalGames || selectedPlatform?.copiesRemoteGames ?? false }
+        get { needsLocalGames || copiesAllRemoteGames || selectedPlatform?.copiesRemoteGames ?? false }
         set { selectedIndex.map { platforms[$0].copiesRemoteGames = newValue } }
+    }
+
+    /// Why they are copied whatever is chosen for the platform; nil when
+    /// that counts.
+    var copyingLock: String? {
+        if needsLocalGames { return GameInfoText.needsLocalGames }
+        return copiesAllRemoteGames ? String(localized: "Every game on a network drive is copied. Directories has the setting.") : nil
     }
 
     /// Whether they are copied whatever the user chooses.

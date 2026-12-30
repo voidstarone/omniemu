@@ -337,7 +337,7 @@ final class PreferencesWindowController: NSWindowController, PlatformsTabViewDel
 
     private func loadTabs() {
         platformsTab.load(config: currentConfig)
-        directoriesTab.load(paths: currentConfig.paths)
+        directoriesTab.load(config: currentConfig)
         featuresTab.load(config: currentConfig)
         appearanceTab.load(config: currentConfig)
         cabinetTab.load(config: currentConfig)

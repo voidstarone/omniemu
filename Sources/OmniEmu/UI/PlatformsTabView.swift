@@ -80,6 +80,7 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     /// selected one when it is still there.
     func load(config: AppConfig) {
         draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators, storage: config.storage)
+        draft.copiesAllRemoteGames = config.localGames.copiesAll
         reloadAll()
     }
 
@@ -97,7 +98,9 @@ final class PlatformsTabView: NSView, NSTableViewDataSource, NSTableViewDelegate
     func stored(config: AppConfig) {
         let movedStorage = config.storage != draft.storage
         draft.load(platforms: config.platforms, emulators: config.emulators, picks: config.consoleEmulators, storage: config.storage)
+        draft.copiesAllRemoteGames = config.localGames.copiesAll
         if movedStorage { gamesView.reloadFolders() }
+        gamesView.reloadCopying()
         reloadScan()
     }
 

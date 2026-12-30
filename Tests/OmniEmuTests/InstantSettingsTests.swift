@@ -69,6 +69,16 @@ final class InstantSettingsTests: XCTestCase {
         editor.insertText(text, replacementRange: editor.selectedRange())
     }
 
+    func testCopyingEveryGameAppliesAndLocksThePlatforms() throws {
+        try checkbox("Copy every game on a network drive to this Mac to play it", in: "Directories").performClick(nil)
+        XCTAssertEqual(applied.last?.localGames, LocalGameSettings(copiesAll: true))
+        let popup = try XCTUnwrap(views(NSPopUpButton.self, in: tab("Directories")).first)
+        XCTAssertEqual(popup.numberOfItems, LocalGameRetention.allCases.count)
+        popup.selectItem(at: 3)
+        popup.sendAction(popup.action, to: popup.target)
+        XCTAssertEqual(applied.last?.localGames, LocalGameSettings(copiesAll: true, retention: .upTo100GB))
+    }
+
     func testACheckboxAppliesAndIsSavedAtOnce() throws {
         try checkbox("Show year under game titles").performClick(nil)
 

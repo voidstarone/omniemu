@@ -46,7 +46,7 @@ final class PlatformGamesView: NSView {
         let copying = PrefsLayout.column(spacing: 4)
         copying.addArrangedSubview(copyCheckbox)
         PrefsLayout.addFullWidth(PrefsLayout.hintLabel(
-            String(localized: "Large games take a while to copy the first time. The copies are deleted when OmniEmu quits. Get Info changes this for a single game.")
+            String(localized: "Large games take a while to copy the first time. Directories sets how long the copies are kept. Get Info changes this for a single game.")
         ), to: copying)
         PrefsLayout.addFullWidth(copying, to: stack)
         PrefsLayout.pin(stack, to: self, inset: 12)
@@ -64,9 +64,9 @@ final class PlatformGamesView: NSView {
 
     /// Another emulator may not leave the choice, or give it back.
     func reloadCopying() {
-        copyCheckbox.isEnabled = draft.selectedPlatform != nil && !draft.needsLocalGames
+        copyCheckbox.isEnabled = draft.selectedPlatform != nil && draft.copyingLock == nil
         copyCheckbox.state = draft.copiesRemoteGames ? .on : .off
-        copyCheckbox.toolTip = draft.needsLocalGames ? GameInfoText.needsLocalGames : nil
+        copyCheckbox.toolTip = draft.copyingLock
     }
 
     /// The storage folder, and the default folders with it, may be elsewhere now.

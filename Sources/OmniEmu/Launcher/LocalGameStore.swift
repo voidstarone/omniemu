@@ -10,18 +10,21 @@ protocol LocalGameStoring: AnyObject {
     func gameEnded(_ game: GameDefinition)
 }
 
-/// Gets rid of the copies when OmniEmu quits.
+/// Keeps the copies as long as the user wants.
 @MainActor
 protocol LocalGameDisposing: AnyObject {
     /// Runs after files were put into the recovered folder.
     var onRecovered: ((URL) -> Void)? { get set }
-    /// Nothing is on disk that `removeAll` would have to delete.
+    /// Takes effect at once.
+    var retention: LocalGameRetention { get set }
+    /// `finish` has nothing to do.
     var isEmpty: Bool { get }
     /// A copy is in use by a running game, or one given up is not gone yet.
     var isInUse: Bool { get }
-    /// Deletes what a crashed run of OmniEmu left.
-    func removeLeftovers()
-    func removeAll() async
+    /// Takes over the copies earlier runs of OmniEmu left, or deletes them.
+    func takeOverLeftovers()
+    /// Deletes what is not to outlive OmniEmu.
+    func finish() async
 }
 
 enum LocalGameError: LocalizedError, Equatable {
@@ -39,9 +42,10 @@ enum LocalGameError: LocalizedError, Equatable {
     }
 }
 
-/// Keeps the copies of this run of OmniEmu, so playing a game again starts at
-/// once, and deletes them when OmniEmu quits. Every run has a folder named
-/// after its process, which tells a crashed run's from a running one's.
+/// Keeps the copies, so playing a game again starts at once, until OmniEmu
+/// quits or for longer. Every run has a folder named after its process, which
+/// tells an earlier run's from a running one's; copies kept from earlier runs
+/// move into it.
 @MainActor
 final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
     /// What the disk keeps free: emulators and macOS need room as well.
@@ -49,6 +53,9 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
 
     /// Runs after files were put into the recovered folder.
     var onRecovered: ((URL) -> Void)?
+    var retention = LocalGameRetention.untilQuit {
+        didSet { if retention != oldValue { enqueue { await $0.trim() } } }
+    }
 
     private struct Entry: Sendable {
         var copy: LocalGameCopy
@@ -60,6 +67,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
     private let disk: GameCopyingDisk
     private let isRemote: @Sendable (URL) -> Bool
     private let freeSpace: @Sendable (URL) -> Int64
+    private let limit: (LocalGameRetention) -> Int64?
     private let session: URL
     /// The copies by the original's path, and those paths by last use.
     private var entries: [String: Entry] = [:]
@@ -75,8 +83,10 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         disk: GameCopyingDisk,
         processID: Int32,
         isRemote: @escaping @Sendable (URL) -> Bool,
-        freeSpace: @escaping @Sendable (URL) -> Int64
+        freeSpace: @escaping @Sendable (URL) -> Int64,
+        limit: @escaping (LocalGameRetention) -> Int64? = { $0.limit }
     ) {
+        self.limit = limit
         self.root = root
         self.recovered = recovered
         self.disk = disk
@@ -93,7 +103,6 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         return max(values?.volumeAvailableCapacityForImportantUsage ?? 0, Int64(values?.volumeAvailableCapacity ?? 0))
     }
 
-    /// Nothing is on disk that `removeAll` would have to delete.
     var isEmpty: Bool { entries.isEmpty && pending == nil && copiesUnderWay == 0 }
     /// A copy is in use by a running game, or one given up is not gone yet.
     var isInUse: Bool { playing != nil || copiesUnderWay > 0 }
@@ -110,7 +119,9 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         let source = game.mediaURL
         do {
             guard let set = try await files(of: game) else { return game }
-            if let entry = entries[source.path], entry.copy.isCurrent(for: set) {
+            if let entry = entries[source.path], entry.copy.isCurrent(for: set),
+               try await Self.offMain({ [disk] in entry.copy.isWhole(in: entry.directory, on: disk) }),
+               let entry = entries[source.path] {
                 return handOut(game, entry)
             }
             await remove(source.path)
@@ -122,7 +133,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
             let title = game.displayTitle
             let copy = try await Self.offMain { [disk] in
                 var last = ContinuousClock.now - .seconds(1)
-                return try LocalGameCopy.make(of: set, title: title, in: directory, on: disk) { step in
+                return try LocalGameCopy.make(of: set, game: source.path, title: title, in: directory, on: disk) { step in
                     guard ContinuousClock.now - last > .milliseconds(200) else { return }
                     last = .now
                     Task { @MainActor in progress(step) }
@@ -149,7 +160,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         playing = nil
         enqueue { store in
             guard let entry = store.entries[path], let saved = await store.saveChanges(of: entry) else { return }
-            store.entries[path] = saved
+            store.entries[path] = await store.markPlayed(saved)
         }
     }
 
@@ -183,7 +194,18 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         return game.loading(from: folder.appendingPathComponent(game.mediaURL.lastPathComponent))
     }
 
-    /// Deletes older copies when the disk is too full for another.
+    private var totalSize: Int64 { entries.values.reduce(0) { $0 + $1.copy.size } }
+
+    /// Deletes the copies played longest ago while all take more than the
+    /// user allows.
+    private func trim() async {
+        guard let limit = limit(retention) else { return }
+        for path in recent where path != playing && totalSize > limit { await remove(path) }
+    }
+
+    /// Deletes older copies when the disk, or what the user allows, is too
+    /// full for another. A game larger than that is still copied, and goes
+    /// when OmniEmu quits.
     private func makeRoom(for set: GameFileSet, title: String) async throws {
         try disk.createDirectory(at: session, withIntermediateDirectories: true)
         var free = freeSpace(session) - Self.reserve
@@ -192,7 +214,8 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         guard free + reclaimable >= set.size else {
             throw LocalGameError.noRoom(title: title, needed: set.size, free: free + reclaimable)
         }
-        for path in unused where free < set.size {
+        let limit = limit(retention) ?? .max
+        for path in unused where free < set.size || totalSize > limit - set.size {
             free += entries[path]?.copy.size ?? 0
             await remove(path)
         }
@@ -236,13 +259,27 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         }
     }
 
+    private func markPlayed(_ entry: Entry) async -> Entry {
+        do {
+            return try await Self.offMain { [disk] in
+                var entry = entry
+                try entry.copy.markPlayed(in: entry.directory, on: disk)
+                return entry
+            }
+        } catch {
+            NSLog("OmniEmu: cannot note when %@ was played: %@", entry.copy.title, error.localizedDescription)
+            return entry
+        }
+    }
+
     private func forget(_ path: String) {
         entries[path] = nil
         recent.removeAll { $0 == path }
     }
 
     private func remove(_ path: String) async {
-        guard let entry = entries[path], await saveChanges(of: entry) != nil else { return }
+        // It may have been started while its files were looked through.
+        guard let entry = entries[path], await saveChanges(of: entry) != nil, playing != path else { return }
         forget(path)
         await delete(entry.directory)
     }
@@ -258,16 +295,19 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         }.value
     }
 
-    /// Deletes this run's copies. One still being played stays, for the
-    /// next start to clear away.
-    func removeAll() async {
+    /// A copy still being played stays, for the next start to see to.
+    func finish() async {
         await pending?.value
-        for path in recent where path != playing { await remove(path) }
+        if retention.outlivesApp {
+            await trim()
+        } else {
+            for path in recent where path != playing { await remove(path) }
+        }
         if entries.isEmpty, copiesUnderWay == 0 { await delete(session) }
     }
 
-    /// Clears away what runs that crashed left behind.
-    func removeLeftovers() {
+    /// Brings what crashed runs left unsaved back to its drive, too.
+    func takeOverLeftovers() {
         let root = root
         let own = session.lastPathComponent
         let disk = disk
@@ -286,13 +326,45 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
                     }
             }.value
             var kept: Set<URL> = []
+            var adopted: [(path: String, entry: Entry)] = []
             for (session, entry, directory) in entries {
-                if let entry, await store.saveChanges(of: entry) == nil {
-                    kept.insert(session)
+                var saved: Entry?
+                if let entry {
+                    saved = await store.saveChanges(of: entry)
+                    if saved == nil {
+                        kept.insert(session)
+                        continue
+                    }
+                }
+                if let saved, let path = saved.copy.game, store.entries[path] == nil, let moved = await store.adopt(saved) {
+                    store.entries[path] = moved
+                    adopted.append((path, moved))
                 } else if directory != session || !kept.contains(session) {
                     await store.delete(directory)
                 }
             }
+            adopted.sort { ($0.entry.copy.lastPlayed ?? .distantPast) < ($1.entry.copy.lastPlayed ?? .distantPast) }
+            store.recent.insert(contentsOf: adopted.map(\.path), at: 0)
+            await store.trim()
+        }
+    }
+
+    /// An earlier run's copy, moved to this run's folder; nil when it is not
+    /// to be kept or of no use.
+    private func adopt(_ entry: Entry) async -> Entry? {
+        guard retention.outlivesApp else { return nil }
+        let session = session
+        do {
+            return try await Self.offMain { [disk] in
+                guard entry.copy.isWhole(in: entry.directory, on: disk) else { return nil }
+                try disk.createDirectory(at: session, withIntermediateDirectories: true)
+                let directory = session.appendingPathComponent(entry.directory.lastPathComponent, isDirectory: true)
+                try disk.moveItem(at: entry.directory, to: directory)
+                return Entry(copy: entry.copy, directory: directory)
+            }
+        } catch {
+            NSLog("OmniEmu: cannot keep the copy of %@: %@", entry.copy.title, error.localizedDescription)
+            return nil
         }
     }
 }

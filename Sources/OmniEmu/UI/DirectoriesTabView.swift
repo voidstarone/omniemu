@@ -7,8 +7,8 @@ protocol DirectoriesTabViewDelegate: AnyObject {
     func directoriesTabSyncMedia()
 }
 
-/// Directories tab: support/cache locations, library cache sync button and
-/// the path summary. Owns its fields and validation-free editing; the
+/// Directories tab: support/cache locations, copies of games on network
+/// drives, library cache sync button and the path summary. Owns its fields and validation-free editing; the
 /// window controller reads the expanded paths back when saving.
 @MainActor
 final class DirectoriesTabView: NSView, NSTextFieldDelegate {
@@ -16,6 +16,10 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
 
     private let supportDirectoryField = NSTextField()
     private let cacheDirectoryField = NSTextField()
+    let copyAllCheckbox = NSButton(
+        checkboxWithTitle: String(localized: "Copy every game on a network drive to this Mac to play it"), target: nil, action: nil
+    )
+    let retentionPopup = NSPopUpButton()
     private let configPathSummaryLabel = NSTextField(wrappingLabelWithString: "")
     private let syncMediaStatusLabel = NSTextField(labelWithString: "")
 
@@ -41,6 +45,18 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         note.font = .systemFont(ofSize: 11)
         note.textColor = .secondaryLabelColor
         note.translatesAutoresizingMaskIntoConstraints = false
+
+        copyAllCheckbox.target = self
+        copyAllCheckbox.action = #selector(localGamesChanged(_:))
+        for retention in LocalGameRetention.allCases {
+            retentionPopup.addItem(withTitle: retention.title)
+            retentionPopup.lastItem?.representedObject = retention.rawValue
+        }
+        retentionPopup.target = self
+        retentionPopup.action = #selector(localGamesChanged(_:))
+        retentionPopup.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        let retentionRow = NSStackView(views: [NSTextField(labelWithString: String(localized: "Keep copies:")), retentionPopup])
+        retentionRow.spacing = 8
 
         let syncMediaButton = NSButton(title: String(localized: "Sync Media Now"), target: self, action: #selector(syncMediaClicked(_:)))
         syncMediaButton.bezelStyle = .rounded
@@ -70,6 +86,12 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Storage locations")), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Support directory"), controls: [supportDirectoryField, supportBrowse]), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.labeledRow(String(localized: "Cache directory"), controls: [cacheDirectoryField, cacheBrowse]), to: stack)
+        PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Games on network drives")), to: stack)
+        stack.addArrangedSubview(copyAllCheckbox)
+        stack.addArrangedSubview(retentionRow)
+        PrefsLayout.addFullWidth(PrefsLayout.hintLabel(
+            String(localized: "Platforms can copy only their own games instead, and Get Info changes this for a single game. When space is needed, the copies played longest ago are deleted first. Games already on this Mac are not copied.")
+        ), to: stack)
         PrefsLayout.addFullWidth(PrefsLayout.sectionLabel(String(localized: "Library cache")), to: stack)
         PrefsLayout.addFullWidth(syncRow, to: stack)
         PrefsLayout.addFullWidth(syncNote, to: stack)
@@ -93,9 +115,11 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
 
     // MARK: - Loading
 
-    func load(paths: AppPaths) {
-        supportDirectoryField.stringValue = paths.supportDirectory.path
-        cacheDirectoryField.stringValue = paths.cacheDirectory.path
+    func load(config: AppConfig) {
+        supportDirectoryField.stringValue = config.paths.supportDirectory.path
+        cacheDirectoryField.stringValue = config.paths.cacheDirectory.path
+        copyAllCheckbox.state = config.localGames.copiesAll ? .on : .off
+        retentionPopup.selectItem(at: retentionPopup.indexOfItem(withRepresentedObject: config.localGames.retention.rawValue))
         updateDirectorySummary()
     }
 
@@ -115,7 +139,14 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
 
     /// Both paths, expanded, for config building.
     var draft: DirectoriesDraft {
-        DirectoriesDraft(supportPath: supportPath, cachePath: cachePath)
+        DirectoriesDraft(supportPath: supportPath, cachePath: cachePath, localGames: localGames)
+    }
+
+    private var localGames: LocalGameSettings {
+        LocalGameSettings(
+            copiesAll: copyAllCheckbox.state == .on,
+            retention: (retentionPopup.selectedItem?.representedObject as? String).flatMap(LocalGameRetention.init) ?? .untilQuit
+        )
     }
 
     private func updateDirectorySummary() {
@@ -135,6 +166,10 @@ final class DirectoriesTabView: NSView, NSTextFieldDelegate {
     }
 
     // MARK: - Actions
+
+    @objc private func localGamesChanged(_ sender: NSControl) {
+        delegate?.directoriesTabChanged()
+    }
 
     @objc private func browseSupportDirectory(_ sender: NSButton) {
         browseDirectory(into: supportDirectoryField, message: String(localized: "Choose the support directory"))

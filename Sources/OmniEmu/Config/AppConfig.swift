@@ -279,6 +279,8 @@ struct AppConfig: Codable, Sendable {
     var coinPrice = CoinPriceChoice()
     /// Features turned on or off. No screen shows them: they are set here.
     var features = FeatureChoices()
+    /// What is done with games on network drives.
+    var localGames = LocalGameSettings()
     /// Maps "emulatorID:systemKey" to a libretro-thumbnails system directory,
     /// e.g. "mame:megadriv" -> "Sega - Mega Drive - Genesis".
     var thumbnailSystems: [String: String]
@@ -715,6 +717,7 @@ extension AppConfig {
         case consoleNameRegion
         case coinPrice
         case features
+        case localGames
         case thumbnailSystems
         case metadataAgents
         case recoil
@@ -751,6 +754,7 @@ extension AppConfig {
         gameTileCaptions = container.decodeLenient(GameTileCaptions.self, forKey: .gameTileCaptions) ?? GameTileCaptions()
         appearanceMode = container.decodeLenient(AppearanceMode.self, forKey: .appearanceMode) ?? .dark
         launchesGamesDirectly = container.decodeLenient(Bool.self, forKey: .launchesGamesDirectly) ?? false
+        localGames = container.decodeLenient(LocalGameSettings.self, forKey: .localGames) ?? LocalGameSettings()
         showsBoxesIn3D = container.decodeLenient(Bool.self, forKey: .showsBoxesIn3D) ?? true
         hiddenSidebarFilterIDs = container.decodeLenient([String].self, forKey: .hiddenSidebarFilterIDs) ?? []
         consoleNameRegion = container.decodeLenient(ConsoleNameRegion.self, forKey: .consoleNameRegion)
@@ -791,6 +795,7 @@ extension AppConfig {
         try container.encode(gameTileCaptions, forKey: .gameTileCaptions)
         try container.encode(appearanceMode, forKey: .appearanceMode)
         try container.encode(launchesGamesDirectly, forKey: .launchesGamesDirectly)
+        try container.encode(localGames, forKey: .localGames)
         try container.encode(showsBoxesIn3D, forKey: .showsBoxesIn3D)
         try container.encode(hiddenSidebarFilterIDs, forKey: .hiddenSidebarFilterIDs)
         try container.encodeIfPresent(consoleNameRegion, forKey: .consoleNameRegion)
