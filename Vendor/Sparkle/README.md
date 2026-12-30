@@ -10,6 +10,10 @@ of them with those of a newer release.
 Only builds made by `Scripts/release.sh` know where updates are, so a build
 from Xcode or `Scripts/make-app.sh` never replaces itself.
 
+They look in `appcast.xml` of the release marked as the latest on GitHub, which
+`Scripts/publish-release.sh` makes. A core's release must never be marked so:
+publish those with `gh release create --latest=false`.
+
 ## The signing key
 
 OmniEmu installs only updates signed with one private key. It is in the login

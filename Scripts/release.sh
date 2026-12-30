@@ -1,7 +1,8 @@
 #!/bin/bash
 # Archives a release of OmniEmu, which finds its updates by itself, where Xcode
-# keeps its archives. The website's scripts/stage-release.sh then signs,
-# notarizes and publishes it.
+# keeps its archives. Scripts/package-release.sh then signs and notarizes it,
+# and Scripts/publish-release.sh puts it on GitHub, where OmniEmu looks for
+# updates: in the file appcast.xml of the release marked as the latest.
 #
 # The build number is the number of commits: updates go by it, so every
 # release needs at least one commit more than the one before.
@@ -10,7 +11,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FEED="https://omniemu.ratbum.com/appcast.xml"
+FEED="https://github.com/voidstarone/omniemu/releases/latest/download/appcast.xml"
 VERSION="${1:-}"
 
 if [[ ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
@@ -43,4 +44,4 @@ if ! "$ROOT/Scripts/check-bundle.sh" "$ARCHIVE"; then
 fi
 
 echo "Archived: $ARCHIVE"
-echo "Next, in the website's folder: scripts/stage-release.sh, then ./deploy.sh"
+echo "Next: Scripts/package-release.sh \"$ARCHIVE\""

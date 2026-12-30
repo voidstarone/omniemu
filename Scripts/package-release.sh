@@ -7,11 +7,12 @@
 # Everything else works without it, and light guns are turned off by default.
 # To have them, people build the app themselves: docs/building-with-light-guns.md.
 #
-# With NOTARY_KEYCHAIN_PROFILE set, Apple notarizes the disk image and it opens
-# like any other download. Without it, people must allow the app once under
-# System Settings > Privacy & Security > Open Anyway.
+# Apple notarizes the app of an archive through the account Xcode is signed in
+# to, so it opens like any other download. An app by itself is not notarized:
+# people must allow it once under System Settings > Privacy & Security > Open
+# Anyway.
 #
-# Usage: [NOTARY_KEYCHAIN_PROFILE=name] Scripts/package-release.sh <archive or app>
+# Usage: Scripts/package-release.sh <archive or app>
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,7 +22,9 @@ die() { echo "error: $*" >&2; exit 1; }
 
 SOURCE="${1:-}"
 [ -d "$SOURCE" ] || { echo "usage: Scripts/package-release.sh <archive or app>" >&2; exit 64; }
-[[ "$SOURCE" != *.xcarchive ]] || SOURCE="$SOURCE/Products/Applications/OmniEmu.app"
+ARCHIVE=
+[[ "$SOURCE" != *.xcarchive ]] || ARCHIVE="$SOURCE"
+[ -z "$ARCHIVE" ] || SOURCE="$SOURCE/Products/Applications/OmniEmu.app"
 [ -f "$SOURCE/Contents/Info.plist" ] || die "no app in $1"
 "$ROOT/Scripts/check-bundle.sh" "$SOURCE"
 
@@ -65,6 +68,44 @@ find "$APP" -type d \( -name '*.app' -o -name '*.xpc' -o -name '*.framework' \) 
     while IFS= read -r bundle; do sign "$bundle"; done
 codesign --verify --deep --strict "$APP"
 
+# Xcode uploads archives only, so the app goes into a copy of its own.
+notarize() {
+    local archive="$WORK/OmniEmu.xcarchive" tries=0
+    cp -Rc "$ARCHIVE" "$archive"
+    rm -rf "$archive/Products/Applications/OmniEmu.app"
+    ditto "$APP" "$archive/Products/Applications/OmniEmu.app"
+    cat > "$WORK/options.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>method</key><string>developer-id</string>
+	<key>destination</key><string>upload</string>
+	<key>signingStyle</key><string>automatic</string>
+	<key>teamID</key><string>$TEAM_ID</string>
+</dict></plist>
+PLIST
+    xcodebuild -exportArchive -archivePath "$archive" -exportPath "$WORK/upload" \
+        -exportOptionsPlist "$WORK/options.plist" -allowProvisioningUpdates > "$WORK/log" 2>&1 ||
+        { tail -20 "$WORK/log" >&2; die "could not send the app to Apple"; }
+    until xcodebuild -exportNotarizedApp -archivePath "$archive" -exportPath "$WORK/notarized" > "$WORK/log" 2>&1; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 45 ] || { tail -20 "$WORK/log" >&2; die "Apple has not notarized the app"; }
+        rm -rf "$WORK/notarized"
+        sleep 20
+    done
+    rm -rf "$APP"
+    ditto "$WORK/notarized/OmniEmu.app" "$APP"
+    xcrun stapler validate -q "$APP"
+    spctl --assess --type execute --verbose "$APP"
+}
+
+if [ -n "$ARCHIVE" ]; then
+    echo "Notarizing..."
+    notarize
+else
+    echo "warning: not notarized; people must choose Open Anyway in System Settings" >&2
+fi
+
 VERSION="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")"
 IMAGE="$ROOT/dist/OmniEmu-$VERSION.dmg"
 mkdir -p "$ROOT/dist"
@@ -73,13 +114,5 @@ ln -s /Applications "$WORK/image/Applications"
 hdiutil create -quiet -volname OmniEmu -srcfolder "$WORK/image" -format UDZO "$WORK/OmniEmu.dmg"
 codesign --timestamp --sign "$IDENTITY" "$WORK/OmniEmu.dmg"
 
-if [ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]; then
-    echo "Notarizing..."
-    xcrun notarytool submit "$WORK/OmniEmu.dmg" --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" --wait
-    xcrun stapler staple "$WORK/OmniEmu.dmg"
-    spctl --assess --type open --context context:primary-signature --verbose "$WORK/OmniEmu.dmg"
-else
-    echo "warning: not notarized; people must choose Open Anyway in System Settings" >&2
-fi
 mv "$WORK/OmniEmu.dmg" "$IMAGE"
 echo "Made: $IMAGE"
