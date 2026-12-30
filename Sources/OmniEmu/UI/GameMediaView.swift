@@ -4,7 +4,14 @@ import SwiftUI
 /// picture the sources have, to drag there.
 struct GameMediaView: View {
     let model: GameMediaModel
+    let height: CGFloat
     let onDone: () -> Void
+
+    /// The usual height, or less on a small screen: the sheet hangs below
+    /// a title bar. The slots keep their size and the tray gives way.
+    static func height(onScreenOf screenHeight: CGFloat?) -> CGFloat {
+        min(700, max(480, (screenHeight ?? .infinity) - 60))
+    }
 
     @State private var splitting: GameMediaModel.SplitDraft?
 
@@ -17,7 +24,7 @@ struct GameMediaView: View {
             footer
         }
         .padding(16)
-        .frame(width: 860, height: 700)
+        .frame(width: 860, height: height)
         .task { await model.load() }
         .sheet(item: $splitting) { draft in
             BoxSplitView(draft: draft, onCancel: { splitting = nil }) { line in

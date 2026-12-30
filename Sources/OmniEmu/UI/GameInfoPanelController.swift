@@ -23,6 +23,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     private let fileRevealer: FileRevealing
     /// Reads pictures dragged from the Finder.
     private let files: FileSystem
+    /// The rows, which scroll when the window is shorter than they are.
+    private let form = NSView()
+    /// The part of the screen a window may cover: no menu bar, no Dock.
+    private let visibleScreen: @MainActor (NSWindow) -> NSRect?
     private var game: GameDefinition?
     /// True while fields are populated from the game; suppresses saves.
     private var isLoading = false
@@ -116,8 +120,10 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         copiesRemoteGames: @escaping (_ consoleKey: String) -> Bool = { _ in false },
         isRemote: @escaping @Sendable (URL) -> Bool,
         links: LinkOpening,
-        files: FileSystem
+        files: FileSystem,
+        visibleScreen: @escaping @MainActor (NSWindow) -> NSRect? = { ($0.screen ?? NSScreen.main)?.visibleFrame }
     ) {
+        self.visibleScreen = visibleScreen
         self.files = files
         self.links = links
         self.copiesRemoteGames = copiesRemoteGames
@@ -137,7 +143,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         )
         window.title = String(localized: "Game Info")
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width: 440, height: 520)
+        window.minSize = NSSize(width: 440, height: 360)
         super.init(window: window)
         buildContent()
     }
@@ -164,7 +170,24 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         rebuildMappingRows(for: game)
         rebuildControlsSection(for: game)
 
+        fitToScreen()
         showWindow(nil)
+    }
+
+    /// Makes the window tall enough for every row, as far as the screen
+    /// allows; the rows scroll in what is left.
+    private func fitToScreen() {
+        guard let window, let visible = visibleScreen(window) else { return }
+        form.layoutSubtreeIfNeeded()
+        var wanted = window.frame
+        let needed = window.frameRect(forContentRect: NSRect(origin: .zero, size: form.fittingSize)).height
+        if needed > wanted.height {
+            // Grows downwards, under a title bar that stays.
+            wanted.origin.y -= needed - wanted.height
+            wanted.size.height = needed
+        }
+        let fitted = PreferencesModel.frame(wanted, fittingIn: visible, minimum: window.minSize)
+        if fitted != window.frame { window.setFrame(fitted, display: true) }
     }
 
     private func populateHeader(_ game: GameDefinition) {
@@ -240,6 +263,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             // Another game or disc may have been chosen meanwhile.
             guard let self, self.loadedFileURL == url else { return }
             self.copyRow?.isHidden = !isRemote
+            if isRemote { self.fitToScreen() }
         }
     }
 
@@ -607,13 +631,16 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         copyRow = grid.cell(for: copyCheckbox)?.row
         linkedRow = grid.cell(for: linkedCheckbox)?.row
         marqueeRow = grid.cell(for: marqueeField)?.row
-        contentView.addSubview(grid)
+        form.addSubview(grid)
+        let scrolling = VerticalScrollContainer(content: form)
+        scrolling.frame = contentView.bounds
+        contentView.addSubview(scrolling)
 
         NSLayoutConstraint.activate([
-            grid.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 18),
-            grid.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 18),
-            grid.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -18),
-            grid.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -16),
+            grid.topAnchor.constraint(equalTo: form.topAnchor, constant: 18),
+            grid.leadingAnchor.constraint(equalTo: form.leadingAnchor, constant: 18),
+            grid.trailingAnchor.constraint(equalTo: form.trailingAnchor, constant: -18),
+            grid.bottomAnchor.constraint(lessThanOrEqualTo: form.bottomAnchor, constant: -16),
         ])
     }
 
@@ -812,13 +839,14 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// Shows the pictures of the game in their slots, and every image the
     /// sources have to drag there.
     @objc private func editMedia() {
-        guard let game else { return }
+        guard let game, let window else { return }
         let model = GameMediaModel(game: game, editor: metadataEditor, files: files)
-        let hosting = NSHostingController(rootView: GameMediaView(model: model) { [weak self] in
+        let height = GameMediaView.height(onScreenOf: visibleScreen(window)?.height)
+        let hosting = NSHostingController(rootView: GameMediaView(model: model, height: height) { [weak self] in
             guard let window = self?.window, let sheet = window.attachedSheet else { return }
             window.endSheet(sheet)
         })
-        window?.beginSheet(NSWindow(contentViewController: hosting))
+        window.beginSheet(NSWindow(contentViewController: hosting))
     }
 
     /// Boots another disc or copy of the game from now on; the listing,

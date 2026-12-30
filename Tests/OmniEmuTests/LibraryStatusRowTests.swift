@@ -80,6 +80,38 @@ final class LibraryStatusRowTests: XCTestCase {
         XCTAssertEqual(panel.linkedRow?.isHidden, true)
     }
 
+    func testGetInfoFitsTheScreenAndScrolls() throws {
+        let fs = FakeFS()
+        let directory = URL(fileURLWithPath: "/omniemu-tests", isDirectory: true)
+        let paths = AppPaths(supportDirectory: directory, cacheDirectory: directory)
+        // From a MacBook Air at its usual setting to one with larger text.
+        for visible in [NSRect(x: 0, y: 70, width: 1440, height: 793), NSRect(x: 0, y: 70, width: 1024, height: 533)] {
+            let panel = GameInfoPanelController(
+                overrides: GameInfoOverridesStore(paths: paths, fs: fs), metadataEditor: NoMetadataEditing(),
+                gameMappings: MAMEGameMappingStore(paths: paths, fs: fs),
+                fileRevealer: NoRevealing(), systemMappingsProvider: { MAMEMappingConfig() },
+                isRemote: { _ in false }, links: RecordingLinks(), files: fs, visibleScreen: { _ in visible }
+            )
+            defer { panel.window?.close() }
+            let window = try XCTUnwrap(panel.window)
+            panel.present(game: .fixture(shortName: "pong", title: "Pong", emulatorID: BackendID.mame, consoleKey: "arcade"))
+            window.layoutIfNeeded()
+            XCTAssertLessThanOrEqual(window.frame.height, visible.height)
+            XCTAssertLessThanOrEqual(window.frame.width, visible.width)
+            let scroll = try XCTUnwrap(window.contentView?.subviews.first?.subviews.first as? NSScrollView)
+            let document = try XCTUnwrap(scroll.documentView)
+            XCTAssertGreaterThanOrEqual(document.frame.height, 700, "no row is squeezed")
+            XCTAssertEqual(document.frame.height > scroll.contentView.bounds.height, visible.height < 700, "the rest scrolls")
+            XCTAssertEqual(scroll.contentView.bounds.minY, 0, "starts at the title")
+        }
+    }
+
+    func testTheMediaSheetGivesWayOnASmallScreen() {
+        XCTAssertEqual(GameMediaView.height(onScreenOf: 1037), 700)
+        XCTAssertEqual(GameMediaView.height(onScreenOf: 600), 540)
+        XCTAssertEqual(GameMediaView.height(onScreenOf: nil), 700)
+    }
+
     func testGetInfoSetsTheWordsOnTheCabinet() throws {
         let fs = FakeFS()
         let directory = URL(fileURLWithPath: "/omniemu-tests", isDirectory: true)
