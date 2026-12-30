@@ -1,0 +1,662 @@
+diff --git a/ares/ares/ares.hpp b/ares/ares/ares.hpp
+index 1d82199..3cb5460 100644
+--- a/ares/ares/ares.hpp
++++ b/ares/ares/ares.hpp
+@@ -59,7 +59,7 @@ namespace ares {
+   }
+ 
+   namespace Video {
+-    static constexpr bool Threaded = true;
++    static constexpr bool Threaded = false;
+   }
+ 
+   namespace Constants {
+diff --git a/ares/md/controller/controller.cpp b/ares/md/controller/controller.cpp
+index 8a61c1c..8eccda5 100644
+--- a/ares/md/controller/controller.cpp
++++ b/ares/md/controller/controller.cpp
+@@ -6,5 +6,7 @@ namespace ares::MegaDrive {
+ #include "control-pad/control-pad.cpp"
+ #include "fighting-pad/fighting-pad.cpp"
+ #include "mega-mouse/mega-mouse.cpp"
++#include "light-gun/light-gun.cpp"
++#include "team-player/team-player.cpp"
+ 
+ }
+diff --git a/ares/md/controller/controller.hpp b/ares/md/controller/controller.hpp
+index a253d2e..1b28418 100644
+--- a/ares/md/controller/controller.hpp
++++ b/ares/md/controller/controller.hpp
+@@ -27,9 +27,14 @@ struct Controller {
+   virtual auto poll() -> void {}
+   virtual auto readData() -> Data { return {0x7f, 0x7f}; }
+   virtual auto writeData(n8 data) -> void {}
++
++  //what the picture counters show if the device sees the beam on this line
++  virtual auto scanline(u32 line) -> maybe<n16> { return nothing; }
+ };
+ 
+ #include "port.hpp"
+ #include "control-pad/control-pad.hpp"
+ #include "fighting-pad/fighting-pad.hpp"
+ #include "mega-mouse/mega-mouse.hpp"
++#include "light-gun/light-gun.hpp"
++#include "team-player/team-player.hpp"
+diff --git a/ares/md/controller/port.cpp b/ares/md/controller/port.cpp
+index c0326c0..105c6b8 100644
+--- a/ares/md/controller/port.cpp
++++ b/ares/md/controller/port.cpp
+@@ -13,7 +13,7 @@ auto ControllerPort::load(Node::Object parent) -> void {
+   port->setAllocate([&](auto name) { return allocate(name); });
+   port->setDisconnect([&] { return disconnect(); });
+ 
+-  port->setSupported({"Control Pad", "Fighting Pad", "Mega Mouse"});
++  port->setSupported({"Control Pad", "Fighting Pad", "Mega Mouse", "Menacer", "Justifiers", "Team Player", "Team Player (Fighting Pads)"});
+ }
+ 
+ auto ControllerPort::unload() -> void {
+@@ -25,6 +25,10 @@ auto ControllerPort::allocate(string name) -> Node::Peripheral {
+   if(name == "Control Pad" ) device = std::make_unique<ControlPad>(port);
+   if(name == "Fighting Pad") device = std::make_unique<FightingPad>(port);
+   if(name == "Mega Mouse") device = std::make_unique<MegaMouse>(port);
++  if(name == "Menacer") device = std::make_unique<Menacer>(port);
++  if(name == "Justifiers") device = std::make_unique<Justifiers>(port);
++  if(name == "Team Player") device = std::make_unique<TeamPlayer>(port, TeamPlayer::Pads::Control);
++  if(name == "Team Player (Fighting Pads)") device = std::make_unique<TeamPlayer>(port, TeamPlayer::Pads::Fighting);
+   if(device) return device->node;
+   return {};
+ }
+@@ -39,6 +43,12 @@ auto ControllerPort::update() -> void {
+   if(device && prevLines != dataLines) return device->writeData(dataLines);
+ }
+ 
++//only an input can stop the counters, and only if the game asks for it
++auto ControllerPort::scanline(u32 line) -> maybe<n16> {
++  if(!device || !control.bit(7) || control.bit(6)) return nothing;
++  return device->scanline(line);
++}
++
+ auto ControllerPort::power(bool reset) -> void {
+   if(!reset) {
+     control        = 0x00;
+diff --git a/ares/md/controller/port.hpp b/ares/md/controller/port.hpp
+index a0c5537..f40bab7 100644
+--- a/ares/md/controller/port.hpp
++++ b/ares/md/controller/port.hpp
+@@ -12,6 +12,7 @@ struct ControllerPort {
+   auto disconnect() -> void { device.reset(); }
+ 
+   auto update() -> void;
++  auto scanline(u32 line) -> maybe<n16>;
+ 
+   auto readControl() -> n8 { return control; }
+   auto writeControl(n8 data) -> void { control = data; update(); }
+diff --git a/ares/md/vdp/io.cpp b/ares/md/vdp/io.cpp
+index f104fcb..f45768f 100644
+--- a/ares/md/vdp/io.cpp
++++ b/ares/md/vdp/io.cpp
+@@ -14,6 +14,8 @@ auto VDP::read(n1 upper, n1 lower, n24 address, n16 data) -> n16 {
+   //counters
+   case range8(0xc00008, 0xc0000f): {
+     if(io.counterLatch) return state.counterLatchValue;
++    //the values games expect allow for the time their interrupt takes
++    if(state.lightGunLines) return state.lightGunCounter;
+     auto vcounter = state.vcounter;
+     if(io.interlaceMode.bit(0)) {
+       if(io.interlaceMode.bit(1)) vcounter <<= 1;
+diff --git a/ares/md/vdp/main.cpp b/ares/md/vdp/main.cpp
+index fd51370..1c392b0 100644
+--- a/ares/md/vdp/main.cpp
++++ b/ares/md/vdp/main.cpp
+@@ -101,10 +101,31 @@ template<bool _h40> auto VDP::htick() -> void {
+     else if(hcounter() == 0x94) state.hcounter = 0xe9;
+   }
+ 
++  lightGunPoll();
+   irq.poll();
+ }
+ 
++auto VDP::lightGunPrepare() -> void {
++  state.lightGunWaiting = 0;
++  if(vcounter() >= screenHeight()) return;
++  auto counter = controllerPort1.scanline(vcounter());
++  if(!counter) counter = controllerPort2.scanline(vcounter());
++  if(!counter) return;
++  state.lightGunCounter = *counter;
++  state.lightGunWaiting = 1;
++}
++
++auto VDP::lightGunPoll() -> void {
++  if(!state.lightGunWaiting || n8(hcounter()) != state.lightGunCounter.byte(0)) return;
++  state.lightGunWaiting = 0;
++  state.lightGunLines = 2;
++  if(io.counterLatch) state.counterLatchValue = state.lightGunCounter;
++  irq.external.pending = 1;
++  debugger.interrupt(CPU::Interrupt::External);
++}
++
+ auto VDP::vtick() -> void {
++  if(state.lightGunLines) state.lightGunLines--;
+   if(vblank()) {
+     irq.hblank.counter = irq.hblank.frequency;
+   } else if(irq.hblank.counter-- == 0) {
+@@ -163,6 +184,7 @@ auto VDP::main() -> void {
+   latch.displayWidth = io.displayWidth;
+   latch.clockSelect  = io.clockSelect;
+   state.edclkPos = 0;
++  lightGunPrepare();
+   if(h32()) mainH32();
+   else
+   if(h40()) mainH40();
+diff --git a/ares/md/vdp/serialization.cpp b/ares/md/vdp/serialization.cpp
+index 26c8dfb..727ac52 100644
+--- a/ares/md/vdp/serialization.cpp
++++ b/ares/md/vdp/serialization.cpp
+@@ -49,6 +49,9 @@ auto VDP::serialize(serializer& s) -> void {
+   s(latch.displayEnable);
+ 
+   s(state.counterLatchValue);
++  s(state.lightGunCounter);
++  s(state.lightGunWaiting);
++  s(state.lightGunLines);
+   s(state.hcounter);
+   s(state.vcounter);
+   s(state.field);
+diff --git a/ares/md/vdp/vdp.hpp b/ares/md/vdp/vdp.hpp
+index 677a56c..ba610b8 100644
+--- a/ares/md/vdp/vdp.hpp
++++ b/ares/md/vdp/vdp.hpp
+@@ -49,6 +49,8 @@ struct VDP : Thread {
+   auto dclk()  const -> bool { return io.clockSelect == 0; }  //internal clock
+   auto edclk() const -> bool { return io.clockSelect == 1; }  //external clock
+ 
++  auto counterLatch() const -> bool { return io.counterLatch; }  //a light gun stops the counters
++
+   auto screenWidth() const -> u32 { return latch.displayWidth ? 320 : 256; }
+   auto screenHeight() const -> u32 { return io.overscan ? 240 : 224; }
+   auto frameHeight() const -> u32 { return Region::PAL() ? 313 : 262; }
+@@ -72,6 +74,8 @@ struct VDP : Thread {
+   auto vblank(bool line) -> void;
+   auto vblankcheck() -> void;
+   auto vedge() -> void;
++  auto lightGunPrepare() -> void;
++  auto lightGunPoll() -> void;
+   auto slot() -> void;
+   auto main() -> void;
+   auto render() -> void;
+@@ -522,6 +526,11 @@ private:
+ 
+   struct State {
+     n16 counterLatchValue;
++
++    //a light gun's view of the beam: what the counters show then, and for how many lines
++    n16 lightGunCounter;
++    n1  lightGunWaiting;
++    n2  lightGunLines;
+     n8 hcounter;
+     n9 vcounter;
+     n1 field;
+diff --git a/ares/sfc/cartridge/cartridge.cpp b/ares/sfc/cartridge/cartridge.cpp
+index 642fb25..00dce96 100644
+--- a/ares/sfc/cartridge/cartridge.cpp
++++ b/ares/sfc/cartridge/cartridge.cpp
+@@ -56,6 +56,7 @@ auto Cartridge::disconnect() -> void {
+   if(has.SDD1) sdd1.unload();
+   if(has.OBC1) obc1.unload();
+   if(has.MSU1) msu1.unload(node);
++  if(has.StandIn) standIn.unload();
+   if(has.BSMemorySlot) bsmemorySlot.unload();
+   if(has.SufamiTurboSlotA) sufamiturboSlotA.unload();
+   if(has.SufamiTurboSlotB) sufamiturboSlotB.unload();
+@@ -83,6 +84,7 @@ auto Cartridge::power(bool reset) -> void {
+   if(has.SDD1) sdd1.power();
+   if(has.OBC1) obc1.power();
+   if(has.MSU1) msu1.power();
++  if(has.StandIn) standIn.power();
+   if(has.BSMemorySlot) bsmemory.power();
+   if(has.SufamiTurboSlotA) sufamiturboA.power();
+   if(has.SufamiTurboSlotB) sufamiturboB.power();
+diff --git a/ares/sfc/cartridge/cartridge.hpp b/ares/sfc/cartridge/cartridge.hpp
+index 9bb2d29..273a73d 100644
+--- a/ares/sfc/cartridge/cartridge.hpp
++++ b/ares/sfc/cartridge/cartridge.hpp
+@@ -51,6 +51,7 @@ struct Cartridge {
+     boolean SDD1;
+     boolean OBC1;
+     boolean MSU1;
++    boolean StandIn;
+ 
+     boolean GameBoySlot;
+     boolean BSMemorySlot;
+@@ -80,6 +81,7 @@ private:
+   auto loadSA1(Markup::Node) -> void;
+   auto loadSuperFX(Markup::Node) -> void;
+   auto loadARMDSP(Markup::Node) -> void;
++  auto loadStandIn(std::initializer_list<Markup::Node>, string program) -> bool;
+   auto loadHitachiDSP(Markup::Node, n32 roms) -> void;
+   auto loaduPD7725(Markup::Node) -> void;
+   auto loaduPD96050(Markup::Node) -> void;
+diff --git a/ares/sfc/cartridge/load.cpp b/ares/sfc/cartridge/load.cpp
+index eca2ee6..0b87bef 100644
+--- a/ares/sfc/cartridge/load.cpp
++++ b/ares/sfc/cartridge/load.cpp
+@@ -324,6 +324,18 @@ auto Cartridge::loadARMDSP(Markup::Node node) -> void {
+   }
+ }
+ 
++//a chip whose own program is not there; the nodes are where games reach it
++auto Cartridge::loadStandIn(std::initializer_list<Markup::Node> nodes, string program) -> bool {
++  if(pak->read(program) || !standIn.load(pak->attribute("chip"))) return false;
++  has.StandIn = true;
++  for(auto node : nodes) {
++    for(auto map : node.find("map")) {
++      loadMap(map, std::bind_front(&StandIn::read, &standIn), std::bind_front(&StandIn::write, &standIn));
++    }
++  }
++  return true;
++}
++
+ //processor(architecture=HG51BS169)
+ auto Cartridge::loadHitachiDSP(Markup::Node node, n32 roms) -> void {
+   has.HitachiDSP = true;
+@@ -357,6 +369,11 @@ auto Cartridge::loadHitachiDSP(Markup::Node node, n32 roms) -> void {
+     }
+   }
+ 
++  if(loadStandIn({node, node["memory(type=RAM,content=Data,architecture=HG51BS169)"]}, "hg51bs169.data.rom")) {
++    has.HitachiDSP = false;
++    return;
++  }
++
+   if(auto fp = pak->read("hg51bs169.data.rom")) {
+     for(u32 n : range(1 * 1024)) hitachidsp.dataROM[n] = fp->readl(3);
+   }
+@@ -373,6 +390,8 @@ auto Cartridge::loadHitachiDSP(Markup::Node node, n32 roms) -> void {
+ 
+ //processor(architecture=uPD7725)
+ auto Cartridge::loaduPD7725(Markup::Node node) -> void {
++  if(loadStandIn({node}, "upd7725.program.rom")) return;
++
+   has.NECDSP = true;
+   necdsp.revision = NECDSP::Revision::uPD7725;
+ 
+@@ -410,6 +429,11 @@ auto Cartridge::loaduPD7725(Markup::Node node) -> void {
+ 
+ //processor(architecture=uPD96050)
+ auto Cartridge::loaduPD96050(Markup::Node node) -> void {
++  if(loadStandIn({node["memory(type=RAM,content=Data,architecture=uPD96050)"]}, "upd96050.program.rom")) {
++    if(auto fp = pak->read("upd96050.data.ram")) fp->read(standIn.chip->Saves());
++    return;
++  }
++
+   has.NECDSP = true;
+   necdsp.revision = NECDSP::Revision::uPD96050;
+ 
+diff --git a/ares/sfc/cartridge/save.cpp b/ares/sfc/cartridge/save.cpp
+index baa44f5..f39f899 100644
+--- a/ares/sfc/cartridge/save.cpp
++++ b/ares/sfc/cartridge/save.cpp
+@@ -88,6 +88,11 @@ auto Cartridge::saveuPD7725(Markup::Node node) -> void {
+ 
+ //processor(architecture=uPD96050)
+ auto Cartridge::saveuPD96050(Markup::Node node) -> void {
++  if(has.StandIn) {
++    if(auto fp = pak->write("upd96050.data.ram")) fp->write(standIn.chip->Saves());
++    return;
++  }
++
+   if(auto fp = pak->write("upd96050.data.ram")) {
+     for(u32 n : range(2 * 1024)) fp->writel(necdsp.dataRAM[n], 2);
+   }
+diff --git a/ares/sfc/controller/justifiers/justifiers.cpp b/ares/sfc/controller/justifiers/justifiers.cpp
+index b5fe610..9b59c6c 100644
+--- a/ares/sfc/controller/justifiers/justifiers.cpp
++++ b/ares/sfc/controller/justifiers/justifiers.cpp
+@@ -34,8 +34,8 @@ Justifiers::~Justifiers() {
+ auto Justifiers::main() -> void {
+   u32 next = cpu.vcounter() * 1364 + cpu.hcounter();
+ 
+-  s32 px = active == 0 ? x1->value() : x2->value();
+-  s32 py = active == 0 ? y1->value() : y2->value();
++  s32 px = active == 0 ? cx1 : cx2;
++  s32 py = active == 0 ? cy1 : cy2;
+   bool offscreen = px < 0 || py < 0 || px >= 256 || py >= ppu.vdisp();
+ 
+   if(!offscreen) {
+@@ -50,21 +50,16 @@ auto Justifiers::main() -> void {
+   if(next < previous) {
+     platform->input(x1);
+     platform->input(y1);
+-    s32 nx1 = x1->value() + cx1;
+-    s32 ny1 = y1->value() + cy1;
+-    cx1 = max(-16, min(256 + 16, nx1));
+-    cy1 = max(-16, min(240 + 16, ny1));
++    //where the guns point in the picture, up to 65535, or below 0
++    cx1 = x1->value() < 0 ? -16 : x1->value() * 256 >> 16;
++    cy1 = y1->value() < 0 ? -16 : y1->value() * ppu.vdisp() >> 16;
+     sprite1->setPosition(cx1 * 2 - 16, cy1 * 2 - 16);
+-    sprite1->setVisible(true);
+ 
+     platform->input(x2);
+     platform->input(y2);
+-    s32 nx2 = x2->value() + cx2;
+-    s32 ny2 = y2->value() + cy2;
+-    cx2 = max(-16, min(256 + 16, nx2));
+-    cy2 = max(-16, min(240 + 16, ny2));
++    cx2 = x2->value() < 0 ? -16 : x2->value() * 256 >> 16;
++    cy2 = y2->value() < 0 ? -16 : y2->value() * ppu.vdisp() >> 16;
+     sprite2->setPosition(cx2 * 2 - 16, cy2 * 2 - 16);
+-    sprite2->setVisible(true);
+   }
+ 
+   previous = next;
+diff --git a/ares/sfc/controller/super-scope/super-scope.cpp b/ares/sfc/controller/super-scope/super-scope.cpp
+index 427a8d0..bb01ac3 100644
+--- a/ares/sfc/controller/super-scope/super-scope.cpp
++++ b/ares/sfc/controller/super-scope/super-scope.cpp
+@@ -49,13 +49,11 @@ auto SuperScope::main() -> void {
+     //Vcounter wrapped back to zero; update cursor coordinates for start of new frame
+     platform->input(x);
+     platform->input(y);
+-    s32 nx = x->value() + cx;
+-    s32 ny = y->value() + cy;
+-    cx = max(-16, min(256 + 16, nx));
+-    cy = max(-16, min(240 + 16, ny));
++    //where the gun points in the picture, up to 65535, or below 0
++    cx = x->value() < 0 ? -16 : x->value() * 256 >> 16;
++    cy = y->value() < 0 ? -16 : y->value() * ppu.vdisp() >> 16;
+     offscreen = (cx < 0 || cy < 0 || cx >= 256 || cy >= ppu.vdisp());
+     sprite->setPosition(cx * 2 - 16, cy * 2 - 16);
+-    sprite->setVisible(true);
+   }
+ 
+   previous = next;
+diff --git a/ares/sfc/coprocessor/coprocessor.cpp b/ares/sfc/coprocessor/coprocessor.cpp
+index 90b5ea7..e9fe04e 100644
+--- a/ares/sfc/coprocessor/coprocessor.cpp
++++ b/ares/sfc/coprocessor/coprocessor.cpp
+@@ -16,6 +16,7 @@ namespace ares::SuperFamicom {
+ #include "sdd1/sdd1.cpp"
+ #include "sharprtc/sharprtc.cpp"
+ #include "spc7110/spc7110.cpp"
++#include "stand-in/stand-in.cpp"
+ #include "superfx/superfx.cpp"
+ 
+ }
+diff --git a/ares/sfc/coprocessor/coprocessor.hpp b/ares/sfc/coprocessor/coprocessor.hpp
+index 3969299..a37e145 100644
+--- a/ares/sfc/coprocessor/coprocessor.hpp
++++ b/ares/sfc/coprocessor/coprocessor.hpp
+@@ -12,4 +12,5 @@
+ #include "sdd1/sdd1.hpp"
+ #include "sharprtc/sharprtc.hpp"
+ #include "spc7110/spc7110.hpp"
++#include "stand-in/stand-in.hpp"
+ #include "superfx/superfx.hpp"
+diff --git a/ares/sfc/sfc.hpp b/ares/sfc/sfc.hpp
+index aee7e8f..e304c29 100644
+--- a/ares/sfc/sfc.hpp
++++ b/ares/sfc/sfc.hpp
+@@ -11,6 +11,7 @@
+ #include <component/processor/spc700/spc700.hpp>
+ #include <component/processor/upd96050/upd96050.hpp>
+ #include <component/processor/wdc65816/wdc65816.hpp>
++#include <chips/chip.hpp>
+ 
+ #if defined(CORE_GB)
+   #include <gb/gb.hpp>
+diff --git a/ares/sfc/system/serialization.cpp b/ares/sfc/system/serialization.cpp
+index 2eee447..17aa76a 100644
+--- a/ares/sfc/system/serialization.cpp
++++ b/ares/sfc/system/serialization.cpp
+@@ -66,6 +66,7 @@ auto System::serialize(serializer& s, bool synchronize) -> void {
+   if(cartridge.has.SDD1) s(sdd1);
+   if(cartridge.has.OBC1) s(obc1);
+   if(cartridge.has.MSU1) s(msu1);
++  if(cartridge.has.StandIn) s(standIn);
+ 
+   if(cartridge.has.BSMemorySlot) s(bsmemory);
+   if(cartridge.has.SufamiTurboSlotA) s(sufamiturboA);
+diff --git a/mia/medium/medium.cpp b/mia/medium/medium.cpp
+index 59a6008..1eea664 100644
+--- a/mia/medium/medium.cpp
++++ b/mia/medium/medium.cpp
+@@ -1,3 +1,11 @@
++#if defined(ARES_LIBRETRO)
++namespace Media {
++  std::vector<Database> databases;
++  #include "mega-drive.cpp"
++  #include "mega-cd.cpp"
++  #include "super-famicom.cpp"
++}
++#else
+ namespace Media {
+   std::vector<Database> databases;
+   #include "mame.cpp"
+@@ -39,12 +47,14 @@ namespace Media {
+   #include "pocket-challenge-v2.cpp"
+   #include "zx-spectrum.cpp"
+ }
++#endif
+ 
+ //auto Medium::construct() -> void {
+ //  database = BML::unserialize(file::read(locate({"Database/", name(), ".bml"})));
+ //  pathname = {Path::user(), "Emulation/", name(), "/"};
+ //}
+ 
++#if !defined(ARES_LIBRETRO)
+ auto Medium::create(string name) -> std::shared_ptr<Pak> {
+   if(name == "Arcade") return std::make_shared<Media::Arcade>();
+   if(name == "Atari 2600") return std::make_shared<Media::Atari2600>();
+@@ -87,6 +97,7 @@ auto Medium::create(string name) -> std::shared_ptr<Pak> {
+   if(name == "Tape") return std::make_shared<Tape>();
+   return {};
+ }
++#endif
+ 
+ auto Medium::loadDatabase() -> bool {
+   //load the database on the first time it's needed for a given media type
+@@ -96,9 +107,9 @@ auto Medium::loadDatabase() -> bool {
+ 
+   Database database;
+   database.name = name();
+-  auto databaseFile = locate({"Database/", name(), ".bml"});
+-  if(inode::exists(databaseFile)) {
+-    database.list = BML::unserialize(file::read(databaseFile));
++  auto document = databaseFile({name(), ".bml"});
++  if(!document.empty()) {
++    database.list = BML::unserialize(string{std::span<const u8>{document}});
+     Media::databases.push_back(std::move(database));
+     return true;
+   }
+@@ -197,7 +208,7 @@ auto CompactDisc::readDataSector(string pathname, u32 sectorID) -> std::vector<u
+   if(pathname.iendsWith(".bcd")) {
+     return readDataSectorBCD(pathname, sectorID);
+   }
+-  if(pathname.iendsWith(".cue")) {
++  if(pathname.iendsWith(".cue") || pathname.iendsWith(".iso")) {
+     return readDataSectorCUE(pathname, sectorID);
+   }
+ #if defined(ARES_ENABLE_CHD)
+@@ -311,6 +322,7 @@ auto CompactDisc::readDataSectorCHD(string filename, u32 sectorID) -> std::vecto
+ }
+ #endif
+ 
++#if !defined(ARES_LIBRETRO)
+ auto LaserDisc::readDataSector(string mmiPath, string cuePath, u32 sectorID) -> std::vector<u8> {
+   std::unique_ptr<Decode::ZIP> archive = std::make_unique<Decode::ZIP>();
+   if (!archive->open(mmiPath)) return {};
+@@ -434,3 +446,5 @@ auto Tape::analyze(string location) -> string {
+ 
+   return s;
+ }
++#endif
++
+diff --git a/mia/medium/mega-cd.cpp b/mia/medium/mega-cd.cpp
+index 08fe3b7..166e425 100644
+--- a/mia/medium/mega-cd.cpp
++++ b/mia/medium/mega-cd.cpp
+@@ -23,7 +23,7 @@ auto MegaCD::load(string location) -> LoadResult {
+     pak->append("cd.rom", vfs::disk::open({location, "cd.rom"}, vfs::read));
+   }
+   if(file::exists(location)) {
+-    pak->append("cd.rom", vfs::cdrom::open(location));
++    pak->append("cd.rom", vfs::streamed_cdrom::open(location));
+   }
+ 
+   return successful;
+diff --git a/mia/medium/mega-drive.cpp b/mia/medium/mega-drive.cpp
+index 5308a01..e024717 100644
+--- a/mia/medium/mega-drive.cpp
++++ b/mia/medium/mega-drive.cpp
+@@ -46,6 +46,13 @@ auto MegaDrive::load(string location) -> LoadResult {
+   }
+   if(rom.empty()) return romNotFound;
+ 
++  //undo what a Super Magic Drive does to its copies: a header, and 16 KiB blocks with the odd bytes first
++  if(rom.size() % 0x4000 == 0x200 && rom[8] == 0xaa && rom[9] == 0xbb) {
++    std::vector<u8> plain(rom.size() - 0x200);
++    for(u32 n : range(plain.size())) plain[n] = rom[0x200 + (n & ~0x3fff) + (n & 1 ? 0 : 0x2000) + (n >> 1 & 0x1fff)];
++    rom = std::move(plain);
++  }
++
+   this->location = location;
+   this->manifest = analyze(rom);
+   auto document = BML::unserialize(manifest);
+@@ -63,9 +70,9 @@ auto MegaDrive::load(string location) -> LoadResult {
+ 
+   //add SVP ROM to image if it is missing
+   if(document["game/board/memory(type=ROM,content=SVP)"]) {
+-    if(memory::compare(rom.data() + rom.size() - 0x800, Resource::MegaDrive::SVP, 0x800)) {
+-      rom.resize(rom.size() + 0x800);
+-      memory::copy(rom.data() + rom.size() - 0x800, Resource::MegaDrive::SVP, 0x800);
++    auto program = chipProgram("SVP");
++    if(program.size() == 0x800 && memory::compare(rom.data() + rom.size() - 0x800, program.data(), 0x800)) {
++      rom.insert(rom.end(), program.begin(), program.end());
+     }
+   }
+ 
+diff --git a/mia/medium/super-famicom.cpp b/mia/medium/super-famicom.cpp
+index 8693fe1..a88c5a7 100644
+--- a/mia/medium/super-famicom.cpp
++++ b/mia/medium/super-famicom.cpp
+@@ -44,18 +44,7 @@ auto SuperFamicom::load(string location) -> LoadResult {
+     if(auto identifier = document["game/board/memory/identifier"]) {
+       if(!firmwareRomSize() && !local_firmware) {
+         auto id = identifier.string();
+-        std::span<const u8> view;
+-        if(id == "Cx4"  ) view = Resource::SuperFamicom::Cx4;
+-        if(id == "DSP1" ) view = Resource::SuperFamicom::DSP1;
+-        if(id == "DSP1B") view = Resource::SuperFamicom::DSP1B;
+-        if(id == "DSP2" ) view = Resource::SuperFamicom::DSP2;
+-        if(id == "DSP3" ) view = Resource::SuperFamicom::DSP3;
+-        if(id == "DSP4" ) view = Resource::SuperFamicom::DSP4;
+-        if(id == "SGB1" ) view = Resource::SuperFamicom::SGB1;
+-        if(id == "SGB2" ) view = Resource::SuperFamicom::SGB2;
+-        if(id == "ST010") view = Resource::SuperFamicom::ST010;
+-        if(id == "ST011") view = Resource::SuperFamicom::ST011;
+-        if(id == "ST018") view = Resource::SuperFamicom::ST018;
++        auto view = chipProgram(id);
+         for(auto byte : view) rom.push_back(byte);
+       }
+ 	}
+@@ -139,6 +128,7 @@ auto SuperFamicom::load(string location) -> LoadResult {
+   }
+ 
+   pak->setAttribute("region", region);
++  pak->setAttribute("chip", document["game/board/memory/identifier"].string());
+   pak->append("manifest.bml", manifest);
+ 
+   //find all msu1 files
+diff --git a/mia/mia.hpp b/mia/mia.hpp
+index 78530c1..2a829e7 100644
+--- a/mia/mia.hpp
++++ b/mia/mia.hpp
+@@ -5,6 +5,7 @@
+ #include <nall/ips.hpp>
+ #include <nall/span-helpers.hpp>
+ #include <nall/vfs.hpp>
++#include <nall/vfs/streamed-cdrom.hpp>
+ #include <nall/beat/single/apply.hpp>
+ #include <nall/decode/cue.hpp>
+ #include <nall/string/markup/json.hpp>
+@@ -66,6 +67,9 @@ namespace mia {
+   #include "program/program.hpp"
+   #endif
+ 
++  //what the player brings of the programs in some cartridges' chips
++  extern std::function<std::vector<u8> (string chip)> chipProgram;
++  extern std::function<std::vector<u8> (string name)> databaseFile;
+   extern std::function<string ()> homeLocation;
+   extern std::function<string ()> saveLocation;
+   auto setHomeLocation(std::function<string ()>) -> void;
+diff --git a/mia/pak/pak.cpp b/mia/pak/pak.cpp
+index ec314c8..33d43b5 100644
+--- a/mia/pak/pak.cpp
++++ b/mia/pak/pak.cpp
+@@ -153,6 +153,10 @@ auto Pak::save(Markup::Node node, string extension, string location) -> bool {
+ 
+ auto Pak::saveLocation(string location, string name, string extension) -> string {
+   string saveLocation;
++#if defined(ARES_LIBRETRO)
++  //the player keeps the saves
++  return saveLocation;
++#endif
+   if(auto path = mia::saveLocation()) {
+     //if the user has chosen a specific location to save files to ...
+     saveLocation = {path, this->saveName(), "/", Location::prefix(location), extension};
+diff --git a/mia/system/mega-cd.cpp b/mia/system/mega-cd.cpp
+index 90eb83f..3f6f47b 100644
+--- a/mia/system/mega-cd.cpp
++++ b/mia/system/mega-cd.cpp
+@@ -17,7 +17,6 @@ auto MegaCD::load(string location) -> LoadResult {
+ 
+   this->location = locate();
+   pak = std::make_shared<vfs::directory>();
+-  pak->append("tmss.rom", Resource::MegaDrive::TMSS);
+   pak->append("bios.rom", bios);
+   pak->append("backup.ram", 8_KiB);
+ 
+diff --git a/mia/system/mega-drive.cpp b/mia/system/mega-drive.cpp
+index 4563951..3efb753 100644
+--- a/mia/system/mega-drive.cpp
++++ b/mia/system/mega-drive.cpp
+@@ -7,7 +7,6 @@ struct MegaDrive : System {
+ auto MegaDrive::load(string location) -> LoadResult {
+   this->location = locate();
+   pak = std::make_shared<vfs::directory>();
+-  pak->append("tmss.rom", Resource::MegaDrive::TMSS);
+   return successful;
+ }
+ 
+diff --git a/mia/system/super-famicom.cpp b/mia/system/super-famicom.cpp
+index b8907cf..c089a51 100644
+--- a/mia/system/super-famicom.cpp
++++ b/mia/system/super-famicom.cpp
+@@ -8,9 +8,9 @@ auto SuperFamicom::load(string location) -> LoadResult {
+   this->location = locate();
+   pak = std::make_shared<vfs::directory>();
+   pak->append("ipl.rom", Resource::SuperFamicom::IPLROM);
+-  auto romLocation = mia::locate("Database/Super Famicom Boards.bml");
+-  if(!romLocation) return { databaseNotFound, "Super Famicom Boards.bml" };
+-  pak->append("boards.bml", file::read(romLocation));
++  auto boards = databaseFile("Super Famicom Boards.bml");
++  if(boards.empty()) return { databaseNotFound, "Super Famicom Boards.bml" };
++  pak->append("boards.bml", boards);
+   return successful;
+ }
+ 
+diff --git a/nall/nall/decode/cue.hpp b/nall/nall/decode/cue.hpp
+index df9fa6d..ec6ad26 100644
+--- a/nall/nall/decode/cue.hpp
++++ b/nall/nall/decode/cue.hpp
+@@ -69,6 +69,9 @@ inline auto CUE::load(const string& location, const Decode::ZIP* archive, const
+     lines.clear();
+     lines.reserve(splitLines.size());
+     for (u32 i = 0; i < splitLines.size(); i++) lines.push_back(splitLines[i]);
++  } else if(location.iendsWith(".iso")) {
++    //a lone data track
++    lines = {{"FILE \"", Location::file(location), "\" BINARY"}, "TRACK 01 MODE1/2048", "INDEX 01 00:00:00"};
+   } else {
+     auto splitLines = nall::split(string::read(location).replace("\r", ""), "\n");
+     lines.clear();

@@ -1,0 +1,24 @@
+# The user's keys.txt has the common key; see omniemu.patch.
+src/Cemu/ncrypto/ncrypto.cpp commonKey
+# Icons and SpotPass files from Nintendo's servers, which the core never asks.
+src/Cemu/napi/napi_idbe.cpp idbeAesKeys
+src/Cemu/napi/napi_idbe.cpp idbeAesIv
+src/Cafe/OS/libs/nn_idbe/nn_idbe.cpp idbeAesKeys
+src/Cafe/OS/libs/nn_idbe/nn_idbe.cpp idbeAesIv
+src/Cafe/IOSU/nn/boss/boss_service.cpp bossAesKey
+src/Cafe/IOSU/nn/boss/boss_service.cpp 'HMAC(EVP_sha256(),'
+# Figures on the GamePad, which the player has no way to put there.
+src/Cafe/IOSU/ccr_nfc/iosu_ccr_nfc.cpp sNfcKey
+src/Cafe/IOSU/ccr_nfc/iosu_ccr_nfc.cpp sNfcKeyIV
+src/Cafe/IOSU/ccr_nfc/iosu_ccr_nfc.cpp sLockedSecretMagicBytes
+src/Cafe/IOSU/ccr_nfc/iosu_ccr_nfc.cpp sUnfixedInfosMagicBytes
+src/Cafe/IOSU/ccr_nfc/iosu_ccr_nfc.cpp sLockedSecretHmacKey
+src/Cafe/IOSU/ccr_nfc/iosu_ccr_nfc.cpp sUnfixedInfosHmacKey
+src/Cafe/OS/libs/nn_nfp/AmiiboCrypto.h dataKey_hmacKey
+src/Cafe/OS/libs/nn_nfp/AmiiboCrypto.h dataKey_magicBytes
+src/Cafe/OS/libs/nn_nfp/AmiiboCrypto.h dataKey_xorPad
+src/Cafe/OS/libs/nn_nfp/AmiiboCrypto.h tagKey_hmacKey
+src/Cafe/OS/libs/nn_nfp/AmiiboCrypto.h tagKey_magicBytes
+src/Cafe/OS/libs/nn_nfp/AmiiboCrypto.h tagKey_xorPad
+# Signs in to Nintendo's servers, likewise.
+src/Cemu/napi/napi_act.cpp 'req.addHeaderField("X-Nintendo-Client-Secret",'

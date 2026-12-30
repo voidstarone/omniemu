@@ -1,0 +1,692 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 39a63d2..da04d4f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1426,6 +1426,9 @@ add_executable(shadps4
+     src/main.cpp
+     src/emulator.cpp
+     src/emulator.h
++    src/omniemu/host_link.cpp
++    src/omniemu/host_link.h
++    src/omniemu/link_layout.h
+     src/sdl_window.h
+     src/sdl_window.cpp
+ )
+diff --git a/src/core/debug_state.cpp b/src/core/debug_state.cpp
+index 3d6ec64..23375ee 100644
+--- a/src/core/debug_state.cpp
++++ b/src/core/debug_state.cpp
+@@ -34,17 +34,17 @@ static void PauseThread(ThreadID id) {
+     SuspendThread(handle);
+     CloseHandle(handle);
+ #else
+-    pthread_kill(id, SIGSLEEP);
++    pthread_kill(id, SIGPAUSE);
+ #endif
+ }
+ 
+-static void ResumeThread(ThreadID id) {
++static void ResumeThread([[maybe_unused]] ThreadID id) {
+ #ifdef _WIN32
+     auto handle = OpenThread(THREAD_SUSPEND_RESUME, FALSE, id);
+     ResumeThread(handle);
+     CloseHandle(handle);
+ #else
+-    pthread_kill(id, SIGSLEEP);
++    // Wakes by itself once the pause is over.
+ #endif
+ }
+ 
+@@ -70,6 +70,7 @@ void DebugStateImpl::PauseGuestThreads() {
+         waiting_submit_pause = false;
+         should_show_frame_dump = true;
+     }
++    is_guest_threads_paused = true;
+     bool self_guest = false;
+     ThreadID self_id = ThisThreadID();
+     for (const auto& id : guest_threads) {
+@@ -80,7 +81,6 @@ void DebugStateImpl::PauseGuestThreads() {
+         }
+     }
+     pause_time = Libraries::Kernel::Dev::GetClock()->GetUptime();
+-    is_guest_threads_paused = true;
+     lock.unlock();
+     if (self_guest) {
+         PauseThread(self_id);
+diff --git a/src/core/libraries/audio/audioout.cpp b/src/core/libraries/audio/audioout.cpp
+index 3777d78..4145e77 100644
+--- a/src/core/libraries/audio/audioout.cpp
++++ b/src/core/libraries/audio/audioout.cpp
+@@ -20,6 +20,7 @@
+ #include "core/emulator_settings.h"
+ #include "core/libraries/audio/audioout.h"
+ #include "core/libraries/audio/audioout_backend.h"
++#include "omniemu/host_link.h"
+ #include "core/libraries/audio/audioout_error.h"
+ #include "core/libraries/kernel/threads.h"
+ #include "core/libraries/kernel/time.h"
+@@ -382,7 +383,9 @@ s32 PS4_SYSV_ABI sceAudioOutInit() {
+         return ORBIS_AUDIO_OUT_ERROR_ALREADY_INIT;
+     }
+ 
+-    if (EmulatorSettings.GetAudioBackend() == AudioBackend::OpenAL) {
++    if (auto* host = OmniEmu::HostLink::Get()) {
++        audio = host->MakeAudioBackend();
++    } else if (EmulatorSettings.GetAudioBackend() == AudioBackend::OpenAL) {
+         audio = std::make_unique<OpenALAudioOut>();
+     } else {
+         audio = std::make_unique<SDLAudioOut>();
+diff --git a/src/core/signals.cpp b/src/core/signals.cpp
+index 52dfd64..604dce0 100644
+--- a/src/core/signals.cpp
++++ b/src/core/signals.cpp
+@@ -10,6 +10,7 @@
+ #include "core/libraries/kernel/kernel.h"
+ #include "core/libraries/kernel/threads/exception.h"
+ #include "core/libraries/kernel/threads/pthread.h"
++#include "core/debug_state.h"
+ #include "core/signals.h"
+ #include "emulator.h"
+ 
+@@ -313,6 +314,13 @@ void SignalHandler(int sig, siginfo_t* info, void* raw_context) {
+         }
+         break;
+     }
++    case SIGPAUSE:
++        // Not a second signal to wake up: macOS loses some of those.
++        while (DebugState.IsGuestThreadsPaused()) {
++            const timespec wait{.tv_sec = 0, .tv_nsec = 5000000};
++            nanosleep(&wait, nullptr);
++        }
++        break;
+     case SIGUSR1:
+         if (thread) {
+             thread->DispatchPendingSignals(info_p, context_p);
+@@ -340,7 +348,8 @@ SignalDispatch::SignalDispatch() {
+             sigaction(SIGILL, &action, nullptr) == 0 && sigaction(SIGABRT, &action, nullptr) == 0 &&
+             sigaction(SIGTRAP, &action, nullptr) == 0 && sigaction(SIGSYS, &action, nullptr) == 0 &&
+             sigaction(SIGUSR1, &action, nullptr) == 0 && sigaction(SIGFPE, &action, nullptr) == 0 &&
+-            sigaction(SIGSLEEP, &action, nullptr) == 0,
++            sigaction(SIGSLEEP, &action, nullptr) == 0 &&
++            sigaction(SIGPAUSE, &action, nullptr) == 0,
+         "Failed to register signal handlers.");
+ #endif
+ }
+@@ -363,7 +372,8 @@ void SignalDispatch::RemoveHandlers() {
+           sigaction(SIGILL, &action, nullptr) == 0 && sigaction(SIGFPE, &action, nullptr) == 0 &&
+           sigaction(SIGTRAP, &action, nullptr) == 0 && sigaction(SIGSYS, &action, nullptr) == 0 &&
+           sigaction(SIGUSR1, &action, nullptr) == 0 && sigaction(SIGABRT, &action, nullptr) == 0 &&
+-          sigaction(SIGSLEEP, &action, nullptr) == 0)) {
++          sigaction(SIGSLEEP, &action, nullptr) == 0 &&
++          sigaction(SIGPAUSE, &action, nullptr) == 0)) {
+         LOG_CRITICAL(Core, "Failed to remove signal handlers.");
+         std::quick_exit(1);
+     }
+diff --git a/src/core/signals.h b/src/core/signals.h
+index 932ee9e..3649e01 100644
+--- a/src/core/signals.h
++++ b/src/core/signals.h
+@@ -12,6 +12,8 @@
+ #define SIGSLEEP -1
+ #else
+ #define SIGSLEEP SIGVTALRM
++// Sleeps for as long as DebugState says the game is paused.
++#define SIGPAUSE SIGUSR2
+ #endif
+ namespace Core {
+ 
+diff --git a/src/core/user_manager.cpp b/src/core/user_manager.cpp
+index 069df97..a491efc 100644
+--- a/src/core/user_manager.cpp
++++ b/src/core/user_manager.cpp
+@@ -9,6 +9,7 @@
+ #include <pugixml.hpp>
+ #include "emulator_settings.h"
+ #include "libraries/system/userservice.h"
++#include "omniemu/host_link.h"
+ #include "user_manager.h"
+ #include "user_settings.h"
+ 
+@@ -99,6 +100,10 @@ enum class TransferOption : s32 {
+ };
+ TransferOption AskMigrationOption() {
+     TransferOption user_choice = TransferOption::Nothing;
++    if (OmniEmu::HostLink::Get()) {
++        // Nobody sees the question, and there is no old location.
++        return user_choice;
++    }
+ #ifndef _WIN32
+     SDL_MessageBoxButtonData btns[4]
+ #else
+diff --git a/src/emulator.cpp b/src/emulator.cpp
+index af4599b..9d45990 100644
+--- a/src/emulator.cpp
++++ b/src/emulator.cpp
+@@ -58,6 +58,7 @@
+ #include "emulator.h"
+ #include "video_core/cache_storage.h"
+ #include "video_core/renderdoc.h"
++#include "omniemu/host_link.h"
+ 
+ #ifdef _WIN32
+ #include <WinSock2.h>
+@@ -504,6 +505,9 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
+     }
+ 
+     EmulatorSettings.Load(id);
++    if (const auto* host = OmniEmu::HostLink::Get()) {
++        host->ApplySettings();
++    }
+     // Switch to configured log
+     Common::Log::Switch((!id.empty() && EmulatorSettings.IsLogSeparate()) ? id + ".log"
+                                                                           : "shad_log.txt",
+diff --git a/src/imgui/renderer/imgui_core.cpp b/src/imgui/renderer/imgui_core.cpp
+index 5738cea..2899e44 100644
+--- a/src/imgui/renderer/imgui_core.cpp
++++ b/src/imgui/renderer/imgui_core.cpp
+@@ -8,6 +8,7 @@
+ #include <SDL3/SDL_events.h>
+ #include <imgui.h>
+ 
++#include "omniemu/host_link.h"
+ #include "common/path_util.h"
+ #include "core/debug_state.h"
+ #include "core/devtools/layer.h"
+@@ -144,7 +145,9 @@ void Initialize(const ::Vulkan::Instance& instance, const Frontend::WindowSDL& w
+     ImFormatString(label, IM_ARRAYSIZE(label), "WindowOverViewport_%08X", GetMainViewport()->ID);
+     dock_id = ImHashStr(label);
+ 
+-    if (const auto dpi = SDL_GetWindowDisplayScale(window.GetSDLWindow()); dpi > 0.0f) {
++    if (OmniEmu::HostLink::Get()) {
++        GetIO().FontGlobalScale *= 1.5f;
++    } else if (const auto dpi = SDL_GetWindowDisplayScale(window.GetSDLWindow()); dpi > 0.0f) {
+         GetIO().FontGlobalScale *= dpi;
+     }
+ 
+diff --git a/src/imgui/renderer/imgui_impl_sdl3.cpp b/src/imgui/renderer/imgui_impl_sdl3.cpp
+index 15949b5..988c351 100644
+--- a/src/imgui/renderer/imgui_impl_sdl3.cpp
++++ b/src/imgui/renderer/imgui_impl_sdl3.cpp
+@@ -4,6 +4,7 @@
+ // Based on imgui_impl_sdl3.cpp from Dear ImGui repository
+ 
+ #include <imgui.h>
++#include "omniemu/host_link.h"
+ #include "core/debug_state.h"
+ #include "core/emulator_settings.h"
+ #include "core/kernel/kernel.h"
+@@ -651,6 +652,9 @@ static void UpdateMouseData() {
+ }
+ 
+ static void UpdateMouseCursor() {
++    if (OmniEmu::HostLink::Get()) {
++        return;
++    }
+     ImGuiIO& io = ImGui::GetIO();
+     if (io.ConfigFlags & ImGuiConfigFlags_NoMouseCursorChange)
+         return;
+@@ -860,6 +864,10 @@ void NewFrame(bool is_reusing_frame) {
+ }
+ 
+ void OnResize() {
++    // The hidden window has no say in the size of the picture.
++    if (OmniEmu::HostLink::Get()) {
++        return;
++    }
+     SdlData* bd = GetBackendData();
+     ImGuiIO& io = ImGui::GetIO();
+ 
+diff --git a/src/input/controller.cpp b/src/input/controller.cpp
+index 1fe9157..d3db80e 100644
+--- a/src/input/controller.cpp
++++ b/src/input/controller.cpp
+@@ -19,6 +19,7 @@
+ #include "core/libraries/system/userservice.h"
+ #include "core/user_settings.h"
+ #include "input/controller.h"
++#include "omniemu/host_link.h"
+ 
+ namespace Input {
+ 
+@@ -263,6 +264,12 @@ void GameControllers::ResetLightbarColors() {
+ }
+ 
+ bool GameController::SetVibration(u8 smallMotor, u8 largeMotor) {
++    if (auto* host = OmniEmu::HostLink::Get()) {
++        if (const auto pad = GameControllers::GetControllerIndexFromUserID(user_id)) {
++            host->SetRumble(*pad, smallMotor, largeMotor);
++        }
++        return true;
++    }
+     if (m_sdl_gamepad != nullptr) {
+         return SDL_RumbleGamepad(m_sdl_gamepad, (smallMotor / 255.0f) * 0xFFFF,
+                                  (largeMotor / 255.0f) * 0xFFFF, -1);
+diff --git a/src/sdl_window.cpp b/src/sdl_window.cpp
+index 08a969e..b778b9e 100644
+--- a/src/sdl_window.cpp
++++ b/src/sdl_window.cpp
+@@ -28,6 +28,7 @@
+ #include "input/controller.h"
+ #include "input/input_handler.h"
+ #include "input/input_mouse.h"
++#include "omniemu/host_link.h"
+ #include "sdl_window.h"
+ #include "video_core/renderdoc.h"
+ 
+@@ -102,6 +103,11 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, Input::GameControllers* controller
+     if (!SDL_SetHint(SDL_HINT_APP_NAME, "shadPS4")) {
+         UNREACHABLE_MSG("Failed to set SDL window hint: {}", SDL_GetError());
+     }
++    auto* host = OmniEmu::HostLink::Get();
++    if (host) {
++        // No Dock icon, and the player keeps the keyboard.
++        SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
++    }
+     if (!SDL_Init(SDL_INIT_VIDEO)) {
+         UNREACHABLE_MSG("Failed to initialize SDL video subsystem: {}", SDL_GetError());
+     }
+@@ -128,11 +134,22 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, Input::GameControllers* controller
+     // width/height as the windowed size to restore when leaving fullscreen.
+     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN,
+                            EmulatorSettings.IsFullScreen());
++    if (host) {
++        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
++        SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, false);
++    }
+     window = SDL_CreateWindowWithProperties(props);
+     SDL_DestroyProperties(props);
+     if (window == nullptr) {
+         UNREACHABLE_MSG("Failed to create window handle: {}", SDL_GetError());
+     }
++    if (host) {
++        width = OmniEmu::MaxWidth;
++        height = OmniEmu::MaxHeight;
++        window_info.type = WindowSystemType::Headless;
++        Libraries::Ime::InitializeImeKeyboard();
++        return;
++    }
+ 
+     SDL_SetWindowMinimumSize(window, 640, 360);
+ 
+@@ -195,6 +212,9 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, Input::GameControllers* controller
+ WindowSDL::~WindowSDL() = default;
+ 
+ void WindowSDL::SetIcon(std::span<const u8> png_data) {
++    if (OmniEmu::HostLink::Get()) {
++        return;
++    }
+     if (png_data.empty()) {
+         LOG_WARNING(Core, "No window icon data available, using default icon.");
+         SetDefaultWindowIcon(window);
+@@ -207,7 +227,16 @@ void WindowSDL::WaitEvent() {
+     // Called on main thread
+     SDL_Event event;
+ 
+-    if (!SDL_WaitEvent(&event)) {
++    if (auto* host = OmniEmu::HostLink::Get()) {
++        if (!host->Update(controllers)) {
++            is_open = false;
++            return;
++        }
++        if (!SDL_WaitEventTimeout(&event, 4)) {
++            controllers.FlushPendingNotifications();
++            return;
++        }
++    } else if (!SDL_WaitEvent(&event)) {
+         controllers.FlushPendingNotifications();
+         return;
+     }
+@@ -377,6 +406,9 @@ void WindowSDL::ReleaseKeyboard() {
+ }
+ 
+ void WindowSDL::OnResize() {
++    if (OmniEmu::HostLink::Get()) {
++        return;
++    }
+     SDL_GetWindowSizeInPixels(window, &width, &height);
+     ImGui::Core::OnResize();
+ }
+diff --git a/src/video_core/renderer_vulkan/vk_presenter.cpp b/src/video_core/renderer_vulkan/vk_presenter.cpp
+index 0a9b41f..c211701 100644
+--- a/src/video_core/renderer_vulkan/vk_presenter.cpp
++++ b/src/video_core/renderer_vulkan/vk_presenter.cpp
+@@ -16,6 +16,7 @@
+ #include "imgui/renderer/imgui_core.h"
+ #include "imgui/renderer/imgui_impl_vulkan.h"
+ #include "imgui/shadnet_notifications_layer.h"
++#include "omniemu/host_link.h"
+ #include "sdl_window.h"
+ #include "video_core/buffer_cache/buffer.h"
+ #include "video_core/renderdoc.h"
+@@ -985,15 +986,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
+         }
+         ImGui::Core::Render(cmdbuf, swapchain_image_view, swapchain.GetExtent());
+ 
+-        if (capture_with_overlays_count > 0) {
+-            auto& readback = pending_screenshot.emplace(
+-                instance, ScreenshotKind::WithOverlays,
+-                BuildScreenshotPaths(ScreenshotKind::WithOverlays, capture_with_overlays_count),
+-                extent.width, extent.height,
+-                swapchain.GetHDR() ? vk::Format::eA2B10G10R10UnormPack32
+-                                   : swapchain.GetSurfaceFormat().format,
+-                swapchain.GetHDR());
+-
++        const auto prepare_readback = [&] {
+             const vk::ImageMemoryBarrier to_transfer{
+                 .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite,
+                 .dstAccessMask = vk::AccessFlagBits::eTransferRead,
+@@ -1014,9 +1007,24 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
+             cmdbuf.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput,
+                                    vk::PipelineStageFlagBits::eTransfer,
+                                    vk::DependencyFlagBits::eByRegion, {}, {}, to_transfer);
++            swapchain_copied_for_screenshot = true;
++        };
++
++        if (swapchain.IsOffscreen()) {
++            prepare_readback();
++            SendToPlayer(cmdbuf, swapchain_image, extent);
++        } else if (capture_with_overlays_count > 0) {
++            auto& readback = pending_screenshot.emplace(
++                instance, ScreenshotKind::WithOverlays,
++                BuildScreenshotPaths(ScreenshotKind::WithOverlays, capture_with_overlays_count),
++                extent.width, extent.height,
++                swapchain.GetHDR() ? vk::Format::eA2B10G10R10UnormPack32
++                                   : swapchain.GetSurfaceFormat().format,
++                swapchain.GetHDR());
++
++            prepare_readback();
+             CopyImageToReadback(cmdbuf, swapchain_image, vk::ImageLayout::eTransferSrcOptimal,
+                                 readback);
+-            swapchain_copied_for_screenshot = true;
+         }
+ 
+         const vk::AccessFlags post_src_access_mask =
+@@ -1029,7 +1037,8 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
+             .srcAccessMask = post_src_access_mask,
+             .dstAccessMask = vk::AccessFlagBits::eNone,
+             .oldLayout = post_old_layout,
+-            .newLayout = vk::ImageLayout::ePresentSrcKHR,
++            .newLayout = swapchain.IsOffscreen() ? vk::ImageLayout::eGeneral
++                                                 : vk::ImageLayout::ePresentSrcKHR,
+             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+             .image = swapchain_image,
+@@ -1061,9 +1070,11 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
+     }
+ 
+     SubmitInfo info{};
+-    info.AddWait(swapchain.GetImageAcquiredSemaphore());
++    if (!swapchain.IsOffscreen()) {
++        info.AddWait(swapchain.GetImageAcquiredSemaphore());
++        info.AddSignal(swapchain.GetPresentReadySemaphore());
++    }
+     info.AddWait(frame->ready_semaphore, frame->ready_tick);
+-    info.AddSignal(swapchain.GetPresentReadySemaphore());
+     info.AddSignal(frame->present_done);
+     scheduler.Flush(info);
+ 
+@@ -1081,6 +1092,34 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
+     }
+ }
+ 
++void Presenter::SendToPlayer(vk::CommandBuffer cmdbuf, vk::Image image, vk::Extent2D extent) {
++    // One more than there are frames, so one is free unless the reader is behind.
++    if (player_pictures.empty()) {
++        for (u32 i = 0; i <= swapchain.GetImageCount(); ++i) {
++            player_pictures.push_back(std::make_unique<PlayerPicture>(
++                VideoCore::Buffer{instance, 0, u64{extent.width} * extent.height * 4,
++                                  VideoCore::MemoryType::HostCached}));
++        }
++    }
++    const auto free = std::ranges::find_if(
++        player_pictures, [](const auto& picture) { return !picture->is_busy.exchange(true); });
++    if (free == player_pictures.end()) {
++        return;
++    }
++    PlayerPicture* picture = free->get();
++    cmdbuf.copyImageToBuffer(image, vk::ImageLayout::eTransferSrcOptimal, picture->buffer.Handle(),
++                             vk::BufferImageCopy{
++                                 .imageSubresource = MakeImageSubresourceLayers(),
++                                 .imageExtent = {extent.width, extent.height, 1},
++                             });
++    present_scheduler.DeferPriorityOperation([picture, extent] {
++        picture->buffer.Invalidate(0, picture->buffer.SizeBytes());
++        OmniEmu::HostLink::Get()->PublishPicture(picture->buffer.mapped_data.data(), extent.width,
++                                                 extent.height, true);
++        picture->is_busy = false;
++    });
++}
++
+ Frame* Presenter::GetRenderFrame() {
+     // Wait for free presentation frames
+     Frame* frame;
+diff --git a/src/video_core/renderer_vulkan/vk_presenter.h b/src/video_core/renderer_vulkan/vk_presenter.h
+index 946e522..44c2a04 100644
+--- a/src/video_core/renderer_vulkan/vk_presenter.h
++++ b/src/video_core/renderer_vulkan/vk_presenter.h
+@@ -3,10 +3,14 @@
+ 
+ #pragma once
+ 
++#include <atomic>
+ #include <condition_variable>
++#include <memory>
++#include <vector>
+ 
+ #include "core/libraries/videoout/buffer.h"
+ #include "imgui/imgui_texture.h"
++#include "video_core/buffer_cache/buffer.h"
+ #include "video_core/renderer_vulkan/host_passes/fsr_pass.h"
+ #include "video_core/renderer_vulkan/host_passes/pp_pass.h"
+ #include "video_core/renderer_vulkan/vk_instance.h"
+@@ -108,7 +112,18 @@ private:
+ 
+     void SetExpectedGameSize(s32 width, s32 height);
+ 
++    /// Copies the finished picture out for the player that runs shadPS4.
++    void SendToPlayer(vk::CommandBuffer cmdbuf, vk::Image image, vk::Extent2D extent);
++
+ private:
++    /// A picture on its way to the player.
++    struct PlayerPicture {
++        explicit PlayerPicture(VideoCore::Buffer&& buffer_) : buffer{std::move(buffer_)} {}
++
++        VideoCore::Buffer buffer;
++        std::atomic<bool> is_busy{};
++    };
++
+     float expected_ratio{1920.0 / 1080.0f};
+     u32 expected_frame_width{1920};
+     u32 expected_frame_height{1080};
+@@ -136,6 +151,7 @@ private:
+     std::condition_variable_any frame_cv;
+     std::optional<ImGui::RefCountedTexture> splash_img;
+     std::vector<VAddr> vo_buffers_addr;
++    std::vector<std::unique_ptr<PlayerPicture>> player_pictures;
+ };
+ 
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.cpp b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+index f2d6bba..2ff87ce 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
++++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include <algorithm>
+ #include <limits>
++#include "omniemu/host_link.h"
+ #include "common/assert.h"
+ #include "common/logging/log.h"
+ #include "core/emulator_settings.h"
+@@ -19,9 +20,16 @@ static constexpr vk::SurfaceFormatKHR SURFACE_FORMAT_HDR = {
+ };
+ 
+ Swapchain::Swapchain(const Instance& instance_, const Frontend::WindowSDL& window_)
+-    : instance{instance_}, window{window_}, surface{CreateSurface(instance.GetInstance(), window)} {
+-    FindPresentFormat();
+-    FindPresentMode();
++    : instance{instance_}, window{window_},
++      surface{OmniEmu::HostLink::Get() ? vk::SurfaceKHR{}
++                                       : CreateSurface(instance.GetInstance(), window)} {
++    if (IsOffscreen()) {
++        surface_format.format = vk::Format::eB8G8R8A8Unorm;
++        surface_format.colorSpace = vk::ColorSpaceKHR::eSrgbNonlinear;
++    } else {
++        FindPresentFormat();
++        FindPresentMode();
++    }
+ 
+     Create(window.GetWidth(), window.GetHeight());
+     ImGui::Core::Initialize(instance, window, image_count, surface_format.format);
+@@ -29,7 +37,9 @@ Swapchain::Swapchain(const Instance& instance_, const Frontend::WindowSDL& windo
+ 
+ Swapchain::~Swapchain() {
+     Destroy();
+-    instance.GetInstance().destroySurfaceKHR(surface);
++    if (!IsOffscreen()) {
++        instance.GetInstance().destroySurfaceKHR(surface);
++    }
+ }
+ 
+ void Swapchain::Create(u32 width_, u32 height_) {
+@@ -39,6 +49,13 @@ void Swapchain::Create(u32 width_, u32 height_) {
+ 
+     Destroy();
+ 
++    if (IsOffscreen()) {
++        CreateOffscreen();
++        SetupImages();
++        RefreshSemaphores();
++        return;
++    }
++
+     SetSurfaceProperties();
+ 
+     const std::array queue_family_indices = {
+@@ -103,6 +120,10 @@ void Swapchain::SetHDR(bool hdr) {
+ }
+ 
+ bool Swapchain::AcquireNextImage() {
++    if (IsOffscreen()) {
++        image_index = frame_index;
++        return true;
++    }
+     vk::Device device = instance.GetDevice();
+     vk::Result result =
+         device.acquireNextImageKHR(swapchain, std::numeric_limits<u64>::max(),
+@@ -128,6 +149,10 @@ bool Swapchain::AcquireNextImage() {
+ }
+ 
+ bool Swapchain::Present() {
++    if (IsOffscreen()) {
++        frame_index = (frame_index + 1) % image_count;
++        return true;
++    }
+     const vk::PresentInfoKHR present_info = {
+         .waitSemaphoreCount = 1,
+         .pWaitSemaphores = &present_ready[image_index],
+@@ -269,6 +294,10 @@ void Swapchain::Destroy() {
+     if (swapchain) {
+         device.destroySwapchainKHR(swapchain);
+     }
++    for (size_t i = 0; i < allocations.size(); ++i) {
++        vmaDestroyImage(instance.GetAllocator(), images[i], allocations[i]);
++    }
++    allocations.clear();
+ 
+     for (const auto& sem : image_acquired) {
+         device.destroySemaphore(sem);
+@@ -281,6 +310,33 @@ void Swapchain::Destroy() {
+     present_ready.clear();
+ }
+ 
++void Swapchain::CreateOffscreen() {
++    constexpr u32 OffscreenImageCount = 3;
++    extent = vk::Extent2D{width, height};
++    image_count = OffscreenImageCount;
++    images.resize(image_count);
++    allocations.resize(image_count);
++    const VkImageCreateInfo image_info = static_cast<VkImageCreateInfo>(vk::ImageCreateInfo{
++        .imageType = vk::ImageType::e2D,
++        .format = surface_format.format,
++        .extent = {width, height, 1},
++        .mipLevels = 1,
++        .arrayLayers = 1,
++        .samples = vk::SampleCountFlagBits::e1,
++        .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eTransferSrc |
++                 vk::ImageUsageFlagBits::eTransferDst,
++    });
++    const VmaAllocationCreateInfo alloc_info = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
++    for (u32 i = 0; i < image_count; ++i) {
++        VkImage image{};
++        const VkResult result = vmaCreateImage(instance.GetAllocator(), &image_info, &alloc_info,
++                                               &image, &allocations[i], nullptr);
++        ASSERT_MSG(result == VK_SUCCESS, "Failed to create offscreen image: {}",
++                   vk::to_string(vk::Result{result}));
++        images[i] = image;
++    }
++}
++
+ void Swapchain::RefreshSemaphores() {
+     const vk::Device device = instance.GetDevice();
+     image_acquired.resize(image_count);
+@@ -308,10 +364,12 @@ void Swapchain::RefreshSemaphores() {
+ 
+ void Swapchain::SetupImages() {
+     vk::Device device = instance.GetDevice();
+-    auto [images_result, imgs] = device.getSwapchainImagesKHR(swapchain);
+-    ASSERT_MSG(images_result == vk::Result::eSuccess, "Failed to create swapchain images: {}",
+-               vk::to_string(images_result));
+-    images = std::move(imgs);
++    if (!IsOffscreen()) {
++        auto [images_result, imgs] = device.getSwapchainImagesKHR(swapchain);
++        ASSERT_MSG(images_result == vk::Result::eSuccess, "Failed to create swapchain images: {}",
++                   vk::to_string(images_result));
++        images = std::move(imgs);
++    }
+     image_count = static_cast<u32>(images.size());
+     images_view.resize(image_count);
+     for (u32 i = 0; i < image_count; ++i) {
+diff --git a/src/video_core/renderer_vulkan/vk_swapchain.h b/src/video_core/renderer_vulkan/vk_swapchain.h
+index 826705d..103f3a8 100644
+--- a/src/video_core/renderer_vulkan/vk_swapchain.h
++++ b/src/video_core/renderer_vulkan/vk_swapchain.h
+@@ -5,6 +5,7 @@
+ 
+ #include <mutex>
+ #include <vector>
++#include <vk_mem_alloc.h>
+ #include "common/types.h"
+ #include "video_core/renderer_vulkan/vk_common.h"
+ 
+@@ -82,6 +83,11 @@ public:
+         return present_ready[image_index];
+     }
+ 
++    /// The images go to the player that runs shadPS4, not to a window.
++    bool IsOffscreen() const {
++        return !surface;
++    }
++
+     bool HasHDR() const {
+         return supports_hdr;
+     }
+@@ -108,6 +114,9 @@ private:
+     /// Performs creation of image views and framebuffers from the swapchain images
+     void SetupImages();
+ 
++    /// Creates images of its own, in place of a window's.
++    void CreateOffscreen();
++
+     /// Creates the image acquired and present ready semaphores
+     void RefreshSemaphores();
+ 
+@@ -123,6 +132,8 @@ private:
+     vk::SurfaceTransformFlagBitsKHR transform;
+     vk::CompositeAlphaFlagBitsKHR composite_alpha;
+     std::vector<vk::Image> images;
++    /// Memory of the images, when offscreen.
++    std::vector<VmaAllocation> allocations;
+     std::vector<vk::ImageView> images_view;
+     std::vector<vk::Semaphore> image_acquired;
+     std::vector<vk::Semaphore> present_ready;

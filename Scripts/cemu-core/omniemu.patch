@@ -1,0 +1,579 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e1b3fd9..c4cd02d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -149,7 +149,8 @@ if (WIN32)
+ endif()
+ option(ENABLE_CUBEB "Enabled cubeb backend" ON)
+ 
+-option(ENABLE_WXWIDGETS "Build with wxWidgets UI (Currently required)" ON)
++option(ENABLE_WXWIDGETS "Build with wxWidgets UI" ON)
++option(ENABLE_OMNIEMU "Build without windows, for OmniEmu's libretro core. Needs ENABLE_METAL" OFF)
+ 
+ find_package(Threads REQUIRED)
+ find_package(CURL REQUIRED)
+diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
+index 8527fed..ee46474 100644
+--- a/src/Cafe/CMakeLists.txt
++++ b/src/Cafe/CMakeLists.txt
+@@ -595,6 +595,7 @@ if(ENABLE_METAL)
+         HW/Latte/Renderer/Metal/MetalPipelineCache.h
+         HW/Latte/Renderer/Metal/MetalPipelineCompiler.cpp
+         HW/Latte/Renderer/Metal/MetalPipelineCompiler.h
++        HW/Latte/Renderer/Metal/MetalPresentTarget.h
+         HW/Latte/Renderer/Metal/MetalQuery.cpp
+         HW/Latte/Renderer/Metal/MetalQuery.h
+         HW/Latte/Renderer/Metal/MetalRenderer.cpp
+diff --git a/src/Cafe/Filesystem/FST/FST.cpp b/src/Cafe/Filesystem/FST/FST.cpp
+index 1652b1f..6903b5b 100644
+--- a/src/Cafe/Filesystem/FST/FST.cpp
++++ b/src/Cafe/Filesystem/FST/FST.cpp
+@@ -391,7 +391,11 @@ FSTVolume* FSTVolume::OpenFromDiscImage(const fs::path& path, NCrypto::AesKey& d
+ #endif
+ 	delete siFST;
+ 	NCrypto::AesKey gmTitleKey;
+-	ticketParser.GetTitleKey(gmTitleKey);
++	if (!ticketParser.GetTitleKey(gmTitleKey))
++	{
++		SET_FST_ERROR(DISC_KEY_MISSING);
++		return nullptr;
++	}
+ 	// load GM partition
+ 	dataSource->SetBaseOffset((uint64)partitionArray[gmPartitionIndex].partitionAddress * DISC_SECTOR_SIZE);
+ 	FSTVolume* r = OpenFST(std::move(dataSource), (uint64)partitionHeaderGM.fstSector * DISC_SECTOR_SIZE, partitionHeaderGM.fstSize, &gmTitleKey, static_cast<FSTVolume::ClusterHashMode>(partitionHeaderGM.fstHashType), nullptr);
+@@ -434,7 +438,11 @@ FSTVolume* FSTVolume::OpenFromContentFolder(fs::path folderPath, ErrorCode* erro
+ 		return nullptr;
+ 	}
+ 	NCrypto::AesKey titleKey;
+-	ticketParser.GetTitleKey(titleKey);
++	if (!ticketParser.GetTitleKey(titleKey))
++	{
++		SET_FST_ERROR(DISC_KEY_MISSING);
++		return nullptr;
++	}
+ 	// open data source
+ 	std::unique_ptr<FSTDataSource> dataSource(FSTDataSourceApp::Open(folderPath, tmdParser));
+ 	if (!dataSource)
+diff --git a/src/Cafe/HW/Espresso/PPCState.h b/src/Cafe/HW/Espresso/PPCState.h
+index 5b702cb..3c70770 100644
+--- a/src/Cafe/HW/Espresso/PPCState.h
++++ b/src/Cafe/HW/Espresso/PPCState.h
+@@ -213,6 +213,7 @@ uint64 PPCTimer_tscToMicroseconds(uint64 us);
+ uint64 PPCTimer_getRawTsc();
+ 
+ void PPCTimer_start();
++void PPCTimer_skipToNow();
+ 
+ // core info and control
+ extern uint32 ppcThreadQuantum;
+diff --git a/src/Cafe/HW/Espresso/PPCTimer.cpp b/src/Cafe/HW/Espresso/PPCTimer.cpp
+index 257973a..7345e87 100644
+--- a/src/Cafe/HW/Espresso/PPCTimer.cpp
++++ b/src/Cafe/HW/Espresso/PPCTimer.cpp
+@@ -90,6 +90,13 @@ void PPCTimer_start()
+ 	_tickSummary = 0;
+ }
+ 
++// leaves out the time since the last measurement. For use while every other thread is suspended:
++// one of them may hold sTimerSpinlock, and a measurement it had begun ends up as no time at all
++void PPCTimer_skipToNow()
++{
++	_rdtscLastMeasure = __rdtsc();
++}
++
+ uint64 PPCTimer_getRawTsc()
+ {
+ 	return __rdtsc();
+diff --git a/src/Cafe/HW/Latte/Core/LatteBufferData.cpp b/src/Cafe/HW/Latte/Core/LatteBufferData.cpp
+index c08c98b..cfd875d 100644
+--- a/src/Cafe/HW/Latte/Core/LatteBufferData.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteBufferData.cpp
+@@ -332,16 +332,16 @@ void LatteBufferCache_Sync(uint32 maxVtxIndex, uint32 baseInstance, uint32 insta
+ 	if (vertexShader && vertexShader->uniformMode == LATTE_DECOMPILER_UNIFORM_MODE_FULL_CBANK)
+ 	{
+ 		if (LatteBufferCache_syncGPUUniformBuffers(vertexShader, mmSQ_VTX_UNIFORM_BLOCK_START, LatteConst::ShaderType::Vertex, vsUniformBufferDirtyMask))
+-			stageUniformModifiedMask |= (1<<VulkanRendererConst::SHADER_STAGE_INDEX_VERTEX);
++			stageUniformModifiedMask |= (1<<static_cast<int>(LatteConst::ShaderType::Vertex));
+ 	}
+ 	if (pixelShader && pixelShader->uniformMode == LATTE_DECOMPILER_UNIFORM_MODE_FULL_CBANK)
+ 	{
+ 		if (LatteBufferCache_syncGPUUniformBuffers(pixelShader, mmSQ_PS_UNIFORM_BLOCK_START, LatteConst::ShaderType::Pixel, psUniformBufferDirtyMask))
+-			stageUniformModifiedMask |= (1<<VulkanRendererConst::SHADER_STAGE_INDEX_FRAGMENT); // todo - move this enum to Latte?
++			stageUniformModifiedMask |= (1<<static_cast<int>(LatteConst::ShaderType::Pixel)); // todo - move this enum to Latte?
+ 	}
+ 	if (geometryShader && geometryShader->uniformMode == LATTE_DECOMPILER_UNIFORM_MODE_FULL_CBANK)
+ 	{
+ 		if ( LatteBufferCache_syncGPUUniformBuffers(geometryShader, mmSQ_GS_UNIFORM_BLOCK_START, LatteConst::ShaderType::Geometry, gsUniformBufferDirtyMask) )
+-			stageUniformModifiedMask |= (1<<VulkanRendererConst::SHADER_STAGE_INDEX_GEOMETRY);
++			stageUniformModifiedMask |= (1<<static_cast<int>(LatteConst::ShaderType::Geometry));
+ 	}
+ }
+diff --git a/src/Cafe/HW/Latte/Core/LatteShader.cpp b/src/Cafe/HW/Latte/Core/LatteShader.cpp
+index 436c78e..9972e16 100644
+--- a/src/Cafe/HW/Latte/Core/LatteShader.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteShader.cpp
+@@ -15,6 +15,7 @@
+ #include "config/ActiveSettings.h"
+ #include "Cafe/GameProfile/GameProfile.h"
+ #include "util/containers/flat_hash_map.hpp"
++#include "util/containers/robin_hood.h"
+ #include "util/helpers/StateHasher.h"
+ #ifdef ENABLE_METAL
+ #include "Cafe/HW/Latte/Renderer/Metal/LatteToMtl.h"
+diff --git a/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.cpp b/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.cpp
+index ddc9417..863c5d0 100644
+--- a/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.cpp
+@@ -11,6 +11,7 @@ MetalLayerHandle::MetalLayerHandle(MTL::Device* device, const Vector2i& size, bo
+     m_layer->setDevice(device);
+     m_layer->setDrawableSize(CGSize{(float)size.x * m_layerScaleX, (float)size.y * m_layerScaleY});
+     m_layer->setFramebufferOnly(true);
++    m_layer->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
+ }
+ 
+ MetalLayerHandle::~MetalLayerHandle()
+@@ -24,7 +25,13 @@ void MetalLayerHandle::Resize(const Vector2i& size)
+     m_layer->setDrawableSize(CGSize{(float)size.x * m_layerScaleX, (float)size.y * m_layerScaleY});
+ }
+ 
+-bool MetalLayerHandle::AcquireDrawable()
++void MetalLayerHandle::SetPixelFormat(MTL::PixelFormat format)
++{
++    if (m_layer->pixelFormat() != format)
++        m_layer->setPixelFormat(format);
++}
++
++bool MetalLayerHandle::Acquire()
+ {
+     if (m_drawable)
+         return true;
+@@ -39,7 +46,7 @@ bool MetalLayerHandle::AcquireDrawable()
+     return true;
+ }
+ 
+-void MetalLayerHandle::PresentDrawable(MTL::CommandBuffer* commandBuffer)
++void MetalLayerHandle::Present(MTL::CommandBuffer* commandBuffer)
+ {
+     commandBuffer->presentDrawable(m_drawable);
+     m_drawable = nullptr;
+diff --git a/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.h b/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.h
+index 014d2d4..a56a344 100644
+--- a/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.h
++++ b/src/Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.h
+@@ -2,26 +2,24 @@
+ 
+ #include <QuartzCore/QuartzCore.hpp>
+ 
+-#include "Cafe/HW/Latte/Renderer/Metal/MetalCommon.h"
+-#include "util/math/vector2.h"
++#include "Cafe/HW/Latte/Renderer/Metal/MetalPresentTarget.h"
+ 
+-class MetalLayerHandle
++class MetalLayerHandle : public MetalPresentTarget
+ {
+ public:
+-    MetalLayerHandle() = default;
+     MetalLayerHandle(MTL::Device* device, const Vector2i& size, bool mainWindow);
+ 
+-    ~MetalLayerHandle();
++    ~MetalLayerHandle() override;
+ 
+-    void Resize(const Vector2i& size);
++    void Resize(const Vector2i& size) override;
+ 
+-    bool AcquireDrawable();
++    void SetPixelFormat(MTL::PixelFormat format) override;
+ 
+-    void PresentDrawable(MTL::CommandBuffer* commandBuffer);
++    bool Acquire() override;
+ 
+-    CA::MetalLayer* GetLayer() const { return m_layer; }
++    MTL::Texture* GetTexture() const override { return m_drawable ? m_drawable->texture() : nullptr; }
+ 
+-    CA::MetalDrawable* GetDrawable() const { return m_drawable; }
++    void Present(MTL::CommandBuffer* commandBuffer) override;
+ 
+ private:
+     CA::MetalLayer* m_layer = nullptr;
+diff --git a/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.cpp
+index a34ae2c..1ba8815 100644
+--- a/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.cpp
+@@ -1,4 +1,5 @@
+ #include "Cafe/HW/Latte/Renderer/Metal/MetalRenderer.h"
++#include "Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.h"
+ #include "Cafe/HW/Latte/Renderer/Metal/MetalMemoryManager.h"
+ #include "Cafe/HW/Latte/Renderer/Metal/LatteTextureMtl.h"
+ #include "Cafe/HW/Latte/Renderer/Metal/LatteTextureViewMtl.h"
+@@ -310,19 +311,22 @@ MetalRenderer::~MetalRenderer()
+ 
+ void MetalRenderer::InitializeLayer(const Vector2i& size, bool mainWindow)
+ {
+-    auto& layer = GetLayer(mainWindow);
+-    layer = MetalLayerHandle(m_device, size, mainWindow);
+-    layer.GetLayer()->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
++    SetPresentTarget(std::make_unique<MetalLayerHandle>(m_device, size, mainWindow), mainWindow);
++}
++
++void MetalRenderer::SetPresentTarget(std::unique_ptr<MetalPresentTarget> target, bool mainWindow)
++{
++    GetPresentTarget(mainWindow) = std::move(target);
+ }
+ 
+ void MetalRenderer::ShutdownLayer(bool mainWindow)
+ {
+-    GetLayer(mainWindow) = MetalLayerHandle();
++    GetPresentTarget(mainWindow).reset();
+ }
+ 
+ void MetalRenderer::ResizeLayer(const Vector2i& size, bool mainWindow)
+ {
+-    GetLayer(mainWindow).Resize(size);
++    GetPresentTarget(mainWindow)->Resize(size);
+ }
+ 
+ void MetalRenderer::Initialize()
+@@ -342,7 +346,7 @@ void MetalRenderer::Shutdown()
+ 
+ bool MetalRenderer::IsPadWindowActive()
+ {
+-    return (GetLayer(false).GetLayer() != nullptr);
++    return (GetPresentTarget(false) != nullptr);
+ }
+ 
+ bool MetalRenderer::GetVRAMInfo(int& usageInMB, int& totalInMB) const
+@@ -359,7 +363,7 @@ void MetalRenderer::ClearColorbuffer(bool padView)
+     if (!AcquireDrawable(!padView))
+         return;
+ 
+-    ClearColorTextureInternal(GetLayer(!padView).GetDrawable()->texture(), 0, 0, 0.0f, 0.0f, 0.0f, 0.0f);
++    ClearColorTextureInternal(GetPresentTarget(!padView)->GetTexture(), 0, 0, 0.0f, 0.0f, 0.0f, 0.0f);
+ }
+ 
+ void MetalRenderer::DrawEmptyFrame(bool mainWindow)
+@@ -398,7 +402,7 @@ void MetalRenderer::HandleScreenshotRequest(LatteTextureView* texView, bool padV
+ 	if (!m_screenshot_requested && m_screenshot_state == ScreenshotState::None)
+ 		return;
+ 
+-	if (m_mainLayer.GetDrawable())
++	if (m_mainTarget && m_mainTarget->GetTexture())
+ 	{
+ 		// we already took a pad view screenshow and want a main window screenshot
+ 		if (m_screenshot_state == ScreenshotState::Main && padView)
+@@ -490,11 +494,11 @@ void MetalRenderer::DrawBackbufferQuad(LatteTextureView* texView, RendererOutput
+     MTL::Texture* presentTexture = static_cast<LatteTextureViewMtl*>(texView)->GetRGBAView();
+ 
+     // Create render pass
+-    auto& layer = GetLayer(!padView);
++    auto& target = GetPresentTarget(!padView);
+ 
+     NS_STACK_SCOPED MTL::RenderPassDescriptor* renderPassDescriptor = MTL::RenderPassDescriptor::alloc()->init();
+     auto colorAttachment = renderPassDescriptor->colorAttachments()->object(0);
+-    colorAttachment->setTexture(layer.GetDrawable()->texture());
++    colorAttachment->setTexture(target->GetTexture());
+     colorAttachment->setLoadAction(clearBackground ? MTL::LoadActionClear : MTL::LoadActionLoad);
+     colorAttachment->setStoreAction(MTL::StoreActionStore);
+ 
+@@ -575,12 +579,12 @@ bool MetalRenderer::ImguiBegin(bool mainWindow)
+     if (!io.Fonts->IsBuilt())
+         ImGui_ImplMetal_CreateFontsTexture(m_device);
+ 
+-	auto& layer = GetLayer(mainWindow);
++	auto& target = GetPresentTarget(mainWindow);
+ 
+ 	// Render pass descriptor
+ 	NS_STACK_SCOPED MTL::RenderPassDescriptor* renderPassDescriptor = MTL::RenderPassDescriptor::alloc()->init();
+     auto colorAttachment = renderPassDescriptor->colorAttachments()->object(0);
+-    colorAttachment->setTexture(layer.GetDrawable()->texture());
++    colorAttachment->setTexture(target->GetTexture());
+     colorAttachment->setLoadAction(MTL::LoadActionLoad);
+     colorAttachment->setStoreAction(MTL::StoreActionStore);
+ 
+@@ -1978,18 +1982,15 @@ void MetalRenderer::ProcessFinishedCommandBuffers()
+ 
+ bool MetalRenderer::AcquireDrawable(bool mainWindow)
+ {
+-    auto& layer = GetLayer(mainWindow);
+-    if (!layer.GetLayer())
++    auto& target = GetPresentTarget(mainWindow);
++    if (!target)
+         return false;
+ 
+-    const bool latteBufferUsesSRGB = mainWindow ? LatteGPUState.tvBufferUsesSRGB : LatteGPUState.drcBufferUsesSRGB;
+-    if (latteBufferUsesSRGB != m_state.m_usesSRGB)
+-    {
+-        layer.GetLayer()->setPixelFormat(latteBufferUsesSRGB ? MTL::PixelFormatBGRA8Unorm_sRGB : MTL::PixelFormatBGRA8Unorm);
+-        m_state.m_usesSRGB = latteBufferUsesSRGB;
+-    }
++    // Each window has a format of its own, but they share the state that picks the pipeline
++    m_state.m_usesSRGB = mainWindow ? LatteGPUState.tvBufferUsesSRGB : LatteGPUState.drcBufferUsesSRGB;
++    target->SetPixelFormat(m_state.m_usesSRGB ? MTL::PixelFormatBGRA8Unorm_sRGB : MTL::PixelFormatBGRA8Unorm);
+ 
+-    return layer.AcquireDrawable();
++    return target->Acquire();
+ }
+ 
+ /*
+@@ -2325,8 +2326,9 @@ void MetalRenderer::SwapBuffer(bool mainWindow)
+     if (!AcquireDrawable(mainWindow))
+         return;
+ 
+-    auto commandBuffer = GetCommandBuffer();
+-    GetLayer(mainWindow).PresentDrawable(commandBuffer);
++    // A target may encode commands of its own
++    EndEncoding();
++    GetPresentTarget(mainWindow)->Present(GetCommandBuffer());
+ }
+ 
+ void MetalRenderer::EnsureImGuiBackend()
+diff --git a/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.h b/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.h
+index 81d9f4a..4fb46e2 100644
+--- a/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.h
++++ b/src/Cafe/HW/Latte/Renderer/Metal/MetalRenderer.h
+@@ -2,7 +2,7 @@
+ 
+ #include "Cafe/HW/Latte/Renderer/Renderer.h"
+ 
+-#include "Cafe/HW/Latte/Renderer/Metal/MetalLayerHandle.h"
++#include "Cafe/HW/Latte/Renderer/Metal/MetalPresentTarget.h"
+ #include "Cafe/HW/Latte/Renderer/Metal/MetalPerformanceMonitor.h"
+ #include "Cafe/HW/Latte/Renderer/Metal/MetalOutputShaderCache.h"
+ #include "Cafe/HW/Latte/Renderer/Metal/MetalAttachmentsInfo.h"
+@@ -163,6 +163,7 @@ public:
+     }
+ 
+ 	void InitializeLayer(const Vector2i& size, bool mainWindow);
++	void SetPresentTarget(std::unique_ptr<MetalPresentTarget> target, bool mainWindow);
+ 	void ShutdownLayer(bool mainWindow);
+ 	void ResizeLayer(const Vector2i& size, bool mainWindow);
+ 
+@@ -465,8 +466,8 @@ public:
+     }
+ 
+ private:
+-	MetalLayerHandle m_mainLayer;
+-	MetalLayerHandle m_padLayer;
++	std::unique_ptr<MetalPresentTarget> m_mainTarget;
++	std::unique_ptr<MetalPresentTarget> m_padTarget;
+ 
+ 	MetalPerformanceMonitor m_performanceMonitor;
+ 
+@@ -547,9 +548,9 @@ private:
+ 	bool m_capturing = false;
+ 
+ 	// Helpers
+-	MetalLayerHandle& GetLayer(bool mainWindow)
++	std::unique_ptr<MetalPresentTarget>& GetPresentTarget(bool mainWindow)
+ 	{
+-	    return (mainWindow ? m_mainLayer : m_padLayer);
++	    return (mainWindow ? m_mainTarget : m_padTarget);
+ 	}
+ 
+ 	void SwapBuffer(bool mainWindow);
+diff --git a/src/Cemu/ncrypto/ncrypto.cpp b/src/Cemu/ncrypto/ncrypto.cpp
+index 6896385..10025fe 100644
+--- a/src/Cemu/ncrypto/ncrypto.cpp
++++ b/src/Cemu/ncrypto/ncrypto.cpp
+@@ -2,6 +2,7 @@
+ #include "Cemu/ncrypto/ncrypto.h"
+ #include "util/helpers/helpers.h"
+ #include "config/CemuConfig.h"
++#include "Cafe/Filesystem/FST/KeyCache.h"
+ 
+ #include "openssl/bn.h"
+ #include "openssl/ec.h"
+@@ -333,15 +334,42 @@ namespace NCrypto
+ 		return true;
+ 	}
+ 
+-	void ETicketParser::GetTitleKey(AesKey& key)
++	// SHA-256 of the console's common key. Only the user can bring the key itself,
++	// in keys.txt.
++	static constexpr uint8 COMMON_KEY_HASH[32] = {
++		0x3b, 0x40, 0x11, 0xe5, 0x84, 0xae, 0x69, 0x4f, 0x59, 0xf4, 0x9d, 0xf1, 0x3a, 0xa5, 0xf4, 0x71,
++		0xa4, 0x23, 0x0f, 0xf7, 0xc2, 0xc7, 0x07, 0x83, 0x61, 0xb7, 0xd6, 0x24, 0xb8, 0xee, 0xaa, 0x9b
++	};
++
++	static const uint8* FindCommonKey()
+ 	{
++		KeyCache_Prepare();
++		for (sint32 i = 0; const uint8* key = KeyCache_GetAES128(i); i++)
++		{
++			uint8 hash[SHA256_DIGEST_LENGTH];
++			SHA256(key, 16, hash);
++			if (memcmp(hash, COMMON_KEY_HASH, sizeof(hash)) == 0)
++				return key;
++		}
++		return nullptr;
++	}
++
++	bool ETicketParser::GetTitleKey(AesKey& key)
++	{
++		key = {};
+ 		// the key is encrypted using the titleId as IV + 8 zero bytes
+ 		uint8 iv[16]{};
+ 		*(uint64be*)iv = m_titleId;
+ 
+-		uint8 commonKey[16] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
++		const uint8* commonKey = FindCommonKey();
++		if (!commonKey)
++		{
++			cemuLog_log(LogType::Force, "keys.txt does not have the console's common key");
++			return false;
++		}
+ 
+ 		AES128_CBC_decrypt(key.b, m_encryptedTitleKey, 16, commonKey, iv);
++		return true;
+ 	}
+ 
+ 	// personalized tickets have an extra layer of encryption for the title key
+diff --git a/src/Cemu/ncrypto/ncrypto.h b/src/Cemu/ncrypto/ncrypto.h
+index 5c5e555..e34e299 100644
+--- a/src/Cemu/ncrypto/ncrypto.h
++++ b/src/Cemu/ncrypto/ncrypto.h
+@@ -131,7 +131,8 @@ namespace NCrypto
+ 			return m_titleVersion;
+ 		}
+ 
+-		void GetTitleKey(AesKey& key);
++		// false if the user has not provided the console's common key
++		bool GetTitleKey(AesKey& key);
+ 
+ 		bool IsPersonalized()
+ 		{
+diff --git a/src/audio/IAudioAPI.cpp b/src/audio/IAudioAPI.cpp
+index 9305e48..975dc8b 100644
+--- a/src/audio/IAudioAPI.cpp
++++ b/src/audio/IAudioAPI.cpp
+@@ -17,6 +17,7 @@ AudioAPIPtr g_portalAudio;
+ std::atomic_int32_t g_padVolume = 0;
+ 
+ uint32 IAudioAPI::s_audioDelay = 2;
++IAudioAPI::DeviceFactory IAudioAPI::s_deviceFactory;
+ std::array<bool, IAudioAPI::AudioAPIEnd> IAudioAPI::s_availableApis{};
+ 
+ IAudioAPI::IAudioAPI(uint32 samplerate, uint32 channels, uint32 samples_per_block, uint32 bits_per_sample)
+@@ -106,6 +107,9 @@ AudioAPIPtr IAudioAPI::CreateDeviceFromConfig(AudioType type, sint32 rate, sint3
+ 
+ AudioAPIPtr IAudioAPI::CreateDeviceFromConfig(AudioType type, sint32 rate, sint32 channels, sint32 samples_per_block, sint32 bits_per_sample)
+ {
++	if (s_deviceFactory)
++		return s_deviceFactory(type, rate, channels, samples_per_block, bits_per_sample);
++
+ 	static_assert(IAudioAPI::Cubeb == 3);
+ 	AudioAPIPtr audioAPIDev;
+ 
+@@ -216,6 +220,11 @@ std::vector<IAudioAPI::DeviceDescriptionPtr> IAudioAPI::GetDevices(AudioAPI api)
+ 	}
+ }
+ 
++void IAudioAPI::SetDeviceFactory(DeviceFactory factory)
++{
++	s_deviceFactory = std::move(factory);
++}
++
+ void IAudioAPI::SetAudioDelayOverride(uint32 delay)
+ {
+ 	m_audioDelayOverride = delay;
+diff --git a/src/audio/IAudioAPI.h b/src/audio/IAudioAPI.h
+index 34df421..1170c9b 100644
+--- a/src/audio/IAudioAPI.h
++++ b/src/audio/IAudioAPI.h
+@@ -76,6 +76,10 @@ public:
+ 	static std::unique_ptr<IAudioAPI> CreateDevice(AudioAPI api, const DeviceDescriptionPtr& device, sint32 samplerate, sint32 channels, sint32 samples_per_block, sint32 bits_per_sample);
+ 	static std::vector<DeviceDescriptionPtr> GetDevices(AudioAPI api);
+ 
++	// takes the place of the configured devices. May return null for no sound
++	using DeviceFactory = std::function<std::unique_ptr<IAudioAPI>(AudioType type, sint32 rate, sint32 channels, sint32 samples_per_block, sint32 bits_per_sample)>;
++	static void SetDeviceFactory(DeviceFactory factory);
++
+ protected:
+ #if BOOST_OS_WINDOWS
+ 	WAVEFORMATEXTENSIBLE m_wfx{};
+@@ -92,6 +96,7 @@ protected:
+ 
+ private:
+ 	static uint32 s_audioDelay;
++	static DeviceFactory s_deviceFactory;
+ 	void InitWFX(sint32 samplerate, sint32 channels, sint32 bits_per_sample);
+ 	static AudioChannels AudioTypeToChannels(AudioType type);
+ 	static std::wstring GetDeviceFromType(AudioType type);
+diff --git a/src/gui/CMakeLists.txt b/src/gui/CMakeLists.txt
+index d66e971..4e44aa1 100644
+--- a/src/gui/CMakeLists.txt
++++ b/src/gui/CMakeLists.txt
+@@ -4,4 +4,7 @@ target_include_directories(CemuGui INTERFACE "interface")
+ if(ENABLE_WXWIDGETS)
+     add_subdirectory(wxgui)
+     target_link_libraries(CemuGui INTERFACE CemuWxGui)
++elseif(ENABLE_OMNIEMU)
++    add_subdirectory(omniemu)
++    target_link_libraries(CemuGui INTERFACE CemuOmniEmuGui)
+ endif()
+diff --git a/vcpkg.json b/vcpkg.json
+index f6cfa78..a84b903 100644
+--- a/vcpkg.json
++++ b/vcpkg.json
+@@ -11,17 +11,6 @@
+       "default-features": false
+     },
+     "rapidjson",
+-    {
+-      "name": "sdl3",
+-      "default-features": false,
+-      "features": [
+-        "libusb",
+-        {
+-          "name": "udev",
+-          "platform": "linux"
+-        }
+-      ]
+-    },
+     "boost-tokenizer",
+     "boost-container",
+     "boost-program-options",
+@@ -43,13 +32,6 @@
+       "default-features": false
+     },
+     "zstd",
+-    {
+-      "name": "wxwidgets",
+-      "default-features": false,
+-      "features": [
+-        "debug-support"
+-      ]
+-    },
+     "openssl",
+     {
+       "name": "curl",
+@@ -57,29 +39,12 @@
+       "features": [
+         "openssl"
+       ]
+-    },
+-    {
+-      "name": "dbus",
+-      "default-features": false,
+-      "platform": "linux"
+-    },
+-    {
+-      "name": "tiff",
+-      "default-features": false,
+-      "features": [
+-        "zip"
+-      ]
+-    },
+-    "libusb"
++    }
+   ],
+   "overrides": [
+     {
+       "name": "glslang",
+       "version": "15.1.0"
+-    },
+-    {
+-      "name": "wxwidgets",
+-      "version": "3.3.3"
+     }
+   ]
+ }

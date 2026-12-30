@@ -1,0 +1,7 @@
+# The user's keys.txt has them; see macxenos/src/xenia/cpu/console_keys.h.
+src/xenia/cpu/xex_module.cc xe_xex2_retail_key
+src/xenia/cpu/xex_module.cc xe_xex1_retail_key
+# Profiles: with zeros the core still reads the ones it made itself.
+src/xenia/kernel/util/crypto_utils.cc xekey_0x19
+src/xenia/kernel/util/crypto_utils.cc xekey_0x19_devkit
+src/xenia/kernel/xboxkrnl/xboxkrnl_crypt.cc key19
