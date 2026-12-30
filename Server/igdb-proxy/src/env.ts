@@ -12,7 +12,7 @@ export interface Env {
   TWITCH_CLIENT_ID?: string;
   /** Twitch application Client Secret (secret). */
   TWITCH_CLIENT_SECRET?: string;
-  /** Shared key the Mamer app sends in `X-Mamer-Key`. Unset = no key required (local dev only). */
+  /** Shared key the Mamer app sends in `X-OmniEmu-Key`. Unset = no key required (local dev only). */
   MAMER_APP_KEY?: string;
   /** Path prefix the Worker is routed under, e.g. "/api/igdb" (a plain var in wrangler.toml). */
   BASE_PATH?: string;

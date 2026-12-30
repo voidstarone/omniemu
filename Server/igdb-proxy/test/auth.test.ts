@@ -3,7 +3,7 @@ import { AppKeyVerifierImpl, constantTimeEqual } from "../src/auth";
 
 function request(key?: string): Request {
   const headers = new Headers();
-  if (key !== undefined) headers.set("X-Mamer-Key", key);
+  if (key !== undefined) headers.set("X-OmniEmu-Key", key);
   return new Request("https://proxy.test/v1/games/search", { method: "POST", headers });
 }
 

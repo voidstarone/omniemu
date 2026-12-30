@@ -3,23 +3,23 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 # Served from the Mamer site, so the Cache API works (it does nothing on
 # *.workers.dev). The ratbum.com zone must be on this Cloudflare account and
-# mamer.ratbum.com must be proxied (orange cloud) in its DNS.
+# omniemu.ratbum.com must be proxied (orange cloud) in its DNS.
 workers_dev = false
 routes = [
-  { pattern = "mamer.ratbum.com/api/igdb/*", zone_name = "ratbum.com" },
+  { pattern = "omniemu.ratbum.com/api/igdb/*", zone_name = "ratbum.com" },
 ]
 
 [vars]
 # Must match the route above: the app calls
-# https://mamer.ratbum.com/api/igdb/v1/games/search
+# https://omniemu.ratbum.com/api/igdb/v1/games/search
 BASE_PATH = "/api/igdb"
 
 # KV namespace that shares the Twitch app access token across isolates.
-# PLACEHOLDER: replace the id with the one printed by
+# For another Cloudflare account, use the id printed by
 #   npx wrangler kv namespace create TOKENS
 [[kv_namespaces]]
 binding = "TOKENS"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "d2d0b00993674b47a68b47e728f226aa"
 
 # Per-client-IP limit: 60 requests per 60 s window (period must be 10 or 60).
 # namespace_id is any integer unique to this rate limiter within your account.

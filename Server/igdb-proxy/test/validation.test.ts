@@ -30,7 +30,7 @@ describe("validateSearchBody", () => {
   });
 
   it("accepts every allowlisted platform", () => {
-    const ids = [52, 7, 8, 9, 19, 18, 33, 22, 24, 4, 29, 64, 35, 78, 32, 86, 150, 59, 66, 60, 61, 119, 120];
+    const ids = [52, 7, 8, 9, 19, 18, 33, 22, 24, 4, 29, 64, 35, 78, 32, 86, 150, 59, 66, 60, 61, 119, 120, 13, 21, 5];
     expect([...ALLOWED_PLATFORM_IDS].sort()).toEqual([...ids].sort());
     for (const platformID of ids) {
       expect(validateSearchBody({ title: "x", platformID }).platformID).toBe(platformID);

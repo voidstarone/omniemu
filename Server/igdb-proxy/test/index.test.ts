@@ -26,7 +26,7 @@ function ctx(): ExecutionContext & { waits: Promise<unknown>[] } {
 function search(): Request {
   return new Request("https://proxy.test/v1/games/search", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Mamer-Key": "k", "CF-Connecting-IP": "203.0.113.9" },
+    headers: { "Content-Type": "application/json", "X-OmniEmu-Key": "k", "CF-Connecting-IP": "203.0.113.9" },
     body: JSON.stringify({ title: "Point Blank", platformID: 7 }),
   });
 }

@@ -1,6 +1,6 @@
 import { HttpError } from "./errors";
 
-export const APP_KEY_HEADER = "X-Mamer-Key";
+export const APP_KEY_HEADER = "X-OmniEmu-Key";
 
 /**
  * Constant-time string comparison. Both inputs are hashed first so the
@@ -21,7 +21,7 @@ export async function constantTimeEqual(a: string, b: string): Promise<boolean> 
   return diff === 0;
 }
 
-/** Checks `X-Mamer-Key` against the configured app key. */
+/** Checks `X-OmniEmu-Key` against the configured app key. */
 export interface AppKeyVerifier {
   verify(request: Request): Promise<void>;
 }

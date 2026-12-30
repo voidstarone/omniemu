@@ -2,7 +2,7 @@ import { HttpError } from "./errors";
 
 /** IGDB platform IDs the Mamer app may query. Anything else is rejected. */
 export const ALLOWED_PLATFORM_IDS: ReadonlySet<number> = new Set([
-  52, 7, 8, 9, 19, 18, 33, 22, 24, 4, 29, 64, 35, 78, 32, 86, 150, 59, 66, 60, 61, 119, 120,
+  52, 7, 8, 9, 19, 18, 33, 22, 24, 4, 29, 64, 35, 78, 32, 86, 150, 59, 66, 60, 61, 119, 120, 13, 21, 5,
 ]);
 
 export const MAX_TITLE_LENGTH = 200;

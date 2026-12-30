@@ -10,8 +10,8 @@ the Worker.
 
 This folder is independent of the Xcode project and is not part of `project.yml`.
 
-It is served from the Mamer site at `https://mamer.ratbum.com/api/igdb/`, so the app calls
-`https://mamer.ratbum.com/api/igdb/v1/games/search`. Every path in this document is relative to
+It is served from the Mamer site at `https://omniemu.ratbum.com/api/igdb/`, so the app calls
+`https://omniemu.ratbum.com/api/igdb/v1/games/search`. Every path in this document is relative to
 that base path (the `BASE_PATH` var in `wrangler.toml`; leave it empty to serve from the root).
 
 ## API
@@ -23,7 +23,7 @@ Headers:
 | Header | Value |
 | --- | --- |
 | `Content-Type` | `application/json` |
-| `X-Mamer-Key` | the app key (compared in constant time against the `MAMER_APP_KEY` secret) |
+| `X-OmniEmu-Key` | the app key (compared in constant time against the `MAMER_APP_KEY` secret) |
 
 If `MAMER_APP_KEY` is unset or empty, no key is required. **Use that only for local
 development.** Always set it on a deployed Worker.
@@ -37,7 +37,7 @@ Body:
 - `title`: string, 1–200 characters after trimming. `"` and `\` are stripped and control
   characters become spaces before the query is built.
 - `platformID`: an integer from this allowlist only:
-  `52, 7, 8, 9, 19, 18, 33, 22, 24, 4, 29, 64, 35, 78, 32, 86, 150, 59, 66, 60, 61, 119, 120`.
+  `52, 7, 8, 9, 19, 18, 33, 22, 24, 4, 29, 64, 35, 78, 32, 86, 150, 59, 66, 60, 61, 119, 120, 13, 21, 5`.
 
 The Worker builds the IGDB query itself and never accepts raw Apicalypse from clients. It sends
 this body to `https://api.igdb.com/v4/games`:
@@ -62,7 +62,7 @@ Every error is JSON: `{"error": "<message>"}`.
 | Status | When |
 | --- | --- |
 | 400 | Wrong `Content-Type`, body over 4 KiB, malformed JSON, or an invalid `title`/`platformID` |
-| 401 | `X-Mamer-Key` is missing or wrong |
+| 401 | `X-OmniEmu-Key` is missing or wrong |
 | 404 | Unknown path |
 | 405 | Wrong method for a known path (the response includes an `Allow` header) |
 | 429 | Per-IP rate limit exceeded (the response includes a `Retry-After` header, in seconds) |
@@ -78,7 +78,7 @@ also count against a caller's limit.
 | Module | Responsibility |
 | --- | --- |
 | `src/router.ts` | Routing, request pipeline, and mapping errors to JSON responses |
-| `src/auth.ts` | `X-Mamer-Key` check (SHA-256 both values, then a constant-time XOR compare) |
+| `src/auth.ts` | `X-OmniEmu-Key` check (SHA-256 both values, then a constant-time XOR compare) |
 | `src/validation.ts` | Content-Type and size checks, JSON parsing, title/platform validation, sanitising |
 | `src/token.ts` | Twitch client-credentials token: in-isolate memory, then KV `TOKENS`, then Twitch. Refreshes within 5 minutes of expiry. Concurrent refreshes share one request. |
 | `src/igdb.ts` | Builds the query and calls IGDB. On a 401 it drops the token, gets a new one and retries once. |
@@ -143,7 +143,7 @@ npm run dev                      # wrangler dev on http://localhost:8787
 ```sh
 curl -s localhost:8787/v1/health
 curl -s localhost:8787/v1/games/search \
-  -H 'Content-Type: application/json' -H 'X-Mamer-Key: local-dev-key' \
+  -H 'Content-Type: application/json' -H 'X-OmniEmu-Key: local-dev-key' \
   -d '{"title":"time crisis ii","platformID":8}'
 ```
 
@@ -175,10 +175,10 @@ npx wrangler secret put MAMER_APP_KEY    # the MamerServiceKey value in Sources/
 npx wrangler deploy
 ```
 
-The route in `wrangler.toml` (`mamer.ratbum.com/api/igdb/*` in the `ratbum.com` zone) needs the
+The route in `wrangler.toml` (`omniemu.ratbum.com/api/igdb/*` in the `ratbum.com` zone) needs the
 zone on the same Cloudflare account and a proxied (orange-cloud) DNS record for
-`mamer.ratbum.com`; the rest of the site keeps being served as before. Check it with
-`curl https://mamer.ratbum.com/api/igdb/v1/health`.
+`omniemu.ratbum.com`; the rest of the site keeps being served as before. Check it with
+`curl https://omniemu.ratbum.com/api/igdb/v1/health`.
 
 `namespace_id` under `[[ratelimits]]` is any integer that is unique to this limiter within your
 Cloudflare account. Change it if `1001` is already in use.

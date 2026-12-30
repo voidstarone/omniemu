@@ -51,7 +51,7 @@ function setup(options: Options = {}) {
 
 function search(body: unknown, init: { key?: string | null; ip?: string; contentType?: string } = {}): Request {
   const headers = new Headers({ "Content-Type": init.contentType ?? "application/json" });
-  if (init.key !== null) headers.set("X-Mamer-Key", init.key ?? "app-key");
+  if (init.key !== null) headers.set("X-OmniEmu-Key", init.key ?? "app-key");
   headers.set("CF-Connecting-IP", init.ip ?? "203.0.113.7");
   return new Request("https://proxy.test/v1/games/search", {
     method: "POST",
@@ -238,11 +238,11 @@ describe("Router base path", () => {
 
   it("serves the routes under the base path only", async () => {
     const router = routerAt("/api/igdb");
-    const health = await router.handle(new Request("https://mamer.ratbum.com/api/igdb/v1/health"));
+    const health = await router.handle(new Request("https://omniemu.ratbum.com/api/igdb/v1/health"));
     expect(health.status).toBe(200);
-    const outside = await router.handle(new Request("https://mamer.ratbum.com/v1/health"));
+    const outside = await router.handle(new Request("https://omniemu.ratbum.com/v1/health"));
     expect(outside.status).toBe(404);
-    const lookalike = await router.handle(new Request("https://mamer.ratbum.com/api/igdbx/v1/health"));
+    const lookalike = await router.handle(new Request("https://omniemu.ratbum.com/api/igdbx/v1/health"));
     expect(lookalike.status).toBe(404);
   });
 
