@@ -17,6 +17,7 @@ public enum HostMessage: Codable, Equatable, Sendable {
     case speed(ComputerSpeed)
     case screens(ConsoleScreens)
     case performance(PerformancePreset)
+    case forceFeedback(ForceFeedback)
     /// Gives a player, counted from 1, something to play with; nil leaves
     /// them to the settings.
     case assign(InputDevice?, player: Int)

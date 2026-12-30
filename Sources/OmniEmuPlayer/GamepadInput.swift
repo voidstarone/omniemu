@@ -17,10 +17,12 @@ protocol GamepadReading: AnyObject {
 }
 
 @MainActor
-final class GamepadInput: GamepadReading {
+final class GamepadInput: GamepadReading, ForceFeeling {
     private static let stickThreshold: Float = 0.5
 
     private var pads: [(id: GamepadID, controller: GCController)] = []
+    /// Made when first needed; nil for a pad without motors.
+    private var motors: [GamepadID: ExpiringForces?] = [:]
 
     var connected: [PlayerDevices.Gamepad] {
         pads.map { PlayerDevices.Gamepad(id: $0.id, name: $0.controller.vendorName ?? $0.id.kind) }
@@ -31,6 +33,7 @@ final class GamepadInput: GamepadReading {
     func refresh() -> Bool {
         let present = GCController.controllers().filter { $0.extendedGamepad != nil && !Self.isGun($0.vendorName) }
         guard present.count != pads.count || !present.allSatisfy({ pad in pads.contains { $0.controller === pad } }) else { return false }
+        for pad in pads where !present.contains(where: { $0 === pad.controller }) { motors[pad.id] = nil }
         pads.removeAll { pad in !present.contains { $0 === pad.controller } }
         for controller in present where !pads.contains(where: { $0.controller === controller }) {
             guard let gamepad = controller.extendedGamepad else { continue }
@@ -44,6 +47,15 @@ final class GamepadInput: GamepadReading {
     func input(of id: GamepadID, layout: PlayerInputLayout?, sticksAreDpad: Bool) -> PlayerInput? {
         pads.first { $0.id == id }?.controller.extendedGamepad.map { Self.input(of: $0, layout: layout, sticksAreDpad: sticksAreDpad) }
     }
+
+    func feel(_ forces: WheelForces, on id: GamepadID) {
+        guard let pad = pads.first(where: { $0.id == id }) else { return }
+        let motor = motors[id] ?? GamepadMotor(haptics: pad.controller.haptics).map { ExpiringForces(output: $0) }
+        motors[id] = .some(motor)
+        motor?.feel(forces)
+    }
+
+    func stopForces() { motors.values.forEach { $0?.stop() } }
 
     /// As `PadFamily` in OmniEmu names them.
     private static func kind(of pad: GCExtendedGamepad) -> String {

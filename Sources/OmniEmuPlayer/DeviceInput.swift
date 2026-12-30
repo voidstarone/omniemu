@@ -8,7 +8,7 @@ import PlayerControl
 final class DeviceInput {
     /// Called when a pad came or went, or somebody got another device.
     var onChange: (() -> Void)?
-    private let gamepads: GamepadReading
+    private let gamepads: GamepadReading & ForceFeeling
     private let layouts: [PlayerInputLayout]
     private let playerCount: Int
     /// False where the mouse is a light gun.
@@ -23,7 +23,7 @@ final class DeviceInput {
     private var seating: DeviceSeating
 
     init(
-        gamepads: GamepadReading, layouts: [PlayerInputLayout], playerCount: Int, takesMouse: Bool,
+        gamepads: GamepadReading & ForceFeeling, layouts: [PlayerInputLayout], playerCount: Int, takesMouse: Bool,
         keyboard: KeyboardRole, settings: PlayerSettings, hardware: DeviceWatching,
         mice: [Int: MouseID], wheelsFirst: Bool
     ) {
@@ -151,6 +151,15 @@ final class DeviceInput {
             return pad.union(keys)
         }
     }
+
+    /// Lets the player at `seat` feel the game's wheel; to be called every frame.
+    func feel(_ forces: WheelForces, at seat: PlayerSeat) {
+        guard let pad = seat.own(of: seating.seats).first?.gamepad else { return }
+        gamepads.feel(forces, on: pad)
+    }
+
+    /// Returns once all motors rest.
+    func stopForces() { gamepads.stopForces() }
 
     /// Nil for a pad of another kind than was laid out.
     private func layout(of player: Int, for pad: GamepadID) -> PlayerInputLayout? {

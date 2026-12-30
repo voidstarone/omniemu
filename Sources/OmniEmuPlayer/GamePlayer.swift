@@ -54,6 +54,8 @@ final class GamePlayer: NSObject {
     /// While a menu is open.
     private var isHeld = false
     private var usesGuns: Bool { options.usesGuns }
+    /// The setting, which is needed every frame.
+    private var forceFeedback: ForceFeedback
     /// The preset the core was started with.
     private let startPreset: PerformancePreset
 
@@ -74,6 +76,7 @@ final class GamePlayer: NSObject {
         self.options = options
         self.settings = settings
         startPreset = settings.performance
+        forceFeedback = session.hasWheelForces ? settings.forceFeedback : .off
         gunAdapter = options.gunKind.makeAdapter()
         self.states = states
         self.runClock = runClock
@@ -115,6 +118,7 @@ final class GamePlayer: NSObject {
             performance: options.performance.map {
                 PerformanceChoice(preset: $0.offered(settings.performance), presets: $0.presets, effect: $0.effect)
             },
+            forceFeedback: session.hasWheelForces ? settings.forceFeedback : nil,
             forwardsFilms: runWatch.noticed.contains(.film) ? settings.forwardsFilms : nil,
             sharesTimer: options.discSet == nil ? nil : settings.sharesTimer,
             discs: discs?.discs ?? [], disc: discs?.current, runHolds: [.emulatorPause] + runWatch.noticed, chosenRunHolds: settings.runHolds
@@ -149,6 +153,7 @@ final class GamePlayer: NSObject {
 
     /// Ends the game and writes its save.
     func stop() throws {
+        devices.stopForces()
         clock.stop()
         audio.stop()
         defer { follower?.stop() }
@@ -185,10 +190,17 @@ final class GamePlayer: NSObject {
     private func runFrame() -> [Int16] {
         updateInput()
         let samples = session.runFrame()
+        passOnForces()
         watchRun()
         discs?.frameRan()
         states.resumeIfNeeded()
         return samples
+    }
+
+    /// They end by themselves when this is no longer called, as on a pause.
+    private func passOnForces() {
+        guard forceFeedback != .off else { return }
+        devices.feel(session.wheelForces.scaled(by: forceFeedback.share), at: seat)
     }
 
     /// Counts the frame that just ran, unless the timer waits for something.
@@ -278,6 +290,11 @@ final class GamePlayer: NSObject {
         case .screens(let screens): change(to: screens)
         case .performance(let preset):
             change(to: preset)
+            follower?.send(.host(message))
+        case .forceFeedback(let strength):
+            settings.forceFeedback = strength
+            forceFeedback = strength
+            if strength == .off { devices.stopForces() }
             follower?.send(.host(message))
         case .gunButtons(let texts):
             guns?.use(GunButtonLayout.layouts(from: texts))

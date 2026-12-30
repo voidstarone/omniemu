@@ -8,9 +8,11 @@ at `45e5b1c73c3494227a050b38f719530e8fd1d18a`. It
   sets the game up as a linked cabinet on its first start;
 - fixes a crash as the race starts: macOS has no `GL_DEPTH_STENCIL_TEXTURE_MODE`;
 - draws filled shapes without geometry shaders on macOS, and reads the graphics
-  registers without a lock: a race ran at a fifth of its speed before.
+  registers without a lock: a race ran at a fifth of its speed before;
+- adds `retro_omniemu_wheel_forces`, which tells what the motor in OutRun 2's
+  steering wheel does, as libretro has only rumble.
 
-Only the first point is about the arcade board. The other two are in the
+The first and last points are about the arcade board. The other two are in the
 graphics code that it shares with the Xbox, whose games need them as much:
 upstream's own build stops with a failed assertion as OutRun 2's race starts.
 

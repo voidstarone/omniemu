@@ -89,6 +89,12 @@ final class RemotePlayer: PlayerControlling {
         }
     }
 
+    var forceFeedback: ForceFeedback? {
+        didSet {
+            if let forceFeedback { send(.forceFeedback(forceFeedback)) }
+        }
+    }
+
     init(_ description: PlayerDescription, send: @escaping (HostMessage) -> Void) {
         filters = description.filters
         filter = description.filter
@@ -98,6 +104,7 @@ final class RemotePlayer: PlayerControlling {
         discs = description.discs
         disc = description.disc
         performance = description.performance
+        forceFeedback = description.forceFeedback
         forwardsFilms = description.forwardsFilms
         sharesTimer = description.sharesTimer
         runHolds = description.runHolds

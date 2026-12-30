@@ -30,6 +30,8 @@ public struct WheelModel: Equatable, Sendable {
     let buttons: [Int: JoypadButton]
     /// The buttons that are the gears of a separate shifter, from first gear.
     let gears: ClosedRange<Int>?
+    /// Whether its motor takes `LogitechForceCommands`.
+    public private(set) var takesLogitechForces = false
 
     static let steering: Set<WheelElement> = [.axis(0x30), .vehicleAxis(steeringUsage)]
 
@@ -47,8 +49,10 @@ public struct WheelModel: Equatable, Sendable {
     }
 
     /// Nil for a device that is no wheel, such as a flight stick.
-    /// - Parameter steers: whether it calls one of its axes a steering wheel's.
-    public init?(vendorID: Int, productID: Int, name: String, steers: Bool) {
+    /// - Parameters:
+    ///   - release: of the device, as USB has it.
+    ///   - steers: whether it calls one of its axes a steering wheel's.
+    public init?(vendorID: Int, productID: Int, release: Int = 0, name: String, steers: Bool) {
         switch (vendorID, productID) {
         case (Self.logitech, 0xC294): self = Self.oldLogitech(range: 200)
         case (Self.logitech, 0xC298): self = Self.oldLogitech(range: 900)
@@ -62,8 +66,12 @@ public struct WheelModel: Equatable, Sendable {
             guard steers || Self.names.contains(where: { name.localizedCaseInsensitiveContains($0) }) else { return nil }
             self = vendorID == Self.thrustmaster ? Self.thrustmasterWheel : Self.unknown
         }
+        // The Formula Force EX passes for a Driving Force, but centres otherwise.
+        takesLogitechForces = vendorID == Self.logitech && Self.logitechForces.contains(productID)
+            && !(productID == 0xC294 && release == 0x2100)
     }
 
+    private static let logitechForces: Set<Int> = [0xC294, 0xC298, 0xC299, 0xC29A, 0xC29B, 0xC24F, 0xC266]
     private static let logitech = 0x046D, thrustmaster = 0x044F
     private static let names = ["wheel", "racing", "driving force", "T150", "T300", "T248", "T128", "T500", "TMX", "TX RW", "T-GT", "ClubSport", "CSL DD"]
 

@@ -6,17 +6,19 @@ import PlayerControl
 /// The connected driving wheels, as gamepads. Read over HID: macOS's own way
 /// lets one program at a time have a wheel, and linked boards are two.
 @MainActor
-final class WheelInput: GamepadReading {
+final class WheelInput: GamepadReading, ForceFeeling {
     /// Passed to the HID callback, so it is a class of its own.
     private final class Wheel {
         let device: IOHIDDevice
         let name: String
         let id: GamepadID
+        let motor: ExpiringForces?
         var state: DrivingWheel
 
         init(device: IOHIDDevice, name: String, id: GamepadID, model: WheelModel) {
             (self.device, self.name, self.id) = (device, name, id)
             state = DrivingWheel(model: model)
+            motor = model.takesLogitechForces ? ExpiringForces(output: LogitechWheelMotor(device: device)) : nil
         }
     }
 
@@ -64,6 +66,10 @@ final class WheelInput: GamepadReading {
         wheels.first { $0.id == id }?.state.nextInput(steersDpad: sticksAreDpad)
     }
 
+    func feel(_ forces: WheelForces, on id: GamepadID) { wheels.first { $0.id == id }?.motor?.feel(forces) }
+
+    func stopForces() { wheels.forEach { $0.motor?.stop() } }
+
     /// Nil for a device that is no wheel, or cannot be read.
     private func open(_ device: IOHIDDevice) -> Wheel? {
         let name = IOHIDDeviceGetProperty(device, kIOHIDProductKey as CFString) as? String ?? ""
@@ -71,7 +77,7 @@ final class WheelInput: GamepadReading {
         let steers = (IOHIDDeviceCopyMatchingElements(device, steering as CFDictionary, 0) as? [IOHIDElement])?.isEmpty == false
         guard let model = WheelModel(
             vendorID: Self.number(kIOHIDVendorIDKey, of: device), productID: Self.number(kIOHIDProductIDKey, of: device),
-            name: name, steers: steers
+            release: Self.number(kIOHIDVersionNumberKey, of: device), name: name, steers: steers
         ) else { return nil }
         let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else {
@@ -108,6 +114,7 @@ final class WheelInput: GamepadReading {
 
     /// Before the wheel is let go of, which the callback points to.
     private func close(_ wheel: Wheel) {
+        wheel.motor?.stop()
         IOHIDDeviceRegisterInputValueCallback(wheel.device, nil, nil)
         IOHIDDeviceUnscheduleFromRunLoop(wheel.device, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         IOHIDDeviceClose(wheel.device, IOOptionBits(kIOHIDOptionsTypeNone))
@@ -140,10 +147,10 @@ final class WheelInput: GamepadReading {
 
 /// Several kinds of device as one, in the order players get them in.
 @MainActor
-final class JoinedGamepads: GamepadReading {
-    private let readers: [GamepadReading]
+final class JoinedGamepads: GamepadReading, ForceFeeling {
+    private let readers: [GamepadReading & ForceFeeling]
 
-    init(_ readers: [GamepadReading]) { self.readers = readers }
+    init(_ readers: [GamepadReading & ForceFeeling]) { self.readers = readers }
 
     var connected: [PlayerDevices.Gamepad] { readers.flatMap(\.connected) }
 
@@ -155,4 +162,8 @@ final class JoinedGamepads: GamepadReading {
     func input(of id: GamepadID, layout: PlayerInputLayout?, sticksAreDpad: Bool) -> PlayerInput? {
         readers.lazy.compactMap { $0.input(of: id, layout: layout, sticksAreDpad: sticksAreDpad) }.first
     }
+
+    func feel(_ forces: WheelForces, on id: GamepadID) { readers.forEach { $0.feel(forces, on: id) } }
+
+    func stopForces() { readers.forEach { $0.stopForces() } }
 }

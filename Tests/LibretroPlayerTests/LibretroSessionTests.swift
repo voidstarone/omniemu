@@ -23,6 +23,17 @@ final class LibretroSessionTests: XCTestCase {
         return try PlayerOptions(arguments: ["--core", core.path, "--game", game.path], support: directory)
     }
 
+    func testTheCoreTellsWhatTheWheelDoes() throws {
+        for (game, forces) in [("WHEEL", WheelForces(centring: 0.5, damping: 0.25, push: -1, jolt: 1)), ("GAME", .none)] {
+            let session = try makeSession(options(game: game))
+            _ = session.runFrame()
+            XCTAssertTrue(session.hasWheelForces)
+            XCTAssertEqual(session.wheelForces, forces, game)
+            try session.close()
+            XCTAssertEqual(session.wheelForces, .none, "after the end")
+        }
+    }
+
     func testAComputersCoreHearsOfEveryKeyAndTheMouse() throws {
         let session = try makeSession(options(game: "KEY"))
         defer { try? session.close() }

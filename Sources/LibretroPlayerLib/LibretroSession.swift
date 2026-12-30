@@ -174,6 +174,18 @@ public final class LibretroSession {
         return exchange.takeSound()
     }
 
+    /// Whether the core knows what the game does to its steering wheel.
+    public var hasWheelForces: Bool { core.wheelForces != nil }
+
+    /// What it did to it in the last frame.
+    public var wheelForces: WheelForces {
+        var forces = [Float](repeating: 0, count: 4)
+        guard isOpen, core.wheelForces?(&forces) == true else { return .none }
+        return WheelForces(
+            centring: Double(forces[0]), damping: Double(forces[1]), push: Double(forces[2]), jolt: Double(forces[3])
+        )
+    }
+
     /// Tells the core which keys went up or down since the last frame.
     private func tellKeys() {
         guard let tell = environment.keyboardCallback else { return }

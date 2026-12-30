@@ -62,6 +62,9 @@ struct LibretroCore {
     let serializeSize: @convention(c) () -> Int
     let serialize: @convention(c) (UnsafeMutableRawPointer?, Int) -> Bool
     let unserialize: @convention(c) (UnsafeRawPointer?, Int) -> Bool
+    /// Our own addition, in cores of games with a motor in their wheel: fills in
+    /// the four `WheelForces` in order. False while there are none.
+    let wheelForces: (@convention(c) (UnsafeMutablePointer<Float>?) -> Bool)?
 
     init(opening url: URL) throws {
         guard let handle = dlopen(url.path, RTLD_NOW | RTLD_LOCAL) else {
@@ -92,5 +95,6 @@ struct LibretroCore {
         serializeSize = try symbol("retro_serialize_size")
         serialize = try symbol("retro_serialize")
         unserialize = try symbol("retro_unserialize")
+        wheelForces = try? symbol("retro_omniemu_wheel_forces")
     }
 }

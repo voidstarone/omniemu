@@ -28,6 +28,7 @@ static retro_input_poll_t input_poll;
 static retro_input_state_t input_state;
 static unsigned char save_memory[16];
 static bool ends_at_once;
+static bool pulls_wheel;
 static bool option_ok;
 static unsigned gun_port_device;
 static bool has_keyboard;
@@ -101,6 +102,7 @@ EXPORT void retro_get_system_av_info(struct retro_system_av_info *info) {
 EXPORT bool retro_load_game(const struct retro_game_info *game) {
     if (game == NULL || game->size < 3 || memcmp(game->data, "BAD", 3) == 0) return false;
     ends_at_once = memcmp(game->data, "END", 3) == 0;
+    pulls_wheel = memcmp(game->data, "WHE", 3) == 0;
     has_keyboard = memcmp(game->data, "KEY", 3) == 0;
     last_key = keys_down = 0;
     struct retro_keyboard_callback keyboard = {key_event};
@@ -157,6 +159,12 @@ EXPORT void retro_run(void) {
 EXPORT void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? save_memory : NULL; }
 EXPORT size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof(save_memory) : 0; }
 EXPORT void retro_set_controller_port_device(unsigned port, unsigned device) { if (port == 1) gun_port_device = device; }
+// One starting with "WHE" pulls at its steering wheel.
+EXPORT bool retro_omniemu_wheel_forces(float forces[4]) {
+    if (!pulls_wheel) return false;
+    forces[0] = 0.5f; forces[1] = 0.25f; forces[2] = -1; forces[3] = 2;
+    return true;
+}
 EXPORT void retro_reset(void) { memset(save_memory, 0, sizeof(save_memory)); }
 EXPORT size_t retro_serialize_size(void) { return sizeof(save_memory); }
 EXPORT bool retro_serialize(void *data, size_t size) {

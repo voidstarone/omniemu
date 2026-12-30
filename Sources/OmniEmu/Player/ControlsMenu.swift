@@ -23,7 +23,7 @@ final class ControlsMenu: LiveMenu {
             submenu.items = choices(for: person, in: devices, player: player)
             item.submenu = submenu
             return item
-        }
+        } + forceFeedback(of: player)
         if player.isInputBlocked {
             return players + [
                 .separator(),
@@ -32,6 +32,16 @@ final class ControlsMenu: LiveMenu {
         }
         guard devices.keyboard == .computer else { return players }
         return players + [.separator(), Self.note(Self.pointerHelp)]
+    }
+
+    /// How strongly wheels and pads pull and shake, in games that make them.
+    private func forceFeedback(of player: PlayerControlling) -> [NSMenuItem] {
+        guard let current = player.forceFeedback else { return [] }
+        return [.separator(), .sectionHeader(title: String(localized: "Force Feedback"))] + ForceFeedback.allCases.map { strength in
+            let item = ActionItem(strength.title) { [weak player] in player?.forceFeedback = strength }
+            item.state = strength == current ? .on : .off
+            return item
+        }
     }
 
     private func choices(for person: PlayerDevices.Player, in devices: PlayerDevices, player: PlayerControlling) -> [NSMenuItem] {
@@ -129,6 +139,17 @@ final class ControlsMenu: LiveMenu {
             let same = devices.gamepads.indices.filter { devices.gamepads[$0].name == name }
             guard same.count > 1, let place = same.firstIndex(of: index) else { return name }
             return "\(name) \(place + 1)"
+        }
+    }
+}
+
+private extension ForceFeedback {
+    var title: String {
+        switch self {
+        case .off: String(localized: "Off")
+        case .gentle: String(localized: "Gentle")
+        case .medium: String(localized: "Medium")
+        case .strong: String(localized: "Strong")
         }
     }
 }

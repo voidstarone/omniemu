@@ -22,6 +22,8 @@ protocol PlayerSettings: AnyObject {
     /// Kept per console: what a Mac is fast enough for depends on the console
     /// far more than on the game.
     var performance: PerformancePreset { get set }
+    /// The same for every game: it depends on the wheel.
+    var forceFeedback: ForceFeedback { get set }
     /// What the speedrun timer waits for; kept per game, as the signs of it
     /// mislead in some.
     var runHolds: Set<RunHold> { get set }
@@ -34,6 +36,7 @@ protocol PlayerSettings: AnyObject {
 @MainActor
 final class PlayerSettingsImpl: PlayerSettings {
     private static let volumeKey = "volume"
+    private static let forceFeedbackKey = "forceFeedback"
 
     private let defaults: UserDefaults
     private let filterKey: String
@@ -83,6 +86,11 @@ final class PlayerSettingsImpl: PlayerSettings {
     var performance: PerformancePreset {
         get { defaults.string(forKey: performanceKey).flatMap(PerformancePreset.init) ?? .balanced }
         set { defaults.set(newValue == .balanced ? nil : newValue.rawValue, forKey: performanceKey) }
+    }
+
+    var forceFeedback: ForceFeedback {
+        get { defaults.string(forKey: Self.forceFeedbackKey).flatMap(ForceFeedback.init) ?? .off }
+        set { defaults.set(newValue == .off ? nil : newValue.rawValue, forKey: Self.forceFeedbackKey) }
     }
 
     var runHolds: Set<RunHold> {

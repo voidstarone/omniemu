@@ -1,5 +1,5 @@
 diff --git a/hw/xbox/chihiro/chihiro-usb.c b/hw/xbox/chihiro/chihiro-usb.c
-index d047b97..96895e1 100644
+index d047b97e18..96895e183c 100644
 --- a/hw/xbox/chihiro/chihiro-usb.c
 +++ b/hw/xbox/chihiro/chihiro-usb.c
 @@ -410,6 +410,30 @@ static void link_write_maximum_tune(uint8_t *extmem, const char *tag, int cabine
@@ -42,7 +42,7 @@ index d047b97..96895e1 100644
      link_write_outrun2(s->ic11, "SBJE\0\0\0\0", 0x2E, cabinets, cabinet);
      link_write_maximum_tune(s->extmem[1], "SBKD0000", cabinet);
 diff --git a/hw/xbox/nv2a/pgraph/gl/draw.c b/hw/xbox/nv2a/pgraph/gl/draw.c
-index 162a028..06014d0 100644
+index 162a028f2e..06014d090e 100644
 --- a/hw/xbox/nv2a/pgraph/gl/draw.c
 +++ b/hw/xbox/nv2a/pgraph/gl/draw.c
 @@ -602,6 +602,67 @@ void pgraph_gl_draw_end(NV2AState *d)
@@ -202,7 +202,7 @@ index 162a028..06014d0 100644
      } else {
          NV2A_GL_DPRINTF(true, "EMPTY NV097_SET_BEGIN_END");
 diff --git a/hw/xbox/nv2a/pgraph/gl/renderer.h b/hw/xbox/nv2a/pgraph/gl/renderer.h
-index 79984f4..08d2fd7 100644
+index 79984f4049..08d2fd77cf 100644
 --- a/hw/xbox/nv2a/pgraph/gl/renderer.h
 +++ b/hw/xbox/nv2a/pgraph/gl/renderer.h
 @@ -286,6 +286,10 @@ typedef struct PGRAPHGLState {
@@ -217,7 +217,7 @@ index 79984f4..08d2fd7 100644
      /* Shadow of each attribute slot's pointer, enable and current value,
       * to skip repeated GL calls: set only through pgraph_gl_attr_*. */
 diff --git a/hw/xbox/nv2a/pgraph/gl/shaders.c b/hw/xbox/nv2a/pgraph/gl/shaders.c
-index 19423fa..c051bc5 100644
+index 19423faa09..c051bc5c11 100644
 --- a/hw/xbox/nv2a/pgraph/gl/shaders.c
 +++ b/hw/xbox/nv2a/pgraph/gl/shaders.c
 @@ -46,9 +46,39 @@ static void delete_program(PGRAPHGLState *r, GLuint prog)
@@ -324,7 +324,7 @@ index 19423fa..c051bc5 100644
  
      set_texture_sampler_uniforms(binding);
 diff --git a/hw/xbox/nv2a/pgraph/gl/surface.c b/hw/xbox/nv2a/pgraph/gl/surface.c
-index 8009678..934eb31 100644
+index 8009678422..934eb31b2e 100644
 --- a/hw/xbox/nv2a/pgraph/gl/surface.c
 +++ b/hw/xbox/nv2a/pgraph/gl/surface.c
 @@ -407,7 +407,15 @@ static void s2t_pass_end(NV2AState *d, bool cost_suspended)
@@ -345,7 +345,7 @@ index 8009678..934eb31 100644
                          GL_DEPTH_COMPONENT);
      }
 diff --git a/hw/xbox/nv2a/pgraph/gl/vertex.c b/hw/xbox/nv2a/pgraph/gl/vertex.c
-index bda7d67..5dcd8e7 100644
+index bda7d674f6..5dcd8e7025 100644
 --- a/hw/xbox/nv2a/pgraph/gl/vertex.c
 +++ b/hw/xbox/nv2a/pgraph/gl/vertex.c
 @@ -459,6 +459,9 @@ void pgraph_gl_finalize_buffers(PGRAPHState *pg)
@@ -359,7 +359,7 @@ index bda7d67..5dcd8e7 100644
      glDeleteBuffers(1, &r->gl_inline_array_buffer);
      r->gl_inline_array_buffer = 0;
 diff --git a/hw/xbox/nv2a/pgraph/pgraph.c b/hw/xbox/nv2a/pgraph/pgraph.c
-index cdca6a0..a146e63 100644
+index cdca6a02dc..a146e6392f 100644
 --- a/hw/xbox/nv2a/pgraph/pgraph.c
 +++ b/hw/xbox/nv2a/pgraph/pgraph.c
 @@ -48,6 +48,19 @@ uint64_t pgraph_read(void *opaque, hwaddr addr, unsigned int size)
@@ -383,7 +383,7 @@ index cdca6a0..a146e63 100644
  
      uint64_t r = 0;
 diff --git a/scripts/download-macos-libs.py b/scripts/download-macos-libs.py
-index b55a0b1..d69daaa 100755
+index b55a0b1d5b..d69daaaa96 100755
 --- a/scripts/download-macos-libs.py
 +++ b/scripts/download-macos-libs.py
 @@ -10,7 +10,7 @@
@@ -403,8 +403,49 @@ index b55a0b1..d69daaa 100755
  		'glib2',
  		'libsamplerate',
  		'libpixman',
+diff --git a/ui/libretro-chihiro.c b/ui/libretro-chihiro.c
+index b3d20aa3a0..fe1578f893 100644
+--- a/ui/libretro-chihiro.c
++++ b/ui/libretro-chihiro.c
+@@ -283,6 +283,28 @@ static uint8_t wmmt_lever(void)
+     return gate[gear];
+ }
+ 
++/* What the drive board's motor does to a real wheel, since the last frame. */
++static DriveBoardFFB wheel_ffb;
++
++/* For frontends that have a real wheel, which libretro knows nothing of: how
++ * strongly it is centred and slowed down (0 to 1), and how it is pushed and
++ * jolted (-1 to 1, right being positive). False without a motor to follow. */
++RETRO_API bool retro_omniemu_wheel_forces(float forces[4])
++{
++    if (!wheel_ffb.active) {
++        return false;
++    }
++    float centring = wheel_ffb.centering_power / (float)0x60;
++    float damping = wheel_ffb.friction_power / (float)0x40;
++    float push = wheel_ffb.movement_power / (float)0x7F;
++    float jolt = wheel_ffb.event_power / (float)0x7F;
++    forces[0] = MIN(centring, 1);
++    forces[1] = MIN(damping, 1);
++    forces[2] = MIN(push, 1) * (wheel_ffb.movement_dir ? -1 : 1);
++    forces[3] = MIN(jolt, 1) * (wheel_ffb.event_dir ? -1 : 1);
++    return true;
++}
++
+ /* The drive board's force feedback as rumble on port 1, the pad that
+  * steers, as standalone gives it to a gamepad (chihiro_ffb_update in
+  * ui/xemu-input.c): the Sega board's events and vibration (OutRun 2), the
+@@ -308,6 +330,7 @@ static void ffb_rumble(void)
+              * per frame as in standalone */
+             DriveBoardFFB ffb;
+             driveboard_get_ffb(chihiro_driveboard_global, &ffb);
++            wheel_ffb = ffb;
+             raw = (uint32_t)driveboard_get_rumble(chihiro_driveboard_global) *
+                   (uint32_t)str / 100;
+         }
 diff --git a/ui/libretro.c b/ui/libretro.c
-index beb9630..0e97ec4 100644
+index beb9630c03..0e97ec44e0 100644
 --- a/ui/libretro.c
 +++ b/ui/libretro.c
 @@ -271,6 +271,8 @@ static bool opt_hard_fpu = true;
@@ -454,7 +495,7 @@ index beb9630..0e97ec4 100644
  
      /* also when empty: a load without content after one with it */
 diff --git a/ui/libretro_core_options.h b/ui/libretro_core_options.h
-index e68758f..2358c91 100644
+index e68758f7dc..2358c91f20 100644
 --- a/ui/libretro_core_options.h
 +++ b/ui/libretro_core_options.h
 @@ -528,6 +528,36 @@ struct retro_core_option_v2_definition option_defs_us[] = {
@@ -495,7 +536,7 @@ index e68758f..2358c91 100644
       * RetroArch is played with pads (NNshi) */
      {
 diff --git a/ui/xemu-net.c b/ui/xemu-net.c
-index 3ada2ec..c134924 100644
+index 3ada2ec04d..c134924ab3 100644
 --- a/ui/xemu-net.c
 +++ b/ui/xemu-net.c
 @@ -310,7 +310,9 @@ void xemu_link_enable(void)

@@ -59,9 +59,17 @@ protocol PerformanceControlling: AnyObject {
     var performance: PerformanceChoice? { get set }
 }
 
+/// What players feel of the game's steering wheel.
+@MainActor
+protocol ForceFeedbackControlling: AnyObject {
+    /// Nil for a game without a motor in it.
+    var forceFeedback: ForceFeedback? { get set }
+}
+
 /// What the control bar can do to the game.
 @MainActor
-protocol PlayerControlling: RunTimerControlling, FilmControlling, DiscControlling, SavedStateControlling, PerformanceControlling, Sendable {
+protocol PlayerControlling: RunTimerControlling, FilmControlling, DiscControlling, SavedStateControlling, PerformanceControlling,
+    ForceFeedbackControlling, Sendable {
     /// Called when the game was paused, continued, its volume changed or
     /// states became possible or impossible.
     var onChange: (() -> Void)? { get set }

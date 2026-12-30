@@ -630,6 +630,22 @@ final class ControlsMenuTests: XCTestCase {
         withExtendedLifetime(player) {}
     }
 
+    func testForceFeedbackIsOfferedWhereTheGameHasIt() throws {
+        var game = gameDescription()
+        game.forceFeedback = .off
+        var sent: [HostMessage] = []
+        let player = RemotePlayer(game) { sent.append($0) }
+        let menu = ControlsMenu(player: player, keyNames: Codes())
+        menu.refill()
+        XCTAssertEqual(menu.items.suffix(5).map(\.title), ["Force Feedback", "Off", "Gentle", "Medium", "Strong"])
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Off"])
+        press(menu.items.first { $0.title == "Gentle" })
+        menu.refill()
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Gentle"])
+        XCTAssertEqual(sent, [.forceFeedback(.gentle)])
+        withExtendedLifetime(player) {}
+    }
+
     func testPlayersWhoShareTheKeyboardAreToldTheirKeys() {
         let (menu, player, _) = menu(PlayerDevices(players: [
             .init(number: 1, choice: .keyboard, usesKeyboard: true, specialKeys: PlayerInputLayout.leftKeys.sources),
