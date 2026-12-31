@@ -11,6 +11,7 @@ struct GamePageView: View {
     @State private var cover: NSImage?
     @State private var backdrop: NSImage?
     @State private var box = BoxPictures()
+    @State private var outlook: GameOutlook?
     /// The request the scans in `box` answer.
     @State private var loadedScans: BoxScanRequest?
 
@@ -50,6 +51,7 @@ struct GamePageView: View {
         .task(id: model.artworkRevision) { await loadCover() }
         .task(id: model.mediaRevision) { await loadPictures() }
         .task(id: boxScanRequest) { await loadBoxScans() }
+        .task(id: game) { outlook = await model.outlook?.outlook(for: game) }
         .onChange(of: model.showsPictures) { if !model.showsPictures { dropPictures() } }
         .onChange(of: currentCover, initial: true) { box.edge = BoxPictures.edge(of: currentCover) }
     }
@@ -149,6 +151,7 @@ struct GamePageView: View {
                     .accessibilityAddTraits(.isHeader)
                 GamePageButtons(model: model, game: game)
                 facts
+                if let outlook { GameOutlookBadge(outlook: outlook) }
                 if let summary = model.summary(of: game) {
                     Text(summary)
                         .font(.system(size: 12.5))

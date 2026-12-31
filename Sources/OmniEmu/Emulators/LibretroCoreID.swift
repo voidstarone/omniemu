@@ -22,6 +22,8 @@ struct LibretroCoreID: Hashable, Sendable {
     var source: LibretroCoreSource? = .libretro
     /// Its performance presets; nil when nothing in it is worth changing.
     var performance: PerformanceTuning?
+    /// How its games run; nil when nothing can be said.
+    var expectation: CoreExpectation?
 
     var fileName: String { "\(name)_libretro.dylib" }
 }
@@ -49,7 +51,8 @@ extension LibretroCoreID {
         credit: SoftwareCredit(
             authors: ["Martin Freij", "R. Danbrook", "Rupert Carmichael"],
             license: "GPL-2.0-or-later", website: "https://gitlab.com/jgemu/nestopia"
-        )
+        ),
+        expectation: .mature
     )
     /// Our build: ares for the Super Nintendo, Mega Drive and Mega CD, with
     /// the guns and multitaps it lacks. See Scripts/ares-core.
@@ -60,15 +63,18 @@ extension LibretroCoreID {
         ),
         release: .core("ares", build: 1, sha256: "8ea5bd20a516a497e02cdd9d2d54fd31367a520bf423e3f5fc539fcb2b4ce92c", size: 1405751),
         librariesFolder: "ares_libretro_libs",
-        source: .omniEmu
+        source: .omniEmu,
+        expectation: .mature
     )
     static let gearsystem = LibretroCoreID(
         name: "gearsystem", displayName: "Gearsystem",
-        credit: SoftwareCredit(authors: ["Ignacio Sanchez"], license: "GPL-3.0-or-later", website: "https://github.com/drhelius/Gearsystem")
+        credit: SoftwareCredit(authors: ["Ignacio Sanchez"], license: "GPL-3.0-or-later", website: "https://github.com/drhelius/Gearsystem"),
+        expectation: .mature
     )
     static let gambatte = LibretroCoreID(
         name: "gambatte", displayName: "Gambatte",
-        credit: SoftwareCredit(authors: ["Sinamas"], license: "GPL-2.0-only", website: "https://github.com/sinamas/gambatte")
+        credit: SoftwareCredit(authors: ["Sinamas"], license: "GPL-2.0-only", website: "https://github.com/sinamas/gambatte"),
+        expectation: .mature
     )
     static let mupen64PlusNext = LibretroCoreID(
         name: "mupen64plus_next", displayName: "Mupen64Plus-Next",
@@ -76,47 +82,55 @@ extension LibretroCoreID {
             authors: ["m4xw", "Hacktarux", "gonetz", "GLideN64 Contributors", "Mupen64Plus Team"],
             license: "GPLv2", website: "https://github.com/libretro/mupen64plus-libretro-nx"
         ),
-        performance: .mupen64PlusNext
+        performance: .mupen64PlusNext,
+        expectation: CoreExpectation(level: .playable, demand: .heavy)
     )
     static let beetlePSX = LibretroCoreID(
         name: "mednafen_psx_hw", displayName: "Beetle PSX HW",
         credit: SoftwareCredit(authors: ["Mednafen Team"], license: "GPLv2", website: mednafen),
-        performance: .beetlePSX
+        performance: .beetlePSX,
+        expectation: .mature
     )
     static let beetleSaturn = LibretroCoreID(
         name: "mednafen_saturn", displayName: "Beetle Saturn",
         credit: SoftwareCredit(authors: ["Mednafen Team"], license: "GPL-2.0-or-later", website: mednafen),
-        performance: .beetleSaturn
+        performance: .beetleSaturn,
+        expectation: CoreExpectation(level: .playable, demand: .heavy)
     )
     static let flycast = LibretroCoreID(
         name: "flycast", displayName: "Flycast",
         credit: SoftwareCredit(authors: ["flyinghead"], license: "GPLv2", website: "https://github.com/flyinghead/flycast"),
-        performance: .flycast
+        performance: .flycast,
+        expectation: CoreExpectation(level: .playable, demand: .light)
     )
     static let ppsspp = LibretroCoreID(
         name: "ppsspp", displayName: "PPSSPP",
         credit: SoftwareCredit(authors: ["Henrik Rydgård"], license: "GPLv2", website: "https://www.ppsspp.org"),
         supportFolder: "PPSSPP",
-        performance: .ppsspp
+        performance: .ppsspp,
+        expectation: CoreExpectation(level: .playable, demand: .light)
     )
     static let pcee2 = LibretroCoreID(
         name: "pcee2", displayName: "PCEE2",
         credit: SoftwareCredit(
             authors: ["PCSX2 Team", "WizzardSK"], license: "GPLv3", website: "https://github.com/WizzardSK/pcee2-libretro"
         ),
-        performance: .pcee2
+        performance: .pcee2,
+        expectation: CoreExpectation(level: .playable, demand: .heavy, list: .pcsx2)
     )
     /// Runs both the GameCube and the Wii.
     static let dolphin = LibretroCoreID(
         name: "dolphin", displayName: "Dolphin",
         credit: SoftwareCredit(authors: ["Team Dolphin"], license: "GPL-2.0-or-later", website: "https://dolphin-emu.org"),
         supportFolder: "dolphin-emu", supportArchive: "Dolphin",
-        performance: .dolphin
+        performance: .dolphin,
+        expectation: CoreExpectation(level: .playable, demand: .heavy)
     )
     static let rpcs3 = LibretroCoreID(
         name: "rpcs3", displayName: "RPCS3",
         credit: SoftwareCredit(authors: ["RPCS3 Team", "WizzardSK"], license: "GPLv2", website: "https://rpcs3.net"),
-        performance: .rpcs3
+        performance: .rpcs3,
+        expectation: CoreExpectation(level: .flawed, demand: .extreme, list: .rpcs3)
     )
     /// Our build: shadPS4 in a process of its own, as it needs an Intel
     /// program's memory to itself, and a core that passes on what it draws
@@ -130,7 +144,8 @@ extension LibretroCoreID {
         ),
         librariesFolder: "shadps4_libretro_libs",
         source: nil,
-        performance: .shadPS4
+        performance: .shadPS4,
+        expectation: CoreExpectation(level: .flawed, demand: .extreme, list: .shadPS4)
     )
     /// Our build: Cemu in a process of its own, and a core that passes on what
     /// it draws and plays. See Scripts/cemu-core.
@@ -139,7 +154,8 @@ extension LibretroCoreID {
         credit: SoftwareCredit(authors: ["Team Cemu"], license: "MPL-2.0", website: "https://cemu.info"),
         release: .core("cemu", build: 1, sha256: "bf96340ecec78cc15be74afcdefbd591b49cf3623ca94d1ded283d705915501a", size: 22825777),
         librariesFolder: "cemu_libretro_libs",
-        source: .omniEmu
+        source: .omniEmu,
+        expectation: CoreExpectation(level: .flawed, demand: .heavy, list: .cemu)
     )
     /// Our build: macXenos in a process of its own, as with `cemu`. See
     /// Scripts/xbox360-core.
@@ -152,56 +168,65 @@ extension LibretroCoreID {
         release: .core("macxenos", build: 1, sha256: "da1ac7eec851f3db20fe2b6e0646fa30cca238b8d163e0395c0e25d5a32b8b9e", size: 8387807),
         librariesFolder: "macxenos_libretro_libs",
         source: .omniEmu,
-        performance: .macXenos
+        performance: .macXenos,
+        expectation: CoreExpectation(level: .flawed, demand: .extreme, list: .xenia)
     )
     static let beetlePCEFast = LibretroCoreID(
         name: "mednafen_pce_fast", displayName: "Beetle PCE Fast",
-        credit: SoftwareCredit(authors: ["Mednafen Team"], license: "GPLv2", website: mednafen)
+        credit: SoftwareCredit(authors: ["Mednafen Team"], license: "GPLv2", website: mednafen),
+        expectation: .mature
     )
     static let stella = LibretroCoreID(
         name: "stella", displayName: "Stella",
         credit: SoftwareCredit(
             authors: ["Stephen Anthony", "Bradford Mott", "Eckhard Stolberg", "Brian Watson"],
             license: "GPL-2.0-or-later", website: "https://stella-emu.github.io"
-        )
+        ),
+        expectation: .mature
     )
     static let a5200 = LibretroCoreID(
         name: "a5200", displayName: "a5200",
         credit: SoftwareCredit(
             authors: ["Petr Stehlik", "zx81", "Alekmaul", "wavemotion-dave"],
             license: "GPL-2.0-or-later", website: "https://github.com/libretro/a5200"
-        )
+        ),
+        expectation: .mature
     )
     static let handy = LibretroCoreID(
         name: "handy", displayName: "Handy",
-        credit: SoftwareCredit(authors: ["K. Wilkins"], license: "Zlib", website: "https://github.com/libretro/libretro-handy")
+        credit: SoftwareCredit(authors: ["K. Wilkins"], license: "Zlib", website: "https://github.com/libretro/libretro-handy"),
+        expectation: .mature
     )
     static let proSystem = LibretroCoreID(
         name: "prosystem", displayName: "ProSystem",
         credit: SoftwareCredit(
             authors: ["Greg Stanton", "Brian Berlin", "Leonis", "Greg DeMent"],
             license: "GPL-2.0-or-later", website: "https://github.com/libretro/prosystem-libretro"
-        )
+        ),
+        expectation: .mature
     )
     #if OMNIEMU_PRIVATE
     /// Not for others: see LibretroSystem.neoGeoCore.
     static let finalBurnNeo = LibretroCoreID(
         name: "fbneo", displayName: "FinalBurn Neo",
-        credit: SoftwareCredit(authors: ["Team FBNeo"], license: nonCommercial, website: "https://github.com/finalburnneo/FBNeo")
+        credit: SoftwareCredit(authors: ["Team FBNeo"], license: nonCommercial, website: "https://github.com/finalburnneo/FBNeo"),
+        expectation: .mature
     )
     #endif
     static let mame = LibretroCoreID(
         name: "mame", displayName: "MAME",
         credit: SoftwareCredit(
             authors: ["MAMEdev", "MAME contributors"], license: "GPL-2.0-or-later", website: "https://www.mamedev.org"
-        )
+        ),
+        expectation: CoreExpectation(level: .playable, demand: .varied, list: .mame)
     )
     /// MAME with only Namco's System 23 boards, and the cable between two of
     /// them, which MAME itself lacks.
     static let namcoSystem23 = LibretroCoreID(
         name: "namcos23", displayName: "MAME (System 23)", credit: mame.credit,
         release: .core("namcos23", build: 1, sha256: "24eae0e5d192bd36a45500887ac2a4aec0322aee7111536a77c102a7e68f7ff3", size: 12421641),
-        source: .omniEmu
+        source: .omniEmu,
+        expectation: CoreExpectation(level: .playable, demand: .heavy)
     )
     /// Our build: upstream's stops in the middle of games where macOS lacks
     /// what its OpenGL renderer asks for. See Scripts/xemu-core.
@@ -210,7 +235,8 @@ extension LibretroCoreID {
         release: .core("xemu", build: 1, sha256: "66569d5b718cd9842b74441e7f51abcbc2182058ac87c1e05843dafebb2e8250", size: 11210199),
         librariesFolder: "xemu_libretro_libs",
         source: .omniEmu,
-        performance: .xemu
+        performance: .xemu,
+        expectation: CoreExpectation(level: .playable, demand: .heavy, list: .xemu)
     )
     /// The same for the arcade board made of an Xbox, with options that link
     /// two boards.
@@ -223,7 +249,8 @@ extension LibretroCoreID {
         release: .core("xemu_chihiro", build: 1, sha256: "931486dd9b3a4283bb53827889569bf15526c9ba6e0f0f27a8fa0ee09bd07568", size: 11376378),
         librariesFolder: "xemu_chihiro_libretro_libs",
         source: .omniEmu,
-        performance: .xemuChihiro
+        performance: .xemuChihiro,
+        expectation: CoreExpectation(level: .playable, demand: .heavy)
     )
     /// Runs the game's own DOS program from its zip or folder.
     static let dosboxPure = LibretroCoreID(
@@ -231,14 +258,17 @@ extension LibretroCoreID {
         credit: SoftwareCredit(
             authors: ["Bernhard Schelling", "DOSBox Team"], license: "GPL-2.0-or-later",
             website: "https://codeberg.org/schelling/dosbox-pure"
-        )
+        ),
+        expectation: CoreExpectation(level: .playable, demand: .varied)
     )
     static let beetleNeoPop = LibretroCoreID(
         name: "mednafen_ngp", displayName: "Beetle NeoPop",
-        credit: SoftwareCredit(authors: ["neopop_uk", "Mednafen Team"], license: "GPL-2.0-or-later", website: mednafen)
+        credit: SoftwareCredit(authors: ["neopop_uk", "Mednafen Team"], license: "GPL-2.0-or-later", website: mednafen),
+        expectation: .mature
     )
     static let mGBA = LibretroCoreID(
         name: "mgba", displayName: "mGBA",
-        credit: SoftwareCredit(authors: ["endrift"], license: "MPL-2.0", website: "https://mgba.io")
+        credit: SoftwareCredit(authors: ["endrift"], license: "MPL-2.0", website: "https://mgba.io"),
+        expectation: .mature
     )
 }

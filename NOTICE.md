@@ -34,6 +34,7 @@ for the makers of the cores: their terms hold for whoever passes their cores on.
 | MoltenVK | `Vendor/MoltenVK` | Apache-2.0, beside it |
 | Sparkle | `Vendor/Sparkle` | MIT, beside it |
 | three.js | `Scripts/gun-view/web/vendor` | MIT, beside it |
+| Compatibility ratings of PCSX2, RPCS3, shadPS4, Cemu, Xenia Canary, xemu and MAME | `Scripts/compatibility`, `Sources/OmniEmu/Resources/compatibility-*.tsv` | their projects and players |
 | Changes to emulators | `Scripts/*-core` | the license of the emulator each one changes |
 
 Names of consoles, games and companies belong to their owners, who have nothing

@@ -6600,6 +6600,98 @@
         }
       }
     },
+    "As rated by %@ itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laut der eigenen Bewertung von %@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As rated by %@ itself."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Según la valoración del propio %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’après l’évaluation de %@ lui-même."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secondo la valutazione di %@ stesso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@自身による評価です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conforme a avaliação do próprio %@."
+          }
+        }
+      }
+    },
+    "As rated in the %@ compatibility list, mostly on other computers. Your Mac may do better or worse." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laut der Kompatibilitätsliste von %@, meist auf anderen Computern getestet. Auf deinem Mac kann es besser oder schlechter laufen."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As rated in the %@ compatibility list, mostly on other computers. Your Mac may do better or worse."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Según la lista de compatibilidad de %@, probado sobre todo en otros ordenadores. En tu Mac puede ir mejor o peor."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "D’après la liste de compatibilité de %@, surtout établie sur d’autres ordinateurs. Votre Mac peut faire mieux ou moins bien."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secondo l’elenco di compatibilità di %@, provato per lo più su altri computer. Sul tuo Mac può andare meglio o peggio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の互換性リストによる評価で、多くはほかのコンピュータでの結果です。このMacでは結果が異なる場合があります。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conforme a lista de compatibilidade do %@, testada principalmente em outros computadores. No seu Mac pode ser melhor ou pior."
+          }
+        }
+      }
+    },
     "Atari 2600" : {
       "shouldTranslate" : false
     },
@@ -9435,98 +9527,6 @@
         }
       }
     },
-    "Coins inserted: %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eingeworfene Münzen: %lld"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coins inserted: %lld"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monedas insertadas: %lld"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pièces insérées : %lld"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Monete inserite: %lld"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "投入したコイン：%lld"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Moedas inseridas: %lld"
-          }
-        }
-      }
-    },
-    "Copy every game on a network drive to this Mac to play it" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jedes Spiel auf einem Netzlaufwerk zum Spielen auf diesen Mac kopieren"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copy every game on a network drive to this Mac to play it"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar a este Mac todos los juegos de unidades de red para jugar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copier sur ce Mac tous les jeux des disques réseau pour y jouer"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copia su questo Mac ogni gioco delle unità di rete per giocarci"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ネットワークドライブのすべてのゲームをこの Mac にコピーしてプレイ"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar todos os jogos de unidades de rede para este Mac ao jogar"
-          }
-        }
-      }
-    },
     "CRT, Aperture Grille" : {
       "localizations" : {
         "de" : {
@@ -11651,6 +11651,52 @@
         }
       }
     },
+    "Coins inserted: %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingeworfene Münzen: %lld"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coins inserted: %lld"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monedas insertadas: %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pièces insérées : %lld"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monete inserite: %lld"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "投入したコイン：%lld"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moedas inseridas: %lld"
+          }
+        }
+      }
+    },
     "Collections" : {
       "localizations" : {
         "de" : {
@@ -11877,6 +11923,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controle do Comboy"
+          }
+        }
+      }
+    },
+    "Compatibility" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompatibilität"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compatibility"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compatibilidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compatibilité"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compatibilità"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "互換性"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compatibilidade"
           }
         }
       }
@@ -12849,6 +12941,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copiar"
+          }
+        }
+      }
+    },
+    "Copy every game on a network drive to this Mac to play it" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jedes Spiel auf einem Netzlaufwerk zum Spielen auf diesen Mac kopieren"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy every game on a network drive to this Mac to play it"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar a este Mac todos los juegos de unidades de red para jugar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier sur ce Mac tous les jeux des disques réseau pour y jouer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia su questo Mac ogni gioco delle unità di rete per giocarci"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネットワークドライブのすべてのゲームをこの Mac にコピーしてプレイ"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar todos os jogos de unidades de rede para este Mac ao jogar"
           }
         }
       }
@@ -14885,6 +15023,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controles exibidos no painel Seletor de Controles do gabinete (P troca de painel). Atirar em um filtra a biblioteca para os jogos dele. As alterações valem também para um gabinete aberto."
+          }
+        }
+      }
+    },
+    "Does not work" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funktioniert nicht"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does not work"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No funciona"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne fonctionne pas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non funziona"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動作しません"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não funciona"
           }
         }
       }
@@ -19472,6 +19656,52 @@
         }
       }
     },
+    "Full speed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volle Geschwindigkeit"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full speed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocidad completa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pleine vitesse"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocità piena"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フルスピード"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velocidade total"
+          }
+        }
+      }
+    },
     "Full-screen display" : {
       "localizations" : {
         "de" : {
@@ -20254,52 +20484,6 @@
         }
       }
     },
-    "Games on network drives" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spiele auf Netzlaufwerken"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Games on network drives"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Juegos en unidades de red"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jeux sur les disques réseau"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Giochi sulle unità di rete"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ネットワークドライブのゲーム"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jogos em unidades de rede"
-          }
-        }
-      }
-    },
     "GameTDB PS3 titles" : {
       "localizations" : {
         "de" : {
@@ -20572,6 +20756,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jogos"
+          }
+        }
+      }
+    },
+    "Games on network drives" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiele auf Netzlaufwerken"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Games on network drives"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Juegos en unidades de red"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jeux sur les disques réseau"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giochi sulle unità di rete"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネットワークドライブのゲーム"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogos em unidades de rede"
           }
         }
       }
@@ -24130,52 +24360,6 @@
     "L3" : {
       "shouldTranslate" : false
     },
-    "Large games take a while to copy the first time. Directories sets how long the copies are kept. Get Info changes this for a single game." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Große Spiele brauchen beim ersten Kopieren eine Weile. Wie lange die Kopien bleiben, steht unter „Verzeichnisse“. Unter „Informationen“ lässt sich das Kopieren für einzelne Spiele ändern."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Large games take a while to copy the first time. Directories sets how long the copies are kept. Get Info changes this for a single game."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los juegos grandes tardan un rato en copiarse la primera vez. En Directorios eliges cuánto se conservan las copias. En Obtener información puedes cambiarlo para un solo juego."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La première copie des gros jeux prend du temps. Dossiers règle la durée de conservation des copies. Lire les informations permet de changer ce choix pour un seul jeu."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I giochi grandi richiedono un po’ di tempo per la prima copia. In Directory scegli per quanto conservare le copie. In Ottieni informazioni puoi cambiarlo per un singolo gioco."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大きなゲームは最初のコピーに時間がかかります。コピーの保存期間は「ディレクトリ」で設定します。ゲームごとの設定は「情報を見る」で変更できます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jogos grandes demoram para ser copiados na primeira vez. Diretórios define por quanto tempo as cópias são mantidas. Obter Informações muda isso para um único jogo."
-          }
-        }
-      }
-    },
     "LB" : {
       "shouldTranslate" : false
     },
@@ -24227,6 +24411,52 @@
     },
     "LT" : {
       "shouldTranslate" : false
+    },
+    "Large games take a while to copy the first time. Directories sets how long the copies are kept. Get Info changes this for a single game." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Große Spiele brauchen beim ersten Kopieren eine Weile. Wie lange die Kopien bleiben, steht unter „Verzeichnisse“. Unter „Informationen“ lässt sich das Kopieren für einzelne Spiele ändern."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large games take a while to copy the first time. Directories sets how long the copies are kept. Get Info changes this for a single game."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los juegos grandes tardan un rato en copiarse la primera vez. En Directorios eliges cuánto se conservan las copias. En Obtener información puedes cambiarlo para un solo juego."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La première copie des gros jeux prend du temps. Dossiers règle la durée de conservation des copies. Lire les informations permet de changer ce choix pour un seul jeu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I giochi grandi richiedono un po’ di tempo per la prima copia. In Directory scegli per quanto conservare le copie. In Ottieni informazioni puoi cambiarlo per un singolo gioco."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大きなゲームは最初のコピーに時間がかかります。コピーの保存期間は「ディレクトリ」で設定します。ゲームごとの設定は「情報を見る」で変更できます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogos grandes demoram para ser copiados na primeira vez. Diretórios define por quanto tempo as cópias são mantidas. Obter Informações muda isso para um único jogo."
+          }
+        }
+      }
     },
     "Launch Game" : {
       "localizations" : {
@@ -27184,6 +27414,98 @@
         }
       }
     },
+    "May be slow" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eventuell langsam"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May be slow"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede ir lento"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peut être lent"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Può essere lento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "遅い可能性があります"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode ficar lento"
+          }
+        }
+      }
+    },
+    "May have problems" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eventuell mit Problemen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "May have problems"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede tener problemas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peut avoir des problèmes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Può avere problemi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "問題が起きる可能性があります"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode ter problemas"
+          }
+        }
+      }
+    },
     "Maze" : {
       "localizations" : {
         "de" : {
@@ -27741,6 +28063,52 @@
     },
     "Mode" : {
       "shouldTranslate" : false
+    },
+    "Mostly full speed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meist volle Geschwindigkeit"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostly full speed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casi siempre a velocidad completa"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pleine vitesse la plupart du temps"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quasi sempre a velocità piena"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほぼフルスピード"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quase sempre em velocidade total"
+          }
+        }
+      }
     },
     "Motorcycle Handlebars" : {
       "localizations" : {
@@ -31230,6 +31598,52 @@
         }
       }
     },
+    "Open Compatibility List" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kompatibilitätsliste öffnen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Compatibility List"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir lista de compatibilidad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir la liste de compatibilité"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apri elenco di compatibilità"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "互換性リストを開く"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir lista de compatibilidade"
+          }
+        }
+      }
+    },
     "Open System Settings" : {
       "localizations" : {
         "de" : {
@@ -31610,52 +32024,6 @@
         }
       }
     },
-    "Platforms can copy only their own games instead, and Get Info changes this for a single game. When space is needed, the copies played longest ago are deleted first. Games already on this Mac are not copied." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unter „Plattformen“ lässt sich das Kopieren stattdessen nur für einzelne Plattformen einschalten, unter „Informationen“ für einzelne Spiele ändern. Wird Platz gebraucht, werden die am längsten nicht gespielten Kopien zuerst gelöscht. Spiele, die schon auf diesem Mac sind, werden nicht kopiert."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Platforms can copy only their own games instead, and Get Info changes this for a single game. When space is needed, the copies played longest ago are deleted first. Games already on this Mac are not copied."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En Plataformas puedes copiar solo los juegos de algunas plataformas, y en Obtener información cambiarlo para un solo juego. Cuando hace falta espacio, se eliminan primero las copias que llevan más tiempo sin jugarse. Los juegos que ya están en este Mac no se copian."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plateformes permet de ne copier que les jeux de certaines plateformes, et Lire les informations de changer ce choix pour un seul jeu. Quand il faut de l’espace, les copies jouées il y a le plus longtemps sont supprimées d’abord. Les jeux déjà sur ce Mac ne sont pas copiés."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Piattaforme puoi copiare solo i giochi di alcune piattaforme, e in Ottieni informazioni cambiarlo per un singolo gioco. Quando serve spazio, vengono eliminate per prime le copie non giocate da più tempo. I giochi già su questo Mac non vengono copiati."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「プラットフォーム」では一部のプラットフォームだけをコピーするように、「情報を見る」ではゲームごとに設定できます。容量が必要になると、最後にプレイしてから最も時間がたったコピーから削除されます。すでにこの Mac にあるゲームはコピーされません。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Em Plataformas dá para copiar só os jogos de algumas plataformas, e Obter Informações muda isso para um único jogo. Quando falta espaço, as cópias jogadas há mais tempo são apagadas primeiro. Jogos que já estão neste Mac não são copiados."
-          }
-        }
-      }
-    },
     "PLAYER %lld" : {
       "localizations" : {
         "de" : {
@@ -31792,52 +32160,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "JOGADOR 2"
-          }
-        }
-      }
-    },
-    "Preferences > Directories sets how long the copy is kept." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wie lange die Kopie bleibt, steht unter „Einstellungen“ > „Verzeichnisse“."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preferences > Directories sets how long the copy is kept."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En Preferencias > Directorios eliges cuánto se conserva la copia."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Préférences > Dossiers règle la durée de conservation de la copie."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In Preferenze > Directory scegli per quanto conservare la copia."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コピーの保存期間は「環境設定」>「ディレクトリ」で設定します。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preferências > Diretórios define por quanto tempo a cópia é mantida."
           }
         }
       }
@@ -32446,6 +32768,52 @@
         }
       }
     },
+    "Platforms can copy only their own games instead, and Get Info changes this for a single game. When space is needed, the copies played longest ago are deleted first. Games already on this Mac are not copied." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter „Plattformen“ lässt sich das Kopieren stattdessen nur für einzelne Plattformen einschalten, unter „Informationen“ für einzelne Spiele ändern. Wird Platz gebraucht, werden die am längsten nicht gespielten Kopien zuerst gelöscht. Spiele, die schon auf diesem Mac sind, werden nicht kopiert."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platforms can copy only their own games instead, and Get Info changes this for a single game. When space is needed, the copies played longest ago are deleted first. Games already on this Mac are not copied."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Plataformas puedes copiar solo los juegos de algunas plataformas, y en Obtener información cambiarlo para un solo juego. Cuando hace falta espacio, se eliminan primero las copias que llevan más tiempo sin jugarse. Los juegos que ya están en este Mac no se copian."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plateformes permet de ne copier que les jeux de certaines plateformes, et Lire les informations de changer ce choix pour un seul jeu. Quand il faut de l’espace, les copies jouées il y a le plus longtemps sont supprimées d’abord. Les jeux déjà sur ce Mac ne sont pas copiés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Piattaforme puoi copiare solo i giochi di alcune piattaforme, e in Ottieni informazioni cambiarlo per un singolo gioco. Quando serve spazio, vengono eliminate per prime le copie non giocate da più tempo. I giochi già su questo Mac non vengono copiati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「プラットフォーム」では一部のプラットフォームだけをコピーするように、「情報を見る」ではゲームごとに設定できます。容量が必要になると、最後にプレイしてから最も時間がたったコピーから削除されます。すでにこの Mac にあるゲームはコピーされません。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em Plataformas dá para copiar só os jogos de algumas plataformas, e Obter Informações muda isso para um único jogo. Quando falta espaço, as cópias jogadas há mais tempo são apagadas primeiro. Jogos que já estão neste Mac não são copiados."
+          }
+        }
+      }
+    },
     "Play" : {
       "localizations" : {
         "de" : {
@@ -32693,6 +33061,52 @@
     },
     "PlayStation Portable" : {
       "shouldTranslate" : false
+    },
+    "Playable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spielbar"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playable"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugable"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouable"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giocabile"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プレイ可能"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jogável"
+          }
+        }
+      }
     },
     "Player" : {
       "localizations" : {
@@ -33438,6 +33852,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preferências"
+          }
+        }
+      }
+    },
+    "Preferences > Directories sets how long the copy is kept." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie lange die Kopie bleibt, steht unter „Einstellungen“ > „Verzeichnisse“."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preferences > Directories sets how long the copy is kept."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Preferencias > Directorios eliges cuánto se conserva la copia."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préférences > Dossiers règle la durée de conservation de la copie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Preferenze > Directory scegli per quanto conservare la copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "コピーの保存期間は「環境設定」>「ディレクトリ」で設定します。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preferências > Diretórios define por quanto tempo a cópia é mantida."
           }
         }
       }
@@ -37350,6 +37810,52 @@
         }
       }
     },
+    "Runs perfectly" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft perfekt"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs perfectly"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona perfectamente"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonctionne parfaitement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funziona perfettamente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完璧に動作"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona perfeitamente"
+          }
+        }
+      }
+    },
     "Runs two linked cabinets, one for each player." : {
       "localizations" : {
         "de" : {
@@ -37438,6 +37944,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Executa duas máquinas conectadas, uma para cada jogador. Na biblioteca, use o botão “2 jogadores”."
+          }
+        }
+      }
+    },
+    "Runs with problems" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft mit Problemen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Runs with problems"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona con problemas"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fonctionne avec des problèmes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funziona con problemi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "問題はあるが動作"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona com problemas"
           }
         }
       }
@@ -39956,6 +40508,52 @@
         }
       }
     },
+    "Should run well" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sollte gut laufen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Should run well"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debería funcionar bien"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devrait bien fonctionner"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dovrebbe funzionare bene"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "問題なく動作する見込み"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deve funcionar bem"
+          }
+        }
+      }
+    },
     "Show" : {
       "localizations" : {
         "de" : {
@@ -42210,6 +42808,52 @@
         }
       }
     },
+    "Speed depends on the game" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschwindigkeit hängt vom Spiel ab"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speed depends on the game"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La velocidad depende del juego"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vitesse dépend du jeu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La velocità dipende dal gioco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度はゲームによります"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A velocidade depende do jogo"
+          }
+        }
+      }
+    },
     "Speedrun timer" : {
       "localizations" : {
         "de" : {
@@ -43226,6 +43870,52 @@
         }
       }
     },
+    "Stops before the game starts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bleibt vor Spielbeginn stehen"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stops before the game starts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se detiene antes de empezar el juego"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’arrête avant le début du jeu"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si ferma prima dell’inizio del gioco"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲーム開始前に停止"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para antes de o jogo começar"
+          }
+        }
+      }
+    },
     "Storage locations" : {
       "localizations" : {
         "de" : {
@@ -44112,98 +44802,6 @@
         }
       }
     },
-    "The built-in player cannot open this platform's games on network drives, so they are always copied." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der eingebaute Player kann die Spiele dieser Plattform nicht von Netzlaufwerken öffnen, daher werden sie immer kopiert."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The built-in player cannot open this platform's games on network drives, so they are always copied."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El reproductor integrado no puede abrir los juegos de esta plataforma en unidades de red, así que siempre se copian."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le lecteur intégré ne peut pas ouvrir les jeux de cette plateforme sur les disques réseau : ils sont donc toujours copiés."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il lettore integrato non può aprire i giochi di questa piattaforma sulle unità di rete, quindi vengono sempre copiati."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "内蔵プレーヤーはネットワークドライブ上のこのプラットフォームのゲームを開けないため、常にコピーします。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O player integrado não consegue abrir os jogos desta plataforma em unidades de rede, por isso eles são sempre copiados."
-          }
-        }
-      }
-    },
-    "The coin slots of arcade cabinets show this price." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Münzschlitze der Spielautomaten zeigen diesen Preis."
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The coin slots of arcade cabinets show this price."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las ranuras para monedas de las máquinas recreativas muestran este precio."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les fentes à pièces des bornes d’arcade affichent ce prix."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le fessure per le monete dei cabinati mostrano questo prezzo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アーケード筐体のコイン投入口にこの価格が表示されます。"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "As entradas de moedas dos fliperamas mostram este preço."
-          }
-        }
-      }
-    },
     "TV" : {
       "localizations" : {
         "de" : {
@@ -44682,6 +45280,58 @@
         }
       }
     },
+    "The %@ compatibility list does not have this game, so this is what to expect of %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Spiel fehlt in der Kompatibilitätsliste von %1$@. Die Angabe beschreibt daher, was von %2$@ zu erwarten ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The %1$@ compatibility list does not have this game, so this is what to expect of %2$@."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %1$@ compatibility list does not have this game, so this is what to expect of %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este juego no está en la lista de compatibilidad de %1$@, así que esto es lo que cabe esperar de %2$@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce jeu ne figure pas dans la liste de compatibilité de %1$@ : voici donc ce qu’on peut attendre de %2$@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo gioco non è nell’elenco di compatibilità di %1$@, quindi questo è ciò che ci si può aspettare da %2$@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このゲームは%1$@の互換性リストにないため、%2$@の一般的な見込みを示しています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este jogo não está na lista de compatibilidade do %1$@, então isto é o que se pode esperar do %2$@."
+          }
+        }
+      }
+    },
     "The %@ core could not be downloaded (%@). Trying again now." : {
       "localizations" : {
         "de" : {
@@ -45022,6 +45672,52 @@
         }
       }
     },
+    "The built-in player cannot open this platform's games on network drives, so they are always copied." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der eingebaute Player kann die Spiele dieser Plattform nicht von Netzlaufwerken öffnen, daher werden sie immer kopiert."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The built-in player cannot open this platform's games on network drives, so they are always copied."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El reproductor integrado no puede abrir los juegos de esta plataforma en unidades de red, así que siempre se copian."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le lecteur intégré ne peut pas ouvrir les jeux de cette plateforme sur les disques réseau : ils sont donc toujours copiés."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il lettore integrato non può aprire i giochi di questa piattaforma sulle unità di rete, quindi vengono sempre copiati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内蔵プレーヤーはネットワークドライブ上のこのプラットフォームのゲームを開けないため、常にコピーします。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O player integrado não consegue abrir os jogos desta plataforma em unidades de rede, por isso eles são sempre copiados."
+          }
+        }
+      }
+    },
     "The built-in player cannot run %@ games." : {
       "localizations" : {
         "de" : {
@@ -45156,6 +45852,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O player integrado executa os jogos de %@."
+          }
+        }
+      }
+    },
+    "The coin slots of arcade cabinets show this price." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Münzschlitze der Spielautomaten zeigen diesen Preis."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The coin slots of arcade cabinets show this price."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las ranuras para monedas de las máquinas recreativas muestran este precio."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les fentes à pièces des bornes d’arcade affichent ce prix."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fessure per le monete dei cabinati mostrano questo prezzo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アーケード筐体のコイン投入口にこの価格が表示されます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As entradas de moedas dos fliperamas mostram este preço."
           }
         }
       }
@@ -46133,6 +46875,98 @@
         }
       }
     },
+    "The speed is an estimate for this Mac (%@)." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Geschwindigkeit ist für diesen Mac (%@) geschätzt."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The speed is an estimate for this Mac (%@)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La velocidad es una estimación para este Mac (%@)."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vitesse est une estimation pour ce Mac (%@)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La velocità è una stima per questo Mac (%@)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度はこのMac（%@）での推定です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A velocidade é uma estimativa para este Mac (%@)."
+          }
+        }
+      }
+    },
+    "The speed is an estimate for this Mac." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Geschwindigkeit ist für diesen Mac geschätzt."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The speed is an estimate for this Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La velocidad es una estimación para este Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La vitesse est une estimation pour ce Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La velocità è una stima per questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "速度はこのMacでの推定です。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A velocidade é uma estimativa para este Mac."
+          }
+        }
+      }
+    },
     "The state could not be saved." : {
       "localizations" : {
         "de" : {
@@ -46739,6 +47573,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este é o MAME padrão: ele não distingue as pistolas de luz. Para isso, escolha em Executável um MAME com a entrada de pistola iohid."
+          }
+        }
+      }
+    },
+    "This is what to expect of %@, as there are no ratings of single games." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist von %@ zu erwarten, da es keine Bewertungen einzelner Spiele gibt."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is what to expect of %@, as there are no ratings of single games."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto es lo que cabe esperar de %@, ya que no hay valoraciones de juegos concretos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voici ce qu’on peut attendre de %@, car il n’existe pas d’évaluation jeu par jeu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo è ciò che ci si può aspettare da %@, perché non ci sono valutazioni dei singoli giochi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ゲームごとの評価がないため、%@の一般的な見込みを示しています。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto é o que se pode esperar do %@, pois não há avaliações de jogos individuais."
           }
         }
       }
@@ -47672,144 +48552,6 @@
         }
       }
     },
-    "Until OmniEmu quits" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bis OmniEmu beendet wird"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Until OmniEmu quits"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasta salir de OmniEmu"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jusqu’à ce qu’OmniEmu quitte"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fino all’uscita da OmniEmu"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OmniEmu の終了まで"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Até o OmniEmu ser encerrado"
-          }
-        }
-      }
-    },
-    "Until space runs low" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bis der Speicherplatz knapp wird"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Until space runs low"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasta que falte espacio"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jusqu’à ce que l’espace manque"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finché c’è spazio"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "空き容量が少なくなるまで"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Até faltar espaço"
-          }
-        }
-      }
-    },
-    "Up to %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bis zu %@"
-          }
-        },
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Up to %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasta %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jusqu’à %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fino a %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最大 %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Até %@"
-          }
-        }
-      }
-    },
     "USA" : {
       "localizations" : {
         "de" : {
@@ -48178,6 +48920,98 @@
         }
       }
     },
+    "Until OmniEmu quits" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis OmniEmu beendet wird"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until OmniEmu quits"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta salir de OmniEmu"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’à ce qu’OmniEmu quitte"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino all’uscita da OmniEmu"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu の終了まで"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até o OmniEmu ser encerrado"
+          }
+        }
+      }
+    },
+    "Until space runs low" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis der Speicherplatz knapp wird"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Until space runs low"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta que falte espacio"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’à ce que l’espace manque"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finché c’è spazio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空き容量が少なくなるまで"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até faltar espaço"
+          }
+        }
+      }
+    },
     "Up" : {
       "localizations" : {
         "de" : {
@@ -48266,6 +49100,52 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seta para Cima"
+          }
+        }
+      }
+    },
+    "Up to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bis zu %@"
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’à %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fino a %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大 %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até %@"
           }
         }
       }

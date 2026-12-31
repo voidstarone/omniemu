@@ -614,7 +614,10 @@ struct LaunchServicesFactory {
             history: history,
             info: { [weak metadata] in metadata?.fetchedInfo(for: $0) ?? GameMetadata() },
             hasSavedPlace: { suspendedGames.state(for: $0.savedPlaceID) != nil },
-            accessibility: desktop.accessibility
+            accessibility: desktop.accessibility,
+            outlook: GameOutlookReaderImpl(chip: host.chip, files: files) { [bundle = host.bundle] in
+                bundle.url(forResource: $0.resource, withExtension: "tsv")
+            }
         )
         return HomeViewController(model: model, history: history)
     }

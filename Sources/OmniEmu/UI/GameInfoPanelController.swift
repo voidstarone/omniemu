@@ -80,6 +80,11 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
     /// when the match was typed rather than chosen.
     private let matchedLinkButton = NSButton(title: "", target: nil, action: nil)
     private let descriptionLabel = NSTextField(wrappingLabelWithString: "")
+    /// How the game will likely run; shown for the built-in player's only.
+    let outlookLabel = NSTextField(labelWithString: "")
+    let outlookHint = NSTextField(wrappingLabelWithString: "")
+    private(set) var outlookRows: [NSGridRow] = []
+    private let outlook: GameOutlookReading?
     private let mappingStack = NSStackView()
     /// Shows the validation error of the last rejected device pair; hidden
     /// (and so out of the stack's layout) while there is none.
@@ -124,9 +129,11 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         isRemote: @escaping @Sendable (URL) -> Bool,
         links: LinkOpening,
         files: FileSystem,
+        outlook: GameOutlookReading? = nil,
         visibleScreen: @escaping @MainActor (NSWindow) -> NSRect? = { ($0.screen ?? NSScreen.main)?.visibleFrame }
     ) {
         self.visibleScreen = visibleScreen
+        self.outlook = outlook
         self.files = files
         self.links = links
         self.copiesRemoteGames = copiesRemoteGames
@@ -166,6 +173,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         let override = overrides.overrides(for: game.id)
         populateHeader(game)
         populateTitles(game, override: override)
+        populateOutlook(game)
         populateMedia(game, override: override)
         populateMarquee(game, override: override)
         populateYearGenre(game, override: override)
@@ -204,6 +212,19 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         customTitleField.placeholderString = game.title
         sortTitleField.stringValue = override.sortTitle ?? ""
         sortTitleField.placeholderString = game.displayTitle
+    }
+
+    private func populateOutlook(_ game: GameDefinition) {
+        outlookRows.forEach { $0.isHidden = true }
+        guard let outlook else { return }
+        Task { [weak self] in
+            // Another game may have been chosen meanwhile.
+            guard let found = await outlook.outlook(for: game), let self, self.game == game else { return }
+            self.outlookLabel.stringValue = found.summary
+            self.outlookHint.stringValue = found.explanation
+            self.outlookRows.forEach { $0.isHidden = false }
+            self.fitToScreen()
+        }
     }
 
     private func populateMarquee(_ game: GameDefinition, override: GameInfoOverrides) {
@@ -562,6 +583,9 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         artworkButtons.orientation = .horizontal
         artworkButtons.spacing = 8
 
+        outlookHint.font = .systemFont(ofSize: 10)
+        outlookHint.textColor = .tertiaryLabelColor
+        outlookHint.preferredMaxLayoutWidth = 400
         descriptionLabel.font = .systemFont(ofSize: 11)
         descriptionLabel.textColor = .secondaryLabelColor
         descriptionLabel.maximumNumberOfLines = 9
@@ -600,6 +624,8 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
             [fieldLabel(String(localized: "Year")), yearField],
             [fieldLabel(String(localized: "Genre")), genrePopup],
             [genreHint],
+            [fieldLabel(String(localized: "Compatibility")), outlookLabel],
+            [outlookHint],
             [descriptionLabel],
             [separator()],
             [fieldLabel(String(localized: "Artwork")), artworkPopup],
@@ -637,6 +663,7 @@ final class GameInfoPanelController: NSWindowController, NSTextFieldDelegate {
         copyRow = grid.cell(for: copyCheckbox)?.row
         linkedRow = grid.cell(for: linkedCheckbox)?.row
         marqueeRow = grid.cell(for: marqueeField)?.row
+        outlookRows = [outlookLabel, outlookHint].compactMap { grid.cell(for: $0)?.row }
         form.addSubview(grid)
         let scrolling = VerticalScrollContainer(content: form)
         scrolling.frame = contentView.bounds
