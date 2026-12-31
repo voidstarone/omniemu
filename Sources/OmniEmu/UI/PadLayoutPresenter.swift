@@ -112,6 +112,8 @@ final class PadLayoutPresenter {
             realControllers: emulator.realControllers,
             pairingHelp: emulator.pairingHelp,
             multitap: emulator.multitaps[scope.consoleKey],
+            capture: emulator.id == BackendID.libretro
+                ? LibretroSystem.system(forConsoleKey: scope.consoleKey)?.capture?.kind : nil,
             guns: guns,
             emulator: emulator
         )

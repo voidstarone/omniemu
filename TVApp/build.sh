@@ -4,7 +4,7 @@ set -euo pipefail
 apis=$(cd "${1:?folder of webosbrew tv-native-apis}" && pwd)
 cd "$(dirname "$0")"
 id=com.omniemu.tv
-version=0.3.0 # the TV keeps the old icon until this changes
+version=0.4.0 # the TV keeps the old icon until this changes
 app=build/data/usr/palm/applications/$id
 rm -rf build/data build/control; mkdir -p "$app" build/control build/include
 ln -sfn "$(brew --prefix)/include/SDL2" build/include/SDL2

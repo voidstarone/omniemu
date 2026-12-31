@@ -2,6 +2,7 @@ package com.omniemu.android
 
 import com.omniemu.android.stream.FrameAssembler
 import com.omniemu.android.stream.GunButton
+import com.omniemu.android.stream.Nv21
 import com.omniemu.android.stream.Packet
 import com.omniemu.android.stream.SoundBuffer
 import com.omniemu.android.stream.TouchGun
@@ -40,6 +41,26 @@ class StreamTest {
         assertEquals("OEM1", String(bytes, 0, 4))
         assertNull(Packet.read(ByteArray(40), 40))
         assertNull(Packet.read(bytes, 10))
+    }
+
+    @Test
+    fun `a camera picture is split and numbered`() {
+        val image = ByteArray(2500) { it.toByte() }
+        val packets = Packet.camera(image, 9, 4).map { it.bytes() }.map { Packet.read(it, it.size)!! }
+        assertEquals(listOf(1200, 1200, 100), packets.map { it.size })
+        assertEquals(listOf(0, 1, 2), packets.map { it.part })
+        assertTrue(packets.all { it.type == Packet.CAMERA && it.number == 9 && it.session == 4 && it.parts == 3 })
+        assertEquals(image.toList(), packets.flatMap { it.data.drop(it.offset).take(it.size) })
+    }
+
+    @Test
+    fun `a camera picture is turned upright`() {
+        val picture = Nv21(4, 2, byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 20, 21))
+        fun turned(degrees: Int) = picture.turned(degrees).let { Triple(it.width, it.height, it.bytes.toList().map(Byte::toInt)) }
+        assertEquals(Triple(2, 4, listOf(5, 1, 6, 2, 7, 3, 8, 4, 10, 11, 20, 21)), turned(90))
+        assertEquals(Triple(4, 2, listOf(8, 7, 6, 5, 4, 3, 2, 1, 20, 21, 10, 11)), turned(180))
+        assertEquals(Triple(2, 4, listOf(4, 8, 3, 7, 2, 6, 1, 5, 20, 21, 10, 11)), turned(-90))
+        assertEquals(4, turned(360).first)
     }
 
     @Test

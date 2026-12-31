@@ -90,13 +90,8 @@ final class GameOverlayCoordinator {
         process: GameProcessPausing,
         keySender: EmulatorKeySending,
         ownPID: Int32,
-        schedule: @escaping Scheduler = { delay, work in
-            Task {
-                try? await Task.sleep(for: .seconds(delay))
-                work()
-            }
-        },
-        now: @escaping () -> Date = Date.init,
+        schedule: @escaping Scheduler,
+        now: @escaping () -> Date,
         quitGame: @escaping @MainActor () -> Void
     ) {
         self.display = display

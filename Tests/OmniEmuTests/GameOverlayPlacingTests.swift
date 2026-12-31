@@ -71,7 +71,7 @@ final class GameOverlayPanelTests: XCTestCase {
     private let host = HostWindow()
     private lazy var controller: GameOverlayPanelController = {
         let resolver = ArtworkResolver(artworkDirectories: [:], paths: .fixture, fs: FakeFS())
-        return GameOverlayPanelController(artworkLoader: ArtworkImageLoader(resolver: resolver), placing: placing, pictures: FakePictures())
+        return GameOverlayPanelController(artworkLoader: ArtworkImageLoader(resolver: resolver), placing: placing, pictures: FakePictures(), now: { Date() })
     }()
     private var panel: NSWindow? { host.childWindows?.first }
 

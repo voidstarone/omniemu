@@ -79,7 +79,7 @@ extension MetadataSourceServices {
     static func fake() -> MetadataSourceServices {
         .standard(
             cacheDirectory: AppPaths.fixture.cacheDirectory, service: nil, credentials: NoCredentials(),
-            network: OfflineNetwork(), extractor: UnreadableArchives(), fs: FakeFS()
+            network: OfflineNetwork(), extractor: UnreadableArchives(), fs: FakeFS(), now: { Date() }
         )
     }
 }
@@ -102,6 +102,7 @@ extension HostServices {
             region: .unitedStates,
             locale: Locale(identifier: "en_US"),
             chip: MacChip(name: nil),
+            clock: HostClock(now: { Date() }, sleep: { _ in }),
             processes: ScriptedProcessRunner.failingToLaunch(),
             makeProcessLauncher: { IdleProcess() },
             makePlayerLauncher: { IdleProcess() },
@@ -134,6 +135,11 @@ struct NoBluetoothNames: BluetoothNameReading {
     func names() -> [String: String] { [:] }
 }
 
+struct NoCaptureDevices: CaptureDeviceListing {
+    func devices(_ kind: CaptureKind) -> [ConnectedCaptureDevice] { [] }
+    func isRefused(_ kind: CaptureKind) -> Bool { false }
+}
+
 struct NoMice: MouseListing {
     func mice() -> [ConnectedMouse] { [] }
 }
@@ -141,7 +147,7 @@ struct NoMice: MouseListing {
 @MainActor
 extension ConnectedDevices {
     static let none = ConnectedDevices(
-        systemPads: NoPads(), hidPads: NoPads(), bluetoothNames: NoBluetoothNames(), keyboards: NoKeyboards(), mice: NoMice(), wiiRemotes: NoWiiRemotes(), serialPorts: NoSerialPorts(),
+        systemPads: NoPads(), hidPads: NoPads(), bluetoothNames: NoBluetoothNames(), keyboards: NoKeyboards(), mice: NoMice(), captureDevices: NoCaptureDevices(), wiiRemotes: NoWiiRemotes(), serialPorts: NoSerialPorts(),
         makeSerialPort: { FakeSerialPort() }
     )
 }

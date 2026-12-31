@@ -58,22 +58,26 @@ final class GunSerialController: @unchecked Sendable {
     private var flashingMode = false
 
     init(scanner: PortScanning,
-         playerForPID: @escaping (Int32) -> Int? = { _ in nil },
+         playerForPID: @escaping (Int32) -> Int?,
          makeSerial: @escaping () -> SerialPortWriting,
-         queue: DispatchQueue = DispatchQueue(label: "omniemu.gun"),
-         playerWindow: TimeInterval = 30,
-         log: @escaping (String) -> Void = { NSLog("%@", $0) }) {
+         queue: DispatchQueue,
+         log: @escaping (String) -> Void) {
         self.scanner = scanner
         self.playerForPID = playerForPID
         self.makeSerial = makeSerial
         self.queue = queue
         self.log = log
-        // The player display costs one fire per gun, so it only runs for
-        // a short window after startup; then the guns switch to the
-        // firmware's fire-lights animation.
-        queue.asyncAfter(deadline: .now() + playerWindow) { [self] in
-            self.enterFlashingMode()
-        }
+    }
+
+    /// The player display costs one fire per gun, so it only runs for a
+    /// short window after startup.
+    static let playerWindow: TimeInterval = 30
+
+    /// Starts the player window. Then the guns switch to the firmware's
+    /// fire-lights animation.
+    /// - Parameter after: calls back once that many seconds have passed.
+    func start(after: (TimeInterval, @escaping @Sendable () -> Void) -> Void) {
+        after(Self.playerWindow) { self.enterFlashingMode() }
     }
 
     // MARK: - Events (any thread)

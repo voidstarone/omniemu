@@ -77,11 +77,8 @@ enum PS3PackageReader {
 
     /// Reads the header of the file at `url`; nil when it cannot be read
     /// or is not a PS3 package.
-    static func read(contentsOf url: URL) -> PS3PackageInfo? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: headerLength) else { return nil }
-        return read(data)
+    static func read(contentsOf url: URL, on disk: FilePartReading) -> PS3PackageInfo? {
+        (try? disk.readPart(of: url, at: 0, count: headerLength)).flatMap(read)
     }
 
     /// Parses header bytes (the start of a file).

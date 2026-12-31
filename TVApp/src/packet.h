@@ -8,7 +8,7 @@ enum {
     PACKET_PORT = 48110,
     PACKET_HEADER = 20,
     PACKET_PAYLOAD = 1200, // of every part but the last
-    STATUS_PAYLOAD = 16, // its last bytes: needs a key frame, is paused
+    STATUS_PAYLOAD = 16, // its last bytes: needs a key frame, is paused, has a camera, 0
     HELLO_PAYLOAD = 12,
     GUN_PAYLOAD = 12, // the slot, then the report of `gun.h`
 };
@@ -16,7 +16,8 @@ enum {
 
 typedef enum {
     PACKET_HELLO = 1, PACKET_VIDEO = 2, PACKET_SOUND = 3, PACKET_BYE = 4, // from the Mac
-    PACKET_STATUS = 16, PACKET_QUIT = 17, PACKET_GUN = 18,                // from the TV
+    PACKET_CAMERA_WANTED = 5, // repeated while the game looks
+    PACKET_STATUS = 16, PACKET_QUIT = 17, PACKET_GUN = 18, PACKET_CAMERA = 19, // from the TV; the last one is part of a JPEG
 } packet_type;
 enum { FLAG_KEY_FRAME = 1 };
 

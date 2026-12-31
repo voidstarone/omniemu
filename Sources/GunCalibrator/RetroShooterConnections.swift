@@ -1,3 +1,4 @@
+import Foundation
 import IOKit
 import OnGunCalibrationLib
 
@@ -18,8 +19,8 @@ struct RetroShooterConnections {
         }
         return RetroShooterConnections(
             makeTransport: transport,
-            makeLink: { RetroShooterLinkImpl(transport: try transport($0)) },
-            makeDryRunLink: { RetroShooterDryRunLinkImpl() }
+            makeLink: { RetroShooterLinkImpl(transport: try transport($0), sleep: { Thread.sleep(forTimeInterval: $0) }) },
+            makeDryRunLink: { RetroShooterDryRunLinkImpl(log: { print($0) }) }
         )
     }
 }

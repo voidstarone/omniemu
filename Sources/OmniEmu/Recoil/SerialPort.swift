@@ -1,6 +1,4 @@
 import Foundation
-import IOKit
-import IOKit.serial
 
 enum RecoilError: Error, LocalizedError {
     case serialOpenFailed(path: String, errno: Int32)
@@ -25,7 +23,7 @@ enum RecoilError: Error, LocalizedError {
     }
 }
 
-/// One USB serial device, as enumerated by IOKit.
+/// One USB serial device.
 struct SerialPortInfo: Equatable, Sendable {
     /// Device node, e.g. "/dev/cu.usbmodem2301".
     let path: String
@@ -132,51 +130,18 @@ extension PortScanning {
     }
 }
 
-/// IOKit-backed port enumeration. Drivers filter by VID/PID; the RS3 Reaper
-/// family is predefined in its driver because it must exclude the Retro
-/// Shooter hub.
-final class IOKitScannerImpl: PortScanning {
-    func scan() -> [SerialPortInfo] {
-        var ports: [SerialPortInfo] = []
-        var iterator: io_iterator_t = 0
-        guard let matching = IOServiceMatching(kIOSerialBSDServiceValue) else { return [] }
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, matching, &iterator) == KERN_SUCCESS else { return [] }
-        defer { IOObjectRelease(iterator) }
+/// The USB ones among the system's serial ports. Drivers filter by VID/PID;
+/// the RS3 Reaper family is predefined in its driver because it must exclude
+/// the Retro Shooter hub.
+struct SerialPortScannerImpl: PortScanning {
+    let services: SerialServiceListing
 
-        while true {
-            let service = IOIteratorNext(iterator)
-            guard service != 0 else { break }
-            // The iterator hands back one retained object per call; release
-            // this one after inspecting it, never the next one.
-            defer { IOObjectRelease(service) }
-            if let port = inspect(service: service) {
-                ports.append(port)
-            }
-        }
-        return ports.sorted { $0.locationID < $1.locationID }
-    }
+    func scan() -> [SerialPortInfo] { services.services().compactMap(port).sorted { $0.locationID < $1.locationID } }
 
-    private func inspect(service: io_registry_entry_t) -> SerialPortInfo? {
-        guard let callout = property(service, key: kIOCalloutDeviceKey) as? String,
-              callout.contains("usbmodem") else { return nil }
+    private func port(_ service: SerialService) -> SerialPortInfo? {
         // IOSerialBSDClient -> IOUSBHostInterface -> IOUSBHostDevice.
-        var parent: io_registry_entry_t = 0
-        guard IORegistryEntryGetParentEntry(service, kIOServicePlane, &parent) == KERN_SUCCESS else { return nil }
-        defer { IOObjectRelease(parent) }
-        var deviceEntry: io_registry_entry_t = 0
-        if IORegistryEntryGetParentEntry(parent, kIOServicePlane, &deviceEntry) != KERN_SUCCESS {
-            deviceEntry = 0
-        }
-        defer { if deviceEntry != 0 { IOObjectRelease(deviceEntry) } }
-        let idSource = deviceEntry != 0 ? deviceEntry : parent
-
-        guard let vendor = (property(idSource, key: "idVendor") as? NSNumber)?.intValue,
-              let product = (property(idSource, key: "idProduct") as? NSNumber)?.intValue else { return nil }
-        let location = (property(idSource, key: "locationID") as? NSNumber)?.intValue ?? 0
-        return SerialPortInfo(path: callout, vendorID: vendor, productID: product, locationID: location)
-    }
-
-    private func property(_ entry: io_registry_entry_t, key: String) -> AnyObject? {
-        IORegistryEntryCreateCFProperty(entry, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+        guard let path = service.path, path.contains("usbmodem"), let device = service.ancestors.last,
+              let vendorID = device.vendorID, let productID = device.productID else { return nil }
+        return SerialPortInfo(path: path, vendorID: vendorID, productID: productID, locationID: device.locationID ?? 0)
     }
 }

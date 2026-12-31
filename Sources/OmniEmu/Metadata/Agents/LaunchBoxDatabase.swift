@@ -63,7 +63,7 @@ struct LaunchBoxDatabase: LaunchBoxLookup, BoxScanLookup {
 
     private let index: DownloadedIndex<LaunchBoxIndex>
 
-    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem) {
+    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem, now: @escaping @Sendable () -> Date) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
             member: Self.member,
@@ -78,6 +78,7 @@ struct LaunchBoxDatabase: LaunchBoxLookup, BoxScanLookup {
             maxAge: 30 * 24 * 3600,
             coverage: LaunchBoxPlatforms.byConsoleKey.values.sorted().joined(separator: ",") + "|pictures",
             fs: fs,
+            now: now,
             build: {
                 try await download.withExtractedFile { file in
                     NSLog("Metadata: indexing the LaunchBox games database")

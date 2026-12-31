@@ -1,0 +1,434 @@
+diff --git a/pcee2-libretro/Libretro.cpp b/pcee2-libretro/Libretro.cpp
+index 8ea91e3..bdd171c 100644
+--- a/pcee2-libretro/Libretro.cpp
++++ b/pcee2-libretro/Libretro.cpp
+@@ -57,6 +57,7 @@
+ #include "pcsx2/GS/Renderers/Common/GSRenderer.h"
+ #include "pcsx2/Host/AudioStream.h"
+ #include "pcsx2/SIO/Pad/PadDualshock2.h"
++#include "pcsx2/SIO/Pad/PadGuncon.h"
+ #include "pcsx2/SPU2/spu2.h"
+ #include "pcsx2/Host.h"
+ #include "pcsx2/INISettingsInterface.h"
+@@ -404,6 +405,9 @@ namespace LibretroHost
+ 
+ 	// GunCon2 lightguns on USB ports (bit 0 = USB1, bit 1 = USB2)
+ 	static u32 s_lightgun_mask = 0;
++	// GunCons in place of the pads 1A (bit 0) and 2A (bit 1)
++	static u32 s_guncon_mask = 0;
++	static bool IsGuncon(u32 pad) { return pad < 2 && (s_guncon_mask & (1u << pad)); }
+ 
+ 	// USB mice (PCSX2's HID mouse) on USB ports, same bits; a port with a gun
+ 	// keeps the gun. The buttons last sent, as the device queues every event.
+@@ -1427,13 +1431,20 @@ void LibretroHost::ReadCoreOptions(bool startup)
+ 
+ 		SetInputDescriptors();
+ 
+-		// all mapped pads are DualShock 2s, with the configured analog response
++		if (startup)
++		{
++			const char* guncon = get_option("pcsx2_guncon", "disabled");
++			const bool both = std::strcmp(guncon, "both") == 0;
++			s_guncon_mask = ((both || std::strcmp(guncon, "port1") == 0) ? 1 : 0) | ((both || std::strcmp(guncon, "port2") == 0) ? 2 : 0);
++		}
++
++		// the other mapped pads are DualShock 2s, with the configured analog response
+ 		const float axis_scale = static_cast<float>(get_int_option("pcsx2_axis_scale", "133")) / 100.0f;
+ 		const float axis_deadzone = static_cast<float>(get_int_option("pcsx2_axis_deadzone", "0")) / 100.0f;
+ 		for (const u32 pad : s_pad_map)
+ 		{
+ 			const std::string section = fmt::format("Pad{}", pad + 1);
+-			s_settings_interface.SetStringValue(section.c_str(), "Type", "DualShock2");
++			s_settings_interface.SetStringValue(section.c_str(), "Type", IsGuncon(pad) ? "GunCon" : "DualShock2");
+ 			s_settings_interface.SetFloatValue(section.c_str(), "AxisScale", axis_scale);
+ 			s_settings_interface.SetFloatValue(section.c_str(), "Deadzone", axis_deadzone);
+ 		}
+@@ -3205,6 +3216,22 @@ static void UpdateArcadeInput()
+ 	}
+ }
+ 
++// One of the frontend's lightguns as a GunCon. The first gun is the first GunCon's, also where
++// a game wants a pad in port 1 and the gun in port 2.
++static void UpdateGuncon(u32 player, u32 pad)
++{
++	const auto gun = [&](unsigned id) { return s_input_state_cb(player, RETRO_DEVICE_LIGHTGUN, 0, id); };
++	const auto set = [&](PadGuncon::Inputs input, float value) { Pad::SetControllerState(pad, input, value); };
++	const auto along = [&](unsigned id) { return (static_cast<float>(gun(id)) + 32767.0f) / 65534.0f; };
++	const bool offscreen = gun(RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN) != 0;
++	set(PadGuncon::PAD_X, offscreen ? 0.0f : along(RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X));
++	set(PadGuncon::PAD_Y, offscreen ? 0.0f : along(RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y));
++	set(PadGuncon::PAD_TRIGGER, gun(RETRO_DEVICE_ID_LIGHTGUN_TRIGGER));
++	set(PadGuncon::PAD_SHOOT_OFFSCREEN, gun(RETRO_DEVICE_ID_LIGHTGUN_RELOAD));
++	set(PadGuncon::PAD_A, gun(RETRO_DEVICE_ID_LIGHTGUN_AUX_A));
++	set(PadGuncon::PAD_B, gun(RETRO_DEVICE_ID_LIGHTGUN_AUX_B));
++}
++
+ static void UpdateInput()
+ {
+ 	if (!s_input_poll_cb || !s_input_state_cb)
+@@ -3242,9 +3269,15 @@ static void UpdateInput()
+ 		{RETRO_DEVICE_ID_JOYPAD_R3, PadDualshock2::Inputs::PAD_R3},
+ 	};
+ 
++	u32 guncons = 0;
+ 	for (u32 port = 0; port < static_cast<u32>(s_pad_map.size()); port++)
+ 	{
+ 		const u32 pad = s_pad_map[port];
++		if (IsGuncon(pad))
++		{
++			UpdateGuncon(guncons++, pad);
++			continue;
++		}
+ 
+ 		// The buttons of the Analog Button Combo option (L3 + R3 unless set
+ 		// otherwise) pressed together are the DualShock 2's Analog button,
+diff --git a/pcee2-libretro/libretro_core_options.h b/pcee2-libretro/libretro_core_options.h
+index ce41b69..de5c37a 100644
+--- a/pcee2-libretro/libretro_core_options.h
++++ b/pcee2-libretro/libretro_core_options.h
+@@ -209,6 +209,12 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+ 		{{"disabled", NULL}, {"usb1", "USB Port 1"}, {"usb2", "USB Port 2"}, {"both", "Both Ports"},
+ 			{NULL, NULL}},
+ 		"disabled"},
++	{"pcsx2_guncon", "Lightgun (GunCon)", NULL,
++		"Put Namco's first GunCon, the PlayStation's, in a controller port in place of the pad, aimed with the frontend's lightguns, the first one first. For the games that do not know the GunCon 2, as Cocoto Funfair. Requires restart.",
++		NULL, "system",
++		{{"disabled", NULL}, {"port1", "Controller Port 1"}, {"port2", "Controller Port 2"}, {"both", "Both Ports"},
++			{NULL, NULL}},
++		"disabled"},
+ 	{"pcsx2_lightgun_crosshair", "Lightgun Crosshair", NULL,
+ 		"Draw a crosshair where the GunCon 2 is aiming, in the chosen colour; in the Namco System 246/256 light gun games too. Off by default, as on the console. Requires restart.",
+ 		NULL, "system",
+diff --git a/pcsx2/CMakeLists.txt b/pcsx2/CMakeLists.txt
+index 72a11dc..bfb91b4 100644
+--- a/pcsx2/CMakeLists.txt
++++ b/pcsx2/CMakeLists.txt
+@@ -466,6 +466,7 @@ set(pcsx2PADSources
+ 	SIO/Pad/PadDualshock2.cpp
+ 	SIO/Pad/PadGuitar.cpp
+ 	SIO/Pad/PadJogcon.cpp
++	SIO/Pad/PadGuncon.cpp
+ 	SIO/Pad/PadNegcon.cpp
+ 	SIO/Pad/PadPopn.cpp
+ 	SIO/Pad/PadNotConnected.cpp
+@@ -476,6 +477,7 @@ set(pcsx2PADHeaders
+ 	SIO/Pad/PadDualshock2.h
+ 	SIO/Pad/PadGuitar.h
+ 	SIO/Pad/PadJogcon.h
++	SIO/Pad/PadGuncon.h
+ 	SIO/Pad/PadNegcon.h
+ 	SIO/Pad/PadPopn.h
+ 	SIO/Pad/PadNotConnected.h
+diff --git a/pcsx2/SIO/Pad/Pad.cpp b/pcsx2/SIO/Pad/Pad.cpp
+index 8125040..571abc2 100644
+--- a/pcsx2/SIO/Pad/Pad.cpp
++++ b/pcsx2/SIO/Pad/Pad.cpp
+@@ -7,6 +7,7 @@
+ #include "SIO/Pad/PadDualshock2.h"
+ #include "SIO/Pad/PadGuitar.h"
+ #include "SIO/Pad/PadJogcon.h"
++#include "SIO/Pad/PadGuncon.h"
+ #include "SIO/Pad/PadNegcon.h"
+ #include "SIO/Pad/PadPopn.h"
+ #include "SIO/Pad/PadNotConnected.h"
+@@ -280,6 +281,7 @@ static const Pad::ControllerInfo* s_controller_info[] = {
+ 	&PadJogcon::ControllerInfo,
+ 	&PadNegcon::ControllerInfo,
+ 	&PadPopn::ControllerInfo,
++	&PadGuncon::ControllerInfo,
+ };
+ 
+ const Pad::ControllerInfo* Pad::GetControllerInfo(Pad::ControllerType type)
+@@ -526,6 +528,9 @@ PadBase* Pad::CreatePad(u8 unifiedSlot, ControllerType controllerType, size_t ej
+ 		case ControllerType::Negcon:
+ 			s_controllers[unifiedSlot] = std::make_unique<PadNegcon>(unifiedSlot, ejectTicks);
+ 			break;
++		case ControllerType::Guncon:
++			s_controllers[unifiedSlot] = std::make_unique<PadGuncon>(unifiedSlot, ejectTicks);
++			break;
+ 		case ControllerType::Popn:
+ 			s_controllers[unifiedSlot] = std::make_unique<PadPopn>(unifiedSlot, ejectTicks);
+ 			break;
+diff --git a/pcsx2/SIO/Pad/PadBase.h b/pcsx2/SIO/Pad/PadBase.h
+index bdc754e..1a3d3fc 100644
+--- a/pcsx2/SIO/Pad/PadBase.h
++++ b/pcsx2/SIO/Pad/PadBase.h
+@@ -63,4 +63,7 @@ public: // Public members
+ 	virtual bool Freeze(StateWrapper& sw);
+ 
+ 	virtual u8 SendCommandByte(u8 commandByte) = 0;
++	// False once a command was sent that the device does not know and so leaves without the
++	// acknowledgement the console waits for.
++	virtual bool HasAcknowledged() const { return true; }
+ };
+diff --git a/pcsx2/SIO/Pad/PadGuncon.cpp b/pcsx2/SIO/Pad/PadGuncon.cpp
+new file mode 100644
+index 0000000..1f5671f
+--- /dev/null
++++ b/pcsx2/SIO/Pad/PadGuncon.cpp
+@@ -0,0 +1,163 @@
++// SPDX-FileCopyrightText: 2026 OmniEmu
++// SPDX-License-Identifier: GPL-3.0+
++
++#include "SIO/Pad/PadGuncon.h"
++
++#include "Common.h"
++#include "GS.h"
++#include "GS/GSRegs.h"
++#include "Host.h"
++
++#include "IconsPromptFont.h"
++
++#include <algorithm>
++#include <limits>
++#include <optional>
++#include <utility>
++
++static const InputBindingInfo s_bindings[] = {
++	// clang-format off
++	{"Trigger", TRANSLATE_NOOP("Pad", "Trigger"), nullptr, InputBindingInfo::Type::Button, PadGuncon::Inputs::PAD_TRIGGER, GenericInputBinding::Circle},
++	{"A", TRANSLATE_NOOP("Pad", "A Button"), ICON_PF_BUTTON_A, InputBindingInfo::Type::Button, PadGuncon::Inputs::PAD_A, GenericInputBinding::Start},
++	{"B", TRANSLATE_NOOP("Pad", "B Button"), ICON_PF_BUTTON_B, InputBindingInfo::Type::Button, PadGuncon::Inputs::PAD_B, GenericInputBinding::Cross},
++	{"ShootOffscreen", TRANSLATE_NOOP("Pad", "Shoot Offscreen"), nullptr, InputBindingInfo::Type::Button, PadGuncon::Inputs::PAD_SHOOT_OFFSCREEN, GenericInputBinding::Unknown},
++	// clang-format on
++};
++
++const Pad::ControllerInfo PadGuncon::ControllerInfo = {Pad::ControllerType::Guncon, "GunCon",
++	TRANSLATE_NOOP("Pad", "GunCon"), nullptr, s_bindings, {}, Pad::VibrationCapabilities::NoVibration};
++
++// The gun tells how long after the start of a line, and how many lines after the start of a
++// field, it saw the beam. Both follow from where the game put its picture on the television.
++static std::optional<std::pair<u16, u16>> SeenBeam(float x, float y)
++{
++	constexpr float GUN_CLOCK = 8.0f; // MHz
++	constexpr float VIDEO_CLOCK = 54.0f;
++	// The gun starts to count later than the console. This much later the aim is right in Cocoto
++	// Funfair with the calibration it comes with.
++	constexpr float LATE_CLOCKS = 23.0f;
++	constexpr float LATE_LINES = 19.0f;
++
++	const GSPrivRegSet& regs = *reinterpret_cast<const GSPrivRegSet*>(PS2MEM_GS);
++	u32 left = std::numeric_limits<u32>::max(), top = left, right = 0, bottom = 0;
++	for (int i = 0; i < 2; i++)
++	{
++		if (!(i == 0 ? regs.PMODE.EN1 : regs.PMODE.EN2))
++			continue;
++		const GSRegDISPLAY& display = regs.DISP[i].DISPLAY;
++		left = std::min<u32>(left, display.DX);
++		top = std::min<u32>(top, display.DY);
++		right = std::max<u32>(right, display.DX + display.DW + 1);
++		bottom = std::max<u32>(bottom, display.DY + display.DH + 1);
++	}
++	if (right <= left || bottom <= top)
++		return std::nullopt;
++
++	const float clocks = static_cast<float>(left) + x * static_cast<float>(right - left);
++	const float lines = static_cast<float>(top) + y * static_cast<float>(bottom - top);
++	return std::pair<u16, u16>(
++		static_cast<u16>(std::max(clocks * GUN_CLOCK / VIDEO_CLOCK - LATE_CLOCKS, 0.0f)),
++		static_cast<u16>(std::max(lines / (regs.SMODE2.INT ? 2.0f : 1.0f) - LATE_LINES, 0.0f)));
++}
++
++PadGuncon::PadGuncon(u8 unifiedSlot, size_t ejectTicks)
++	: PadBase(unifiedSlot, ejectTicks)
++{
++	currentMode = Pad::Mode::PS1_NAMCO_LIGHTGUN;
++}
++
++PadGuncon::~PadGuncon() = default;
++
++void PadGuncon::TakeReport()
++{
++	const u32 buttons = GetButtons();
++	const float x = this->inputs[PAD_X], y = this->inputs[PAD_Y];
++	const bool isOnScreen = !IsPressed(PAD_SHOOT_OFFSCREEN) && x > 0.0f && x < 1.0f && y > 0.0f && y < 1.0f;
++	const std::pair<u16, u16> beam =
++		(isOnScreen ? SeenBeam(x, y) : std::nullopt).value_or(std::pair(NO_LIGHT_X, NO_LIGHT_Y));
++	this->report = {
++		static_cast<u8>(buttons >> 8), static_cast<u8>(buttons),
++		static_cast<u8>(beam.first), static_cast<u8>(beam.first >> 8),
++		static_cast<u8>(beam.second), static_cast<u8>(beam.second >> 8)};
++}
++
++bool PadGuncon::HasAcknowledged() const
++{
++	return this->currentCommand == Pad::Command::POLL;
++}
++
++// The gun is older than the DualShock and knows one command. It does not answer any other, by
++// which the console's driver tells that it cannot be configured.
++u8 PadGuncon::SendCommandByte(u8 commandByte)
++{
++	const size_t index = this->commandBytesReceived++;
++	if (index == 1)
++		this->currentCommand = static_cast<Pad::Command>(commandByte);
++	if (index > 0 && this->currentCommand != Pad::Command::POLL)
++		return 0xff;
++
++	switch (index)
++	{
++		case 0:
++			return 0x00;
++		case 1:
++			TakeReport();
++			return static_cast<u8>(Pad::Mode::PS1_NAMCO_LIGHTGUN);
++		case 2:
++			return 0x5a;
++		default:
++			return index - 3 < this->report.size() ? this->report[index - 3] : 0x00;
++	}
++}
++
++Pad::ControllerType PadGuncon::GetType() const { return Pad::ControllerType::Guncon; }
++const Pad::ControllerInfo& PadGuncon::GetInfo() const { return ControllerInfo; }
++
++void PadGuncon::Set(u32 index, float value)
++{
++	if (index < Inputs::LENGTH)
++		this->inputs[index] = std::clamp(value, 0.0f, 1.0f);
++}
++
++// In the order of a digital pad's buttons, where Trigger is Circle, A is Start and B is Cross.
++u32 PadGuncon::GetButtons() const
++{
++	u32 buttons = 0xffffu;
++	if (IsPressed(PAD_TRIGGER) || IsPressed(PAD_SHOOT_OFFSCREEN))
++		buttons &= ~(1u << 5);
++	if (IsPressed(PAD_A))
++		buttons &= ~(1u << 11);
++	if (IsPressed(PAD_B))
++		buttons &= ~(1u << 6);
++	return buttons;
++}
++
++float PadGuncon::GetEffectiveInput(u32 index) const { return index < Inputs::LENGTH ? this->inputs[index] : 0.0f; }
++u8 PadGuncon::GetRawInput(u32 index) const { return static_cast<u8>(GetEffectiveInput(index) * 255.0f); }
++
++// A gun has none of these.
++void PadGuncon::SetRawAnalogs(const std::tuple<u8, u8> left, const std::tuple<u8, u8> right) {}
++void PadGuncon::SetRawPressureButton(u32 index, const std::tuple<bool, u8> value) {}
++void PadGuncon::SetAxisScale(float deadzone, float scale) {}
++void PadGuncon::SetDiagonalScaleCorrection(bool enabled) {}
++float PadGuncon::GetVibrationScale(u32 motor) const { return 0.0f; }
++void PadGuncon::SetVibrationScale(u32 motor, float scale) {}
++float PadGuncon::GetPressureModifier() const { return 0.0f; }
++void PadGuncon::SetPressureModifier(float mod) {}
++void PadGuncon::SetButtonDeadzone(float deadzone) {}
++void PadGuncon::SetAnalogInvertL(bool x, bool y) {}
++void PadGuncon::SetAnalogInvertR(bool x, bool y) {}
++std::tuple<u8, u8> PadGuncon::GetRawLeftAnalog() const { return {0x7f, 0x7f}; }
++std::tuple<u8, u8> PadGuncon::GetRawRightAnalog() const { return {0x7f, 0x7f}; }
++u8 PadGuncon::GetPressure(u32 index) const { return 0; }
++bool PadGuncon::IsAnalogLightEnabled() const { return false; }
++bool PadGuncon::IsAnalogLocked() const { return false; }
++
++bool PadGuncon::Freeze(StateWrapper& sw)
++{
++	if (!PadBase::Freeze(sw) || !sw.DoMarker("PadGuncon"))
++		return false;
++
++	sw.Do(&report);
++	return !sw.HasError();
++}
+diff --git a/pcsx2/SIO/Pad/PadGuncon.h b/pcsx2/SIO/Pad/PadGuncon.h
+new file mode 100644
+index 0000000..6d6f2b0
+--- /dev/null
++++ b/pcsx2/SIO/Pad/PadGuncon.h
+@@ -0,0 +1,69 @@
++// SPDX-FileCopyrightText: 2026 OmniEmu
++// SPDX-License-Identifier: GPL-3.0+
++
++#pragma once
++
++#include "SIO/Pad/PadBase.h"
++
++// Namco's first GunCon (NPC-103), a PlayStation gun for the controller port.
++// A few PlayStation 2 games take it, and Cocoto Funfair takes nothing else.
++class PadGuncon final : public PadBase
++{
++public:
++	enum Inputs
++	{
++		PAD_TRIGGER,
++		PAD_A,
++		PAD_B,
++		PAD_SHOOT_OFFSCREEN,
++		PAD_X, // where on the picture it points, 0 to 1
++		PAD_Y,
++		LENGTH,
++	};
++
++private:
++	// What the gun sends when it sees no light.
++	static constexpr u16 NO_LIGHT_X = 0x0001;
++	static constexpr u16 NO_LIGHT_Y = 0x000a;
++
++	std::array<float, Inputs::LENGTH> inputs = {};
++	// Taken together when the console starts to read, so that both halves of a number belong together.
++	std::array<u8, 6> report = {0xff, 0xff, NO_LIGHT_X, 0, NO_LIGHT_Y, 0};
++
++	bool IsPressed(Inputs input) const { return this->inputs[input] > 0.0f; }
++	void TakeReport();
++
++public:
++	PadGuncon(u8 unifiedSlot, size_t ejectTicks);
++	~PadGuncon() override;
++
++	Pad::ControllerType GetType() const override;
++	const Pad::ControllerInfo& GetInfo() const override;
++	void Set(u32 index, float value) override;
++	void SetRawAnalogs(const std::tuple<u8, u8> left, const std::tuple<u8, u8> right) override;
++	void SetRawPressureButton(u32 index, const std::tuple<bool, u8> value) override;
++	void SetAxisScale(float deadzone, float scale) override;
++	void SetDiagonalScaleCorrection(bool enabled) override;
++	float GetVibrationScale(u32 motor) const override;
++	void SetVibrationScale(u32 motor, float scale) override;
++	float GetPressureModifier() const override;
++	void SetPressureModifier(float mod) override;
++	void SetButtonDeadzone(float deadzone) override;
++	void SetAnalogInvertL(bool x, bool y) override;
++	void SetAnalogInvertR(bool x, bool y) override;
++	float GetEffectiveInput(u32 index) const override;
++	u8 GetRawInput(u32 index) const override;
++	std::tuple<u8, u8> GetRawLeftAnalog() const override;
++	std::tuple<u8, u8> GetRawRightAnalog() const override;
++	u32 GetButtons() const override;
++	u8 GetPressure(u32 index) const override;
++	bool IsAnalogLightEnabled() const override;
++	bool IsAnalogLocked() const override;
++
++	bool Freeze(StateWrapper& sw) override;
++
++	u8 SendCommandByte(u8 commandByte) override;
++	bool HasAcknowledged() const override;
++
++	static const Pad::ControllerInfo ControllerInfo;
++};
+diff --git a/pcsx2/SIO/Pad/PadTypes.h b/pcsx2/SIO/Pad/PadTypes.h
+index 8be3e21..347e520 100644
+--- a/pcsx2/SIO/Pad/PadTypes.h
++++ b/pcsx2/SIO/Pad/PadTypes.h
+@@ -67,6 +67,7 @@ namespace Pad
+ 		Jogcon,
+ 		Negcon,
+ 		Popn,
++		Guncon,
+ 		Count
+ 	};
+ 
+diff --git a/pcsx2/SIO/Sio2.cpp b/pcsx2/SIO/Sio2.cpp
+index a3b1897..f6c96d5 100644
+--- a/pcsx2/SIO/Sio2.cpp
++++ b/pcsx2/SIO/Sio2.cpp
+@@ -219,6 +219,10 @@ void Sio2::Pad()
+ 		}
+ 	}
+ 
++	// To the console a command without acknowledgement looks as if nothing was there.
++	if (!pad->HasAcknowledged())
++		this->CmdStat |= port ? CmdStat::PORT_2_MISSING : CmdStat::PORT_1_MISSING;
++
+ 	// If the pad is "ejected", then decrement one tick.
+ 	// This needs to happen AFTER anything else which might
+ 	// consider if the pad is "ejected"!

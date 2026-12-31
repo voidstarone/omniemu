@@ -67,11 +67,13 @@ public final class LibretroSession {
 
     /// - Parameter launchFiles: makes what the core opens, where that is not
     ///   the game.
+    /// - Parameter room: what cores may hear and see of it.
     public init(
         options: PlayerOptions,
         disk: FileSystem & FileDescribing & TemporaryDirectoryProviding & SymbolicLinking,
         unpacker: GameArchiveUnpacking,
-        launchFiles: LaunchFileMaking? = nil
+        launchFiles: LaunchFileMaking? = nil,
+        room: RoomSenses = RoomSenses()
     ) throws {
         guard Self.active == nil else { throw LibretroError.anotherSessionRunning }
         firstGunPort = Self.firstGunPort(among: options.devices)
@@ -103,7 +105,8 @@ public final class LibretroSession {
         environment = LibretroEnvironment(
             systemDirectory: options.systemDirectory,
             savesDirectory: options.savesDirectory,
-            coreOptions: options.coreOptions
+            coreOptions: options.coreOptions,
+            room: room
         )
         saves = BatterySaveStore(directory: options.savesDirectory, game: options.game, disk: disk)
         // Before the core starts, so an unreadable save stops the launch.
@@ -170,6 +173,7 @@ public final class LibretroSession {
         guard isOpen else { return [] }
         environment.hardware?.makeCurrent()
         tellKeys()
+        environment.camera?.deliver()
         core.run()
         return exchange.takeSound()
     }
@@ -268,6 +272,7 @@ public final class LibretroSession {
             // graphics here, and PPSSPP crashes without them mid-boot.
             environment.hardware?.makeCurrent()
             core.unloadGame()
+            environment.camera?.stop()
             closeCore()
         }
         try saveBattery()
@@ -330,6 +335,9 @@ public final class LibretroSession {
         environment.handle(command: command, data: data)
     }
 
+    fileprivate var microphone: CoreMicrophone? { environment.microphone }
+    fileprivate var camera: CoreCamera? { environment.camera }
+
     fileprivate var framebuffer: UInt { environment.hardware?.framebuffer ?? 0 }
 
     fileprivate func receiveHardwareVideo(width: Int, height: Int) {
@@ -391,6 +399,17 @@ private let videoCallback: retro_video_refresh_t = { data, width, height, pitch 
 let framebufferCallback: retro_hw_get_current_framebuffer_t = {
     LibretroSession.active?.framebuffer ?? 0
 }
+
+/// What the core knows the microphone by.
+let openMicrophoneCallback: retro_open_mic_t = { _ in LibretroSession.active?.microphone?.handle }
+
+let startCameraCallback: retro_camera_start_t = {
+    guard let camera = LibretroSession.active?.camera else { return false }
+    camera.start()
+    return true
+}
+
+let stopCameraCallback: retro_camera_stop_t = { LibretroSession.active?.camera?.stop() }
 
 private let audioCallback: retro_audio_sample_t = { left, right in
     withUnsafeTemporaryAllocation(of: Int16.self, capacity: 2) { samples in

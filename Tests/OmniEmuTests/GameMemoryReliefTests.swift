@@ -109,7 +109,7 @@ final class GameMemoryReliefTests: XCTestCase {
         let fs = FakeFS()
         let builds = Cache()
         let index = DownloadedIndex<[String: String]>(
-            label: "test", cacheFile: URL(fileURLWithPath: "/fake/cache/test.json"), maxAge: 3600, fs: fs,
+            label: "test", cacheFile: URL(fileURLWithPath: "/fake/cache/test.json"), maxAge: 3600, fs: fs, now: { Date() },
             build: { await builds.emptyMemory(); return ["a": "b"] }
         )
         _ = await index.index()

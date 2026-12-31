@@ -85,9 +85,14 @@ struct DiscMetadataReader: DiscMetadataReading {
     private static let maxSystemCNFSize = 64 * 1024
 
     private let files: DiscFileReading
+    private let parts: FilePartReading
 
-    init(files: DiscFileReading) {
+    /// - Parameters:
+    ///   - files: what is inside disc images.
+    ///   - parts: the archives themselves.
+    init(files: DiscFileReading, parts: FilePartReading) {
         self.files = files
+        self.parts = parts
     }
 
     func serial(in url: URL) -> String? {
@@ -98,12 +103,9 @@ struct DiscMetadataReader: DiscMetadataReading {
 
     func pbpTitle(in url: URL) -> String? {
         guard url.pathExtension.lowercased() == "pbp" else { return nil }
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
         // PBP header: magic (4), version (4), file offsets (8 * 4). The
         // title field is 128 bytes of UTF-8 at offset 0x30.
-        try? handle.seek(toOffset: 0)
-        guard let header = try? handle.read(upToCount: 0x30 + 128), header.count >= 0x30 + 128 else { return nil }
+        guard let header = try? parts.readPart(of: url, at: 0, count: 0x30 + 128), header.count >= 0x30 + 128 else { return nil }
         guard header[0] == 0x00, header[1] == 0x50, header[2] == 0x42, header[3] == 0x50 else { return nil } // "\0PBP"
         let titleBytes = header[0x30 ..< 0x30 + 128].prefix { $0 != 0 }
         guard !titleBytes.isEmpty else { return nil }

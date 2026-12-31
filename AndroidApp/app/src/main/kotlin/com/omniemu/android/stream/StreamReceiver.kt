@@ -44,7 +44,11 @@ interface GameStream {
 }
 
 /** Receives the game on a thread of its own, and tells the Mac how that goes. */
-class StreamReceiver(private val decoders: VideoDecoderFactory, private val speaker: Speaker) : GameStream {
+class StreamReceiver(
+    private val decoders: VideoDecoderFactory,
+    private val speaker: Speaker,
+    private val camera: GameCamera,
+) : GameStream {
     private class Session(val id: Int, val mac: SocketAddress, val address: InetAddress, val format: VideoFormat)
 
     override val state = MutableStateFlow<StreamState>(StreamState.Waiting)
@@ -77,6 +81,9 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
     private var lastStatus = 0L
     private var lastGun = 0L
     private var gunNumber = 0
+    private var isLooking = false
+    private var cameraWanted = 0L
+    private var imageNumber = 0
 
     override fun start() {
         if (receiver != null) return
@@ -114,6 +121,7 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
         val datagram = DatagramPacket(ByteArray(Packet.HEADER + Packet.PAYLOAD + 1), Packet.HEADER + Packet.PAYLOAD + 1)
         while (isRunning) {
             sendGun(socket)
+            sendCamera(socket)
             if (quits) {
                 quits = false
                 endGame(socket)
@@ -139,6 +147,7 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
             Packet.VIDEO -> frames.add(packet)
             Packet.SOUND -> sound.write(packet)
             Packet.BYE -> forgetGame()
+            Packet.CAMERA_WANTED -> look()
         }
     }
 
@@ -219,8 +228,11 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
 
     // MARK: - To the Mac
 
-    private fun send(socket: DatagramSocket, session: Session, type: Int, number: Int, payload: ByteArray = ByteArray(0)) {
-        val bytes = Packet(session.id, type, number = number, data = payload).bytes()
+    private fun send(socket: DatagramSocket, session: Session, type: Int, number: Int, payload: ByteArray = ByteArray(0)) =
+        send(socket, session, Packet(session.id, type, number = number, data = payload))
+
+    private fun send(socket: DatagramSocket, session: Session, packet: Packet) {
+        val bytes = packet.bytes()
         try {
             socket.send(DatagramPacket(bytes, bytes.size, session.mac))
         } catch (e: IOException) {
@@ -235,6 +247,7 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
             .putInt(frames.delivered).putInt(frames.lost).putShort(queued.toShort())
             .putShort((sound.waiting * 1000 / SoundBuffer.RATE).toShort())
             .put(if (hasDecoder && frames.needsKeyFrame) 1 else 0).put(if (toldPause) 1 else 0)
+            .put(if (camera.isThere) 1 else 0)
         send(socket, session, Packet.STATUS, lastFrame, payload.array())
         lastStatus = now()
         isAnswerDue = false
@@ -253,6 +266,26 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
         lastGun = now()
     }
 
+    private fun look() {
+        cameraWanted = now()
+        if (!isLooking) camera.start()
+        isLooking = true
+    }
+
+    private fun lookAway() {
+        if (isLooking) camera.stop()
+        isLooking = false
+    }
+
+    private fun sendCamera(socket: DatagramSocket) {
+        if (!isLooking) return
+        // The Mac keeps saying so while its game looks.
+        if (now() - cameraWanted > CAMERA_WANTED_FOR_MS) return lookAway()
+        val session = session ?: return
+        val image = camera.takeImage() ?: return
+        for (packet in Packet.camera(image, ++imageNumber, session.id)) send(socket, session, packet)
+    }
+
     private fun endGame(socket: DatagramSocket) {
         val session = session ?: return
         // One may get lost.
@@ -265,6 +298,7 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
         session = null
         synchronized(screen) { closeDecoder() }
         speaker.stop()
+        lookAway()
         // A failure stays until the next game.
         if (state.value is StreamState.Playing) state.value = StreamState.Waiting
     }
@@ -282,6 +316,7 @@ class StreamReceiver(private val decoders: VideoDecoderFactory, private val spea
         const val SILENT_AFTER_MS = 2_000L
         const val GIVE_UP_AFTER_MS = 15_000L
         const val GUN_EVERY_MS = 8L
+        const val CAMERA_WANTED_FOR_MS = 1_500L
         const val FIRST_PLAYER: Byte = 1
     }
 }

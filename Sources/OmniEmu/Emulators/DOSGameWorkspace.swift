@@ -60,26 +60,27 @@ final class DOSGameWorkspaceImpl: DOSGameWorkspace {
 /// Unpacks zip archives with the system's `ditto`, into a sibling
 /// "<destination>.partial" folder first so an interrupted unpack never
 /// looks like a finished one.
-struct DittoArchiveExtractor: ArchiveExtracting {
+struct DittoArchiveExtractorImpl: ArchiveExtracting {
     let files: FileWriting & FileRelocating
+    let runner: ProcessRunner
 
     struct Failure: LocalizedError {
-        let status: Int32
-        var errorDescription: String? { "ditto exited with status \(status)" }
+        let result: ProcessResult
+        var errorDescription: String? { result.timedOut ? "ditto took too long" : "ditto exited with status \(result.terminationStatus)" }
     }
+
+    /// Long enough for a big game on a slow share.
+    static let timeout: TimeInterval = 60 * 60
 
     func extract(_ archive: URL, to destination: URL) throws {
         let partial = destination.appendingPathExtension("partial")
         try? files.removeItem(at: partial)
-
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        process.arguments = ["-x", "-k", archive.path, partial.path]
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
+        let result = try runner.run(ProcessRequest(
+            executable: "/usr/bin/ditto", arguments: ["-x", "-k", archive.path, partial.path], timeout: Self.timeout
+        ))
+        guard result.succeeded else {
             try? files.removeItem(at: partial)
-            throw Failure(status: process.terminationStatus)
+            throw Failure(result: result)
         }
         try files.moveItem(at: partial, to: destination)
     }

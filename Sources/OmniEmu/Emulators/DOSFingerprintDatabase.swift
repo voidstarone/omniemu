@@ -35,8 +35,8 @@ struct DOSFingerprintDatabaseImpl: DOSFingerprintDatabase {
         cacheDirectory: URL,
         downloader: FileDownloading,
         extractor: ZipExtracting,
-        fs: FileSystem,
-        now: @escaping @Sendable () -> Date = Date.init
+        fs: FileSystem & FilePartReading,
+        now: @escaping @Sendable () -> Date
     ) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
@@ -58,7 +58,7 @@ struct DOSFingerprintDatabaseImpl: DOSFingerprintDatabase {
             build: {
                 try await download.withExtractedFile { file in
                     NSLog("DOSBox Staging: indexing the Total DOS Collection dat")
-                    let index = try Self.build(from: file)
+                    let index = try Self.build(from: file, on: fs)
                     guard !index.isEmpty else { throw DownloadedIndexError.parse("\(Self.member) lists no games") }
                     return index
                 }
@@ -74,9 +74,9 @@ struct DOSFingerprintDatabaseImpl: DOSFingerprintDatabase {
         await downloaded.index()
     }
 
-    static func build(from dat: URL) throws -> DOSFingerprintIndex {
+    static func build(from dat: URL, on disk: FilePartReading) throws -> DOSFingerprintIndex {
         var builder = DOSFingerprintIndexBuilder()
-        try DOSCenterDatParser.parse(contentsOf: dat) { builder.add($0, files: $1) }
+        try DOSCenterDatParser.parse(contentsOf: dat, on: disk) { builder.add($0, files: $1) }
         return builder.build()
     }
 }

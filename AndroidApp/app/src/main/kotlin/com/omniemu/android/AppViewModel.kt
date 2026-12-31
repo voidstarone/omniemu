@@ -14,6 +14,7 @@ import com.omniemu.android.protocol.PadPlace
 import com.omniemu.android.protocol.PadPress
 import com.omniemu.android.protocol.PlayState
 import com.omniemu.android.protocol.SavedState
+import com.omniemu.android.stream.GameCamera
 import com.omniemu.android.stream.GameStream
 import com.omniemu.android.stream.StreamState
 import com.omniemu.android.stream.TouchGun
@@ -71,6 +72,7 @@ class AppViewModel(
     private val link: MacLink,
     val pictures: Pictures,
     val stream: GameStream,
+    val camera: GameCamera,
     private val stopping: CoroutineContext,
     private val pads: PadLink,
 ) : ViewModel() {

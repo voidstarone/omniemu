@@ -14,7 +14,7 @@ struct GameTDBDatabase: GameTDBLookup {
 
     private let index: DownloadedIndex<[String: GameMetadata]>
 
-    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem) {
+    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem, now: @escaping @Sendable () -> Date) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
             member: Self.member,
@@ -28,6 +28,7 @@ struct GameTDBDatabase: GameTDBLookup {
             cacheFile: cacheDirectory.appendingPathComponent("gametdb-ps3-index.json"),
             maxAge: 7 * 24 * 3600,
             fs: fs,
+            now: now,
             build: {
                 try await download.withExtractedFile { file in
                     let entries = try GameTDBXMLParser.parse(contentsOf: file)

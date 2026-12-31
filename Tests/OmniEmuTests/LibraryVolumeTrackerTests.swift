@@ -221,7 +221,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
             ),
-            fs: fs
+            fs: fs, now: { Date() }
         )
     }
 
@@ -235,7 +235,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
         let threads = AskedThreads()
         let survey = LibraryVolumeSurvey(
             disk: EmptyDisk(), classifier: { _ in threads.note(); return nil },
-            makeTracker: { threads.note(); return LibraryVolumeTracker(paths: .fixture, fs: EmptyDisk()) }
+            makeTracker: { threads.note(); return LibraryVolumeTracker(paths: .fixture, fs: EmptyDisk(), now: { Date() }) }
         )
         await survey.refresh(from: [.fixture(shortName: "a", mediaPath: "/Volumes/media/a.zip")], referencedRoots: ["/Volumes/media"])
         XCTAssertEqual(threads.wereMain, [false, false])

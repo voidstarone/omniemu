@@ -270,6 +270,7 @@ final class WheelLayoutTests: XCTestCase {
         store.setPad(TestPads.dualSense.reference, forPlayer: 1)
         let pane = try makePane("arcade", store: store, monitor: monitor)
         pane.chooseController(Wheel.arcade)
+        pane.continueCheckbox.performClick(nil)
         pane.select(try XCTUnwrap(pane.editor?.inputs.first { $0.id == "steering.left" }))
         monitor.onChange?(PadState(pressed: [.dualSense: [.rightStickLeft]]))
         let bindings = store.bindings(for: .console(key: Wheel.arcade), player: 1, family: .dualSense)
@@ -294,6 +295,7 @@ final class WheelLayoutTests: XCTestCase {
         }
         pane.choose(TestPads.g29.reference)
         XCTAssertNil(store.pad(forPlayer: 1), "the wheel is not the player's gamepad")
+        pane.continueCheckbox.performClick(nil)
         pane.select(try XCTUnwrap(pane.editor?.inputs.first { $0.id == "steering.left" }))
         move(steering: 12000)
         let kind = TestPads.g29.reference.kind

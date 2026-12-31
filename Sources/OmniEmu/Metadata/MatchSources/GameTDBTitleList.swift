@@ -15,7 +15,7 @@ struct GameTDBTitleList: Sendable {
     let http: HTTPClient
     let cacheFile: URL
     let fs: FileSystem
-    var now: @Sendable () -> Date = Date.init
+    var now: @Sendable () -> Date
 
     /// The list from the disk cache while it is fresh, else GameTDB; a
     /// stale cache still answers when GameTDB does not. Empty

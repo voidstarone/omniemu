@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import OmniEmu
 
@@ -61,8 +62,50 @@ final class PS3PackageReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         try RealDisk.files.writeData(PS3PackageBytes.header(contentID: "EP9000-BCES00001_00-RFOMMAPPACK00002", contentType: 4), to: url, options: [])
 
-        XCTAssertEqual(PS3PackageReader.read(contentsOf: url)?.contentID, "EP9000-BCES00001_00-RFOMMAPPACK00002")
-        XCTAssertNil(PS3PackageReader.read(contentsOf: url.appendingPathExtension("missing")))
+        XCTAssertEqual(PS3PackageReader.read(contentsOf: url, on: RealDisk.files)?.contentID, "EP9000-BCES00001_00-RFOMMAPPACK00002")
+        XCTAssertNil(PS3PackageReader.read(contentsOf: url.appendingPathExtension("missing"), on: RealDisk.files))
+    }
+}
+
+extension HostClock {
+    static func simulated() -> HostClock {
+        let time = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_000_000))
+        return HostClock(now: { time.withLock { $0 } }, sleep: { seconds in time.withLock { $0 += seconds } })
+    }
+}
+
+final class SupervisedProcessTests: XCTestCase {
+    private final class Child: StoppableProcess {
+        let clock: HostClock
+        /// Seconds from being asked to being gone; nil for never.
+        let quitsAfter: TimeInterval?
+        private var askedAt: Date?
+        private(set) var isKilled = false, isWaitedFor = false
+
+        init(clock: HostClock, quitsAfter: TimeInterval?) {
+            self.clock = clock
+            self.quitsAfter = quitsAfter
+        }
+
+        var isRunning: Bool {
+            guard !isKilled, let askedAt, let quitsAfter else { return !isKilled }
+            return clock.now().timeIntervalSince(askedAt) < quitsAfter
+        }
+
+        func terminate() { askedAt = clock.now() }
+        func kill() { isKilled = true }
+        func waitUntilExit() { isWaitedFor = true }
+    }
+
+    func testOnlyAProcessThatDoesNotQuitIsKilled() {
+        for (seconds, isKilled) in [(1.0, false), (4.5, false), (6, true), (nil, true)] as [(TimeInterval?, Bool)] {
+            let clock = HostClock.simulated(), start = clock.now()
+            let child = Child(clock: clock, quitsAfter: seconds)
+            SupervisedProcessImpl(child, clock: clock).stop()
+            XCTAssertEqual(child.isKilled, isKilled)
+            XCTAssertTrue(child.isWaitedFor)
+            XCTAssertLessThan(clock.now().timeIntervalSince(start), 5.2)
+        }
     }
 }
 
@@ -131,6 +174,9 @@ final class RPCS3PackageInstallerTests: XCTestCase {
         RPCS3DataDirectory(root: root.appendingPathComponent("rpcs3"), logFile: root.appendingPathComponent("RPCS3.log"))
     }
 
+    /// Time that passes only by sleeping.
+    private let clock = HostClock.simulated()
+
     private func installer(log: String?, running: Bool = true, timeout: TimeInterval = 5) -> (RPCS3PackageInstallerImpl, FakeLauncher) {
         let launcher = FakeLauncher(process: FakeProcess(running: running))
         let installer = RPCS3PackageInstallerImpl(
@@ -141,7 +187,8 @@ final class RPCS3PackageInstallerTests: XCTestCase {
             log: FakeLog(text: log),
             timeout: timeout,
             pollInterval: 0.01,
-            readPackage: { PS3PackageReader.read(contentsOf: $0) }
+            clock: clock,
+            readPackage: { PS3PackageReader.read(contentsOf: $0, on: RealDisk.files) }
         )
         return (installer, launcher)
     }

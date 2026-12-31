@@ -84,8 +84,9 @@ struct MatchSearchCatalog: Sendable {
         http: HTTPClient,
         downloader: FileDownloading,
         extractor: ZipExtracting,
-        fs: FileSystem & UserFolderLocating,
-        dosEvidence: DOSGameEvidenceReading
+        fs: FileSystem & UserFolderLocating & FilePartReading,
+        dosEvidence: DOSGameEvidenceReading,
+        now: @escaping @Sendable () -> Date
     ) -> MatchSearchCatalog {
         let thumbnails = LibretroThumbnailsAgent(thumbnailSystems: config.thumbnailSystems)
         let means = MatchSourceMeans(
@@ -98,7 +99,7 @@ struct MatchSearchCatalog: Sendable {
         return MatchSearchCatalog(sources: emulatorSources + [
             DOSDatMatchSource(
                 catalogs: DOSGameCatalogStore.standard(
-                    cacheDirectory: config.paths.cacheDirectory, http: http, downloader: downloader, extractor: extractor, fs: fs
+                    cacheDirectory: config.paths.cacheDirectory, http: http, downloader: downloader, extractor: extractor, fs: fs, now: now
                 ),
                 evidenceReader: dosEvidence,
                 artworkAgentID: thumbnails.id
@@ -109,7 +110,8 @@ struct MatchSearchCatalog: Sendable {
                 catalog: DiscCatalog(load: GameTDBTitleList(
                     http: http,
                     cacheFile: config.paths.cacheDirectory.appendingPathComponent("gametdb-ps3.json"),
-                    fs: fs
+                    fs: fs,
+                    now: now
                 ).entries),
                 missingHint: String(localized: "GameTDB's PS3 title list could not be downloaded."),
                 covers: GameTDBAgent(database: NoGameTDBLookup())
@@ -119,7 +121,8 @@ struct MatchSearchCatalog: Sendable {
                 index: LibretroThumbnailIndex(
                     http: http,
                     cacheDirectory: config.paths.cacheDirectory.appendingPathComponent("libretro-index", isDirectory: true),
-                    fs: fs
+                    fs: fs,
+                    now: now
                 )
             ),
         ])

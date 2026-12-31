@@ -135,6 +135,8 @@ public struct FileSystemImpl: HostFileSystem {
 
     // MARK: - SymbolicLinking
 
+    public func resolvingSymbolicLinks(in url: URL) -> URL { url.resolvingSymlinksInPath() }
+
     public func createSymbolicLink(at url: URL, withDestinationURL destinationURL: URL) throws {
         try manager.createSymbolicLink(at: url, withDestinationURL: destinationURL)
     }

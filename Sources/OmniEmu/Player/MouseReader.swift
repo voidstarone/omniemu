@@ -30,7 +30,7 @@ final class MouseReaderImpl: MouseReading {
 
     init(permission: InputMonitoringPermission) {
         sessions = DeviceSessions(usage: kHIDUsage_GD_Mouse, permission: permission)
-        sessions.onAttach = { [weak self] in self?.mice.add($0, of: ComputerKeyboard.Candidate($0).unit) }
+        sessions.onAttach = { [weak self] in self?.mice.add($0, of: ComputerKeyboard.Candidate(HIDDeviceInfo($0)).unit) }
         sessions.onDetach = { [weak self] device in self?.update { $0.remove(device) } }
         sessions.onValue = { [weak self] value, device in
             guard let event = MouseEvent(

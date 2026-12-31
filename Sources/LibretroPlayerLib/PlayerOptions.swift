@@ -35,6 +35,7 @@ public struct PlayerOptions: Equatable, Sendable {
                            [\(StateSupport.option) <\(StateSupport.allCases.map(\.rawValue).joined(separator: " | "))>]
                            [\(SpeedControl.option) <\(SpeedControl.allCases.map(\.rawValue).joined(separator: " | "))>]
                            [\(ScreenControl.option) <\(ScreenControl.allCases.map(\.rawValue).joined(separator: " | "))>]
+                           [\(CaptureKind.allCases.map(\.option).joined(separator: " | ")) <automatic | device:<id>>]...
                            [\(PerformanceTuning.option) <\(PerformanceTuning.all.map(\.name).joined(separator: " | "))>]
                            [\(DiscSet.option) <name>] [\(DiscSet.discOption) <number>=<file>]...
                            [\(DiscActivityKind.option) <\(DiscActivityKind.allCases.map(\.rawValue).joined(separator: " | "))>]
@@ -89,6 +90,8 @@ public struct PlayerOptions: Equatable, Sendable {
     public var speedControl: SpeedControl?
     /// How the core is told which screens to show; nil for a console with one.
     public var screenControl: ScreenControl?
+    /// What the console hears and sees with; none for one that does not.
+    public var capture: [CaptureKind: CaptureSource] = [:]
     /// What the performance presets change; nil for a core without any.
     public private(set) var performance: PerformanceTuning?
     /// What all discs of the game go by; nil for a game on one disc.
@@ -225,6 +228,10 @@ public struct PlayerOptions: Equatable, Sendable {
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 guard let control = ScreenControl(rawValue: value) else { throw ParseError.malformed("\(argument) \(value)") }
                 screenControl = control
+            case CaptureKind.microphone.option, CaptureKind.camera.option:
+                guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
+                guard let source = CaptureSource(value) else { throw ParseError.malformed("\(argument) \(value)") }
+                for kind in CaptureKind.allCases where kind.option == argument { capture[kind] = source }
             case DiscSet.discOption:
                 guard let value = remaining.popFirst() else { throw ParseError.missingValue(argument) }
                 let pair = value.split(separator: "=", maxSplits: 1).map(String.init)

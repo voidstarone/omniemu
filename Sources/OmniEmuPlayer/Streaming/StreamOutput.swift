@@ -19,13 +19,15 @@ final class StreamOutput {
     private let guns: SharedStreamGuns
     private let connection: StreamConnectionImpl
     private let encoder: FrameEncoding
+    private let now: @Sendable () -> Double
 
     /// - Parameters:
     ///   - partner: the other board of a linked game.
     ///   - follower: the player that runs it, once started.
-    init(to destination: StreamDestination, partner: StreamPartner?, follower: @escaping () -> PlayerFollowing?) throws {
+    init(to destination: StreamDestination, partner: StreamPartner?, now: @escaping @Sendable () -> Double, follower: @escaping () -> PlayerFollowing?) throws {
+        self.now = now
         self.partner = partner
-        let connection = try StreamConnectionImpl(to: destination, size: Self.size)
+        let connection = try StreamConnectionImpl(to: destination, size: Self.size, clock: now)
         self.connection = connection
         encoder = try FrameEncoderImpl(
             size: Self.size, framesPerSecond: Self.framesPerSecond, bitsPerSecond: Self.bitsPerSecond
@@ -35,15 +37,15 @@ final class StreamOutput {
         sound = StreamSoundImpl(connection: connection, partner: partner)
         let guns = SharedStreamGuns(connection: connection)
         self.guns = guns
-        clock = PreparedClock(clock: StreamClockImpl(refreshesPerSecond: Self.framesPerSecond)) { guns.read(for: follower()) }
+        clock = PreparedClock(clock: StreamClockImpl(refreshesPerSecond: Self.framesPerSecond, now: now)) { guns.read(for: follower()) }
     }
 
     /// - Parameter duplicate: gets the TV's whole picture, too.
     func makeScreen(cabinet: CabinetPicture?, seat: PlayerSeat, duplicate: PictureDuplicating) throws -> GameScreen {
         try GameScreen(
-            renderer: MetalRenderer(cabinet: cabinet) { [encoder, connection, partner] device, _ in
+            renderer: MetalRenderer(cabinet: cabinet) { [encoder, connection, partner, now] device, _ in
                 let whole = DuplicatedPictureTarget(
-                    target: try StreamPictureTarget(size: Self.size, device: device, encoder: encoder, connection: connection),
+                    target: try StreamPictureTarget(size: Self.size, device: device, encoder: encoder, connection: connection, now: now),
                     duplicate: duplicate
                 )
                 guard let partner else { return whole }
@@ -57,6 +59,11 @@ final class StreamOutput {
 
     /// The TV's own guns.
     func guns(layouts: [Int: GunButtonLayout]) -> GunReading { StreamGunsImpl(source: guns, layouts: layouts) }
+
+    /// The TV's camera, or this one while it has none.
+    func camera(or macCamera: CameraLooking) -> CameraLooking {
+        NearestCamera(tv: connection, tvCamera: TVCamera(tv: connection), macCamera: macCamera)
+    }
 
     /// Holds the game while the TV is not there. Returns when it is over.
     func listen(_ tell: (HostMessage) -> Void) async {

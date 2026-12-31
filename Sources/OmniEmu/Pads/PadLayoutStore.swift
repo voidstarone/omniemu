@@ -59,6 +59,8 @@ final class PadLayoutStore {
         /// By player: the mouse they have to themselves. Optional like
         /// `controllers`.
         var mice: [String: ConnectedMouse]?
+        /// By `CaptureKind`. Optional like `controllers`.
+        var capture: [String: CaptureChoice]?
     }
 
     private let file: JSONFileStore<Stored>
@@ -136,6 +138,18 @@ final class PadLayoutStore {
         var mice = (stored.mice ?? [:]).filter { $0.value.id != mouse?.id }
         mice[String(player)] = mouse
         stored.mice = mice.isEmpty ? nil : mice
+        file.save(stored)
+    }
+
+    // MARK: - Microphone and camera
+
+    /// What consoles with one use.
+    func captureChoice(_ kind: CaptureKind) -> CaptureChoice { stored.capture?[kind.rawValue] ?? .automatic }
+
+    func setCaptureChoice(_ choice: CaptureChoice, for kind: CaptureKind) {
+        var capture = stored.capture ?? [:]
+        capture[kind.rawValue] = choice == .automatic ? nil : choice
+        stored.capture = capture.isEmpty ? nil : capture
         file.save(stored)
     }
 

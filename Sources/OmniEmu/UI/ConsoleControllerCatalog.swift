@@ -447,7 +447,7 @@ enum ConsoleControllerCatalog {
             resourceName: "pad_nds",
             controls: dpad + buttons("A", "B", "X", "Y") + leftAndRightShoulders + buttons("Select", "Start") + [
                 stick("stylus", "Stylus", pressable: true),
-                control("microphone", "Microphone"),
+                control(CaptureChoice.blowInputID, "Blow"),
             ]
         )),
         Entry(consoleKeys: ["sg1000"], model: ControllerModelDescriptor(

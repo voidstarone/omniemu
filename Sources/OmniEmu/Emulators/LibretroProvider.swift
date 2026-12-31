@@ -300,7 +300,12 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher, St
                 let entry = Self.entryFile(of: game, system: system, fs: fs)
                 let solo = LinkedCabinet.cabinet(for: game)?.solo
                 let players = Self.players(of: game, system: system, gun: gun, layouts: padLayouts, executable: config.executable)
+                // Guns are plugged in where the EyeToy would be.
+                let sensing = gun != nil ? nil : system.capture.flatMap { support in
+                    (padLayouts?.captureChoice(support.kind) ?? .automatic).source.map { (support, $0) }
+                }
                 let options = (solo?.options ?? system.options).merging(LibretroPadLayouts.options(for: players)) { $1 }
+                    .merging(sensing?.0.options ?? [:]) { $1 }
                 let devices = system.devices.merging(Self.devices(system: system, game: game, controllers: controllers)) { _, own in own }
                 return ["--core", core.path, "--game", entry.path]
                     + ["--saves", folders.saves(for: game).path, "--states", folders.states(for: game).path]
@@ -338,6 +343,7 @@ final class LibretroLauncher: LaunchReadinessChecking, CoinAcceptingLauncher, St
                     } ?? [])
                     + LibretroPadLayouts.arguments(for: players, core: LibretroRunChoice.core(for: game))
                     + MouseOption.arguments(for: padLayouts?.mice ?? [:])
+                    + (sensing.map { $1.arguments(for: $0.kind) } ?? [])
                     + Self.stateArguments(solo?.states ?? system.states)
                     + (language.map(PlayerLanguage.arguments) ?? [])
             },

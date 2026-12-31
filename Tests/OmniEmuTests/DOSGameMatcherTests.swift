@@ -166,6 +166,22 @@ final class DOSCenterDatParserTests: XCTestCase {
         ])
     }
 
+    func testGamesAreWholeWhereverThePartsOfTheFileMeet() throws {
+        let fs = FakeFS(), dat = URL(fileURLWithPath: "/cache/tdc.dat"), filler = String(repeating: "x", count: 97)
+        let lines = (0 ..< 30_000).map { "game (\n\tname \"Game \($0) (1995)(Maker) [Action].zip\"\n\tfile ( name \(filler).EXE size \($0) )\n)\n" }
+        let text = "DOSCenter (\n)\n" + lines.joined()
+        XCTAssertGreaterThan(text.utf8.count, 3 << 20)
+        fs.addDir("/cache")
+        try fs.writeData(Data(text.utf8), to: dat, options: [])
+        var next: UInt64 = 0
+        try DOSCenterDatParser.parse(contentsOf: dat, on: fs) { release, files in
+            XCTAssertEqual(release.title, "Game \(next)")
+            XCTAssertEqual(files.map(\.size), [next])
+            next += 1
+        }
+        XCTAssertEqual(next, 30_000)
+    }
+
     func testStreamsAFileOnDiskAndRejectsOtherFormats() throws {
         let folder = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try RealDisk.files.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -174,12 +190,12 @@ final class DOSCenterDatParserTests: XCTestCase {
         try RealDisk.files.writeData(Data(Self.sample.utf8), to: dat, options: [])
 
         var titles: [String] = []
-        try DOSCenterDatParser.parse(contentsOf: dat) { release, _ in titles.append(release.title) }
+        try DOSCenterDatParser.parse(contentsOf: dat, on: RealDisk.files) { release, _ in titles.append(release.title) }
         XCTAssertEqual(titles, ["Abuse"])
 
         let other = folder.appendingPathComponent("other.dat")
         try RealDisk.files.writeData(Data("clrmamepro (\n)\n".utf8), to: other, options: [])
-        XCTAssertThrowsError(try DOSCenterDatParser.parse(contentsOf: other) { _, _ in })
+        XCTAssertThrowsError(try DOSCenterDatParser.parse(contentsOf: other, on: RealDisk.files) { _, _ in })
     }
 }
 
@@ -244,7 +260,7 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
             cacheDirectory: cache,
             downloader: Downloader(response: .ok(Data())),
             extractor: Extractor(text: DOSCenterDatParserTests.sample),
-            fs: RealDisk.files
+            fs: RealDisk.files, now: { Date() }
         )
 
         let before = await database.cachedIndex()
@@ -255,7 +271,7 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
             cacheDirectory: cache,
             downloader: Downloader(response: .failed("offline")),
             extractor: Extractor(text: ""),
-            fs: RealDisk.files
+            fs: RealDisk.files, now: { Date() }
         )
         let cached = await reopened.cachedIndex()
         XCTAssertEqual(cached?.releases.map(\.title), ["Abuse"])
@@ -268,7 +284,7 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
             cacheDirectory: cache,
             downloader: Downloader(response: .failed("App Transport Security")),
             extractor: Extractor(text: DOSCenterDatParserTests.sample),
-            fs: RealDisk.files
+            fs: RealDisk.files, now: { Date() }
         )
         let index = await database.index()
         XCTAssertNil(index)
@@ -707,7 +723,7 @@ final class DOSSampleLibraryEvaluationTests: XCTestCase {
         var fingerprints: DOSFingerprintIndex?
         if let tdcPath = environment["DOS_EVAL_TDC_DAT"] {
             let start = Date()
-            let built = try DOSFingerprintDatabaseImpl.build(from: URL(fileURLWithPath: tdcPath))
+            let built = try DOSFingerprintDatabaseImpl.build(from: URL(fileURLWithPath: tdcPath), on: RealDisk.files)
             print("DOS evaluation: built the TDC index in \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary

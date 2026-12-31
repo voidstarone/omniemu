@@ -11,8 +11,8 @@ android {
         applicationId = "com.omniemu.android"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         // An emulator hears no calls to everyone on the network, so it is told where the Mac is:
         // ./gradlew installDebug -PmacHost=10.0.2.2
         buildConfigField("String", "MAC_HOST", "\"${providers.gradleProperty("macHost").getOrElse("")}\"")

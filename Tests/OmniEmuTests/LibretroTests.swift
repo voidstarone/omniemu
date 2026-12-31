@@ -195,6 +195,7 @@ final class LibretroProviderTests: XCTestCase {
         picked: [PickedConsole] = [],
         scanners: [String: ConsoleGameScanning] = [:],
         controllers: ControllerChoosing? = nil,
+        padLayouts: PadLaunchLayouts? = nil,
         gameFacts: [String: GameFactsSource] = [:],
         fs realFiles: FileSystem? = nil,
         extraArgs: [String] = [],
@@ -225,6 +226,7 @@ final class LibretroProviderTests: XCTestCase {
             identifier: LibretroGameIdentifierImpl(zipReader: zips, discReader: UnreadableGameFiles(), files: SizedFiles(size: nil)),
             scanners: scanners,
             controllers: controllers,
+            padLayouts: padLayouts,
             gameFacts: gameFacts,
             processLauncher: process,
             inheritedEnvironment: [:]
@@ -964,6 +966,45 @@ final class LibretroProviderTests: XCTestCase {
         let others = [DiscActivityKind.option, DiscActivityKind.beetlePSX.rawValue, PerformanceTuning.option] + PerformanceTuning.all.map(\.name)
         let arguments = Array(process.arguments?.dropFirst(14) ?? []).filter { !others.contains($0) }
         return arguments.firstIndex(of: "--gun-button").map { Array(arguments[..<$0]) } ?? arguments
+    }
+
+    /// - Returns: what the player is started with after the user chose.
+    private func arguments(_ choice: CaptureChoice, for kind: CaptureKind, console: String) -> [String] {
+        struct NoPads: PadFinder {
+            func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] { [] }
+        }
+        cores.installed = Set(LibretroSystem.all.map(\.core.name))
+        let store = PadLayoutStore(paths: paths, fs: FakeFS())
+        store.setCaptureChoice(choice, for: kind)
+        let layouts = PadLaunchLayoutsImpl(store: store, finder: NoPads())
+        let game = GameDefinition.fixture(emulatorID: BackendID.libretro, consoleKey: console)
+        XCTAssertTrue(provider(padLayouts: layouts).launcher.launch(game, lightGuns: false))
+        return process.arguments ?? []
+    }
+
+    func testNintendoDSGamesHearTheChosenMicrophone() {
+        let real = ["melonds_mic_input=microphone", "melonds_mic_input_active=always"]
+        let desk = CaptureChoice.device(ConnectedCaptureDevice(id: "usb:1", name: "Desk"))
+        for (choice, value) in [(CaptureChoice.automatic, "automatic"), (desk, "device:usb:1")] {
+            let arguments = arguments(choice, for: .microphone, console: "nds")
+            XCTAssertTrue(Set(real).isSubset(of: arguments))
+            XCTAssertEqual(arguments.firstIndex(of: "--microphone").map { arguments[$0 + 1] }, value)
+        }
+        let blown = arguments(.nothing, for: .microphone, console: "nds")
+        XCTAssertTrue(Set(["melonds_mic_input=blow", "melonds_mic_input_active=hold"]).isSubset(of: blown))
+        XCTAssertFalse(blown.contains("--microphone"))
+        XCTAssertFalse(arguments(desk, for: .microphone, console: "snes").contains("--microphone"), "it has none")
+    }
+
+    func testPlayStation2GamesSeeThroughTheChosenCamera() {
+        let webcam = CaptureChoice.device(ConnectedCaptureDevice(id: "usb:2", name: "Webcam"))
+        for (choice, value) in [(CaptureChoice.automatic, "automatic"), (webcam, "device:usb:2")] {
+            let arguments = arguments(choice, for: .camera, console: "ps2")
+            XCTAssertTrue(arguments.contains("pcsx2_eyetoy=usb1"))
+            XCTAssertEqual(arguments.firstIndex(of: "--camera").map { arguments[$0 + 1] }, value)
+        }
+        let without = arguments(.nothing, for: .camera, console: "ps2")
+        XCTAssertFalse(without.contains("pcsx2_eyetoy=usb1") || without.contains("--camera"))
     }
 
     func testOnlyThePlayStationTellsOfFilms() {

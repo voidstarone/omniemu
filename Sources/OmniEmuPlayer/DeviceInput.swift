@@ -49,12 +49,6 @@ final class DeviceInput {
     /// The last player with something to play with.
     var lastPlayer: Int { seating.seats.last { $0.gamepad != nil || $0.keyboard != nil }?.player ?? 1 }
 
-    /// macOS lists the pads a moment after the start.
-    func waitForPads() {
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
-        refresh()
-    }
-
     /// Looks for pads that came or went.
     func refresh() {
         if gamepads.refresh() { seatEveryone() }

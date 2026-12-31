@@ -4,6 +4,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include "assembler.h"
+#include "camera.h"
 #include "decoder.h"
 #include "gun_board.h"
 #include "guns.h"
@@ -28,6 +29,10 @@ typedef struct {
     gun_gate gates[GUN_SLOTS];
     int told_pause;
     uint32_t gun_number;
+    camera camera;
+    uint32_t image_number;
+    uint8_t image[CAMERA_IMAGE_SIZE];
+    int64_t camera_wanted_ms; // when the Mac last said so; 0 for not at all
     int64_t last_gun_ms[GUN_SLOTS], last_guns_follow_ms;
     int64_t last_packet_ms, last_status_ms;
 } receiver;

@@ -286,6 +286,8 @@ final class FakeFS: HostFileSystem, @unchecked Sendable {
 
     // MARK: - SymbolicLinking
 
+    func resolvingSymbolicLinks(in url: URL) -> URL { lock.withLock { symlinks[url.path] } ?? url }
+
     func createSymbolicLink(at url: URL, withDestinationURL destinationURL: URL) throws {
         try lock.withLock {
             try requireParent(of: url.path)

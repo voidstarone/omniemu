@@ -41,10 +41,25 @@ class Packet(
         const val SOUND = 3
         const val BYE = 4
 
+        /** Repeated while the game looks through the camera. */
+        const val CAMERA_WANTED = 5
+
         // From here.
         const val STATUS = 16
         const val QUIT = 17
         const val GUN = 18
+
+        /** Part of a JPEG. */
+        const val CAMERA = 19
+
+        /** One picture of the camera, in packets a network takes whole. */
+        fun camera(image: ByteArray, number: Int, session: Int): List<Packet> {
+            val parts = (image.size + PAYLOAD - 1) / PAYLOAD
+            return List(parts) {
+                val offset = it * PAYLOAD
+                Packet(session, CAMERA, number = number, part = it, parts = parts, data = image, offset = offset, size = minOf(PAYLOAD, image.size - offset))
+            }
+        }
 
         /** Null if it is not one. It keeps using [data]. */
         fun read(data: ByteArray, size: Int): Packet? {

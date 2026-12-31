@@ -85,7 +85,7 @@ extension EmulatorBackend {
                 workspace: DOSGameWorkspaceImpl(
                     directory: DOSGameWorkspaceImpl.defaultDirectory(paths: deps.paths),
                     fs: host.files,
-                    extractor: DittoArchiveExtractor(files: host.files)
+                    extractor: DittoArchiveExtractorImpl(files: host.files, runner: host.processes)
                 ),
                 scanner: DOSGameScannerImpl.standard(
                     label: "DOSBox Staging", mediaScanner: deps.mediaScanner(for: BackendID.dosboxStaging), deps: deps

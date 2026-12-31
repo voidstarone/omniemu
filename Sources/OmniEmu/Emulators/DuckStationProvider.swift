@@ -167,7 +167,7 @@ extension EmulatorBackend {
                 config: config,
                 fs: files,
                 mediaScanner: deps.mediaScanner(for: BackendID.duckStation),
-                metadataReader: DiscMetadataReader(files: deps.host.gameFiles.discs),
+                metadataReader: DiscMetadataReader(files: deps.host.gameFiles.discs, parts: deps.host.files),
                 gameDB: gameDB,
                 gunConfigurator: DuckStationGunConfigWriter(
                     settingsDirectory: DuckStationGunConfigWriter.defaultSettingsDirectory(home: files.homeDirectory),

@@ -1,7 +1,10 @@
 package com.omniemu.android.ui
 
+import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -30,6 +33,7 @@ import com.omniemu.android.mac.LinkState
 import com.omniemu.android.mac.Mac
 import com.omniemu.android.protocol.Game
 import com.omniemu.android.protocol.PlayState
+import com.omniemu.android.stream.GameCamera
 import com.omniemu.android.stream.StreamState
 import kotlinx.coroutines.delay
 
@@ -58,6 +62,7 @@ fun OmniEmuScreen(model: AppViewModel, leave: () -> Unit) {
             Box(Modifier.closedToRemote(playing != null || state.isStarting || state.failure != null || state.bill != null)) {
                 (link as? LinkState.Ready)?.let { HomeView(it, state, model, leave) }
             }
+            CameraQuestion(model.camera)
             if (playing != null) {
                 GameView(model.stream, playing, model.gun.takeIf { state.game?.isLightGun == true }, model::openMenu)
                 state.menu?.let {
@@ -70,6 +75,14 @@ fun OmniEmuScreen(model: AppViewModel, leave: () -> Unit) {
             }
         }
     }
+}
+
+/** Android asks the user, the first time a game looks through the camera. */
+@Composable
+private fun CameraQuestion(camera: GameCamera) {
+    val asks by camera.asksUser.collectAsStateWithLifecycle()
+    val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission(), camera::answer)
+    LaunchedEffect(asks) { if (asks) question.launch(Manifest.permission.CAMERA) }
 }
 
 /** Something is in front of it. */

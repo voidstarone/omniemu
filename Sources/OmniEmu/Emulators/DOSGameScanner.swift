@@ -120,7 +120,7 @@ extension DOSGameScannerImpl {
             label: label, mediaScanner: mediaScanner, fs: host.files,
             catalogs: DOSGameCatalogStore.standard(
                 cacheDirectory: deps.paths.cacheDirectory, http: host.network,
-                downloader: host.network, extractor: host.zips, fs: host.files
+                downloader: host.network, extractor: host.zips, fs: host.files, now: host.clock.now
             ),
             identifier: Identifier(
                 reader: host.gameFiles.dosEvidence, attributes: host.gameFiles.dosAttributes,

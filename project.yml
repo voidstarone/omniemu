@@ -467,6 +467,8 @@ targets:
       base:
         PRODUCT_NAME: OmniEmuPlayer
         INFOPLIST_KEY_CFBundleDisplayName: OmniEmu Player
+        INFOPLIST_KEY_NSCameraUsageDescription: Games for consoles with a camera, such as the PlayStation 2 with its EyeToy, look through it.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Games for consoles with a microphone, such as the Nintendo DS, listen to it.
         PRODUCT_BUNDLE_IDENTIFIER: "$(OMNIEMU_ID_PREFIX).OmniEmu.Player"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSPrincipalClass: NSApplication

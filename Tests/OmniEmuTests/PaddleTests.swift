@@ -166,6 +166,7 @@ final class MouseDeviceTests: XCTestCase {
         pane.show(connected: [.mouse])
         pane.chooseController(Knob.spinner)
         pane.choose(.mouse)
+        pane.continueCheckbox.performClick(nil)
         pane.select(try XCTUnwrap(pane.editor?.inputs.first { $0.id == "spinner.left" }))
         capture.onEnd?(nil)
         XCTAssertEqual(pane.selectedInput?.id, "spinner.left", "Esc changes nothing")

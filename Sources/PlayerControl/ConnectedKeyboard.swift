@@ -43,24 +43,15 @@ extension ComputerKeyboard.Candidate {
     /// As a keyboard.
     public var id: KeyboardID { isBuiltIn ? .builtIn : .external(unit) }
 
-    /// Goes by what the device says of itself. It need not be open, for which
-    /// macOS would ask the user's permission.
-    public init(_ device: IOHIDDevice) {
-        func property<Value>(_ key: String) -> Value? { IOHIDDeviceGetProperty(device, key as CFString) as? Value }
+    public init(_ device: HIDDeviceInfo) {
         self.init(
-            name: property(kIOHIDProductKey), isBuiltIn: property(kIOHIDBuiltInKey) ?? false,
-            isKeyboard: property(kIOHIDPrimaryUsageKey) == kHIDUsage_GD_Keyboard,
-            vendorID: property(kIOHIDVendorIDKey) ?? 0, productID: property(kIOHIDProductIDKey) ?? 0,
-            locationID: property(kIOHIDLocationIDKey) ?? 0, serial: property(kIOHIDSerialNumberKey),
-            isVirtual: property(kIOHIDTransportKey) == "Virtual",
-            isMouse: property(kIOHIDPrimaryUsageKey) == kHIDUsage_GD_Mouse
+            name: device.name, isBuiltIn: device.isBuiltIn, isKeyboard: device.primaryUsage == kHIDUsage_GD_Keyboard,
+            vendorID: device.vendorID, productID: device.productID, locationID: device.locationID, serial: device.serial,
+            isVirtual: device.transport == "Virtual", isMouse: device.primaryUsage == kHIDUsage_GD_Mouse
         )
     }
 
-    /// Matches keyboards and mice, and what may be a part of the same device.
-    public static var matching: CFArray {
-        [kHIDUsage_GD_Keyboard, kHIDUsage_GD_Mouse, kHIDUsage_GD_Joystick, kHIDUsage_GD_GamePad].map {
-            [kIOHIDPrimaryUsagePageKey: kHIDPage_GenericDesktop, kIOHIDPrimaryUsageKey: $0]
-        } as CFArray
-    }
+    /// Keyboards and mice, and what may be a part of the same device.
+    public static let matches = [kHIDUsage_GD_Keyboard, kHIDUsage_GD_Mouse, kHIDUsage_GD_Joystick, kHIDUsage_GD_GamePad]
+        .map(HIDDeviceMatch.primaryUsage)
 }

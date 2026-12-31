@@ -197,7 +197,7 @@ extension EmulatorBackend {
                 config: config,
                 fs: files,
                 mediaScanner: deps.mediaScanner(for: BackendID.pcsx2),
-                metadataReader: DiscMetadataReader(files: deps.host.gameFiles.discs),
+                metadataReader: DiscMetadataReader(files: deps.host.gameFiles.discs, parts: deps.host.files),
                 gameIndex: GameIndexStore(
                     candidates: GameIndexStore.standardCandidates(executable: config.executable), fs: files
                 ),

@@ -1,6 +1,7 @@
 import Foundation
 import GameController
 import IOKit.hid
+import PlayerControl
 
 /// A pad as Apple's Game Controller framework names it.
 struct SystemPad: Equatable, Sendable {
@@ -54,25 +55,18 @@ protocol HIDPadListing: Sendable {
 
 /// Also for emulators without an SDL library to ask.
 struct SystemPadFinderImpl: PadFinder, HIDPadListing {
+    /// Lists only what Apple's framework takes for a controller.
+    let devices: HIDDeviceListing
+
     func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] { attached() }
 
     func attached() -> [ConnectedPad] {
-        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        IOHIDManagerSetDeviceMatchingMultiple(manager, [kHIDUsage_GD_GamePad, kHIDUsage_GD_Joystick].map {
-            [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop, kIOHIDDeviceUsageKey: $0]
-        } as CFArray)
-        let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
-        return devices.filter { GCController.supportsHIDDevice($0) }.map(Self.pad)
-    }
-
-    private static func pad(_ device: IOHIDDevice) -> ConnectedPad {
-        func number(_ key: String) -> Int { IOHIDDeviceGetProperty(device, key as CFString) as? Int ?? 0 }
-        func text(_ key: String) -> String? { IOHIDDeviceGetProperty(device, key as CFString) as? String }
-        return pad(
-            vendorID: number(kIOHIDVendorIDKey), productID: number(kIOHIDProductIDKey),
-            version: number(kIOHIDVersionNumberKey), manufacturer: text(kIOHIDManufacturerKey) ?? "",
-            product: text(kIOHIDProductKey) ?? "Gamepad", serial: text(kIOHIDSerialNumberKey)
-        )
+        devices.devices(matching: [.usage(kHIDUsage_GD_GamePad), .usage(kHIDUsage_GD_Joystick)]).map {
+            Self.pad(
+                vendorID: $0.vendorID, productID: $0.productID, version: $0.version, manufacturer: $0.manufacturer ?? "",
+                product: $0.name ?? "Gamepad", serial: $0.serial
+            )
+        }
     }
 
     static func pad(

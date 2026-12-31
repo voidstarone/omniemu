@@ -33,7 +33,7 @@ protocol StreamSending: AnyObject, Sendable {
 
 /// Sends plain UDP: what is late is of no use, so nothing is sent again.
 /// Not encrypted yet, so only for a network at home.
-final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
+final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Sendable {
     enum SetupError: LocalizedError {
         case noSocket(Int32)
 
@@ -60,6 +60,9 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
         var lastKeyRequest = 0.0
         var drawnAt: [UInt32: Double] = [:]
         var guns: [Int: HeardGun] = [:]
+        var hasCamera = false
+        var wantsCamera = false
+        var cameraImage: Data?
         var log = StreamLog()
     }
 
@@ -80,6 +83,7 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
     private let session = UInt32.random(in: 1 ... .max)
     private let descriptor: Int32
     private let hello: Data
+    private let cameraWanted: Data
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let videoQueue = DispatchQueue(label: "OmniEmuPlayer.stream.video", qos: .userInteractive)
     private let soundQueue = DispatchQueue(label: "OmniEmuPlayer.stream.sound", qos: .userInteractive)
@@ -89,8 +93,13 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
     /// Belong to `videoQueue`.
     private var frameNumber: UInt32 = 0
     private var wireIsFreeAt = 0.0
+    /// Belongs to `answerQueue`.
+    private var cameraImages = CameraImageAssembler()
 
-    init(to destination: StreamDestination, size: CGSize) throws {
+    private let clock: @Sendable () -> Double
+
+    init(to destination: StreamDestination, size: CGSize, clock: @escaping @Sendable () -> Double) throws {
+        self.clock = clock
         let descriptor = socket(AF_INET, SOCK_DGRAM, 0)
         guard descriptor >= 0 else { throw SetupError.noSocket(errno) }
         var service = NET_SERVICE_TYPE_VI
@@ -114,6 +123,7 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
         }
         self.descriptor = descriptor
         hello = StreamPacket.hello(width: Int(size.width), height: Int(size.height), session: session).data
+        cameraWanted = StreamPacket(session: session, kind: .cameraWanted).data
         (events, onEvent) = AsyncStream.makeStream()
         answers = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: answerQueue)
         heartbeat = DispatchSource.makeTimerSource(queue: answerQueue)
@@ -167,7 +177,7 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
     func releaseFrame() { state.withLock { $0.framesUnderWay -= 1 } }
 
     func send(_ frame: EncodedFrame) {
-        let encodedAt = CACurrentMediaTime()
+        let encodedAt = clock()
         videoQueue.async { [self] in
             frameNumber &+= 1
             let number = frameNumber
@@ -176,7 +186,7 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
                 waitForWire(bytes: packet.payload.count + Self.packetOverhead)
                 write(packet.data)
             }
-            let sentAt = CACurrentMediaTime()
+            let sentAt = clock()
             state.withLock { state in
                 state.framesUnderWay -= 1
                 state.log.add(frame, encodedAt: encodedAt, sentAt: sentAt)
@@ -200,7 +210,7 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
     var waitingSound: Int? { state.withLock { $0.log.last?.waitingSoundMilliseconds } }
 
     func takeGuns() -> [Int: StreamedGun] {
-        let now = CACurrentMediaTime()
+        let now = clock()
         return state.withLock { state in
             state.guns = state.guns.filter { now - $0.value.heard < Self.gunGoneAfter }
             defer { state.guns = state.guns.mapValues { HeardGun(now: $0.now, sinceTaken: $0.now, number: $0.number, heard: $0.heard) } }
@@ -208,8 +218,25 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
         }
     }
 
+    // MARK: - The TV's camera
+
+    var hasCamera: Bool { state.withLock { $0.isTVThere && $0.hasCamera } }
+
+    func setWantsCamera(_ wants: Bool) {
+        state.withLock { $0.wantsCamera = wants }
+        // The TV hears it again with every heartbeat.
+        if wants { write(cameraWanted) }
+    }
+
+    func takeCameraImage() -> Data? {
+        state.withLock { state in
+            defer { state.cameraImage = nil }
+            return state.cameraImage
+        }
+    }
+
     private func waitForWire(bytes: Int) {
-        let now = CACurrentMediaTime()
+        let now = clock()
         // Shorter waits are left to add up, as sleeping is not that exact.
         if wireIsFreeAt - now > 0.0003 { usleep(UInt32((wireIsFreeAt - now) * 1_000_000)) }
         wireIsFreeAt = max(wireIsFreeAt, now) + Double(bytes * 8) / Self.wireBitsPerSecond
@@ -227,12 +254,13 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
 
     private func beat() {
         write(hello)
-        let now = CACurrentMediaTime()
-        let (isLost, line) = state.withLock { state in
+        let now = clock()
+        let (isLost, wantsCamera, line) = state.withLock { state in
             let isLost = state.isTVThere && now - state.lastHeard > Self.goneAfter
             if isLost { state.isTVThere = false }
-            return (isLost, state.log.line(at: now))
+            return (isLost, state.wantsCamera, state.log.line(at: now))
         }
+        if wantsCamera { write(cameraWanted) }
         if isLost { onEvent.yield(.tvIsGone) }
         if let line { NSLog("OmniEmuPlayer: stream: %@", line) }
     }
@@ -245,7 +273,11 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
             onEvent.yield(.quit)
             return
         }
-        let now = CACurrentMediaTime()
+        if packet.kind == .camera {
+            if let image = cameraImages.add(packet) { state.withLock { $0.cameraImage = $0.wantsCamera ? image : nil } }
+            return
+        }
+        let now = clock()
         if let gun = StreamedGun(packet) {
             state.withLock { state in
                 // One packet may overtake another.
@@ -265,6 +297,7 @@ final class StreamConnectionImpl: StreamSending, @unchecked Sendable {
                 state.isPaused = status.isPaused
             }
             state.log.last = status
+            state.hasCamera = status.hasCamera
             if let drawnAt = state.drawnAt.removeValue(forKey: status.frame) { state.log.answered.append(now - drawnAt) }
             // Those that never got an answer.
             if state.drawnAt.count > 20 { state.drawnAt.removeAll() }

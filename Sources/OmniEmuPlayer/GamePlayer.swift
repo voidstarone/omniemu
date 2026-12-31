@@ -50,6 +50,7 @@ final class GamePlayer: NSObject {
     /// The other player of a linked game; it does what happens here too.
     private let follower: PlayerFollowing?
     private var lastBatterySave: TimeInterval = 0
+    private let now: () -> TimeInterval
     /// The last player with something to play with, as far as noticed.
     private var lastPlayer: Int
 
@@ -73,8 +74,9 @@ final class GamePlayer: NSObject {
         session: LibretroSession, options: PlayerOptions, settings: PlayerSettings, states: StateKeeper, runClock: RunClock, runWatch: RunWatch,
         fastForward: FastForward, discs: DiscChanger?, screen: GameScreen, windowScreen: GameScreen? = nil, screens: ScreensChoice? = nil, host: PlayerHostReporting, audio: SoundPlaying, devices: DeviceInput, guns: GunReading?,
         clock: FrameClock, coinPrinter: CoinPanelPrinting, follower: PlayerFollowing? = nil,
-        makeCommands: @escaping CommandReceiving
+        now: @escaping () -> TimeInterval, makeCommands: @escaping CommandReceiving
     ) {
+        self.now = now
         self.makeCommands = makeCommands
         self.clock = clock
         self.coinPrinter = coinPrinter
@@ -193,7 +195,7 @@ final class GamePlayer: NSObject {
         // Without its sound, which would only pile up.
         fastForward.run(while: { runWatch.isFilmPlaying }, frame: { _ = runFrame() })
         showPicture()
-        saveBatteryIfDue(now: CACurrentMediaTime())
+        saveBatteryIfDue(now: now())
         if session.wantsToQuit { onQuit?() }
     }
 

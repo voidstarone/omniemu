@@ -18,14 +18,14 @@ struct PadListerEnvironment: Sendable {
 /// environment the emulator will be launched with.
 struct PadFinderImpl: PadFinder {
     private let runner: ProcessRunner
-    private let fs: FileSystem
+    private let fs: FileSystem & SymbolicLinking
     private let helper: URL?
     private let systemPads: PadFinder
     private let environment: PadListerEnvironment
 
     init(
         runner: ProcessRunner,
-        fs: FileSystem,
+        fs: FileSystem & SymbolicLinking,
         helper: URL?,
         systemPads: PadFinder,
         environment: PadListerEnvironment
@@ -42,7 +42,7 @@ struct PadFinderImpl: PadFinder {
     func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] {
         // Any SDL knows serial numbers the system does not, so one that is
         // there is asked even for an emulator that does without.
-        let library = Self.libraryCandidates(executable: executable).first { fs.fileExists(atPath: $0) }
+        let library = Self.libraryCandidates(executable: executable, links: fs).first { fs.fileExists(atPath: $0) }
         if library == nil, !emulator.usesSDL {
             return systemPads.pads(seenBy: emulator, executable: executable)
         }
@@ -84,9 +84,9 @@ struct PadFinderImpl: PadFinder {
     /// installed by Homebrew. One built into the executable, as Dolphin's
     /// is, cannot be loaded; another emulator's copy then stands in. Pads
     /// have the same names there, though their order means nothing.
-    static func libraryCandidates(executable: String) -> [String] {
-        let folder = URL(fileURLWithPath: (executable as NSString).expandingTildeInPath)
-            .resolvingSymlinksInPath().deletingLastPathComponent()
+    static func libraryCandidates(executable: String, links: SymbolicLinking) -> [String] {
+        let folder = links.resolvingSymbolicLinks(in: URL(fileURLWithPath: (executable as NSString).expandingTildeInPath))
+            .deletingLastPathComponent()
         return [
             folder.deletingLastPathComponent().appendingPathComponent("Frameworks/libSDL3.0.dylib").path,
             folder.appendingPathComponent("libSDL3.0.dylib").path,

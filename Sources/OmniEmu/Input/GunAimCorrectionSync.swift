@@ -1,7 +1,8 @@
 import Foundation
-import IOKit.hid
 import GunCalibrationLib
 import GunIdentity
+import IOKit
+import PlayerControl
 
 /// Sends each gun's fitted aim correction (`GunCalibrationConfig` from
 /// `GunAimFit`) to the OmniEmuGunHID driver, which rescales the virtual
@@ -25,38 +26,35 @@ protocol GunAimCorrectionSyncing {
 final class GunAimCorrectionSyncImpl: GunAimCorrectionSyncing {
     nonisolated static let reportID: UInt8 = VirtualGunIdentity.calibrationFeatureReportID
 
+    private let reports: HIDFeatureReportSending
+    private let log: (String) -> Void
+
+    init(reports: HIDFeatureReportSending, log: @escaping (String) -> Void) {
+        self.reports = reports
+        self.log = log
+    }
+
     func sync(_ calibration: [Int: GunCalibrationConfig]?) {
-        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        let matches = GunModel.virtualGunStickPIDs.map { pid in
-            [kIOHIDVendorIDKey: VirtualGunIdentity.vendorID, kIOHIDProductIDKey: Int(pid)] as [String: Any]
+        let sticks = GunModel.virtualGunStickPIDs.map {
+            HIDDeviceMatch.model(vendorID: VirtualGunIdentity.vendorID, productID: Int($0))
         }
-        IOHIDManagerSetDeviceMatchingMultiple(manager, matches as CFArray)
-        // Non-exclusive open: SetReport needs an open device, and the
-        // sticks stay readable by emulators at the same time.
-        let openResult = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-        defer { IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone)) }
-        guard openResult == kIOReturnSuccess else {
-            NSLog("OmniEmu aim correction: cannot open gun sticks (%#x)", openResult)
-            return
-        }
-        guard let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> else {
-            NSLog("OmniEmu aim correction: no gun sticks present")
-            return
-        }
-        for device in devices {
-            let pid = (IOHIDDeviceGetProperty(device, kIOHIDProductIDKey as CFString) as? NSNumber)?.int32Value ?? 0
-            guard let slot = GunModel.virtualSlot(pid: pid) else { continue }
-            let report = Self.report(for: calibration?[slot])
-            let result = report.withUnsafeBufferPointer { buffer in
-                IOHIDDeviceSetReport(device, kIOHIDReportTypeFeature, CFIndex(Self.reportID), buffer.baseAddress!, buffer.count)
+        do {
+            let results = try reports.send(to: sticks) { stick in
+                Self.slot(of: stick).map { Self.report(for: calibration?[$0]) }
             }
-            if result == kIOReturnSuccess {
-                NSLog("OmniEmu aim correction: slot %d sent %@", slot, report.map { String(format: "%02x", $0) }.joined())
-            } else {
-                NSLog("OmniEmu aim correction: slot %d send failed (%#x)", slot, result)
+            if results.isEmpty { log("OmniEmu aim correction: no gun sticks present") }
+            for result in results {
+                guard let slot = Self.slot(of: result.device) else { continue }
+                log(result.status == kIOReturnSuccess
+                    ? "OmniEmu aim correction: slot \(slot) sent"
+                    : "OmniEmu aim correction: slot \(slot) send failed (\(String(format: "%#x", result.status)))")
             }
+        } catch {
+            log("OmniEmu aim correction: cannot open gun sticks (\(String(format: "%#x", error.status)))")
         }
     }
+
+    private static func slot(of stick: HIDDeviceInfo) -> Int? { GunModel.virtualSlot(pid: Int32(stick.productID)) }
 
     /// Feature report for one slot: report ID then xMin, xMax, yMin, yMax
     /// as u16 LE. Unfitted or missing corrections send the identity range.

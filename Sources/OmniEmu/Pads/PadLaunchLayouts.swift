@@ -56,11 +56,14 @@ protocol PadLaunchLayouts: GunLaunchLayouts, ControllerChoosing {
     func multitapChoice(for game: GameDefinition) -> MultitapChoice?
     /// The mice players have to themselves, connected or not.
     var mice: [Int: MouseID] { get }
+    /// What consoles with a microphone or camera use.
+    func captureChoice(_ kind: CaptureKind) -> CaptureChoice
 }
 
 extension PadLaunchLayouts {
     func multitapChoice(for game: GameDefinition) -> MultitapChoice? { nil }
     var mice: [Int: MouseID] { [:] }
+    func captureChoice(_ kind: CaptureKind) -> CaptureChoice { .automatic }
 
     /// - Parameter isSupported: whether the game takes a multitap; nil when
     ///   not known.
@@ -124,6 +127,7 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
     }
 
     var mice: [Int: MouseID] { store.mice }
+    func captureChoice(_ kind: CaptureKind) -> CaptureChoice { store.captureChoice(kind) }
 
     func gunLayouts(of gunKey: String, for game: GameDefinition?) -> [Int: GunLayout] {
         store.gunLayouts(of: gunKey, for: game)

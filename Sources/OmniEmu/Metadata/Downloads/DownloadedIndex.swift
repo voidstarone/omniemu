@@ -48,7 +48,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         retryDelay: TimeInterval = 3600,
         format: CacheFormat = .json,
         fs: FileSystem,
-        now: @escaping @Sendable () -> Date = Date.init,
+        now: @escaping @Sendable () -> Date,
         build: @escaping @Sendable () async throws -> Index
     ) {
         self.label = label

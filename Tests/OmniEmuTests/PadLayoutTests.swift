@@ -508,6 +508,34 @@ final class PadLayoutSheetTests: XCTestCase {
         return pane
     }
 
+    func testOnlyTheChosenInputIsSetUnlessTheUserWantsToGoOn() throws {
+        let store = makeStore(), monitor = FakePadMonitor()
+        let pane = try makePane(.console(key: "psx"), store: store, monitor: monitor)
+        func press(_ control: PadControl) {
+            monitor.onChange?(PadState(pressed: [.dualSense: [control]]))
+            monitor.onChange?(PadState())
+        }
+        func bindings() -> PadBindings { store.bindings(for: .console(key: "psx"), player: 1, family: .dualSense) }
+        pane.choose(TestPads.dualSense.reference)
+        XCTAssertEqual(pane.continueCheckbox.state, .off)
+        let cross = try input("button_cross", of: XCTUnwrap(pane.editor))
+        pane.select(cross)
+        press(.north)
+        XCTAssertEqual(bindings()["button_cross"], [.north])
+        XCTAssertNil(pane.selectedInput)
+        let before = bindings()
+        press(.west)
+        XCTAssertEqual(bindings(), before, "nothing is chosen any more")
+
+        pane.continueCheckbox.performClick(nil)
+        pane.select(cross)
+        press(.south)
+        XCTAssertEqual(pane.selectedInput?.id, "button_circle")
+        pane.continueCheckbox.performClick(nil)
+        press(.east)
+        XCTAssertNil(pane.selectedInput)
+    }
+
     func testPressingThePadSavesAtOnceAndMovesToTheNextInput() throws {
         let store = makeStore(), monitor = FakePadMonitor()
         let scope = PadLayoutScope.console(key: "psx")
@@ -517,6 +545,7 @@ final class PadLayoutSheetTests: XCTestCase {
             monitor.onChange?(PadState())
         }
         pane.choose(TestPads.dualSense.reference)
+        pane.continueCheckbox.performClick(nil)
         press(.dualSense, .north)
         XCTAssertFalse(store.hasChanges(for: scope), "nothing was chosen")
 

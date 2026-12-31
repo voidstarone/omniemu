@@ -1,4 +1,5 @@
 import AppKit
+import PlayerControl
 import GunCalibrationLib
 import GunWatchdogLib
 import SindenHelperLib
@@ -78,7 +79,9 @@ final class AppAssemblerImpl: AppAssembling {
     let tvSwitch: TVSwitch
     let macView: MacViewChoosing
     let gameFoldersNotice: NoGameFoldersNotice
-    let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
+    let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl(
+        reports: HIDFeatureReportSenderImpl(), log: { NSLog("%@", $0) }
+    )
     let calibrationHelper: GunCalibrationCommandPosting
     let controlChoices = ControlChoiceCatalog.standard
     let emulatorInstallers: EmulatorInstallerCatalog

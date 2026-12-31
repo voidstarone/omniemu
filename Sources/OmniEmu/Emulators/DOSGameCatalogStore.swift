@@ -55,15 +55,17 @@ extension DOSGameCatalogStore {
         http: HTTPClient,
         downloader: FileDownloading,
         extractor: ZipExtracting,
-        fs: FileSystem
+        fs: FileSystem & FilePartReading,
+        now: @escaping @Sendable () -> Date
     ) -> DOSGameCatalogStore {
         DOSGameCatalogStore(
-            libretro: DOSGameDatabaseImpl(cacheDirectory: cacheDirectory, http: http, fs: fs),
+            libretro: DOSGameDatabaseImpl(cacheDirectory: cacheDirectory, http: http, fs: fs, now: now),
             fingerprints: DOSFingerprintDatabaseImpl(
                 cacheDirectory: cacheDirectory,
                 downloader: downloader,
                 extractor: extractor,
-                fs: fs
+                fs: fs,
+                now: now
             )
         )
     }

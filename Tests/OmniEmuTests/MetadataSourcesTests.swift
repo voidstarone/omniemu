@@ -369,7 +369,7 @@ final class MetadataSourcesTests: XCTestCase {
         func makeIndex(coverage: String?, build: @escaping @Sendable () throws -> [String: Int]) -> DownloadedIndex<[String: Int]> {
             DownloadedIndex(
                 label: "test", cacheFile: URL(fileURLWithPath: "/fake/cache/coverage.json"),
-                maxAge: 1000, coverage: coverage, fs: fs, build: { try build() }
+                maxAge: 1000, coverage: coverage, fs: fs, now: { Date() }, build: { try build() }
             )
         }
         @Sendable func offline() throws -> [String: Int] { throw DownloadedIndexError.parse("offline") }

@@ -9,7 +9,12 @@ final class StreamClockImpl: FrameClock {
     private var pacer = FramePacer(framesPerSecond: 60)
     private var timer: DispatchSourceTimer?
 
-    init(refreshesPerSecond: Int) { interval = 1 / Double(refreshesPerSecond) }
+    private let now: () -> Double
+
+    init(refreshesPerSecond: Int, now: @escaping () -> Double) {
+        interval = 1 / Double(refreshesPerSecond)
+        self.now = now
+    }
 
     func start(framesPerSecond: @escaping () -> Double, onTick: @escaping (_ frames: Int, _ speed: Double) -> Void) {
         stop()
@@ -20,7 +25,7 @@ final class StreamClockImpl: FrameClock {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.pacer.framesPerSecond = framesPerSecond()
-                let frames = self.pacer.framesToRun(at: CACurrentMediaTime(), refreshInterval: self.interval)
+                let frames = self.pacer.framesToRun(at: self.now(), refreshInterval: self.interval)
                 onTick(frames, self.pacer.speed)
             }
         }

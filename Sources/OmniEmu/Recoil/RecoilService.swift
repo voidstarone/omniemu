@@ -239,7 +239,7 @@ final class RecoilService: @unchecked Sendable {
     /// treated as "no recoil rules".
     static func defaultINILoader(paths: AppPaths,
                                  files: FileReading,
-                                 log: @escaping (String) -> Void = { NSLog("%@", $0) }) -> (String) -> MAMEHookerINI? {
+                                 log: @escaping (String) -> Void) -> (String) -> MAMEHookerINI? {
         let iniDirectory = paths.supportDirectory.appendingPathComponent("ini", isDirectory: true)
         return { game in
             let url = iniDirectory.appendingPathComponent(game + ".ini")

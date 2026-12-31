@@ -52,6 +52,8 @@ struct LibretroSystem: Equatable, Sendable {
     var speedControl: SpeedControl?
     /// How the core is told which screens to show; nil for a console with one.
     var screenControl: ScreenControl?
+    /// For a console that can hear or see the room; nil for any other.
+    var capture: CaptureSupport?
     /// How the core's states tell when the console loads or plays a film; nil
     /// where that is not known.
     var discActivity: DiscActivityKind?
@@ -235,6 +237,7 @@ struct LibretroSystem: Equatable, Sendable {
                 "pcsx2_renderer": "metal",
                 "pcsx2_osd_messages": "disabled",
             ]
+            $0.capture = CaptureSupport(kind: .camera, options: ["pcsx2_eyetoy": "usb1"])
             $0.multitapPolicy = .whenNeeded
             $0.multitaps = [
                 MultitapPlug(firstPlayer: 3, options: ["pcsx2_multitap": "port1"]),
@@ -421,6 +424,9 @@ struct LibretroSystem: Equatable, Sendable {
             $0.playerCount = 1
             $0.folderNames = ["nds", "ds", "nintendods"]
             $0.screenControl = .doubleScreen
+            $0.capture = CaptureSupport(
+                kind: .microphone, options: ["melonds_mic_input": "microphone", "melonds_mic_input_active": "always"]
+            )
             $0.options = [
                 // The player arranges the screens, so the core's button for it
                 // must do nothing.
@@ -432,7 +438,8 @@ struct LibretroSystem: Equatable, Sendable {
                 // Images for homebrew and the DSi, which no game needs.
                 "melonds_homebrew_sdcard": "disabled",
                 "melonds_dsi_sdcard": "disabled",
-                // Games that want to be blown at get it from a button.
+                // Without a microphone, games that want to be blown at get
+                // it from a button.
                 "melonds_mic_input": "blow",
                 "melonds_mic_input_active": "hold",
             ]

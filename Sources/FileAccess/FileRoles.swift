@@ -64,6 +64,8 @@ public protocol FilePartReading: Sendable {
 
 public protocol SymbolicLinking: Sendable {
     func createSymbolicLink(at url: URL, withDestinationURL destinationURL: URL) throws
+    /// Where `url` really is, with every link on the way followed.
+    func resolvingSymbolicLinks(in url: URL) -> URL
 }
 
 /// Where files that need not last go.

@@ -31,7 +31,7 @@ final class StateKeeper {
     private var suspended: KeptState?
 
     init(
-        session: LibretroSession, store: SaveStateStore, clock: RunClock, discs: DiscChanger? = nil, resumes: Bool, now: @escaping () -> Date = Date.init
+        session: LibretroSession, store: SaveStateStore, clock: RunClock, discs: DiscChanger? = nil, resumes: Bool, now: @escaping () -> Date
     ) {
         self.clock = clock
         self.discs = discs

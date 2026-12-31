@@ -1,0 +1,363 @@
+diff --color -ruN src-before/pcee2-libretro/Libretro.cpp src/pcee2-libretro/Libretro.cpp
+--- a/pcee2-libretro/Libretro.cpp
++++ b/pcee2-libretro/Libretro.cpp
+@@ -85,6 +85,7 @@
+ #include "pcsx2/SIO/Pad/Pad.h"
+ #include "pcsx2/SaveState.h"
+ #include "pcsx2/USB/USB.h"
++#include "pcsx2/USB/usb-eyetoy/cam-libretro.h"
+ #include "pcsx2/VMManager.h"
+ #include "pcsx2/Common.h"
+ #include "pcsx2/DEV9/ACJV.h"
+@@ -414,6 +415,10 @@
+ 	static u32 s_mouse_mask = 0;
+ 	static std::array<u32, 2> s_mouse_buttons = {};
+ 
++	// The frontend's camera, which an EyeToy on a USB port looks through.
++	static retro_camera_callback s_camera = {};
++	static bool s_camera_runs = false;
++
+ 	// rumble: written by the InputManager callback (CPU thread), consumed in
+ 	// retro_run; packed as (large << 16) | small, each 0..65535
+ 	static std::array<std::atomic<u32>, 8> s_pad_rumble;
+@@ -1155,6 +1160,37 @@
+ // Debug > GS Dump Trigger File: retro_run looks for gsdump.trigger
+ static bool s_gsdump_trigger = false;
+ 
++// False when the frontend has none to offer.
++static bool FindCamera()
++{
++	s_camera = {};
++	s_camera.caps = 1u << RETRO_CAMERA_BUFFER_RAW_FRAMEBUFFER;
++	s_camera.width = 640;
++	s_camera.height = 480;
++	s_camera.frame_raw_framebuffer = [](const uint32_t* pixels, unsigned width, unsigned height, size_t pitch) {
++		usb_eyetoy::libretro_api::TakePicture(pixels, width, height, pitch);
++	};
++	if (s_environ_cb(RETRO_ENVIRONMENT_GET_CAMERA_INTERFACE, &s_camera) && s_camera.start && s_camera.stop)
++		return true;
++	Console.Warning("EyeToy: the frontend has no camera.");
++	s_camera = {};
++	return false;
++}
++
++// Switches the frontend's camera on while a game looks through the EyeToy.
++static void UpdateCamera(bool is_wanted)
++{
++	if (!s_camera.start || is_wanted == s_camera_runs)
++		return;
++	if (is_wanted)
++		s_camera_runs = s_camera.start();
++	else
++	{
++		s_camera.stop();
++		s_camera_runs = false;
++	}
++}
++
+ void LibretroHost::ReadCoreOptions(bool startup)
+ {
+ 	const auto get_option = [](const char* key, const char* fallback) -> const char* {
+@@ -1479,6 +1515,12 @@
+ 		s_mouse_mask &= ~s_lightgun_mask;
+ 		s_mouse_buttons = {};
+ 
++		const char* eyetoy = get_option("pcsx2_eyetoy", "disabled");
++		u32 eyetoy_mask = std::strcmp(eyetoy, "usb1") == 0 ? 1 : std::strcmp(eyetoy, "usb2") == 0 ? 2 : 0;
++		eyetoy_mask &= ~(s_lightgun_mask | s_mouse_mask);
++		if (eyetoy_mask != 0 && !FindCamera())
++			eyetoy_mask = 0;
++
+ 		for (u32 usb_port = 0; usb_port < 2; usb_port++)
+ 		{
+ 			const std::string section = fmt::format("USB{}", usb_port + 1);
+@@ -1511,6 +1553,11 @@
+ 			{
+ 				s_settings_interface.SetStringValue(section.c_str(), "Type", "hidmouse");
+ 			}
++			else if (eyetoy_mask & (1u << usb_port))
++			{
++				s_settings_interface.SetStringValue(section.c_str(), "Type", "webcam");
++				s_settings_interface.SetIntValue(section.c_str(), "webcam_subtype", 0); // Sony's
++			}
+ 			else
+ 			{
+ 				s_settings_interface.SetStringValue(section.c_str(), "Type", "None");
+@@ -2856,6 +2903,7 @@
+ void retro_unload_game(void)
+ {
+ 	s_arcade_crosshair = -1;
++	UpdateCamera(false);
+ 	if (!s_cpu_thread.joinable())
+ 		return;
+ 
+@@ -3777,6 +3825,7 @@
+ 
+ 	if (s_running.load(std::memory_order_acquire))
+ 		UpdateInput();
++	UpdateCamera(usb_eyetoy::libretro_api::IsCameraWanted());
+ 
+ 	// forward DS2 vibration to the frontend
+ 	if (s_rumble_interface.set_rumble_state)
+diff --color -ruN src-before/pcee2-libretro/libretro_core_options.h src/pcee2-libretro/libretro_core_options.h
+--- a/pcee2-libretro/libretro_core_options.h
++++ b/pcee2-libretro/libretro_core_options.h
+@@ -228,6 +228,11 @@
+ 		NULL, "system",
+ 		{{"disabled", NULL}, {"usb1", "USB Port 1"}, {"usb2", "USB Port 2"}, {NULL, NULL}},
+ 		"disabled"},
++	{"pcsx2_eyetoy", "EyeToy", NULL,
++		"Connect an EyeToy to a USB port, which sees what the frontend's camera does; its microphone hears nothing. A port with the Lightgun or the USB Mouse on it keeps that. Requires restart.",
++		NULL, "system",
++		{{"disabled", NULL}, {"usb1", "USB Port 1"}, {"usb2", "USB Port 2"}, {NULL, NULL}},
++		"disabled"},
+ 	{"pcsx2_rumble", "Rumble", NULL, "Forward DualShock 2 vibration to the frontend's rumble support.",
+ 		NULL, "system", {{"enabled", NULL}, {"disabled", NULL}, {NULL, NULL}}, "enabled"},
+ 	{"pcsx2_analog_combo", "Analog Button Combo", NULL,
+diff --color -ruN src-before/pcsx2/CMakeLists.txt src/pcsx2/CMakeLists.txt
+--- a/pcsx2/CMakeLists.txt
++++ b/pcsx2/CMakeLists.txt
+@@ -795,6 +795,14 @@
+ 	list(APPEND pcsx2USBHeaders
+ 		USB/usb-eyetoy/cam-linux.h
+ 	)
++elseif(ENABLE_LIBRETRO)
++	# The frontend has the camera.
++	list(APPEND pcsx2USBSources
++		USB/usb-eyetoy/cam-libretro.cpp
++	)
++	list(APPEND pcsx2USBHeaders
++		USB/usb-eyetoy/cam-libretro.h
++	)
+ elseif(APPLE AND NOT APPLE_EMBEDDED)
+ 	list(APPEND pcsx2USBSources
+ 		USB/usb-eyetoy/cam-macos.mm
+diff --color -ruN src-before/pcsx2/USB/usb-eyetoy/cam-libretro.cpp src/pcsx2/USB/usb-eyetoy/cam-libretro.cpp
+--- /dev/null
++++ b/pcsx2/USB/usb-eyetoy/cam-libretro.cpp
+@@ -0,0 +1,202 @@
++// SPDX-FileCopyrightText: 2026 OmniEmu
++// SPDX-License-Identifier: GPL-3.0+
++
++#include "cam-libretro.h"
++
++#include "cam-jpeg.h"
++#include "jo_mpeg.h"
++#include "usb-eyetoy-webcam.h"
++#include "videodev.h"
++
++#include <algorithm>
++#include <atomic>
++#include <condition_variable>
++#include <cstring>
++#include <mutex>
++#include <thread>
++#include <vector>
++
++namespace usb_eyetoy
++{
++	namespace libretro_api
++	{
++		namespace
++		{
++			struct Picture
++			{
++				std::vector<u32> pixels;
++				u32 width = 0;
++				u32 height = 0;
++			};
++
++			// The latest picture nobody has compressed yet.
++			std::mutex s_mutex;
++			std::condition_variable s_changed;
++			Picture s_picture;
++			bool s_is_new = false;
++			std::atomic<int> s_open_cameras{0};
++		} // namespace
++
++		bool IsCameraWanted()
++		{
++			return s_open_cameras.load() > 0;
++		}
++
++		void TakePicture(const u32* pixels, u32 width, u32 height, size_t pitch)
++		{
++			if (!pixels || width == 0 || height == 0 || !IsCameraWanted())
++				return;
++			{
++				std::lock_guard lock(s_mutex);
++				s_picture.width = width;
++				s_picture.height = height;
++				s_picture.pixels.resize(static_cast<size_t>(width) * height);
++				for (u32 y = 0; y < height; y++)
++				{
++					std::memcpy(s_picture.pixels.data() + static_cast<size_t>(y) * width,
++						reinterpret_cast<const u8*>(pixels) + y * pitch, width * sizeof(u32));
++				}
++				s_is_new = true;
++			}
++			s_changed.notify_all();
++		}
++
++		// Every pixel is the average of those it stands for.
++		static std::vector<u8> Scaled(const Picture& picture, u32 width, u32 height, bool mirrored)
++		{
++			std::vector<u8> rgb(static_cast<size_t>(width) * height * 3);
++			u8* out = rgb.data();
++			for (u32 y = 0; y < height; y++)
++			{
++				const u32 top = y * picture.height / height;
++				const u32 bottom = std::max((y + 1) * picture.height / height, top + 1);
++				for (u32 column = 0; column < width; column++)
++				{
++					const u32 x = mirrored ? width - 1 - column : column;
++					const u32 left = x * picture.width / width;
++					const u32 right = std::max((x + 1) * picture.width / width, left + 1);
++					u32 red = 0, green = 0, blue = 0;
++					for (u32 row = top; row < bottom; row++)
++					{
++						const u32* pixel = picture.pixels.data() + static_cast<size_t>(row) * picture.width + left;
++						for (u32 i = left; i < right; i++, pixel++)
++						{
++							red += (*pixel >> 16) & 0xff;
++							green += (*pixel >> 8) & 0xff;
++							blue += *pixel & 0xff;
++						}
++					}
++					const u32 count = (bottom - top) * (right - left);
++					*out++ = static_cast<u8>(red / count);
++					*out++ = static_cast<u8>(green / count);
++					*out++ = static_cast<u8>(blue / count);
++				}
++			}
++			return rgb;
++		}
++
++		// Compresses on a thread of its own, as that takes milliseconds the console does not have.
++		class FrontendCamera final : public VideoDevice
++		{
++		public:
++			~FrontendCamera() override { Close(); }
++
++			int Open(int width, int height, FrameFormat format, int mirror) override
++			{
++				Close();
++				if (width <= 0 || height <= 0 || width > 640 || height > 480 || format == format_yuv400)
++					return -1;
++				m_width = static_cast<u32>(width);
++				m_height = static_cast<u32>(height);
++				m_format = format;
++				m_mirrored = mirror != 0;
++				m_runs = true;
++				{
++					// What the camera saw last time is old.
++					std::lock_guard lock(s_mutex);
++					s_is_new = false;
++				}
++				m_thread = std::thread([this] { Compress(); });
++				s_open_cameras++;
++				return 0;
++			}
++
++			int Close() override
++			{
++				if (!m_thread.joinable())
++					return 0;
++				s_open_cameras--;
++				{
++					std::lock_guard lock(s_mutex);
++					m_runs = false;
++				}
++				s_changed.notify_all();
++				m_thread.join();
++				m_frame.clear();
++				return 0;
++			}
++
++			int GetImage(uint8_t* buf, size_t len) override
++			{
++				std::lock_guard lock(m_frame_mutex);
++				const size_t size = m_frame.size() <= len ? m_frame.size() : 0;
++				std::memcpy(buf, m_frame.data(), size);
++				m_frame.clear();
++				return static_cast<int>(size);
++			}
++
++			void SetMirroring(bool state) override { m_mirrored = state; }
++			int Reset() override { return 0; }
++
++		private:
++			void Compress()
++			{
++				Picture picture;
++				while (true)
++				{
++					{
++						std::unique_lock lock(s_mutex);
++						s_changed.wait(lock, [this] { return s_is_new || !m_runs; });
++						if (!m_runs)
++							return;
++						std::swap(picture, s_picture);
++						s_is_new = false;
++					}
++					const std::vector<u8> rgb = Scaled(picture, m_width, m_height, m_mirrored);
++					std::vector<u8> frame(rgb.size());
++					if (m_format == format_mpeg)
++					{
++						frame.resize(jo_write_mpeg(frame.data(), rgb.data(), m_width, m_height, JO_RGB24, JO_NONE, JO_NONE));
++					}
++					else if (!CompressCamJPEG(&frame, rgb.data(), m_width, m_height, 80))
++					{
++						continue;
++					}
++					std::lock_guard lock(m_frame_mutex);
++					m_frame = std::move(frame);
++				}
++			}
++
++			u32 m_width = 0;
++			u32 m_height = 0;
++			FrameFormat m_format = format_mpeg;
++			std::atomic<bool> m_mirrored{false};
++			// Guarded by s_mutex.
++			bool m_runs = false;
++			std::thread m_thread;
++			std::mutex m_frame_mutex;
++			// Empty until there is one the console has not had.
++			std::vector<u8> m_frame;
++		};
++	} // namespace libretro_api
++
++	std::unique_ptr<VideoDevice> VideoDevice::CreateInstance()
++	{
++		return std::make_unique<libretro_api::FrontendCamera>();
++	}
++
++	std::vector<std::pair<std::string, std::string>> VideoDevice::GetDeviceList()
++	{
++		return {};
++	}
++} // namespace usb_eyetoy
+diff --color -ruN src-before/pcsx2/USB/usb-eyetoy/cam-libretro.h src/pcsx2/USB/usb-eyetoy/cam-libretro.h
+--- /dev/null
++++ b/pcsx2/USB/usb-eyetoy/cam-libretro.h
+@@ -0,0 +1,19 @@
++// SPDX-FileCopyrightText: 2026 OmniEmu
++// SPDX-License-Identifier: GPL-3.0+
++
++#pragma once
++
++#include "common/Pcsx2Defs.h"
++
++#include <cstddef>
++
++// The EyeToy's lens in the libretro core: the frontend has the camera.
++namespace usb_eyetoy::libretro_api
++{
++	// Whether a game is looking. The frontend's camera is started and stopped from the thread
++	// that runs the core, so that one has to ask.
++	bool IsCameraWanted();
++
++	// A picture of the frontend's camera, as XRGB8888. The pitch is in bytes.
++	void TakePicture(const u32* pixels, u32 width, u32 height, size_t pitch);
++} // namespace usb_eyetoy::libretro_api

@@ -13,12 +13,12 @@ protocol JoystickWatcher: Sendable {
 /// a few wheels, and emulators read all of them through SDL, which numbers
 /// inputs by its own drivers.
 struct JoystickWatcherImpl: JoystickWatcher {
-    private let fs: FileSystem
+    private let fs: FileSystem & SymbolicLinking
     private let helper: URL?
     private let environment: PadListerEnvironment
 
     init(
-        fs: FileSystem,
+        fs: FileSystem & SymbolicLinking,
         helper: URL?,
         environment: PadListerEnvironment
     ) {
@@ -29,7 +29,7 @@ struct JoystickWatcherImpl: JoystickWatcher {
 
     func readings(seenBy emulator: PadEmulator, executable: String) -> AsyncStream<[JoystickReading]> {
         guard let helper, fs.isExecutableFile(atPath: helper.path),
-              let library = PadFinderImpl.libraryCandidates(executable: executable).first(where: { fs.fileExists(atPath: $0) })
+              let library = PadFinderImpl.libraryCandidates(executable: executable, links: fs).first(where: { fs.fileExists(atPath: $0) })
         else { return AsyncStream { $0.finish() } }
         let launches = PadFinderImpl.launches(of: helper, on: library, for: emulator, in: environment, options: ["--watch"])
         return AsyncStream(bufferingPolicy: .bufferingNewest(64)) { continuation in

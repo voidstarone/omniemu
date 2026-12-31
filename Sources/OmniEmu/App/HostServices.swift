@@ -1,8 +1,18 @@
 import FileAccess
 import Foundation
 import GameContents
+import GameController
 import GunIdentity
 import PlayerControl
+
+/// The time, and a way to let some of it pass.
+struct HostClock: Sendable {
+    let now: @Sendable () -> Date
+    /// Holds up the calling thread, so never the main one.
+    let sleep: @Sendable (TimeInterval) -> Void
+
+    static func live() -> HostClock { HostClock(now: { Date() }, sleep: { Thread.sleep(forTimeInterval: $0) }) }
+}
 
 /// What reads the insides of game files.
 struct GameFileReaders: Sendable {
@@ -34,25 +44,29 @@ struct GameFileReaders: Sendable {
 struct ConnectedDevices {
     let systemPads: SystemPads
     /// The same pads by their HID identity.
-    let hidPads: PadFinder
+    let hidPads: PadFinder & HIDPadListing
     /// What the user called them.
     let bluetoothNames: BluetoothNameReading
     let keyboards: KeyboardListing
     let mice: MouseListing
+    let captureDevices: CaptureDeviceListing
     let wiiRemotes: WiiRemoteFinder
     let serialPorts: PortScanning
     /// A port, not open yet.
     let makeSerialPort: () -> SerialPortWriting
 
     static func live(processes: ProcessRunner) -> ConnectedDevices {
-        ConnectedDevices(
+        let inputs = HIDDeviceListerImpl(accepting: { _ in true })
+        let keyboardsAndMice = InputListerImpl(devices: inputs, ignoring: PhysicalGunIdentity.isGun)
+        return ConnectedDevices(
             systemPads: SystemPadsImpl(),
-            hidPads: SystemPadFinderImpl(),
+            hidPads: SystemPadFinderImpl(devices: HIDDeviceListerImpl(accepting: { GCController.supportsHIDDevice($0) })),
             bluetoothNames: BluetoothNamesImpl(runner: processes),
-            keyboards: InputListerImpl(ignoring: PhysicalGunIdentity.isGun),
-            mice: InputListerImpl(ignoring: PhysicalGunIdentity.isGun),
-            wiiRemotes: WiiRemoteFinderImpl(),
-            serialPorts: IOKitScannerImpl(),
+            keyboards: keyboardsAndMice,
+            mice: keyboardsAndMice,
+            captureDevices: CaptureDeviceListerImpl(finder: CaptureDeviceFinderImpl(), authorizer: CaptureAuthorizerImpl()),
+            wiiRemotes: WiiRemoteFinderImpl(devices: inputs),
+            serialPorts: SerialPortScannerImpl(services: SerialServiceListerImpl()),
             makeSerialPort: { POSIXSerialPort() }
         )
     }
@@ -77,6 +91,7 @@ struct HostServices {
     let locale: Locale
     /// How fast the Mac is.
     let chip: MacChip
+    let clock: HostClock
     let processes: ProcessRunner
     /// Each launcher runs one game at a time, so each gets its own.
     let makeProcessLauncher: @MainActor () -> ProcessLaunching
@@ -94,7 +109,7 @@ struct HostServices {
         let processes = ProcessRunnerImpl(fs: files)
         let desktop = DesktopServices.live()
         let devices = ConnectedDevices.live(processes: processes)
-        let padNames = PadOwnNamesImpl(pads: SystemPadFinderImpl(), bluetooth: devices.bluetoothNames)
+        let padNames = PadOwnNamesImpl(pads: devices.hidPads, bluetooth: devices.bluetoothNames)
         let playerWindows = desktop.makePlayerWindows(files: files)
         return HostServices(
             files: files,
@@ -104,6 +119,7 @@ struct HostServices {
             region: Locale.current.region,
             locale: .current,
             chip: .live(),
+            clock: .live(),
             processes: processes,
             makeProcessLauncher: { ProcessLauncherImpl() },
             makePlayerLauncher: {
@@ -145,7 +161,8 @@ struct HostServices {
             credentials: KeychainCredentialStoreImpl(),
             network: network,
             extractor: zips,
-            fs: files
+            fs: files,
+            now: clock.now
         )
     }
 
@@ -170,7 +187,7 @@ struct HostServices {
                 scanner: devices.serialPorts,
                 makeSerial: devices.makeSerialPort
             ),
-            loadINI: RecoilService.defaultINILoader(paths: paths, files: files),
+            loadINI: RecoilService.defaultINILoader(paths: paths, files: files, log: { NSLog("%@", $0) }),
             playerForPID: playerForPID
         )
     }
@@ -186,7 +203,7 @@ struct HostServices {
                 backendID: BackendID.mame,
                 setup: MAMESetup(
                     mame: .current, files: files, downloader: network,
-                    archives: DittoArchiveExtractor(files: files),
+                    archives: DittoArchiveExtractorImpl(files: files, runner: processes),
                     diskImages: DiskImageReaderImpl(runner: processes, files: files),
                     libraryPaths: LibraryPathRewriterImpl(files: files, runner: processes),
                     runner: processes

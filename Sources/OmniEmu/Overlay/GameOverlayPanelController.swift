@@ -49,7 +49,7 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
 
     private let now: () -> Date
 
-    init(artworkLoader: ArtworkImageLoader, placing: GameOverlayPlacing, pictures: StatePictureLoading, now: @escaping () -> Date = Date.init) {
+    init(artworkLoader: ArtworkImageLoader, placing: GameOverlayPlacing, pictures: StatePictureLoading, now: @escaping () -> Date) {
         self.now = now
         self.placing = placing
         self.pictures = pictures

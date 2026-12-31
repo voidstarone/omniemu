@@ -33,7 +33,9 @@ final class StreamTests: XCTestCase {
         XCTAssertTrue(status.waitingFrames == nil && status.waitingSoundMilliseconds == 30 && status.needsKeyFrame)
         XCTAssertFalse(status.isPaused)
         packet.payload[13] = 1
-        XCTAssertTrue(StreamStatus(packet)?.isPaused == true)
+        XCTAssertTrue(StreamStatus(packet)?.isPaused == true && StreamStatus(packet)?.hasCamera == false)
+        packet.payload[14] = 1
+        XCTAssertTrue(StreamStatus(packet)?.hasCamera == true)
         XCTAssertTrue(StreamStatus(StreamPacket(session: 1, kind: .status)) == nil)
     }
 

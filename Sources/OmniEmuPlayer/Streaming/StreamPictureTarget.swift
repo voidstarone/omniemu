@@ -16,8 +16,9 @@ final class StreamPictureTarget: PictureTarget {
     private let encoder: FrameEncoding
     private let connection: StreamSending
     private let pool: CVPixelBufferPool
+    private let now: () -> Double
 
-    init(size: CGSize, device: MTLDevice, encoder: FrameEncoding, connection: StreamSending) throws {
+    init(size: CGSize, device: MTLDevice, encoder: FrameEncoding, connection: StreamSending, now: @escaping () -> Double) throws {
         let attributes: [CFString: Any] = [
             kCVPixelBufferWidthKey: Int(size.width), kCVPixelBufferHeightKey: Int(size.height),
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
@@ -31,6 +32,7 @@ final class StreamPictureTarget: PictureTarget {
         self.encoder = encoder
         self.connection = connection
         self.pool = pool
+        self.now = now
     }
 
     /// The TV's picture does not depend on any window.
@@ -44,8 +46,8 @@ final class StreamPictureTarget: PictureTarget {
             connection.releaseFrame()
             return nil
         }
-        return PicturePlace(texture: picture.texture) { [encoder] in
-            Self.encode(picture.buffer, with: encoder, after: $0, drawnAt: CACurrentMediaTime())
+        return PicturePlace(texture: picture.texture) { [encoder, now] in
+            Self.encode(picture.buffer, with: encoder, after: $0, drawnAt: now())
         }
     }
 

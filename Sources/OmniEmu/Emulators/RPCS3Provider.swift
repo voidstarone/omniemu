@@ -141,9 +141,10 @@ extension EmulatorBackend {
                 wheelWriter: RPCS3WheelConfigWriter(dataDirectory: dataDirectory, fileSystem: files),
                 packageInstaller: RPCS3PackageInstallerImpl(
                     executable: config.executable, dataDirectory: dataDirectory, fs: files,
-                    launcher: SupervisedProcessLauncherImpl(),
+                    launcher: SupervisedProcessLauncherImpl(clock: deps.host.clock),
                     log: RPCS3LogSourceImpl(logFile: dataDirectory.logFile, files: files),
-                    readPackage: { PS3PackageReader.read(contentsOf: $0) }
+                    clock: deps.host.clock,
+                    readPackage: { PS3PackageReader.read(contentsOf: $0, on: files) }
                 ),
                 padLayouts: deps.padLayouts,
                 wiiRemotes: deps.host.devices.wiiRemotes,

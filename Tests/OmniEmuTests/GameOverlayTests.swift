@@ -290,6 +290,7 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         keySender: keys,
         ownPID: Self.ownPID,
         schedule: { [clock] _, work in clock.pending.append(work) },
+        now: { Date() },
         quitGame: { [log] in log.events.append("quit") }
     )
 

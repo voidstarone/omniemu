@@ -10,7 +10,10 @@
 // many keys are down, whether that key is, and the mouse's x with its left
 // button above it. One starting with "DIS" is on a disc: save memory byte 1
 // tells whether the drive is open and byte 2 the first letter of the disc's
-// file; one named "x" cannot be read.
+// file; one named "x" cannot be read. One starting with "MIC" shows in the
+// second row what the microphone gives: its rate, how many samples, and the
+// first two of them. One starting with "CAM" shows there the size, the bytes
+// per row and the last pixel of what the camera saw.
 #include "libretro.h"
 
 #include <string.h>
@@ -38,6 +41,35 @@ static void key_event(bool down, unsigned key, uint32_t character, uint16_t modi
     (void)character;
     last_key = key | (unsigned)modifiers << 16;
     keys_down += down ? 1 : -1;
+}
+
+static struct retro_microphone_interface microphones;
+static retro_microphone_t *microphone;
+
+static bool open_microphone(void) {
+    microphones.interface_version = RETRO_MICROPHONE_INTERFACE_VERSION;
+    if (!environment(RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE, &microphones)) return false;
+    microphone = microphones.open_mic(NULL);
+    int16_t sample;
+    // Off until it is switched on.
+    return microphone && microphones.read_mic(microphone, &sample, 1) == -1 && microphones.set_mic_state(microphone, true)
+        && microphones.get_mic_state(microphone);
+}
+
+static struct retro_camera_callback camera;
+static bool looks;
+static uint32_t seen[4];
+
+static void see(const uint32_t *picture, unsigned width, unsigned height, size_t pitch) {
+    seen[0] = width;
+    seen[1] = height;
+    seen[2] = (uint32_t)pitch;
+    seen[3] = picture[height * pitch / sizeof *picture - 1];
+}
+
+static bool find_camera(void) {
+    camera = (struct retro_camera_callback){.caps = 1 << RETRO_CAMERA_BUFFER_RAW_FRAMEBUFFER, .frame_raw_framebuffer = see};
+    return environment(RETRO_ENVIRONMENT_GET_CAMERA_INTERFACE, &camera);
 }
 
 static char inserted;
@@ -111,11 +143,18 @@ EXPORT bool retro_load_game(const struct retro_game_info *game) {
         set_eject_state, get_eject_state, get_image_index, set_image_index, get_num_images, replace_image_index
     };
     if (memcmp(game->data, "DIS", 3) == 0 && !environment(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE, &drive)) return false;
+    microphone = NULL;
+    if (memcmp(game->data, "MIC", 3) == 0 && !open_microphone()) return false;
+    camera.start = NULL;
+    looks = false;
+    if (memcmp(game->data, "CAM", 3) == 0 && !find_camera()) return false;
     enum retro_pixel_format format = RETRO_PIXEL_FORMAT_XRGB8888;
     read_option();
     return environment(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format);
 }
-EXPORT void retro_unload_game(void) {}
+EXPORT void retro_unload_game(void) {
+    if (microphone) microphones.close_mic(microphone);
+}
 
 EXPORT void retro_run(void) {
     bool has_new_options = false;
@@ -147,6 +186,20 @@ EXPORT void retro_run(void) {
         row[2] = input_state(0, RETRO_DEVICE_KEYBOARD, 0, last_key & 0xFFFF);
         row[3] = (uint16_t)input_state(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X)
             | input_state(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_LEFT) << 16;
+    }
+    if (microphone) {
+        uint32_t *row = pixels + PITCH_PIXELS;
+        struct retro_microphone_params parameters = {0};
+        int16_t heard[3] = {0};
+        microphones.get_params(microphone, &parameters);
+        row[0] = parameters.rate;
+        row[1] = microphones.read_mic(microphone, heard, 3);
+        row[2] = heard[0];
+        row[3] = heard[1];
+    }
+    if (camera.start) {
+        if (!looks) looks = camera.start();
+        memcpy(pixels + PITCH_PIXELS, seen, sizeof seen);
     }
     video(pixels, WIDTH, HEIGHT, PITCH_PIXELS * sizeof(uint32_t));
 

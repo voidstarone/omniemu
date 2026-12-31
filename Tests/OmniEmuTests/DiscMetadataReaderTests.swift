@@ -98,7 +98,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         write(isoImage(stride: 2048), to: url)
 
-        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url), "SLUS-20915")
     }
 
     @MainActor
@@ -107,7 +107,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         write(isoImage(stride: 2352), to: url)
 
-        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url), "SLUS-20915")
     }
 
     /// MODE2/2352 bin (Time Crisis 2): user data after a 24-byte header.
@@ -117,7 +117,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         write(isoImage(stride: 2352, dataOffset: 24), to: url)
 
-        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url), "SLUS-20915")
     }
 
     @MainActor
@@ -126,7 +126,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         try RealDisk.files.writeData(Data(repeating: 0x41, count: 100 * 2048), to: url, options: [])
 
-        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url))
     }
 
     @MainActor
@@ -163,13 +163,13 @@ final class DiscMetadataReaderTests: XCTestCase {
         }
         write(image, to: url)
 
-        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url))
     }
 
     @MainActor
     func testMissingFileYieldsNoSerial() {
         let url = RealDisk.files.temporaryDirectory.appendingPathComponent("omniemu-test-missing.iso")
-        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url))
     }
 
     // MARK: - PBP titles
@@ -185,7 +185,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         bytes.replaceSubrange(0x30 ..< 0x30 + title.count, with: title)
         try RealDisk.files.writeData(Data(bytes), to: url, options: [])
 
-        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).pbpTitle(in: url), "Final Fantasy VII")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).pbpTitle(in: url), "Final Fantasy VII")
     }
 
     @MainActor
@@ -194,7 +194,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         try RealDisk.files.writeData(Data([0x00, 0x50, 0x42, 0x50]), to: url, options: [])
 
-        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).pbpTitle(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).pbpTitle(in: url))
     }
 
     // MARK: - Dotted serial keys
@@ -275,7 +275,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         try RealDisk.files.writeData(multiSectorDirectoryImage(stride: 2048), to: url, options: [])
 
-        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url), "SLUS-20915")
     }
 
     /// Raw 2352-byte sectors: the two directory sectors are not contiguous
@@ -286,7 +286,7 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         try RealDisk.files.writeData(multiSectorDirectoryImage(stride: 2352), to: url, options: [])
 
-        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url), "SLUS-20915")
+        XCTAssertEqual(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url), "SLUS-20915")
     }
 
     /// A directory whose size claims more sectors than the image holds must
@@ -297,6 +297,6 @@ final class DiscMetadataReaderTests: XCTestCase {
         defer { try? RealDisk.files.removeItem(at: url) }
         try RealDisk.files.writeData(multiSectorDirectoryImage(stride: 2048).prefix(21 * 2048), to: url, options: [])
 
-        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl()).serial(in: url))
+        XCTAssertNil(DiscMetadataReader(files: ISO9660FileReaderImpl(), parts: RealDisk.files).serial(in: url))
     }
 }

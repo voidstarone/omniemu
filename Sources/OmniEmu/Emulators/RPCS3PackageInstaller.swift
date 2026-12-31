@@ -56,6 +56,8 @@ protocol SupervisedProcessLaunching: Sendable {
 }
 
 struct SupervisedProcessLauncherImpl: SupervisedProcessLaunching {
+    let clock: HostClock
+
     func launch(executable: String, arguments: [String]) throws -> SupervisedProcess {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -66,16 +68,30 @@ struct SupervisedProcessLauncherImpl: SupervisedProcessLaunching {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
-        return SupervisedProcessImpl(process)
+        return SupervisedProcessImpl(process, clock: clock)
     }
 }
 
-private final class SupervisedProcessImpl: SupervisedProcess, @unchecked Sendable {
-    private let process: Process
+/// What stopping a process takes.
+protocol StoppableProcess: AnyObject {
+    var isRunning: Bool { get }
+    func terminate()
+    func kill()
+    func waitUntilExit()
+}
+
+extension Process: StoppableProcess {
+    func kill() { _ = Darwin.kill(processIdentifier, SIGKILL) }
+}
+
+final class SupervisedProcessImpl: SupervisedProcess, @unchecked Sendable {
+    private let process: StoppableProcess
+    private let clock: HostClock
     private let killGracePeriod: TimeInterval = 5
 
-    init(_ process: Process) {
+    init(_ process: StoppableProcess, clock: HostClock) {
         self.process = process
+        self.clock = clock
     }
 
     var isRunning: Bool { process.isRunning }
@@ -83,12 +99,12 @@ private final class SupervisedProcessImpl: SupervisedProcess, @unchecked Sendabl
     func stop() {
         guard process.isRunning else { return }
         process.terminate()
-        let deadline = Date().addingTimeInterval(killGracePeriod)
-        while process.isRunning, Date() < deadline {
-            Thread.sleep(forTimeInterval: 0.1)
+        let deadline = clock.now().addingTimeInterval(killGracePeriod)
+        while process.isRunning, clock.now() < deadline {
+            clock.sleep(0.1)
         }
         if process.isRunning {
-            _ = kill(process.processIdentifier, SIGKILL)
+            process.kill()
         }
         process.waitUntilExit()
     }
@@ -174,7 +190,7 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
     /// Large games copied from a network volume take a while.
     var timeout: TimeInterval = 60 * 60
     var pollInterval: TimeInterval = 1
-    var now: @Sendable () -> Date = Date.init
+    let clock: HostClock
     let readPackage: @Sendable (URL) -> PS3PackageInfo?
 
     static func arguments(for package: URL) -> [String] {
@@ -186,7 +202,7 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
         guard let info = readPackage(package) else { throw PackageInstallError.notAPackage(name) }
 
         // Whole seconds: file modification dates can be truncated.
-        let launchedAt = Date(timeIntervalSince1970: now().timeIntervalSince1970.rounded(.down))
+        let launchedAt = Date(timeIntervalSince1970: clock.now().timeIntervalSince1970.rounded(.down))
         let process: SupervisedProcess
         do {
             process = try launcher.launch(executable: executable, arguments: Self.arguments(for: package))
@@ -204,8 +220,8 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
                 break
             }
             guard running else { throw PackageInstallError.closedEarly(name) }
-            guard now() < deadline else { throw PackageInstallError.timedOut(name) }
-            Thread.sleep(forTimeInterval: pollInterval)
+            guard clock.now() < deadline else { throw PackageInstallError.timedOut(name) }
+            clock.sleep(pollInterval)
         }
 
         let copied = try copyLicences(for: info, besidePackage: package)

@@ -24,7 +24,7 @@ public final class RetroShooterLinkImpl: RetroShooterLink {
     private let languageID = RetroShooterLinkImpl.uncachedLanguageID
     private let length: UInt16 = 255
 
-    public init(transport: RetroShooterUSBTransport, sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) {
+    public init(transport: RetroShooterUSBTransport, sleep: @escaping (TimeInterval) -> Void) {
         self.transport = transport
         self.sleep = sleep
     }
@@ -46,7 +46,7 @@ public final class RetroShooterLinkImpl: RetroShooterLink {
 public final class RetroShooterDryRunLinkImpl: RetroShooterLink {
     private let log: (String) -> Void
 
-    public init(log: @escaping (String) -> Void = { print($0) }) { self.log = log }
+    public init(log: @escaping (String) -> Void) { self.log = log }
 
     public func clean() {
         log("[dry-run] clean -> \(RetroShooterSignalEncoder.text(RetroShooterSignalEncoder.clean))")

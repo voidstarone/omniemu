@@ -1,6 +1,7 @@
 import AppKit
 import GunCalibrationLib
 import GunWatchdogLib
+import PlayerControl
 
 /// Everything the app builds once setup is complete. Exists only after
 /// launch, so nothing can reach a collaborator before it is built.
@@ -136,7 +137,7 @@ struct LaunchServicesFactory {
             makeMatchSearch: { [host, http] config in
                 MatchSearchCatalog.standard(
                     config: config, http: http, downloader: host.network, extractor: host.zips, fs: host.files,
-                    dosEvidence: host.gameFiles.dosEvidence
+                    dosEvidence: host.gameFiles.dosEvidence, now: host.clock.now
                 )
             },
             progress: scanProgress
@@ -224,7 +225,7 @@ struct LaunchServicesFactory {
                 placing: GameOverlayPlacingImpl(
                     windows: host.playerWindows, screenFrame: { GameOverlayPlacingImpl.frameOfScreen(showing: $0) }
                 ),
-                pictures: StatePictureLoaderImpl(files: files)
+                pictures: StatePictureLoaderImpl(files: files), now: host.clock.now
             ),
             menuShortcuts: host.menuShortcuts(for: config),
             suspension: suspension.games,
@@ -240,6 +241,13 @@ struct LaunchServicesFactory {
             process: SignalGameProcessPausingImpl(),
             keySender: CGEventKeySenderImpl(),
             ownPID: host.processID,
+            schedule: { delay, work in
+                Task {
+                    try? await Task.sleep(for: .seconds(delay))
+                    work()
+                }
+            },
+            now: host.clock.now,
             quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
         )
         let tvPlayer = TVPlayer(launchService: launchService)
@@ -355,8 +363,9 @@ struct LaunchServicesFactory {
             makePadMonitor: { PadPressMonitorImpl() },
             makeGunMonitor: { GunPressMonitorImpl() },
             makeMouseCapture: { MouseCaptureImpl() },
-            makeJoystickObserver: { JoystickConnectionObserverImpl() },
+            makeJoystickObserver: { HIDDeviceMonitorImpl(matching: .playable, on: CFRunLoopGetMain()) },
             mice: host.devices.mice,
+            captureDevices: host.devices.captureDevices,
             bluetoothNames: host.devices.bluetoothNames,
             keyNames: KeyNamingImpl(),
             accessibility: desktop.accessibility,
@@ -398,7 +407,7 @@ struct LaunchServicesFactory {
         let gameMappings = MAMEGameMappingStore(paths: config.paths, fs: files)
         return Stores(
             favorites: favorites,
-            playHistory: PlayHistoryStore(paths: config.paths, fs: files, now: { Date() }),
+            playHistory: PlayHistoryStore(paths: config.paths, fs: files, now: host.clock.now),
             infoOverrides: infoOverrides,
             fetchedMetadata: FetchedMetadataStore(paths: config.paths, fs: files),
             gameMappings: gameMappings,
@@ -464,7 +473,7 @@ struct LaunchServicesFactory {
 
     private func makeLibraryRepository() -> LibraryRepository {
         let fs = files
-        let repository = SQLiteLibraryRepository.openOrRecover(at: config.paths.libraryDatabase, fs: fs)
+        let repository = SQLiteLibraryRepository.openOrRecover(at: config.paths.libraryDatabase, fs: fs, now: host.clock.now)
         LibraryRepositoryMigration.importLegacy(
             from: JSONLibraryRepository(fileURL: config.paths.legacyLibraryCache, fs: fs),
             into: repository,
@@ -486,7 +495,7 @@ struct LaunchServicesFactory {
     }
 
     private func makeVolumeTracker() -> @Sendable () -> LibraryVolumeTracker {
-        { [files, paths = config.paths] in LibraryVolumeTracker(paths: paths, fs: files) }
+        { [files, paths = config.paths, clock = host.clock] in LibraryVolumeTracker(paths: paths, fs: files, now: clock.now) }
     }
 
     private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
@@ -510,7 +519,7 @@ struct LaunchServicesFactory {
                 pinSystemCursor: config.pinsSystemCursor,
                 ignoreRealGunPIDs: config.usesGunDriver,
                 classifier: GunPlayerClassifier(
-                    store: GunPlayerStore(directory: config.paths.supportDirectory, fileSystem: files)
+                    store: GunPlayerStore(directory: config.paths.supportDirectory, fileSystem: files, log: { NSLog("%@", $0) })
                 ),
                 uptime: desktop.uptime,
                 currentCursorLocation: { CGEvent(source: nil)?.location }
@@ -535,11 +544,15 @@ struct LaunchServicesFactory {
     /// owns the serial ports. Player assignment is product identity
     /// (0x5750 -> P1), the same rule as the dext slot map.
     private func makeGunSerial(feedingFrom cursors: MultiCursorController) -> GunSerialController {
+        let queue = DispatchQueue(label: "omniemu.gun")
         let gunSerial = GunSerialController(
             scanner: host.devices.serialPorts,
             playerForPID: { pid in GunModel.productPlayer(pid: pid) },
-            makeSerial: host.devices.makeSerialPort
+            makeSerial: host.devices.makeSerialPort,
+            queue: queue,
+            log: { NSLog("%@", $0) }
         )
+        gunSerial.start { queue.asyncAfter(deadline: .now() + $0, execute: $1) }
         features.follow(.lightGuns, as: cursors) { [weak cursors] isOn in
             cursors?.onGunAttached = isOn ? { gunSerial.gunAttached($0) } : nil
             cursors?.onGunDetached = isOn ? { gunSerial.gunDetached($0) } : nil

@@ -61,8 +61,7 @@ final class GunSerialControllerTests: XCTestCase {
     }
 
     private func makeController(ports: [SerialPortInfo],
-                                playerForPID: @escaping (Int32) -> Int? = { _ in nil },
-                                playerWindow: TimeInterval = 30) {
+                                playerForPID: @escaping (Int32) -> Int? = { _ in nil }) {
         let scanner = FakePortScanner()
         scanner.ports = ports
         controller = GunSerialController(
@@ -70,7 +69,6 @@ final class GunSerialControllerTests: XCTestCase {
             playerForPID: playerForPID,
             makeSerial: { self.factory.make() },
             queue: queue,
-            playerWindow: playerWindow,
             log: { self.logs.append($0) }
         )
     }
@@ -384,13 +382,25 @@ final class GunSerialControllerTests: XCTestCase {
         XCTAssertEqual(factory.port(path: "/dev/cu.a").writes.filter { $0 == Array("ZR".utf8) }.count, 1)
     }
 
+    func testThePlayerWindowEndsByItself() throws {
+        makeController(ports: [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)])
+        var waits: [(seconds: TimeInterval, end: @Sendable () -> Void)] = []
+        controller.start { waits.append(($0, $1)) }
+        attach(pid: 0x5750, location: 1, player: 1)
+        XCTAssertEqual(waits.map(\.seconds), [30])
+        XCTAssertFalse(factory.port(path: "/dev/cu.a").writes.contains(Array("ZR".utf8)))
+        try XCTUnwrap(waits.first).end()
+        flush()
+        XCTAssertTrue(factory.port(path: "/dev/cu.a").writes.contains(Array("ZR".utf8)))
+    }
+
     /// A gun that rejects the exit command still has its port closed, and
     /// the failure is logged instead of swallowed.
     func testCloseLogsRejectedExitAndStillCloses() throws {
         let port = CommandRejectingSerialPort(rejecting: [Array("ZX".utf8)])
         let scanner = FakePortScanner()
         scanner.ports = [Self.reaperPort("/dev/cu.a", pid: 0x5750, location: 1)]
-        controller = GunSerialController(scanner: scanner, makeSerial: { port }, queue: queue,
+        controller = GunSerialController(scanner: scanner, playerForPID: { _ in nil }, makeSerial: { port }, queue: queue,
                                          log: { self.logs.append($0) })
         attach(pid: 0x5750, location: 1, player: 1)
 

@@ -9,7 +9,7 @@
 
 enum { STATUS_EVERY_FRAMES = 15, STATUS_EVERY_MS = 250, KEY_REQUEST_EVERY_MS = 40, SILENT_AFTER_MS = 2000, GIVE_UP_AFTER_MS = 15000,
        RECEIVE_BUFFER = 4 << 20, TIMEOUT_MS = 20, PACKETS_AT_ONCE = 16,
-       GUN_MOVES_EVERY_MS = 4, GUN_REPEATS_EVERY_MS = 50, GUNS_FOLLOW_EVERY_MS = 50 };
+       GUN_MOVES_EVERY_MS = 4, GUN_REPEATS_EVERY_MS = 50, GUNS_FOLLOW_EVERY_MS = 50, CAMERA_WANTED_FOR_MS = 1500 };
 
 static int64_t now_ms(void) {
     struct timespec t;
@@ -23,6 +23,23 @@ static void send_numbered(receiver *r, packet_type type, uint32_t number, const 
                 .payload = payload, .size = size};
     size_t length = packet_write(&p, out);
     sendto(r->socket, out, length, 0, (struct sockaddr *)&r->mac, sizeof r->mac);
+}
+
+// The Mac keeps saying so while its game looks.
+static void send_camera(receiver *r) {
+    int is_wanted = r->has_session && r->camera_wanted_ms && now_ms() - r->camera_wanted_ms < CAMERA_WANTED_FOR_MS;
+    camera_want(&r->camera, is_wanted);
+    size_t size = is_wanted ? camera_take(&r->camera, r->image) : 0;
+    if (!size) return;
+    r->image_number++;
+    uint16_t parts = (uint16_t)((size + PACKET_PAYLOAD - 1) / PACKET_PAYLOAD);
+    for (uint16_t i = 0; i < parts; i++) {
+        size_t start = (size_t)i * PACKET_PAYLOAD, left = size - start;
+        uint8_t out[PACKET_HEADER + PACKET_PAYLOAD];
+        packet p = {.session = r->session, .type = PACKET_CAMERA, .number = r->image_number, .part = i, .parts = parts,
+                    .payload = r->image + start, .size = left < PACKET_PAYLOAD ? left : PACKET_PAYLOAD};
+        sendto(r->socket, out, packet_write(&p, out), 0, (struct sockaddr *)&r->mac, sizeof r->mac);
+    }
 }
 
 static void send_packet(receiver *r, packet_type type, const uint8_t *payload, size_t size) {
@@ -53,6 +70,7 @@ static void send_status(receiver *r) {
     write_u16(s + 10, (uint16_t)(sound_buffer_waiting(r->sound) * 1000 / SOUND_RATE));
     s[12] = (uint8_t)(r->is_open && r->frames.needs_key);
     s[13] = (uint8_t)(r->told_pause = atomic_load(&r->pauses));
+    s[14] = (uint8_t)camera_is_there(&r->camera);
     send_packet(r, PACKET_STATUS, s, sizeof s);
     r->last_status_ms = now_ms();
 }
@@ -63,6 +81,7 @@ static void end_game(receiver *r, int tell_mac) {
     if (r->is_open) r->decoder->close();
     fprintf(stderr, "ended: %u frames, %u lost\n", r->frames.delivered, r->frames.lost);
     r->is_open = r->has_session = 0;
+    r->camera_wanted_ms = 0;
     r->ended_session = r->session;
     atomic_store(&r->state, RECEIVER_WAITING);
 }
@@ -115,6 +134,7 @@ static void on_packet(receiver *r, const packet *p, const struct sockaddr_in *fr
     case PACKET_VIDEO: assembler_add(&r->frames, p); break;
     case PACKET_SOUND: sound_buffer_write(r->sound, p->payload, p->size / 4); break;
     case PACKET_BYE: end_game(r, 0); break;
+    case PACKET_CAMERA_WANTED: r->camera_wanted_ms = now_ms(); break;
     }
 }
 
@@ -147,6 +167,7 @@ static void *run(void *argument) {
             guns_follow(&r->guns);
             r->last_guns_follow_ms = now_ms();
         }
+        send_camera(r);
         if (!r->has_session) continue;
         int64_t now = now_ms();
         if (r->told_pause != atomic_load(&r->pauses)) send_status(r);
@@ -175,9 +196,11 @@ int receiver_start(receiver *r) {
     socklen_t length = sizeof buffer;
     getsockopt(r->socket, SOL_SOCKET, SO_RCVBUF, &buffer, &length);
     fprintf(stderr, "waiting for a game, receive buffer %d\n", buffer);
+    if (camera_start(&r->camera) != 0) return -1;
     atomic_store(&r->running, 1);
     if (pthread_create(&r->thread, NULL, run, r) == 0) return 0;
     atomic_store(&r->running, 0);
+    camera_stop(&r->camera);
     return -1;
 }
 
@@ -189,6 +212,7 @@ void receiver_stop(receiver *r) {
     if (!atomic_exchange(&r->running, 0)) return;
     pthread_join(r->thread, NULL);
     end_game(r, 1);
+    camera_stop(&r->camera);
     guns_close(&r->guns);
     close(r->socket);
     assembler_free(&r->frames);

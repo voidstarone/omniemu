@@ -122,14 +122,15 @@ enum DOSCenterDatParser {
         let size: UInt64
     }
 
-    static func parse(contentsOf url: URL, visit: (DOSCenterRelease, [File]) -> Void) throws {
-        guard let handle = try? FileHandle(forReadingFrom: url) else {
+    static func parse(contentsOf url: URL, on disk: FilePartReading, visit: (DOSCenterRelease, [File]) -> Void) throws {
+        func part(at offset: UInt64) throws -> Data { try disk.readPart(of: url, at: offset, count: 1 << 20) }
+        guard var chunk = try? part(at: 0) else {
             throw DownloadedIndexError.parse("cannot open \(url.lastPathComponent)")
         }
-        defer { try? handle.close() }
+        var offset: UInt64 = 0
         var parser = State()
         var carry: [UInt8] = []
-        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
+        while !chunk.isEmpty {
             carry.append(contentsOf: chunk)
             var lineStart = 0
             while let newline = carry[lineStart...].firstIndex(of: 0x0A) {
@@ -137,6 +138,8 @@ enum DOSCenterDatParser {
                 lineStart = newline + 1
             }
             carry.removeFirst(lineStart)
+            offset += UInt64(chunk.count)
+            chunk = try part(at: offset)
         }
         if !carry.isEmpty, let done = parser.line(carry[...]) { visit(done.release, done.files) }
         if let done = parser.finish() { visit(done.release, done.files) }

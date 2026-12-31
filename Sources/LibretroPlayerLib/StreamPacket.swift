@@ -6,8 +6,9 @@ import GunIdentity
 /// together.
 public struct StreamPacket: Equatable, Sendable {
     public enum Kind: UInt8, Sendable {
-        case hello = 1, video, sound, bye
-        case status = 16, quit, gun
+        /// `cameraWanted` is repeated while the game looks.
+        case hello = 1, video, sound, bye, cameraWanted
+        case status = 16, quit, gun, camera
     }
 
     public static let port: UInt16 = 48110
@@ -93,6 +94,8 @@ public struct StreamStatus: Equatable, Sendable {
     public let needsKeyFrame: Bool
     /// The user opened the menu on the TV.
     public let isPaused: Bool
+    /// It has a camera the game may look through.
+    public let hasCamera: Bool
 
     public init?(_ packet: StreamPacket) {
         let data = packet.payload
@@ -105,6 +108,7 @@ public struct StreamStatus: Equatable, Sendable {
         waitingSoundMilliseconds = Int(data.uint16(at: 10))
         needsKeyFrame = data[data.startIndex + 12] != 0
         isPaused = data.count > 13 && data[data.startIndex + 13] != 0
+        hasCamera = data.count > 14 && data[data.startIndex + 14] != 0
     }
 }
 

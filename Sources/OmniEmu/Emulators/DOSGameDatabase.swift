@@ -28,7 +28,7 @@ struct DOSGameDatabaseImpl: DOSGameDatabase {
         cacheDirectory: URL,
         http: HTTPClient,
         fs: FileSystem,
-        now: @escaping @Sendable () -> Date = Date.init
+        now: @escaping @Sendable () -> Date
     ) {
         downloaded = DownloadedIndex(
             label: "libretro DOS",

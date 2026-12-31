@@ -1,5 +1,4 @@
-import Foundation
-import IOKit.hid
+import PlayerControl
 
 /// A Wii Remote the system has as a HID device.
 struct AttachedWiiRemote: Equatable, Sendable {
@@ -14,17 +13,12 @@ protocol WiiRemoteFinder: Sendable {
 
 /// Looks remotes up without opening them, scanning or pairing.
 struct WiiRemoteFinderImpl: WiiRemoteFinder {
+    let devices: HIDDeviceListing
+
     func attached() -> [AttachedWiiRemote] {
-        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        IOHIDManagerSetDeviceMatchingMultiple(manager, SDLWiiRemote.productIDs.map {
-            [kIOHIDVendorIDKey: SDLWiiRemote.vendorID, kIOHIDProductIDKey: $0]
-        } as CFArray)
-        let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice> ?? []
-        return devices.compactMap { device in
-            func text(_ key: String) -> String { IOHIDDeviceGetProperty(device, key as CFString) as? String ?? "" }
+        devices.devices(matching: SDLWiiRemote.productIDs.map { .model(vendorID: SDLWiiRemote.vendorID, productID: $0) })
             // Balance Boards have the remote's product number.
-            guard !text(kIOHIDProductKey).contains("RVL-WBC") else { return nil }
-            return AttachedWiiRemote(isBluetooth: text(kIOHIDTransportKey).hasPrefix("Bluetooth"))
-        }
+            .filter { $0.name?.contains("RVL-WBC") != true }
+            .map { AttachedWiiRemote(isBluetooth: $0.transport?.hasPrefix("Bluetooth") == true) }
     }
 }

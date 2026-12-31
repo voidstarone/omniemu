@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import GameController
 import PlayerControl
 
@@ -10,6 +11,7 @@ struct ControlsPaneServices {
     let makeMouseCapture: () -> MouseCapture
     let makeJoystickObserver: () -> JoystickConnectionObserver
     let mice: MouseListing
+    let captureDevices: CaptureDeviceListing
     let bluetoothNames: BluetoothNameReading
     let keyNames: KeyNaming
     let accessibility: AccessibilityReading
@@ -25,8 +27,8 @@ struct ControlsPaneServices {
 /// working like OpenEmu's controls preferences (see OpenEmu-LICENSE.txt):
 /// the console's controller on the left; system, player, inputs and pad on
 /// the right. Choose an input on the controller or in the list, press a
-/// button on the pad, and the next input is chosen. Edits are saved as
-/// they are made.
+/// button on the pad, and it is set. If the user wants that, the next input
+/// is chosen then. Edits are saved as they are made.
 @MainActor
 final class ControlsPaneController: NSViewController {
     /// Something whose controls can be set: a console, or one game.
@@ -48,6 +50,8 @@ final class ControlsPaneController: NSViewController {
         var pairingHelp: PairingHelp?
         /// Nil when more than two players need no multitap.
         var multitap: MultitapPolicy?
+        /// What its games can use of the Mac to hear or see the room.
+        var capture: CaptureKind?
         /// Light guns (`ConsoleGunCatalog` keys) it can be played with.
         var guns: [String] = []
         /// Whether pads can be set too.
@@ -68,6 +72,7 @@ final class ControlsPaneController: NSViewController {
     private enum DefaultsKey {
         static let console = "controls.lastConsole"
         static let player = "controls.lastPlayer"
+        static let continues = "controls.continuesToNextInput"
     }
 
     private let subjects: [Subject]
@@ -83,6 +88,7 @@ final class ControlsPaneController: NSViewController {
     private var connected: [PadReference] = []
     private var connectedMice: [ConnectedMouse] = []
     private let mouseLister: MouseListing
+    private let captureLister: CaptureDeviceListing
     private let bluetoothNames: BluetoothNameReading
     /// What the user called their pads, by serial number.
     private var ownNames: [String: String] = [:]
@@ -118,11 +124,16 @@ final class ControlsPaneController: NSViewController {
     private let padPopup = NSPopUpButton()
     /// Shown to a player with the keyboard, when there are several mice.
     private let mousePopup = NSPopUpButton()
+    /// Shown for consoles with a microphone or camera, below the inputs.
+    let captureMenu = CaptureMenu()
     /// Stands in for the list when there is nothing to set.
     private let note = NSTextField(wrappingLabelWithString: "")
     private let scroll = NSScrollView()
     /// Shown while the player uses the mouse.
     private let mouseButton = NSButton()
+    private(set) lazy var continueCheckbox = NSButton(
+        checkboxWithTitle: String(localized: "Continue to next input"), target: self, action: #selector(continuesChanged(_:))
+    )
 
     /// - Parameter subjects: at least one; the popup offers them in order.
     init(
@@ -141,6 +152,7 @@ final class ControlsPaneController: NSViewController {
         connections = services.makeJoystickObserver()
         accessibility = services.accessibility
         mouseLister = services.mice
+        captureLister = services.captureDevices
         bluetoothNames = services.bluetoothNames
         keyNames = services.keyNames
         links = services.links
@@ -215,8 +227,11 @@ final class ControlsPaneController: NSViewController {
     /// What the shown controller has to bind. A gun is not the emulator's.
     private var inputs: [ConsoleInput] {
         let key = controllerKey
-        return gunKey == nil ? subject.emulator?.inputs(ofController: key) ?? ConsoleInputCatalog.inputs(forConsoleKey: key)
+        let all = gunKey == nil ? subject.emulator?.inputs(ofController: key) ?? ConsoleInputCatalog.inputs(forConsoleKey: key)
             : ConsoleInputCatalog.inputs(forConsoleKey: key)
+        // No button needs to blow into a real microphone.
+        guard subject.capture == .microphone, store.captureChoice(.microphone) != .nothing else { return all }
+        return all.filter { $0.id != CaptureChoice.blowInputID }
     }
 
     /// Nil while the player has no pad, or none that can be rebound.
@@ -250,10 +265,12 @@ final class ControlsPaneController: NSViewController {
         """
         configure(padPopup, String(localized: "Pad this player uses"), #selector(padChosen(_:)))
         configure(mousePopup, String(localized: "Mouse this player uses"), #selector(mouseChosen(_:)))
+        captureMenu.onChoose = { [weak self] in self?.captureChosen($0) }
+        captureMenu.onAllow = { [links] in links.open($0) }
         Self.fill(subjectPopup, with: subjects.map(\.title))
         subjectPopup.selectItem(at: subjects.firstIndex { $0.scope == subject.scope } ?? 0)
 
-        stage.onSelect = { [weak self] id in self?.select(self?.controlList.inputs.first { $0.id == id }) }
+        stage.onSelect = { [weak self] in self?.chooseOnController($0) }
         list.onClick = { [weak self] in self?.toggle($0) }
         list.makeMenu = { [weak self] in self?.menu(for: $0) }
         monitor.onChange = { [weak self] in self?.gamepadsChanged($0) }
@@ -265,6 +282,10 @@ final class ControlsPaneController: NSViewController {
         mouseButton.action = #selector(captureMouse(_:))
         mouseButton.bezelStyle = .rounded
         mouseButton.controlSize = .small
+        continueCheckbox.toolTip = String(localized: "After you set an input, the next one in the list is chosen by itself.")
+        continueCheckbox.controlSize = .small
+        continueCheckbox.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        continueCheckbox.state = continuesToNextInput ? .on : .off
 
         let root = ControlsPaneView()
         root.onKey = { [weak self] in self?.keyChanged($0, flags: $1, isDown: $2) ?? false }
@@ -329,7 +350,7 @@ final class ControlsPaneController: NSViewController {
         input.spacing = 6
 
         let box = NSStackView(views: [
-            playerPopup, controllerPopup, multitapPopup, Self.separator(), heading, content, mouseButton, mousePopup, Self.separator(), input,
+            playerPopup, controllerPopup, multitapPopup, Self.separator(), heading, content, continueCheckbox, mouseButton, mousePopup, Self.separator(), input,
         ])
         box.orientation = .vertical
         box.alignment = .leading
@@ -397,6 +418,8 @@ final class ControlsPaneController: NSViewController {
     /// pressed for something else change nothing.
     override func viewDidAppear() {
         super.viewDidAppear()
+        // Another screen may have changed it.
+        continueCheckbox.state = continuesToNextInput ? .on : .off
         guard let window = view.window, !isWatchingWindow else { return }
         isWatchingWindow = true
         let center = notifications
@@ -404,6 +427,8 @@ final class ControlsPaneController: NSViewController {
         center.addObserver(self, selector: #selector(windowResignedKey), name: NSWindow.didResignKeyNotification, object: window)
         center.addObserver(self, selector: #selector(padsChanged), name: .GCControllerDidConnect, object: nil)
         center.addObserver(self, selector: #selector(padsChanged), name: .GCControllerDidDisconnect, object: nil)
+        center.addObserver(self, selector: #selector(padsChanged), name: AVCaptureDevice.wasConnectedNotification, object: nil)
+        center.addObserver(self, selector: #selector(padsChanged), name: AVCaptureDevice.wasDisconnectedNotification, object: nil)
         connections.start()
         if window.isKeyWindow { startListening() }
         refreshPads()
@@ -505,13 +530,17 @@ final class ControlsPaneController: NSViewController {
     private func refreshPads() {
         let asked = subject
         refreshTask?.cancel()
-        refreshTask = Task { [weak self, mouseLister, bluetoothNames] in
+        refreshTask = Task { [weak self, mouseLister, bluetoothNames, captureLister] in
             // Several devices often change at once.
             try? await Task.sleep(for: .milliseconds(50))
             guard !Task.isCancelled else { return }
             let pads = await asked.listPads()
             let (mice, names) = await Task.detached { (mouseLister.mice(), bluetoothNames.names()) }.value
+            let (captureDevices, isRefused) = await Task.detached {
+                asked.capture.map { (captureLister.devices($0), captureLister.isRefused($0)) } ?? ([], false)
+            }.value
             guard let self, !Task.isCancelled, self.subject.scope == asked.scope else { return }
+            self.show(captureDevices: captureDevices, isRefused: isRefused)
             self.show(connected: pads.filter(\.isPlayable).map(\.reference), mice: mice, ownNames: names)
         }
     }
@@ -524,6 +553,13 @@ final class ControlsPaneController: NSViewController {
         updateControllerPopupState()
         reloadPadPopup()
         if joysticks != pads.filter(\.isJoystick) { watchJoysticks() }
+    }
+
+    /// - Parameter isRefused: macOS keeps OmniEmu from using them.
+    func show(captureDevices: [ConnectedCaptureDevice], isRefused: Bool) {
+        captureMenu.connected = captureDevices
+        captureMenu.isRefused = isRefused
+        reloadCaptureMenu()
     }
 
     // MARK: - Showing
@@ -543,6 +579,7 @@ final class ControlsPaneController: NSViewController {
         updateControllerPopupState()
         reloadMultitapPopup()
         reloadPadPopup()
+        reloadCaptureMenu()
         watchGuns()
 
         let controls = controlList
@@ -552,6 +589,10 @@ final class ControlsPaneController: NSViewController {
         note.isHidden = real == nil
         note.stringValue = real?.note ?? ""
         stage.inputIDs = real == nil ? controls.inputs.map(\.id) : []
+        // Clicking the microphone opens its menu.
+        if real == nil, offeredCapture == .microphone, !stage.inputIDs.contains(CaptureChoice.blowInputID) {
+            stage.inputIDs.append(CaptureChoice.blowInputID)
+        }
         ConsoleControllerCatalog.controller(forConsoleKey: controllerKey).map(stage.show)
         select(selectedInput.flatMap { real == nil && controls.inputs.contains($0) ? $0 : nil }, adding: isAdding)
     }
@@ -617,6 +658,30 @@ final class ControlsPaneController: NSViewController {
         let choices = mouseChoices, index = sender.indexOfSelectedItem - 1
         store.setMouse(choices.indices.contains(index) ? choices[index] : nil, forPlayer: player)
         reloadMousePopup()
+    }
+
+    /// The guns' ports are the camera's, too.
+    private var offeredCapture: CaptureKind? { gunKey == nil ? subject.capture : nil }
+
+    private func reloadCaptureMenu() {
+        guard let kind = offeredCapture else { return list.showFooter(nil) }
+        list.showFooter(captureMenu.popup, headline: kind.headline)
+        captureMenu.show(kind, choice: store.captureChoice(kind))
+    }
+
+    private func captureChosen(_ choice: CaptureChoice) {
+        guard let kind = offeredCapture else { return }
+        store.setCaptureChoice(choice, for: kind)
+        // The button that blows comes and goes.
+        reloadPlayer()
+    }
+
+    private func chooseOnController(_ id: String?) {
+        let input = controlList.inputs.first { $0.id == id }
+        select(input)
+        guard input == nil, id == CaptureChoice.blowInputID, offeredCapture == .microphone else { return }
+        list.scrollToFooter()
+        captureMenu.popup.performClick(nil)
     }
 
     /// A pad nobody renamed has the name of its model there.
@@ -726,6 +791,15 @@ final class ControlsPaneController: NSViewController {
 
     // MARK: - Binding
 
+    /// One choice for every screen that sets controls.
+    private var continuesToNextInput: Bool { defaults.bool(forKey: DefaultsKey.continues) }
+
+    @objc private func continuesChanged(_ sender: NSButton) {
+        defaults.set(sender.state == .on, forKey: DefaultsKey.continues)
+        // The keyboard goes on setting the chosen input.
+        if selectedInput != nil { view.window?.makeFirstResponder(view) }
+    }
+
     private func padChanged(_ state: PadState) {
         showPressed(state)
         if let press = reader.read(state) { take(press) }
@@ -744,7 +818,8 @@ final class ControlsPaneController: NSViewController {
         var assigned: [ConsoleInput] = []
         edit { assigned = $0.assign(press.input, to: input) }
         // Moving on by itself would confuse VoiceOver.
-        let next = accessibility.isVoiceOverRunning ? input : controlList.input(after: assigned)
+        let next = accessibility.isVoiceOverRunning ? input
+            : continuesToNextInput ? controlList.input(after: assigned) : nil
         select(next, readsMouse: press.input.isMouseMotion && next?.controlID == input.controlID && next != input)
     }
 

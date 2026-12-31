@@ -30,8 +30,14 @@
 	<string>https://omniemu.voidstar.one/api/igdb</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Games for consoles with a camera, such as the PlayStation 2 with its EyeToy, look through it.</string>
+	<key>NSCameraUseContinuityCameraDeviceType</key>
+	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>OmniEmu shows your games on a TV in your home and plays them there.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Games for consoles with a microphone, such as the Nintendo DS, listen to it.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>OmniEmuGunDriverIdentifier</key>

@@ -95,7 +95,9 @@ final class BuiltInControlsTests: XCTestCase {
         }
 
         let pane = try XCTUnwrap(presenter([BackendID.libretro], showing: "nds").makeControlsPane())
+        store.setCaptureChoice(.nothing, for: .microphone)
         _ = pane.view
+        pane.continueCheckbox.performClick(nil)
         pane.toggle(inputs[0])
         // One after the other, in the list's order.
         var order: [String] = []
@@ -108,6 +110,60 @@ final class BuiltInControlsTests: XCTestCase {
         for (code, id) in order.enumerated() { XCTAssertEqual(keys[id], [.key(KeyInput(code: code))], id) }
     }
 
+    /// The microphone is chosen among the Mac's own; a button blows only
+    /// without one.
+    func testTheMicrophoneIsChosenFromAMenu() throws {
+        let desk = ConnectedCaptureDevice(id: "usb:1", name: "Desk"), mac = ConnectedCaptureDevice(id: "mac", name: "MacBook Pro Microphone")
+        let pane = try XCTUnwrap(presenter([BackendID.libretro], showing: "nds").makeControlsPane())
+        _ = pane.view
+        func titles() -> [String] { pane.captureMenu.popup.itemArray.filter { !$0.isSeparatorItem }.map(\.title) }
+        func choose(_ title: String) {
+            pane.captureMenu.popup.selectItem(withTitle: title)
+            pane.captureMenu.popup.sendAction(pane.captureMenu.popup.action, to: pane.captureMenu.popup.target)
+        }
+        func hasBlow() -> Bool { pane.editor?.inputs.contains { $0.id == "microphone" } == true }
+        pane.show(captureDevices: [mac, desk], isRefused: false)
+        XCTAssertEqual(titles(), ["System Default", "MacBook Pro Microphone", "Desk", "None (Blow with a Button)"])
+        XCTAssertEqual(pane.captureMenu.popup.titleOfSelectedItem, "System Default")
+        XCTAssertFalse(hasBlow())
+
+        choose("Desk")
+        XCTAssertEqual(store.captureChoice(.microphone), .device(desk))
+        pane.show(captureDevices: [mac], isRefused: true)
+        XCTAssertEqual(pane.captureMenu.popup.titleOfSelectedItem, "Desk (not connected)")
+        XCTAssertEqual(titles().last, "Allow in System Settings…")
+        choose("Allow in System Settings…")
+        XCTAssertEqual(store.captureChoice(.microphone), .device(desk), "not a choice")
+
+        choose("None (Blow with a Button)")
+        XCTAssertEqual(store.captureChoice(.microphone), .nothing)
+        XCTAssertTrue(hasBlow())
+        choose("System Default")
+        XCTAssertEqual(store.captureChoice(.microphone), .automatic)
+
+        let other = try XCTUnwrap(presenter([BackendID.libretro], showing: "snes").makeControlsPane())
+        _ = other.view
+        XCTAssertNil(other.captureMenu.popup.superview)
+    }
+
+    func testTheCameraIsChosenFromAMenu() throws {
+        let webcam = ConnectedCaptureDevice(id: "usb:2", name: "Webcam")
+        let pane = try XCTUnwrap(presenter([BackendID.libretro], showing: "ps2").makeControlsPane())
+        _ = pane.view
+        let popup = pane.captureMenu.popup, count = pane.editor?.inputs.count
+        pane.show(captureDevices: [webcam], isRefused: false)
+        XCTAssertNotNil(popup.superview)
+        XCTAssertEqual(popup.itemArray.filter { !$0.isSeparatorItem }.map(\.title), ["Automatic", "Webcam", "None"])
+        for (title, choice) in [("Webcam", CaptureChoice.device(webcam)), ("None", .nothing), ("Automatic", .automatic)] {
+            popup.selectItem(withTitle: title)
+            popup.sendAction(popup.action, to: popup.target)
+            XCTAssertEqual(store.captureChoice(.camera), choice)
+            XCTAssertEqual(popup.titleOfSelectedItem, title)
+            XCTAssertEqual(pane.editor?.inputs.count, count, "no button stands in for it")
+        }
+        XCTAssertEqual(store.captureChoice(.microphone), .automatic)
+    }
+
     /// A Mac with nothing but OmniEmu: once only the light guns were offered.
     func testPlayStationKeysAreSetOnTheKeyboard() throws {
         let pane = try XCTUnwrap(presenter([BackendID.libretro]).makeControlsPane())
@@ -116,6 +172,7 @@ final class BuiltInControlsTests: XCTestCase {
         let cross = try XCTUnwrap(editor.inputs.first { $0.id == "button_cross" })
         XCTAssertEqual(editor.controls(for: cross), [.key(KeyInput(code: 6))])
 
+        pane.continueCheckbox.performClick(nil)
         pane.select(cross)
         press(49, in: pane)
         XCTAssertEqual(store.bindings(for: playStation, player: 1, kind: .keyboard)["button_cross"], [.key(KeyInput(code: 49))])
@@ -139,6 +196,7 @@ final class BuiltInControlsTests: XCTestCase {
         func input(_ id: String) throws -> ConsoleInput { try XCTUnwrap(pane.editor?.inputs.first { $0.id == id }) }
         func bindings() -> PadBindings { store.bindings(for: playStation, player: 1, kind: .keyboard) }
 
+        pane.continueCheckbox.performClick(nil)
         pane.select(try input("stick_right.up"))
         mouse.move(.y, .negative)
         XCTAssertEqual(bindings()["stick_right.up"], [.mouse(.motion(.y, .negative))])

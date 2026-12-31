@@ -9,8 +9,8 @@ final class LibretroSessionTests: XCTestCase {
     }
 
     /// Cores and unzip open the files themselves, so they are real ones.
-    private func makeSession(_ options: PlayerOptions) throws -> LibretroSession {
-        try LibretroSession(options: options, disk: RealDisk.files, unpacker: GameArchiveUnpackerImpl())
+    private func makeSession(_ options: PlayerOptions, room: RoomSenses = RoomSenses()) throws -> LibretroSession {
+        try LibretroSession(options: options, disk: RealDisk.files, unpacker: GameArchiveUnpackerImpl(), room: room)
     }
 
     private var saveFile: URL { directory.appendingPathComponent("Saves/game.srm") }
@@ -50,6 +50,44 @@ final class LibretroSessionTests: XCTestCase {
         XCTAssertEqual(row([0, 56], buttons: [0], moved: 7), [1 << 16 | 97, 2, 1, 1 << 16 | 7])
         XCTAssertEqual(row([56]), [1 << 16 | 97, 1, 0, 0])
         XCTAssertEqual(row([]), [304, 0, 0, 0])
+    }
+
+    func testTheCoreHearsTheMicrophone() throws {
+        final class Whistle: MicrophoneReading {
+            let sampleRate = 8000
+            func read(into samples: UnsafeMutableBufferPointer<Int16>) -> Int {
+                samples[0] = 5
+                samples[1] = 6
+                return 2
+            }
+        }
+        let session = try makeSession(options(game: "MIC"), room: RoomSenses(microphone: Whistle()))
+        _ = session.runFrame()
+        XCTAssertEqual(session.frame.pixels.suffix(4).map { $0 & 0xFF_FFFF }, [8000, 2, 5, 6])
+        try session.close()
+        XCTAssertThrowsError(try makeSession(options(game: "MIC")), "a console without one")
+    }
+
+    func testTheCoreSeesThroughTheCameraWhileItLooks() throws {
+        final class Lamp: CameraLooking {
+            var calls: [String] = []
+            func start() { calls.append("start") }
+            func stop() { calls.append("stop") }
+            func takePicture() -> CameraPicture? {
+                calls.append("take")
+                return CameraPicture(width: 2, height: 1, pixels: [0x11_2233, 0x44_5566])
+            }
+        }
+        let lamp = Lamp()
+        let session = try makeSession(options(game: "CAM"), room: RoomSenses(camera: lamp))
+        XCTAssertEqual(lamp.calls, [])
+        _ = session.runFrame()
+        XCTAssertEqual(lamp.calls, ["start"])
+        _ = session.runFrame()
+        XCTAssertEqual(session.frame.pixels.suffix(4).map { $0 & 0xFF_FFFF }, [2, 1, 8, 0x44_5566])
+        try session.close()
+        XCTAssertEqual(lamp.calls, ["start", "take", "stop"])
+        XCTAssertThrowsError(try makeSession(options(game: "CAM")), "a console without one")
     }
 
     func testRunsFramesWithVideoAudioInputAndOptions() throws {

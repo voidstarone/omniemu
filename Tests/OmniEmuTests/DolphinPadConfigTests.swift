@@ -217,7 +217,7 @@ final class DolphinPadConfigTests: XCTestCase {
     // MARK: - Finder
 
     func testBuiltInSDLIsStoodInForByAnotherCopy() {
-        let candidates = PadFinderImpl.libraryCandidates(executable: "/Applications/Dolphin.app/Contents/MacOS/Dolphin")
+        let candidates = PadFinderImpl.libraryCandidates(executable: "/Applications/Dolphin.app/Contents/MacOS/Dolphin", links: FakeFS())
         XCTAssertEqual(candidates.first, "/Applications/Dolphin.app/Contents/Frameworks/libSDL3.0.dylib")
         XCTAssertTrue(candidates.contains("/Applications/DuckStation.app/Contents/Frameworks/libSDL3.0.dylib"))
     }

@@ -18,10 +18,11 @@ struct MetadataSourceServices: Sendable {
         credentials: CredentialStore,
         network: HTTPRequestSending & FileDownloading,
         extractor: ZipExtracting,
-        fs: FileSystem
+        fs: FileSystem,
+        now: @escaping @Sendable () -> Date
     ) -> MetadataSourceServices {
-        let launchBox = LaunchBoxDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs)
-        let gameTDB = GameTDBDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs)
+        let launchBox = LaunchBoxDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs, now: now)
+        let gameTDB = GameTDBDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs, now: now)
         return MetadataSourceServices(
             gameTDB: gameTDB,
             launchBox: launchBox,

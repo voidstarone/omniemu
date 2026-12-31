@@ -60,7 +60,7 @@ let app = NSApplication.shared
 /// Set up before the second board is started, which fails sooner.
 private let stream: StreamOutput?
 do {
-    stream = try isFollower ? nil : destination.map { try StreamOutput(to: $0, partner: partner) { follower } }
+    stream = try isFollower ? nil : destination.map { try StreamOutput(to: $0, partner: partner, now: { CACurrentMediaTime() }) { follower } }
 } catch {
     fail(showing: error.localizedDescription)
 }
@@ -111,17 +111,37 @@ do {
         gamepads: JoinedGamepads([GamepadInput(), WheelInput()]),
         layouts: options.inputLayouts, playerCount: options.playerCount,
         takesMouse: !options.usesGuns, keyboard: options.keyboard, settings: settings,
-        hardware: DeviceWatcherImpl(lister: InputListerImpl(ignoring: PhysicalGunIdentity.isGun)), mice: options.mice,
+        hardware: DeviceWatcherImpl(
+            monitor: HIDDeviceMonitorImpl(matching: ComputerKeyboard.Candidate.matches, on: CFRunLoopGetMain()),
+            ignoring: PhysicalGunIdentity.isGun
+        ), mice: options.mice,
         wheelsFirst: options.cabinet?.art.hasWheel == true
     )
     if options.multitaps?.isOff == false {
-        devices.waitForPads()
+        // macOS lists the pads a moment after the start.
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
+        devices.refresh()
         options.plugMultitaps(upTo: devices.lastPlayer)
     }
     options.tune(for: settings.performance)
+    let captureFinder = CaptureDeviceFinderImpl(), captureAuthorizer = CaptureAuthorizerImpl()
     let session = try LibretroSession(
         options: options, disk: disk, unpacker: GameArchiveUnpackerImpl(),
-        launchFiles: options.launchFiles?.maker(disk: disk, archives: ZipDirectoryReaderImpl())
+        launchFiles: options.launchFiles?.maker(disk: disk, archives: ZipDirectoryReaderImpl()),
+        room: RoomSenses(
+            microphone: options.capture[.microphone].map {
+                MicrophoneInput(source: $0, finder: captureFinder, authorizer: captureAuthorizer, now: CACurrentMediaTime) {
+                    try MicrophoneSessionImpl(device: $0, rate: $1, queue: $2, onSound: $3)
+                }
+            },
+            camera: options.capture[.camera].map { source in
+                let macCamera = CameraInput(source: source, finder: captureFinder, authorizer: captureAuthorizer) {
+                    try CameraSessionImpl(device: $0, queue: $1, onPicture: $2)
+                }
+                // Whoever chose one of the Mac's wants that one.
+                return source == .automatic ? stream?.camera(or: macCamera) ?? macCamera : macCamera
+            }
+        )
     )
     let runClock = RunClock(
         stores: options.timerFiles.mapValues { RunTimerStoreImpl(file: $0, disk: disk) },
@@ -176,7 +196,7 @@ do {
         settings: settings,
         states: StateKeeper(
             session: session, store: SaveStateStore(files: options.stateFiles, disk: disk), clock: runClock,
-            discs: discs, resumes: options.resumes
+            discs: discs, resumes: options.resumes, now: { Date() }
         ),
         runClock: runClock,
         runWatch: RunWatch(
@@ -194,6 +214,7 @@ do {
         clock: clock,
         coinPrinter: coinPrinter,
         follower: follower,
+        now: CACurrentMediaTime,
         makeCommands: { onCommand in
             PlayerCommandReceiver(
                 pid: ProcessInfo.processInfo.processIdentifier, center: .default(), onCommand: onCommand

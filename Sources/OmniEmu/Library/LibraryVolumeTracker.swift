@@ -72,7 +72,7 @@ final class LibraryVolumeTracker {
     private let now: () -> Date
     private var records: [LibraryVolume] = []
 
-    init(paths: AppPaths, fs: FileSystem, now: @escaping () -> Date = Date.init) {
+    init(paths: AppPaths, fs: FileSystem, now: @escaping () -> Date) {
         self.now = now
         self.registryURL = paths.supportDirectory.appendingPathComponent("volumes.json")
         self.fs = fs

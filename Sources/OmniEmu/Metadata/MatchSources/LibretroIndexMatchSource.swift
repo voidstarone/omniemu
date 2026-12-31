@@ -39,7 +39,7 @@ actor LibretroThumbnailIndex {
     private let now: @Sendable () -> Date
     private var loaded: [String: [LibretroThumbnailName]] = [:]
 
-    init(http: HTTPClient, cacheDirectory: URL, fs: FileSystem, now: @escaping @Sendable () -> Date = Date.init) {
+    init(http: HTTPClient, cacheDirectory: URL, fs: FileSystem, now: @escaping @Sendable () -> Date) {
         self.http = http
         self.cacheDirectory = cacheDirectory
         self.fs = fs

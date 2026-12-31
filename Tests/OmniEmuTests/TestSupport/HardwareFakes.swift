@@ -20,10 +20,11 @@ struct NoWiiRemotes: WiiRemoteFinder {
     func attached() -> [AttachedWiiRemote] { [] }
 }
 
-struct NoPads: SystemPads, PadFinder {
+struct NoPads: SystemPads, PadFinder, HIDPadListing {
     var connected: [SystemPad] { [] }
     nonisolated init() {}
     nonisolated func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] { [] }
+    nonisolated func attached() -> [ConnectedPad] { [] }
 }
 
 struct NoSerialPorts: PortScanning {
@@ -141,7 +142,7 @@ extension ControlsPaneServices {
     ) -> ControlsPaneServices {
         ControlsPaneServices(
             makePadMonitor: { monitor }, makeGunMonitor: { guns }, makeMouseCapture: { mouse },
-            makeJoystickObserver: { NoJoysticks() }, mice: NoMice(), bluetoothNames: NoBluetoothNames(), keyNames: KeyCodes(), accessibility: FakeAccessibility(), links: RecordingLinks(),
+            makeJoystickObserver: { NoJoysticks() }, mice: NoMice(), captureDevices: NoCaptureDevices(), bluetoothNames: NoBluetoothNames(), keyNames: KeyCodes(), accessibility: FakeAccessibility(), links: RecordingLinks(),
             notifications: NotificationCenter(), defaults: defaults, resources: .omniEmu
         )
     }

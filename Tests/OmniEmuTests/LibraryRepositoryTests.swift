@@ -8,18 +8,18 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
     }
 
     func testNothingStoredLoadsNil() throws {
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
         XCTAssertNil(repository.load())
     }
 
     func testEmptyScanIsStoredAsEmptyNotNil() throws {
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
         repository.replaceAll(with: [], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load(), [])
     }
 
     func testRoundTripKeepsOrderAndEveryField() throws {
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
         let entries = [
             game("zeta"),
             .fixture(shortName: "tc2", title: "Time Crisis 2", emulatorID: "pcsx2", mediaPath: "/Volumes/media/ps2/tc2.iso", serial: "SLUS-20219", consoleKey: "ps2", consoleTitle: "PlayStation 2"),
@@ -30,7 +30,7 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
     }
 
     func testScanRevisionIsStoredWithTheEntries() throws {
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
         XCTAssertNil(repository.storedScanRevision())
         repository.replaceAll(with: [game("a")], scanRevision: 7)
         XCTAssertEqual(repository.storedScanRevision(), 7)
@@ -40,13 +40,13 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
         let fs = FakeFS()
         let legacy = JSONLibraryRepository(fileURL: URL(fileURLWithPath: "/omniemu-tests/Caches/library.json"), fs: fs)
         legacy.replaceAll(with: [game("opwolf")], scanRevision: GameLibrary.scanRevision)
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
         LibraryRepositoryMigration.importLegacy(from: legacy, into: repository, fs: fs)
         XCTAssertEqual(repository.storedScanRevision(), GameLibrary.unknownScanRevision)
     }
 
     func testReplaceAllDropsPreviousEntries() throws {
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
         repository.replaceAll(with: [game("old")], scanRevision: GameLibrary.scanRevision)
         repository.replaceAll(with: [game("new")], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load()?.map(\.shortName), ["new"])
@@ -56,8 +56,8 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
         let dir = RealDisk.files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? RealDisk.files.removeItem(at: dir) }
         let url = dir.appendingPathComponent("library.sqlite")
-        try SQLiteLibraryRepository(fileURL: url, fs: RealDisk.files).replaceAll(with: [game("kept")], scanRevision: GameLibrary.scanRevision)
-        XCTAssertEqual(try SQLiteLibraryRepository(fileURL: url, fs: RealDisk.files).load()?.map(\.shortName), ["kept"])
+        try SQLiteLibraryRepository(fileURL: url, fs: RealDisk.files, now: { Date() }).replaceAll(with: [game("kept")], scanRevision: GameLibrary.scanRevision)
+        XCTAssertEqual(try SQLiteLibraryRepository(fileURL: url, fs: RealDisk.files, now: { Date() }).load()?.map(\.shortName), ["kept"])
     }
 
     func testUnreadableFileIsQuarantinedAndReplaced() throws {
@@ -67,7 +67,7 @@ final class SQLiteLibraryRepositoryTests: XCTestCase {
         let url = dir.appendingPathComponent("library.sqlite")
         try RealDisk.files.writeData(Data(repeating: 0x42, count: 4096), to: url, options: [])
 
-        let repository = SQLiteLibraryRepository.openOrRecover(at: url, fs: RealDisk.files)
+        let repository = SQLiteLibraryRepository.openOrRecover(at: url, fs: RealDisk.files, now: { Date() })
         XCTAssertNil(repository.load())
         repository.replaceAll(with: [game("fresh")], scanRevision: GameLibrary.scanRevision)
         XCTAssertEqual(repository.load()?.map(\.shortName), ["fresh"])
@@ -84,7 +84,7 @@ final class LibraryRepositoryMigrationTests: XCTestCase {
         let fs = FakeFS()
         let legacy = JSONLibraryRepository(fileURL: legacyURL, fs: fs)
         legacy.replaceAll(with: [.fixture(shortName: "opwolf")], scanRevision: GameLibrary.scanRevision)
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
 
         LibraryRepositoryMigration.importLegacy(from: legacy, into: repository, fs: fs)
 
@@ -96,7 +96,7 @@ final class LibraryRepositoryMigrationTests: XCTestCase {
         let fs = FakeFS()
         let legacy = JSONLibraryRepository(fileURL: legacyURL, fs: fs)
         legacy.replaceAll(with: [.fixture(shortName: "stale")], scanRevision: GameLibrary.scanRevision)
-        let repository = try SQLiteLibraryRepository()
+        let repository = try SQLiteLibraryRepository(now: { Date() })
         repository.replaceAll(with: [.fixture(shortName: "current")], scanRevision: GameLibrary.scanRevision)
 
         LibraryRepositoryMigration.importLegacy(from: legacy, into: repository, fs: fs)

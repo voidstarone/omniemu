@@ -88,6 +88,13 @@ Controllers on TV on the Mac. The choice lasts until the TV app closes.
 To play with three or more on a console that needs a multitap, such as PlayStation,
 connect all controllers before you start the game.
 
+## Cameras
+
+Games with a camera, such as those for the PlayStation 2's EyeToy, can look through
+a webcam plugged into the TV's USB port. Set Camera to Automatic in the PlayStation 2
+controls on the Mac; a TV without a camera gets the Mac's. Android asks for permission
+the first time. The LG app only knows webcams that give JPEG pictures, as nearly all do.
+
 ## If something does not work
 
 - **The TV finds no Mac:** check that Show Library on TV is on, and that no guest

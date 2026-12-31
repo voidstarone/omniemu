@@ -21,7 +21,7 @@ final class KeyboardReaderImpl: KeyboardReading {
 
     init(permission: InputMonitoringPermission) {
         sessions = DeviceSessions(usage: kHIDUsage_GD_Keyboard, permission: permission)
-        sessions.onAttach = { [weak self] in self?.held.add($0, of: ComputerKeyboard.Candidate($0).id) }
+        sessions.onAttach = { [weak self] in self?.held.add($0, of: ComputerKeyboard.Candidate(HIDDeviceInfo($0)).id) }
         sessions.onDetach = { [weak self] device in self?.update { $0.remove(device) } }
         sessions.onValue = { [weak self] value, device in
             guard value.usagePage == UInt32(kHIDPage_KeyboardOrKeypad),

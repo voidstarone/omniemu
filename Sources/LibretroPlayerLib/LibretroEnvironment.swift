@@ -18,6 +18,10 @@ final class LibretroEnvironment {
     /// Set when the core lets discs be changed.
     private(set) var discDrive: retro_disk_control_callback?
 
+    /// Nil when the core is to do without.
+    let microphone: CoreMicrophone?
+    let camera: CoreCamera?
+
     private let systemDirectory: CString
     private let savesDirectory: CString
     /// The core's options at their default values.
@@ -29,7 +33,9 @@ final class LibretroEnvironment {
     /// The core has not heard yet that its options changed.
     private var hasNewOptions = false
 
-    init(systemDirectory: URL, savesDirectory: URL, coreOptions: [String: String] = [:]) {
+    init(systemDirectory: URL, savesDirectory: URL, coreOptions: [String: String] = [:], room: RoomSenses = RoomSenses()) {
+        microphone = room.microphone.map(CoreMicrophone.init)
+        camera = room.camera.map(CoreCamera.init)
         overrides = coreOptions.mapValues(CString.init)
         self.systemDirectory = CString(systemDirectory.path)
         self.savesDirectory = CString(savesDirectory.path)
@@ -93,6 +99,11 @@ final class LibretroEnvironment {
             keyboardCallback = data.load(as: retro_keyboard_callback.self).callback
         case UInt32(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE):
             discDrive = data.load(as: retro_disk_control_callback.self)
+        case UInt32(RETRO_ENVIRONMENT_GET_MICROPHONE_INTERFACE):
+            guard microphone != nil else { return false }
+            data.storeBytes(of: CoreMicrophone.interface(open: openMicrophoneCallback), as: retro_microphone_interface.self)
+        case UInt32(RETRO_ENVIRONMENT_GET_CAMERA_INTERFACE):
+            return camera?.connect(to: data.assumingMemoryBound(to: retro_camera_callback.self)) ?? false
         case UInt32(RETRO_ENVIRONMENT_SET_VARIABLES):
             setOptions(data.assumingMemoryBound(to: retro_variable.self))
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE):
