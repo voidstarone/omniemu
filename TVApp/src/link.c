@@ -6,17 +6,17 @@
 #include <time.h>
 #include "http.h"
 
-enum { SEARCH_MS = 1200, POLL_MS = 1500, POLL_SOON_MS = 400, POLL_RESTING_MS = 5000, LOST_AFTER = 3 };
+enum { SEARCH_MS = 1200, POLL_MS = 1500, POLL_SOON_MS = 400, POLL_RESTING_MS = 5000, SCOUT_MS = 10000, LOST_AFTER = 3 };
 
 // Everything below that says "locked" is called with the lock held.
 
-static void wait_locked(mac_link *l, int ms) {
+static void wait_locked(mac_link *l, pthread_cond_t *wake, int ms) {
     struct timespec until;
     clock_gettime(CLOCK_REALTIME, &until);
     until.tv_nsec += (ms % 1000) * 1000000L;
     until.tv_sec += ms / 1000 + until.tv_nsec / 1000000000;
     until.tv_nsec %= 1000000000;
-    pthread_cond_timedwait(&l->wake, &l->lock, &until);
+    pthread_cond_timedwait(wake, &l->lock, &until);
 }
 
 static void use_locked(mac_link *l, const mac *m) {
@@ -43,6 +43,35 @@ static void search(mac_link *l) {
     pthread_mutex_unlock(&l->lock);
 }
 
+static int has_mac(const mac_list *list, const char *id) {
+    for (int i = 0; i < list->count; i++) if (strcmp(list->all[i].id, id) == 0) return 1;
+    return 0;
+}
+
+// Another Mac may open OmniEmu later, or have been missed. A game has the network to itself.
+static void *look_around(void *argument) {
+    mac_link *l = argument;
+    pthread_mutex_lock(&l->lock);
+    while (l->runs) {
+        wait_locked(l, &l->scout_wake, SCOUT_MS);
+        if (!l->runs || l->news.state != LINK_READY || l->is_busy_elsewhere) continue;
+        pthread_mutex_unlock(&l->lock);
+        mac_list found;
+        int count = macs_find(&found, SEARCH_MS);
+        pthread_mutex_lock(&l->lock);
+        // A list that the user picks from stays as it is.
+        if (count < 0 || l->news.state != LINK_READY || l->wants_choice || l->wants_search) continue;
+        // The one in use is there, even if its answer was lost.
+        if (!has_mac(&found, l->news.current.id)) {
+            if (found.count == MACS_MOST) found.count--;
+            found.all[found.count++] = l->news.current;
+        }
+        l->news.macs = found;
+    }
+    pthread_mutex_unlock(&l->lock);
+    return NULL;
+}
+
 static http_answer ask(mac_link *l, const char *method, const char *path) {
     return http_ask(l->news.current.address, l->key, method, path); // only this thread changes these
 }
@@ -62,7 +91,7 @@ static void load_library(mac_link *l, const char *revision) {
     library_free(l->fresh);
     l->fresh = fresh;
     snprintf(l->revision, sizeof l->revision, "%s", revision);
-    l->news.state = LINK_READY;
+    if (!l->wants_choice && !l->wants_search) l->news.state = LINK_READY;
     pthread_mutex_unlock(&l->lock);
 }
 
@@ -151,6 +180,7 @@ static void *run(void *argument) {
     int silent = 0;
     pthread_mutex_lock(&l->lock);
     while (l->runs) {
+        if (l->wants_choice) { l->wants_choice = 0; l->news.state = LINK_CHOOSING; }
         if (l->news.state == LINK_CHOOSING && l->chosen_mac >= 0 && l->chosen_mac < l->news.macs.count) {
             mac chosen = l->news.macs.all[l->chosen_mac];
             use_locked(l, &chosen);
@@ -162,19 +192,26 @@ static void *run(void *argument) {
             pthread_mutex_lock(&l->lock);
             continue;
         }
-        if (l->news.state == LINK_CHOOSING) { wait_locked(l, POLL_MS); continue; }
+        if (l->news.state == LINK_CHOOSING) { wait_locked(l, &l->wake, POLL_MS); continue; }
         pthread_mutex_unlock(&l->lock);
         do_wishes(l);
         silent = check(l) ? 0 : silent + 1;
         pthread_mutex_lock(&l->lock);
         // A Mac that plays is busy, not gone.
         if (silent >= LOST_AFTER && !l->is_busy_elsewhere) { l->news.state = LINK_SEARCHING; continue; }
-        if (!l->runs || l->wanted_page[0] || l->wanted_play[0] || l->wanted_options[0] || l->wanted_pads[0] || l->wants_search) continue;
+        if (!l->runs || l->wanted_page[0] || l->wanted_play[0] || l->wanted_options[0] || l->wanted_pads[0] || l->wants_search || l->wants_choice) continue;
         int is_launching = l->news.play == PLAY_COPYING || l->news.play == PLAY_STARTING;
-        wait_locked(l, l->is_busy_elsewhere ? POLL_RESTING_MS : is_launching ? POLL_SOON_MS : POLL_MS);
+        wait_locked(l, &l->wake, l->is_busy_elsewhere ? POLL_RESTING_MS : is_launching ? POLL_SOON_MS : POLL_MS);
     }
     pthread_mutex_unlock(&l->lock);
     return NULL;
+}
+
+#define LOCKED(what) do { pthread_mutex_lock(&l->lock); what; pthread_cond_signal(&l->wake); pthread_mutex_unlock(&l->lock); } while (0)
+
+static void stop_link_thread(mac_link *l) {
+    LOCKED(l->runs = 0);
+    pthread_join(l->thread, NULL);
 }
 
 int link_start(mac_link *l) {
@@ -184,13 +221,16 @@ int link_start(mac_link *l) {
     keys_last_mac(l->news.last_mac);
     pthread_mutex_init(&l->lock, NULL);
     pthread_cond_init(&l->wake, NULL);
-    return pthread_create(&l->thread, NULL, run, l) == 0 ? 0 : -1;
+    pthread_cond_init(&l->scout_wake, NULL);
+    if (pthread_create(&l->thread, NULL, run, l) != 0) return -1;
+    if (pthread_create(&l->scout, NULL, look_around, l) == 0) return 0;
+    stop_link_thread(l);
+    return -1;
 }
 
-#define LOCKED(what) do { pthread_mutex_lock(&l->lock); what; pthread_cond_signal(&l->wake); pthread_mutex_unlock(&l->lock); } while (0)
-
 void link_stop(mac_link *l) {
-    LOCKED(l->runs = 0);
+    LOCKED((l->runs = 0, pthread_cond_signal(&l->scout_wake)));
+    pthread_join(l->scout, NULL);
     pthread_join(l->thread, NULL);
     library_free(l->fresh);
 }
@@ -211,6 +251,7 @@ library *link_take_library(mac_link *l) {
 
 void link_choose(mac_link *l, int index) { LOCKED(l->chosen_mac = index); }
 void link_search_again(mac_link *l) { LOCKED((l->wants_search = 1, l->news.state = LINK_SEARCHING)); }
+void link_show_macs(mac_link *l) { LOCKED((l->wants_choice = 1, l->chosen_mac = -1, l->news.state = LINK_CHOOSING)); }
 void link_ask_page(mac_link *l, const char *token) { LOCKED(snprintf(l->wanted_page, TOKEN_SIZE, "%s", token)); }
 void link_play(mac_link *l, const char *token, int players) {
     LOCKED((snprintf(l->wanted_play, TOKEN_SIZE, "%s", token), l->wanted_players = players, l->news.play = PLAY_STARTING));

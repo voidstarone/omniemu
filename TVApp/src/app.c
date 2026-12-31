@@ -181,7 +181,7 @@ static void press_chosen(app *a) {
 }
 
 static void go_back(app *a) {
-    if (a->news.macs.count > 1) link_search_again(a->mac);
+    if (a->news.macs.count > 1) link_show_macs(a->mac);
     else a->leaves = 1;
 }
 

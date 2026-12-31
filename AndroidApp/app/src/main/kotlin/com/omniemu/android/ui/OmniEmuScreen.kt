@@ -99,7 +99,7 @@ private fun HomeView(link: LinkState.Ready, state: AppState, model: AppViewModel
     var from by remember { mutableStateOf<Origin?>(null) }
     LaunchedEffect(state.game) { state.game?.let { shown = it } }
     val padPlace by model.padPlace.collectAsStateWithLifecycle()
-    BackHandler { if (model.canChooseMac) model.searchAgain() else leave() }
+    BackHandler { if (model.canChooseMac) model.showMacs() else leave() }
 
     ShelvesView(
         link.library, state.onlyLightGunGames,

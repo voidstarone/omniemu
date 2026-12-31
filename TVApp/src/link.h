@@ -30,9 +30,9 @@ typedef struct {
 } link_news;
 
 typedef struct {
-    pthread_t thread;
+    pthread_t thread, scout; // the second keeps looking for other Macs
     pthread_mutex_t lock;
-    pthread_cond_t wake;
+    pthread_cond_t wake, scout_wake;
     int runs, is_busy_elsewhere;
     link_news news;
     library *fresh;  // not taken yet
@@ -40,7 +40,7 @@ typedef struct {
     // What the user wants next.
     char wanted_page[TOKEN_SIZE], wanted_play[TOKEN_SIZE];
     char wanted_options[128], wanted_pads[8];
-    int options_post, wanted_players, chosen_mac, wants_search;
+    int options_post, wanted_players, chosen_mac, wants_search, wants_choice;
 } mac_link;
 
 int link_start(mac_link *l); // 0 on success
@@ -49,6 +49,7 @@ void link_get(mac_link *l, link_news *out);
 library *link_take_library(mac_link *l); // NULL unless there is a new one
 void link_choose(mac_link *l, int index);
 void link_search_again(mac_link *l);
+void link_show_macs(mac_link *l); // lets the user pick among those known already
 void link_ask_page(mac_link *l, const char *token);
 void link_play(mac_link *l, const char *token, int players); // 2: at linked boards
 void link_ask_options(mac_link *l, int posts, const char *path); // for the menu over a game

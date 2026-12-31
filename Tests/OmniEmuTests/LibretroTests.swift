@@ -369,7 +369,7 @@ final class LibretroProviderTests: XCTestCase {
     #if arch(arm64)
     func testOurOwnCoresComeFromOmniEmusReleases() throws {
         let own = LibretroSystem.all.map(\.core).filter { $0.source == .omniEmu } + [.namcoSystem23, .xemuChihiro]
-        XCTAssertEqual(Set(own.map(\.name)), ["ares", "cemu", "macxenos", "namcos23", "xemu", "xemu_chihiro"])
+        XCTAssertEqual(Set(own.map(\.name)), ["ares", "cemu", "macxenos", "namcos23", "pcee2", "xemu", "xemu_chihiro"])
         for core in own {
             let release = try XCTUnwrap(core.release, core.name)
             XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: core), release.url)
@@ -440,6 +440,12 @@ final class LibretroProviderTests: XCTestCase {
             "--guns", "--guncon2",
             "--option", "pcsx2_lightgun=both",
             "--option", "pcsx2_lightgun_crosshair=disabled",
+            "--option", "pcsx2_osd_messages=disabled",
+            "--option", "pcsx2_renderer=metal",
+        ])
+        XCTAssertEqual(gunArguments(console: "ps2", title: "Cocoto Funfair"), [
+            "--guns",
+            "--option", "pcsx2_guncon=both",
             "--option", "pcsx2_osd_messages=disabled",
             "--option", "pcsx2_renderer=metal",
         ])
@@ -1228,6 +1234,20 @@ final class LibretroCoreStoreTests: XCTestCase {
         // One without a note of ours is the user's.
         try fs.removeItem(at: directory.appendingPathComponent("own_libretro.build"))
         XCTAssertFalse(second.isOutdated(old))
+    }
+
+    func testReplacesTheLibretroBuildThatOursTookOverFrom() async throws {
+        var own = ownCore(zip: "1")
+        try fs.writeData(Data("libretro's".utf8), to: directory.appendingPathComponent(own.fileName), options: [])
+        let store = makeStore(zip: "1")
+        XCTAssertFalse(store.isOutdated(own))
+        own.replacesLibretroBuild = true
+        XCTAssertTrue(store.isOutdated(own))
+        store.install(own)
+        try await waitUntil { !store.isInstalling(own) }
+        XCTAssertNil(store.failure(of: own))
+        XCTAssertFalse(store.isOutdated(own))
+        XCTAssertEqual(try fs.readData(from: directory.appendingPathComponent(own.fileName)), Data("core".utf8))
     }
 
     func testInstallsTheLibrariesACoreBringsBesideIt() async throws {

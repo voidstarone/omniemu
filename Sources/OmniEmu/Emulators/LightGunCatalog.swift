@@ -15,7 +15,7 @@ enum LightGunCatalog {
         "ps2": [
             "time crisis", "vampire night", "ninja assault", "dino stalker",
             "virtua cop", "gunfighter", "endgame", "dead aim", "crisis zone",
-            "gunvari", "starsky",
+            "gunvari", "starsky", "cocoto funfair",
         ],
         "psx": [
             "time crisis", "point blank", "elemental gearbolt", "crypt killer",

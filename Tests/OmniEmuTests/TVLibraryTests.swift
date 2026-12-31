@@ -90,7 +90,7 @@ final class TVLibraryTests: XCTestCase {
     private let states = FakeStates()
     private let layouts = FakeLayouts()
     private let controls = FakeControls()
-    private let settings: [TVGameSettingMaking] = [TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting()]
+    private let settings: [TVGameSettingMaking] = [TVPictureSetting(), TVPerformanceSetting(), TVControllerSettings(), TVForceFeedbackSetting()]
 
     override func tearDown() async throws { defaults.removePersistentDomain(forName: suite) }
 
@@ -248,9 +248,21 @@ final class TVLibraryTests: XCTestCase {
     }
 
     func testAMacKeepsItsID() {
-        let mac = TVMac(defaults: defaults, name: "Den\tMac")
-        XCTAssertEqual(mac.id, TVMac(defaults: defaults, name: "Other").id)
+        let mac = TVMac(defaults: defaults, name: TVMacName(computer: "Den\tMac", owner: "Ann", chip: nil))
+        XCTAssertEqual(mac.id, TVMac(defaults: defaults, name: TVMacName(computer: "Other", owner: "", chip: nil)).id)
         XCTAssertEqual(mac.announcement, "OmniEmu!\t1\t\(mac.id)\tDen Mac\n")
+    }
+
+    func testMacsWithoutANameOfTheirOwnAreToldApart() {
+        func name(_ computer: String?, owner: String = "Ann Lee", chip: String? = "Apple M5 Max") -> String {
+            TVMacName(computer: computer, owner: owner, chip: chip).text
+        }
+        XCTAssertEqual(name("MacBook Pro"), "Ann Lee · MacBook Pro (M5 Max)")
+        XCTAssertEqual(name("MacBook Pro (2)", owner: "Bo"), "Bo · MacBook Pro (M5 Max)")
+        XCTAssertEqual(name("Mac mini", owner: "", chip: nil), "Mac mini")
+        XCTAssertEqual(name(nil), "Ann Lee · Mac (M5 Max)")
+        XCTAssertEqual(name("Arcade"), "Arcade", "a name somebody chose stays")
+        XCTAssertEqual(name("Ann’s MacBook Pro (2)"), "Ann’s MacBook Pro (2)")
     }
 
     // MARK: - The menu over a game
@@ -334,6 +346,27 @@ final class TVLibraryTests: XCTestCase {
             lines = try await text("POST /menu/set/\(bad)", service)
             XCTAssertEqual(lines, [], bad)
         }
+    }
+
+    func testTheMenuTradesLooksForSpeed() throws {
+        var sent: [HostMessage] = []
+        func setting(_ effect: PerformanceTuning.Effect, _ presets: [PerformancePreset]) -> TVGameSetting? {
+            let remote = RemotePlayer(PlayerDescription(
+                title: "", usesGuns: false, isLinked: false, filters: [.pixels], filter: .pixels, volume: 1,
+                performance: PerformanceChoice(preset: .balanced, presets: presets, effect: effect)
+            )) { sent.append($0) }
+            let setting = TVPerformanceSetting().settings(of: remote).first
+            setting?.choices.first?.choose()
+            return setting
+        }
+        let atOnce = try XCTUnwrap(setting(.atOnce, PerformancePreset.allCases))
+        XCTAssertEqual(atOnce.title, "Performance")
+        XCTAssertEqual(atOnce.value, "Balanced")
+        XCTAssertEqual(atOnce.choices.map(\.title), ["Best Performance", "Balanced", "Best Quality"])
+        XCTAssertEqual(sent, [.performance(.performance)])
+        let later = try XCTUnwrap(setting(.atNextStart, [.balanced, .quality]))
+        XCTAssertEqual(later.title, "Performance – Changes the next time you start the game")
+        XCTAssertNil(setting(.atOnce, [.balanced]), "nothing to choose")
     }
 
     func testTheMenuGivesPlayersTheirPadsButNoKeyboard() throws {

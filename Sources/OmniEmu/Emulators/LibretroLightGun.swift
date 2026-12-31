@@ -121,6 +121,14 @@ struct LibretroLightGun: Equatable, Sendable {
         actions: ["button_a": "a", "button_b": "b", "button_c": "c", "button_select": "select"]
     )
 
+    /// In the pads' ports. Only our own build of the core has this gun.
+    private static let playStation2GunCon = LibretroLightGun(
+        key: ConsoleGunCatalog.playStation2GunConKey, games: ["ps2": .titled(["cocoto funfair"])],
+        devices: [:],
+        options: ["pcsx2_guncon": "both"],
+        actions: ["button_a": "a", "button_b": "b"]
+    )
+
     /// The angles go with `WiiRemotePointer.screenShare`: together they put
     /// the game's cursor where the gun aims, measured in Ghost Squad.
     private static let wiiRemote = LibretroLightGun(
@@ -175,7 +183,7 @@ struct LibretroLightGun: Equatable, Sendable {
     )
 
     static let all = [
-        zapper, superScope, snesJustifiers, menacer, phaser, genesisJustifiers, gunCon, playStationJustifier, gunCon2, stunner,
+        zapper, superScope, snesJustifiers, menacer, phaser, genesisJustifiers, gunCon, playStationJustifier, gunCon2, playStation2GunCon, stunner,
         dreamcastGun, wiiRemote, move, arcade, arcadeWithScreenSwitch,
     ]
 

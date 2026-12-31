@@ -6,9 +6,12 @@ import com.omniemu.android.protocol.PlayState
 import com.omniemu.android.protocol.lines
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -35,6 +38,9 @@ class MacLink(
     private sealed interface Wish {
         data class Use(val mac: Mac) : Wish
         data object Search : Wish
+
+        /** The user picks among the Macs known already. */
+        data object Choose : Wish
 
         /** The Mac is asked now instead of a little later. */
         data object Look : Wish
@@ -65,21 +71,38 @@ class MacLink(
             wishes.trySend(Wish.Look)
         }
 
-    /** How many Macs there were to choose from. */
+    /** Those that answered last, with the one in use. */
     @Volatile
-    var macsFound = 0
-        private set
+    private var macs = emptyList<Mac>()
+
+    /** There is another Mac to go to. */
+    val canChoose: Boolean get() = state.value is LinkState.Ready && macs.size > 1
 
     fun choose(mac: Mac) { wishes.trySend(Wish.Use(mac)) }
     fun searchAgain() { wishes.trySend(Wish.Search) }
+    fun showMacs() { wishes.trySend(Wish.Choose) }
 
     /** Until it is cancelled. Run again, it goes on with the same Mac. */
-    suspend fun run() {
+    suspend fun run(): Unit = coroutineScope {
+        launch { lookAround() }
+        var offered = emptyList<Mac>()
         while (true) {
-            val mac = current ?: search().also { current = it }
-            follow(mac)
+            val mac = current ?: pick(offered).also { current = it }
+            offered = follow(mac)
             current = null
             connection = null
+        }
+    }
+
+    /** Another Mac may open OmniEmu later, or have been missed. A game has the network to itself. */
+    private suspend fun lookAround() {
+        while (true) {
+            delay(LOOK_AROUND_MS)
+            if (state.value !is LinkState.Ready || isResting) continue
+            val found = finder.find()
+            val used = (state.value as? LinkState.Ready)?.mac ?: continue
+            // The one in use is there, even if its answer was lost.
+            macs = if (found.any { it.id == used.id }) found else found + used
         }
     }
 
@@ -97,25 +120,37 @@ class MacLink(
         wishes.trySend(Wish.Look)
     }
 
-    private suspend fun search(): Mac {
-        mutableState.value = LinkState.Searching
+    /** @param offered the Macs to pick from; they are looked for if there are none */
+    private suspend fun pick(offered: List<Mac>): Mac {
+        var found = offered
         while (true) {
-            val macs = finder.find()
-            macsFound = macs.size
-            when (macs.size) {
-                0 -> continue
-                1 -> return macs.single()
+            if (found.isEmpty()) {
+                mutableState.value = LinkState.Searching
+                found = finder.find()
+                macs = found
             }
-            mutableState.value = LinkState.Choosing(macs, withContext(disk) { memory.lastMac })
+            when (found.size) {
+                0 -> continue
+                1 -> return found.single()
+            }
+            mutableState.value = LinkState.Choosing(found, withContext(disk) { memory.lastMac })
+            found = answer()?.let { return it } ?: emptyList()
+        }
+    }
+
+    /** The Mac the user picks, or null to search again. */
+    private suspend fun answer(): Mac? {
+        while (true) {
             when (val wish = wishes.receive()) {
                 is Wish.Use -> return wish.mac
-                Wish.Search, Wish.Look -> mutableState.value = LinkState.Searching
+                Wish.Search -> return null
+                Wish.Choose, Wish.Look -> continue
             }
         }
     }
 
-    /** Returns when another Mac is wanted, or this one is gone. */
-    private suspend fun follow(mac: Mac) {
+    /** Returns when another Mac is wanted, or this one is gone: the Macs to pick from, or none to search. */
+    private suspend fun follow(mac: Mac): List<Mac> {
         val key = withContext(disk) {
             memory.lastMac = mac.id
             memory.key(mac.id)
@@ -127,9 +162,10 @@ class MacLink(
         while (true) {
             silent = if (check(mac, key, connection)) 0 else silent + 1
             // A Mac that plays is busy, not gone.
-            if (silent >= LOST_AFTER && !isResting) return
+            if (silent >= LOST_AFTER && !isResting) return emptyList()
             when (withTimeoutOrNull(pause()) { wishes.receive() }) {
-                Wish.Search -> return
+                Wish.Search -> return emptyList()
+                Wish.Choose -> return macs
                 is Wish.Use, Wish.Look, null -> continue
             }
         }
@@ -172,6 +208,7 @@ class MacLink(
         const val POLL_MS = 1_500L
         const val SOON_MS = 400L
         const val RESTING_MS = 5_000L
+        const val LOOK_AROUND_MS = 10_000L
         const val LOST_AFTER = 3
     }
 }

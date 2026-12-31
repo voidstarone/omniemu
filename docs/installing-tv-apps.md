@@ -75,6 +75,14 @@ and OmniEmu on the Mac asks about the TV. Click Allow if the code is the same.
 In a game, Back on the remote opens the menu with save states, settings such as the
 picture and who plays with which controller, and Exit Game.
 
+If several Macs show their library, the app asks which one to use. To change it
+later, press Back on the shelves. Press Back once more to leave the app. A Mac that
+opened OmniEmu later is noticed within about ten seconds.
+
+The list shows each Mac's name from System Settings > General > About. A Mac that is
+only called by its model, such as "MacBook Pro (2)", is shown with its user's name and
+its chip instead.
+
 ## Controllers
 
 Controllers connected to the Mac also work the TV apps: an app gets them when it

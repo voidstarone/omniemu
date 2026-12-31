@@ -21,7 +21,8 @@ protocol LibretroCoreStore: AnyObject {
 /// Downloads each core from its source. An installed core is never replaced, so a
 /// game that works keeps working; deleting the file fetches the current build.
 /// Only our own builds make way for newer ones, and never one that the user put
-/// there: a file beside the core tells which build OmniEmu installed.
+/// there: a file beside the core tells which build OmniEmu installed. The one
+/// exception is a core that came from libretro before we built it ourselves.
 @MainActor
 final class LibretroCoreStoreImpl: LibretroCoreStore {
     private let directory: URL
@@ -73,8 +74,8 @@ final class LibretroCoreStoreImpl: LibretroCoreStore {
     }
 
     func isOutdated(_ core: LibretroCoreID) -> Bool {
-        guard let release = core.release, core.source != nil, installedCore(core) != nil,
-              let build = try? files.readData(from: buildFile(for: core)) else { return false }
+        guard let release = core.release, core.source != nil, installedCore(core) != nil else { return false }
+        guard let build = try? files.readData(from: buildFile(for: core)) else { return core.replacesLibretroBuild }
         return build != Data(release.sha256.utf8)
     }
 

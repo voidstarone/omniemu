@@ -94,7 +94,7 @@ class AppViewModel(
     val padPlace: StateFlow<PadPlace?> = pads.place
 
     /** There is another Mac to go back to. */
-    val canChooseMac: Boolean get() = link.macsFound > 1
+    val canChooseMac: Boolean get() = link.canChoose
 
     init {
         stream.start()
@@ -130,8 +130,8 @@ class AppViewModel(
             press == PadPress.MENU -> toggleMenu()
             // The game on the Mac has it already.
             isPlaying && state.menu == null -> Unit
-            // A pad could not open the app again.
-            press == PadPress.BACK && !isPlaying && state.isAtHome -> Unit
+            // A pad could not open the app again, but it may go to another Mac.
+            press == PadPress.BACK && !isPlaying && state.isAtHome && !canChooseMac -> Unit
             else -> keys.press(press)
         }
     }
@@ -159,6 +159,7 @@ class AppViewModel(
 
     fun choose(mac: Mac) = link.choose(mac)
     fun searchAgain() = link.searchAgain()
+    fun showMacs() = link.showMacs()
     fun showOnlyLightGunGames(only: Boolean) = mutableState.update { it.copy(onlyLightGunGames = only) }
 
     fun open(game: Game) {

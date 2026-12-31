@@ -21,6 +21,7 @@ enum ConsoleGunCatalog {
     static let gunConKey = "psx-guncon"
     static let playStationJustifierKey = "psx-justifier"
     static let gunCon2Key = "ps2-guncon2"
+    static let playStation2GunConKey = "ps2-guncon"
     static let moveKey = "ps3-move"
     static let arcadeKey = "arcade-gun"
     static let zapperKey = "nes-zapper"
@@ -110,6 +111,10 @@ enum ConsoleGunCatalog {
         ] + dpad(behind), [
             "button_a": [.select], "button_b": [.east], "button_c": [.leftShoulder], "button_select": [.start],
         ]),
+        // The PlayStation's gun, which some games take instead.
+        gun(playStation2GunConKey, ["ps2"], "Namco GunCon", "gun_guncon", [
+            trigger, control("button_a", "A"), control("button_b", "B", rightSide),
+        ], ["button_a": [.east], "button_b": [.north]]),
         gun(moveKey, ["ps3"], "PlayStation Move", "gun_psmove", [
             control("trigger", "T (trigger)", rightSide), control("button_move", "Move"),
             control("button_cross", "Cross"), control("button_circle", "Circle"),

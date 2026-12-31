@@ -330,7 +330,7 @@ struct LaunchServicesFactory {
         layouts: GunLayoutEditing, window: MainWindowController, pads: TVPadsAnswering
     ) -> TVLibraryService {
         TVLibraryService(
-            server: TVServerImpl(beacon: TVBeaconImpl(mac: TVMac(defaults: desktop.defaults, name: Host.current().localizedName))),
+            server: TVServerImpl(beacon: TVBeaconImpl(mac: TVMac(defaults: desktop.defaults, name: .live()))),
             approval: TVApprovalImpl(
                 defaults: desktop.defaults,
                 prompt: TVApprovalPromptImpl(app: .shared) { [weak window] in
@@ -352,7 +352,7 @@ struct LaunchServicesFactory {
             menu: TVGameMenuImpl(
                 playing: player, states: host.playerWindows, player: host.playerWindows, layouts: layouts,
                 controls: host.playerWindows,
-                settings: [TVScreensSetting(), TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting(), TVVibrationSetting()],
+                settings: [TVScreensSetting(), TVPictureSetting(), TVPerformanceSetting(), TVControllerSettings(), TVForceFeedbackSetting(), TVVibrationSetting()],
                 sleep: { try? await Task.sleep(for: $0) }
             ),
             pads: pads

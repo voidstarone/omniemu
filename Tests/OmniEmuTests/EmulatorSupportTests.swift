@@ -7,6 +7,7 @@ final class EmulatorSupportTests: XCTestCase {
     func testLightGunKeywordsPerSystem() {
         XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "ps2", title: "Time Crisis 3 (USA)"))
         XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "ps2", title: "Vampire Night"))
+        XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "ps2", title: "Cocoto Funfair"))
         XCTAssertFalse(LightGunCatalog.isLightGun(consoleKey: "ps2", title: "Gran Turismo 4"))
 
         XCTAssertTrue(LightGunCatalog.isLightGun(consoleKey: "psx", title: "Point Blank 2"))

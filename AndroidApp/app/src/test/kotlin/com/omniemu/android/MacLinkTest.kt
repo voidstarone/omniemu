@@ -17,6 +17,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -87,6 +88,40 @@ class MacLinkTest {
         link.searchAgain()
         advanceTimeBy(100)
         assertEquals(LinkState.Searching, link.state.value)
+    }
+
+    @Test
+    fun `a Mac that comes later can be chosen`() = runTest {
+        letIn()
+        val link = link()
+        backgroundScope.launch { link.run() }
+        advanceTimeBy(1_100)
+        assertFalse("there is only one", link.canChoose)
+        macs = listOf(cabinet) // the one in use is missed this time
+        advanceTimeBy(12_000)
+        assertTrue(link.canChoose)
+        link.showMacs()
+        advanceTimeBy(100)
+        assertEquals("at once, without a search", LinkState.Choosing(listOf(cabinet, studio), "A"), link.state.value)
+        assertFalse("Back leaves from here", link.canChoose)
+        link.choose(cabinet)
+        advanceTimeBy(100)
+        assertEquals(cabinet, (link.state.value as LinkState.Ready).mac)
+    }
+
+    @Test
+    fun `other Macs are not looked for while a game plays`() = runTest {
+        letIn()
+        val link = link()
+        backgroundScope.launch { link.run() }
+        advanceTimeBy(1_100)
+        link.isResting = true
+        macs = listOf(studio, cabinet)
+        advanceTimeBy(30_000)
+        assertFalse(link.canChoose)
+        link.isResting = false
+        advanceTimeBy(12_000)
+        assertTrue(link.canChoose)
     }
 
     @Test

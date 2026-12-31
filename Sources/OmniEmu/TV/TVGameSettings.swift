@@ -119,3 +119,19 @@ private extension TVGameSetting {
         )
     }
 }
+
+/// How the Mac's power goes to speed or looks. The TV says itself what waits
+/// for the next start, as the Mac's menu does.
+struct TVPerformanceSetting: TVGameSettingMaking {
+    func settings(of player: PlayerControlling) -> [TVGameSetting] {
+        guard let current = player.performance, current.presets.count > 1 else { return [] }
+        let title = [String(localized: "Performance"), current.effect.note].compactMap { $0 }.joined(separator: " – ")
+        return [TVGameSetting(
+            id: "performance", title: title, value: current.preset.title,
+            choices: current.presets.map { preset in
+                .init(token: preset.rawValue, title: preset.title) { player.performance?.preset = preset }
+            },
+            chosen: current.preset.rawValue
+        )]
+    }
+}

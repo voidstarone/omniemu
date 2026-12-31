@@ -24,6 +24,9 @@ struct LibretroCoreID: Hashable, Sendable {
     var performance: PerformanceTuning?
     /// How its games run; nil when nothing can be said.
     var expectation: CoreExpectation?
+    /// OmniEmu fetched this core from libretro before it had its own build,
+    /// and left no note of that: a copy without one makes way for ours.
+    var replacesLibretroBuild = false
 
     var fileName: String { "\(name)_libretro.dylib" }
 }
@@ -110,13 +113,20 @@ extension LibretroCoreID {
         performance: .ppsspp,
         expectation: CoreExpectation(level: .playable, demand: .light)
     )
+    /// Our build: PCEE2 with the first GunCon, which Cocoto Funfair needs. See
+    /// Scripts/pcee2-core. Intel Macs use libretro's, as ours is for Apple
+    /// silicon only.
     static let pcee2 = LibretroCoreID(
         name: "pcee2", displayName: "PCEE2",
         credit: SoftwareCredit(
             authors: ["PCSX2 Team", "WizzardSK"], license: "GPLv3", website: "https://github.com/WizzardSK/pcee2-libretro"
         ),
+        release: LibretroCoreSource.omniEmu == nil ? nil
+            : .core("pcee2", build: 1, sha256: "91f0d58d02362555a35b65f61f04bfcb5ea64fc8be5f95e8c59d83a6b7cbae90", size: 11923285),
+        source: .omniEmu ?? .libretro,
         performance: .pcee2,
-        expectation: CoreExpectation(level: .playable, demand: .heavy, list: .pcsx2)
+        expectation: CoreExpectation(level: .playable, demand: .heavy, list: .pcsx2),
+        replacesLibretroBuild: true
     )
     /// Runs both the GameCube and the Wii.
     static let dolphin = LibretroCoreID(

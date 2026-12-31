@@ -19,7 +19,7 @@ final class PerformanceMenu: LiveMenu {
     }
 }
 
-private extension PerformancePreset {
+extension PerformancePreset {
     var title: String {
         switch self {
         case .performance: String(localized: "Best Performance")
@@ -29,7 +29,7 @@ private extension PerformancePreset {
     }
 
     /// With Command and Option. Q would be macOS's own for quitting.
-    var key: String {
+    fileprivate var key: String {
         switch self {
         case .performance: "p"
         case .balanced: "b"
@@ -38,7 +38,7 @@ private extension PerformancePreset {
     }
 }
 
-private extension PerformanceTuning.Effect {
+extension PerformanceTuning.Effect {
     /// What the player has to know before choosing.
     var note: String? {
         switch self {

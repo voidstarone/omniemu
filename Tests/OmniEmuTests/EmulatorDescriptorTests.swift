@@ -88,6 +88,7 @@ final class EmulatorDescriptorTests: XCTestCase {
             ("psx", "Die Hard Trilogy", ConsoleGunCatalog.playStationJustifierKey),
             ("psx", "Die Hard Trilogy 2 - Viva Las Vegas", ConsoleGunCatalog.gunConKey),
             ("ps2", "Area 51", ConsoleGunCatalog.gunCon2Key),
+            ("ps2", "Cocoto Funfair", ConsoleGunCatalog.playStation2GunConKey),
             ("saturn", "Virtua Cop", ConsoleGunCatalog.stunnerKey),
             ("dreamcast", "Confidential Mission", ConsoleGunCatalog.dreamcastKey),
             ("wii", "Ghost Squad", ConsoleGunCatalog.wiiRemoteKey),
