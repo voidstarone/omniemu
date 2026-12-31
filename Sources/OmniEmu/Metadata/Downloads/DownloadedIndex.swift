@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// A lookup table built from a downloaded database (GameTDB's PS3 list,
@@ -31,7 +32,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
     private let retryDelay: TimeInterval
     private let format: CacheFormat
     private let fs: FileSystem
-    private let now: @Sendable () -> Date
+    private let clock: DateClock
     private let build: @Sendable () async throws -> Index
 
     private var cached: CacheFile?
@@ -48,7 +49,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         retryDelay: TimeInterval = 3600,
         format: CacheFormat = .json,
         fs: FileSystem,
-        now: @escaping @Sendable () -> Date,
+        clock: DateClock,
         build: @escaping @Sendable () async throws -> Index
     ) {
         self.label = label
@@ -58,7 +59,7 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         self.retryDelay = retryDelay
         self.format = format
         self.fs = fs
-        self.now = now
+        self.clock = clock
         self.build = build
     }
 
@@ -69,10 +70,10 @@ actor DownloadedIndex<Index: Codable & Sendable> {
             readDisk = true
             cached = readCache()
         }
-        if let cached, cached.coverage == coverage, now().timeIntervalSince(cached.built) < maxAge {
+        if let cached, cached.coverage == coverage, clock.now.timeIntervalSince(cached.built) < maxAge {
             return cached.index
         }
-        if let lastFailure, now().timeIntervalSince(lastFailure) < retryDelay {
+        if let lastFailure, clock.now.timeIntervalSince(lastFailure) < retryDelay {
             return cached?.index
         }
         return await rebuild() ?? cached?.index
@@ -94,13 +95,13 @@ actor DownloadedIndex<Index: Codable & Sendable> {
         defer { building = nil }
         do {
             let index = try await task.value
-            let file = CacheFile(built: now(), coverage: coverage, index: index)
+            let file = CacheFile(built: clock.now, coverage: coverage, index: index)
             cached = file
             lastFailure = nil
             writeCache(file)
             return index
         } catch {
-            lastFailure = now()
+            lastFailure = clock.now
             NSLog("Metadata: building the %@ index failed: %@", label, String(describing: error))
             return nil
         }

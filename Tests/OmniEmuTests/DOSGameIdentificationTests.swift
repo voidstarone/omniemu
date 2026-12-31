@@ -1,3 +1,4 @@
+import Clocks
 import GameContents
 import XCTest
 @testable import OmniEmu
@@ -242,7 +243,7 @@ final class DOSGameDatabaseTests: XCTestCase {
     func testDownloadsOnceAndThenAnswersFromTheCache() async {
         let fs = FakeFS()
         let http = StubHTTPClient([DOSGameDatabaseImpl.url.absoluteString: .ok(Data(sampleDOSDat.utf8))])
-        let database = DOSGameDatabaseImpl(cacheDirectory: URL(fileURLWithPath: "/cache"), http: http, fs: fs, now: { Date() })
+        let database = DOSGameDatabaseImpl(cacheDirectory: URL(fileURLWithPath: "/cache"), http: http, fs: fs, clock: DateClockImpl())
 
         let before = await database.cachedIndex()
         XCTAssertNil(before, "the scan never downloads")
@@ -253,14 +254,14 @@ final class DOSGameDatabaseTests: XCTestCase {
         XCTAssertEqual(afterRefresh?.games.count, 3)
 
         // A new instance (the next app run) reads the disk copy.
-        let offline = DOSGameDatabaseImpl(cacheDirectory: URL(fileURLWithPath: "/cache"), http: StubHTTPClient(), fs: fs, now: { Date() })
+        let offline = DOSGameDatabaseImpl(cacheDirectory: URL(fileURLWithPath: "/cache"), http: StubHTTPClient(), fs: fs, clock: DateClockImpl())
         let cached = await offline.cachedIndex()
         XCTAssertEqual(cached?.games.first?.title, "Abuse")
         XCTAssertEqual(http.requestedURLs.count, 1)
     }
 
     func testAFailedDownloadLeavesNoIndex() async {
-        let database = DOSGameDatabaseImpl(cacheDirectory: URL(fileURLWithPath: "/cache"), http: StubHTTPClient(), fs: FakeFS(), now: { Date() })
+        let database = DOSGameDatabaseImpl(cacheDirectory: URL(fileURLWithPath: "/cache"), http: StubHTTPClient(), fs: FakeFS(), clock: DateClockImpl())
         let index = await database.index()
         XCTAssertNil(index)
     }

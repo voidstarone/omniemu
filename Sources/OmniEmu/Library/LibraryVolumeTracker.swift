@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// A removable or network volume that library media lives on, persisted so
@@ -69,11 +70,11 @@ enum VolumeInspector {
 final class LibraryVolumeTracker {
     private let registryURL: URL
     private let fs: FileSystem
-    private let now: () -> Date
+    private let clock: DateClock
     private var records: [LibraryVolume] = []
 
-    init(paths: AppPaths, fs: FileSystem, now: @escaping () -> Date) {
-        self.now = now
+    init(paths: AppPaths, fs: FileSystem, clock: DateClock) {
+        self.clock = clock
         self.registryURL = paths.supportDirectory.appendingPathComponent("volumes.json")
         self.fs = fs
         load()
@@ -111,12 +112,11 @@ final class LibraryVolumeTracker {
     /// prompt can name the drive even with an empty registry. No UUID is
     /// known yet, so a drive remounted under a different name still prompts
     /// until a mounted session records its UUID.
-    nonisolated static func missingPlaceholders(
+    func missingPlaceholders(
         referencedRoots: Set<String>,
         entries: [GameDefinition],
         mountedRootPaths: Set<String>,
-        recordedRoots: Set<String>,
-        now: Date = Date()
+        recordedRoots: Set<String>
     ) -> [LibraryVolume] {
         referencedRoots
             .filter { !mountedRootPaths.contains($0) && !recordedRoots.contains($0) }
@@ -133,7 +133,7 @@ final class LibraryVolumeTracker {
                     isNetwork: false,
                     gameCount: games,
                     biosCount: bios,
-                    lastSeen: now
+                    lastSeen: clock.now
                 )
             }
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -169,7 +169,7 @@ final class LibraryVolumeTracker {
         classifier: @Sendable (URL) -> VolumeInspector.Descriptor?
     ) {
         let grouped = Self.groupByVolume(entries, classifier: classifier)
-        let now = now()
+        let now = clock.now
 
         // One record per referenced root: an existing record is updated in
         // place (keeping its position), a newly seen root is appended.

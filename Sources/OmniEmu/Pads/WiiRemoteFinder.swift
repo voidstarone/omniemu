@@ -1,3 +1,4 @@
+import HIDAccess
 import PlayerControl
 
 /// A Wii Remote the system has as a HID device.

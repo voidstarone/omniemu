@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// Hands out the `DOSGameCatalog` built from libretro's dat and the Total
@@ -56,16 +57,16 @@ extension DOSGameCatalogStore {
         downloader: FileDownloading,
         extractor: ZipExtracting,
         fs: FileSystem & FilePartReading,
-        now: @escaping @Sendable () -> Date
+        clock: DateClock
     ) -> DOSGameCatalogStore {
         DOSGameCatalogStore(
-            libretro: DOSGameDatabaseImpl(cacheDirectory: cacheDirectory, http: http, fs: fs, now: now),
+            libretro: DOSGameDatabaseImpl(cacheDirectory: cacheDirectory, http: http, fs: fs, clock: clock),
             fingerprints: DOSFingerprintDatabaseImpl(
                 cacheDirectory: cacheDirectory,
                 downloader: downloader,
                 extractor: extractor,
                 fs: fs,
-                now: now
+                clock: clock
             )
         )
     }

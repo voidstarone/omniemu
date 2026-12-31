@@ -69,7 +69,7 @@ struct CalibratorCLI {
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         app.mainMenu = GunCalibratorMain.makeMenu()
-        let overlay = CalibrationOverlayController(registry: OnGunCalibrationRegistry(backends: [retroShooter]), app: app)
+        let overlay = CalibrationOverlayController(registry: OnGunCalibrationRegistry(backends: [retroShooter]), monitor: GunCalibratorMain.makeTriggerMonitor(), app: app)
         overlay.onDismiss = {
             overlay.stop()
             exit(0)

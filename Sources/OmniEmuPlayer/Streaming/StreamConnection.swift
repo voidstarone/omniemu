@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import LibretroPlayerLib
 import os
@@ -96,9 +97,9 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     /// Belongs to `answerQueue`.
     private var cameraImages = CameraImageAssembler()
 
-    private let clock: @Sendable () -> Double
+    private let clock: UptimeClock
 
-    init(to destination: StreamDestination, size: CGSize, clock: @escaping @Sendable () -> Double) throws {
+    init(to destination: StreamDestination, size: CGSize, clock: UptimeClock) throws {
         self.clock = clock
         let descriptor = socket(AF_INET, SOCK_DGRAM, 0)
         guard descriptor >= 0 else { throw SetupError.noSocket(errno) }
@@ -177,7 +178,7 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     func releaseFrame() { state.withLock { $0.framesUnderWay -= 1 } }
 
     func send(_ frame: EncodedFrame) {
-        let encodedAt = clock()
+        let encodedAt = clock.now
         videoQueue.async { [self] in
             frameNumber &+= 1
             let number = frameNumber
@@ -186,7 +187,7 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
                 waitForWire(bytes: packet.payload.count + Self.packetOverhead)
                 write(packet.data)
             }
-            let sentAt = clock()
+            let sentAt = clock.now
             state.withLock { state in
                 state.framesUnderWay -= 1
                 state.log.add(frame, encodedAt: encodedAt, sentAt: sentAt)
@@ -210,7 +211,7 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     var waitingSound: Int? { state.withLock { $0.log.last?.waitingSoundMilliseconds } }
 
     func takeGuns() -> [Int: StreamedGun] {
-        let now = clock()
+        let now = clock.now
         return state.withLock { state in
             state.guns = state.guns.filter { now - $0.value.heard < Self.gunGoneAfter }
             defer { state.guns = state.guns.mapValues { HeardGun(now: $0.now, sinceTaken: $0.now, number: $0.number, heard: $0.heard) } }
@@ -236,7 +237,7 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     }
 
     private func waitForWire(bytes: Int) {
-        let now = clock()
+        let now = clock.now
         // Shorter waits are left to add up, as sleeping is not that exact.
         if wireIsFreeAt - now > 0.0003 { usleep(UInt32((wireIsFreeAt - now) * 1_000_000)) }
         wireIsFreeAt = max(wireIsFreeAt, now) + Double(bytes * 8) / Self.wireBitsPerSecond
@@ -254,7 +255,7 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
 
     private func beat() {
         write(hello)
-        let now = clock()
+        let now = clock.now
         let (isLost, wantsCamera, line) = state.withLock { state in
             let isLost = state.isTVThere && now - state.lastHeard > Self.goneAfter
             if isLost { state.isTVThere = false }
@@ -277,7 +278,7 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
             if let image = cameraImages.add(packet) { state.withLock { $0.cameraImage = $0.wantsCamera ? image : nil } }
             return
         }
-        let now = clock()
+        let now = clock.now
         if let gun = StreamedGun(packet) {
             state.withLock { state in
                 // One packet may overtake another.

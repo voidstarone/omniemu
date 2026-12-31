@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 import XCTest
 @testable import OmniEmu
@@ -20,7 +21,7 @@ final class ConsoleViewTests: XCTestCase {
         let favorites = FavoriteStore(paths: paths, fs: fs)
         let repository = JSONLibraryRepository(fileURL: paths.legacyLibraryCache, fs: fs)
         repository.replaceAll(with: games ?? [pong, jak], scanRevision: GameLibrary.scanRevision)
-        let history = PlayHistoryStore(paths: paths, fs: fs, now: { Date(timeIntervalSince1970: 1000) })
+        let history = PlayHistoryStore(paths: paths, fs: fs, clock: StubDateClock { Date(timeIntervalSince1970: 1000) })
         history.recordPlay(of: jak.id)
         let library = LibraryViewController(
             library: GameLibrary(

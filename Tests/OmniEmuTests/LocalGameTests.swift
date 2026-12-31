@@ -1,3 +1,4 @@
+import Clocks
 import XCTest
 @testable import OmniEmu
 
@@ -27,7 +28,7 @@ final class LocalGameTests: XCTestCase {
 
     private func store(processID: Int32 = 1, free: Int64 = 1 << 40, isRemote: Bool = true) -> LocalGameStoreImpl {
         LocalGameStoreImpl(
-            root: local, recovered: recovered, disk: fs, processID: processID, isRemote: { _ in isRemote }, freeSpace: { _ in free }
+            root: local, recovered: recovered, disk: fs, clock: DateClockImpl(), processID: processID, isRemote: { _ in isRemote }, freeSpace: { _ in free }
         )
     }
 
@@ -177,7 +178,7 @@ final class LocalGameTests: XCTestCase {
     func testTheLimitDropsTheCopiesPlayedLongestAgo() async throws {
         for name in ["a.iso", "b.iso", "c.iso"] { try write("12345", name) }
         let store = LocalGameStoreImpl(
-            root: local, recovered: recovered, disk: fs, processID: 1, isRemote: { _ in true }, freeSpace: { _ in 1 << 40 },
+            root: local, recovered: recovered, disk: fs, clock: DateClockImpl(), processID: 1, isRemote: { _ in true }, freeSpace: { _ in 1 << 40 },
             limit: { $0 == .upTo25GB ? 10 : $0 == .upTo50GB ? 5 : nil }
         )
         store.retention = .upTo25GB

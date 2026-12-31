@@ -1,3 +1,4 @@
+import HIDAccess
 import XCTest
 import IOKit.hid
 @testable import OmniEmu
@@ -60,7 +61,7 @@ final class PointerDeviceClassifierTests: XCTestCase {
     }
 
     /// A non-negative but small range is not absolute: the range must
-    /// exceed `IOHIDDeviceInfo.absoluteRangeThreshold`.
+    /// exceed `HIDElementDescription.absoluteRangeThreshold`.
     func testSmallNonNegativeRangeIsRelative() {
         let layout = PointerDeviceClassifier.layout(of: [
             axis(kHIDUsage_GD_X, cookie: 1, min: 0, max: 255),

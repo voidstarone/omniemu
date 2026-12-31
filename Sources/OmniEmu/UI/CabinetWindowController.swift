@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 
 /// Full-screen cabinet window. Frames a library grid inside a drawn arcade
@@ -67,7 +68,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
     private let app: AppActivating
     private let accessibility: AccessibilityReading
     private let notifications: NotificationCenter
-    private let uptime: () -> TimeInterval
+    private let clock: UptimeClock
     private let menuBarHeight: () -> CGFloat
     private let propModels: SelectorPropModels
     /// A menu from the menu bar is open; the poll timer does not run then.
@@ -132,7 +133,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         app: AppActivating,
         accessibility: AccessibilityReading,
         notifications: NotificationCenter,
-        uptime: @escaping () -> TimeInterval,
+        clock: UptimeClock,
         menuBarHeight: @escaping () -> CGFloat,
         propModels: SelectorPropModels,
         gamepad: any CabinetGamepad,
@@ -159,16 +160,16 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         self.app = app
         self.accessibility = accessibility
         self.notifications = notifications
-        self.uptime = uptime
+        self.clock = clock
         self.menuBarHeight = menuBarHeight
         self.propModels = propModels
         triggerCoalescer = .nearby(
-            window: Self.triggerCoalesceWindow, radius: Self.triggerCoalesceRadius, clock: uptime
+            window: Self.triggerCoalesceWindow, radius: Self.triggerCoalesceRadius, clock: clock
         )
         selectorCoalescer = .nearby(
-            window: Self.triggerCoalesceWindow, radius: Self.triggerCoalesceRadius, clock: uptime
+            window: Self.triggerCoalesceWindow, radius: Self.triggerCoalesceRadius, clock: clock
         )
-        panelControlCoalescer = .identical(window: Self.triggerCoalesceWindow, clock: uptime)
+        panelControlCoalescer = .identical(window: Self.triggerCoalesceWindow, clock: clock)
 
         let window = CabinetWindow(contentRect: Self.screen(at: screenIndex).frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.level = .normal
@@ -221,7 +222,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
             scanProgress: scanProgress,
             accessibility: accessibility,
             notifications: notifications,
-            uptime: uptime
+            clock: clock
         )
         libraryVC.tileCaptions = tileCaptions
         libraryVC.onSelectionChange = { [weak self] game in
@@ -241,7 +242,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
             self?.apply(.insertCoin)
         }
 
-        overlay = CursorOverlayView(frame: bezel.bounds, uptime: uptime)
+        overlay = CursorOverlayView(frame: bezel.bounds, clock: clock)
         overlay.autoresizingMask = [.width, .height]
 
         searchView = CabinetSearchView { [library] query, limit in
@@ -638,7 +639,7 @@ final class CabinetWindowController: NSWindowController, NSWindowDelegate, Libra
         }
 
         let dpad = gamepad.dpad
-        let now = uptime()
+        let now = clock.now
         apply(inputRouter.action(
             forDpadX: dpad.x,
             y: dpad.y,

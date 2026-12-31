@@ -1,3 +1,4 @@
+import Clocks
 import PlayerControl
 import XCTest
 @testable import OmniEmu
@@ -290,7 +291,7 @@ final class GameOverlayCoordinatorTests: XCTestCase {
         keySender: keys,
         ownPID: Self.ownPID,
         schedule: { [clock] _, work in clock.pending.append(work) },
-        now: { Date() },
+        clock: DateClockImpl(),
         quitGame: { [log] in log.events.append("quit") }
     )
 
@@ -542,7 +543,7 @@ final class HomeButtonDecodingTests: XCTestCase {
         var report = [UInt8](repeating: 0, count: length)
         report[0] = id
         report[byte] = value
-        return report.withUnsafeBufferPointer { SonyHomeButtonReport.isPressed(in: $0, encoding: encoding) }
+        return SonyHomeButtonReport.isPressed(in: report, encoding: encoding)
     }
 
     /// Layout captured from a DualSense over Bluetooth.
@@ -585,7 +586,7 @@ final class CombinedHomeButtonMonitorTests: XCTestCase {
         let hid = FakeMonitor()
         let framework = FakeMonitor()
         var now: TimeInterval = 10
-        let combined = CombinedHomeButtonMonitorImpl(monitors: [hid, framework], uptime: { now })
+        let combined = CombinedHomeButtonMonitorImpl(monitors: [hid, framework], clock: StubUptimeClock { now })
         var presses = 0
         combined.onPressed = { presses += 1 }
 

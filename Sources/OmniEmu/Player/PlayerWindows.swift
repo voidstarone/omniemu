@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 import PlayerControl
 
@@ -87,12 +88,12 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
     private var game: Game?
     private let makeWindow: WindowMaker
     private let forceQuit: (Int32) -> Void
-    private let now: () -> Date
+    private let clock: DateClock
 
-    init(makeWindow: @escaping WindowMaker, forceQuit: @escaping (Int32) -> Void, now: @escaping () -> Date) {
+    init(makeWindow: @escaping WindowMaker, forceQuit: @escaping (Int32) -> Void, clock: DateClock) {
         self.makeWindow = makeWindow
         self.forceQuit = forceQuit
-        self.now = now
+        self.clock = clock
     }
 
     var frontGamePID: Int32? { game?.window?.isInFront == true ? game?.pid : nil }
@@ -158,9 +159,9 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
     private func quit(pid: Int32) {
         guard let game, game.pid == pid else { return }
         if let askedAt = game.quitAskedAt {
-            if now().timeIntervalSince(askedAt) >= Self.timeToSave { forceQuit(pid) }
+            if clock.now.timeIntervalSince(askedAt) >= Self.timeToSave { forceQuit(pid) }
         } else {
-            self.game?.quitAskedAt = now()
+            self.game?.quitAskedAt = clock.now
             game.connection.send(.quit)
         }
         onQuitAsked?()

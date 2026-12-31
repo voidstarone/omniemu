@@ -1,3 +1,4 @@
+import Clocks
 import XCTest
 @testable import OmniEmu
 
@@ -155,7 +156,7 @@ final class MatchSearchTests: XCTestCase {
     func testLibretroIndexListsImageFoldersAndCachesToDisk() async {
         let directory = temporaryDirectory()
         let http = stubbedGitHub()
-        let index = LibretroThumbnailIndex(http: http, cacheDirectory: directory, fs: fs, now: { Date() })
+        let index = LibretroThumbnailIndex(http: http, cacheDirectory: directory, fs: fs, clock: DateClockImpl())
 
         let names = try? await index.names(system: "Sony - PlayStation 2").get()
         XCTAssertEqual(names, [
@@ -165,7 +166,7 @@ final class MatchSearchTests: XCTestCase {
 
         // A new index (next launch) reads the fresh disk cache, not GitHub.
         let offline = StubHTTPClient()
-        let reread = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: fs, now: { Date() })
+        let reread = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: fs, clock: DateClockImpl())
         let cached = try? await reread.names(system: "Sony - PlayStation 2").get()
         XCTAssertEqual(cached, names)
         XCTAssertEqual(offline.requestedURLs, [])
@@ -173,12 +174,12 @@ final class MatchSearchTests: XCTestCase {
 
     func testStaleLibretroCacheStillAnswersWhenGitHubFails() async {
         let directory = temporaryDirectory()
-        let first = LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: directory, fs: fs, now: { Date() })
+        let first = LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: directory, fs: fs, clock: DateClockImpl())
         _ = await first.names(system: "Sony - PlayStation 2")
 
         let later = Date().addingTimeInterval(30 * 24 * 3600)
         let offline = StubHTTPClient([rootURL: .status(403)])
-        let stale = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: fs, now: { later })
+        let stale = LibretroThumbnailIndex(http: offline, cacheDirectory: directory, fs: fs, clock: StubDateClock { later })
         let names = try? await stale.names(system: "Sony - PlayStation 2").get()
         XCTAssertEqual(names?.count, 2)
         XCTAssertEqual(offline.requestedURLs, [rootURL])
@@ -188,7 +189,7 @@ final class MatchSearchTests: XCTestCase {
         let agent = LibretroThumbnailsAgent(thumbnailSystems: [:])
         let source = LibretroIndexMatchSource(
             thumbnails: agent,
-            index: LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: temporaryDirectory(), fs: fs, now: { Date() })
+            index: LibretroThumbnailIndex(http: stubbedGitHub(), cacheDirectory: temporaryDirectory(), fs: fs, clock: DateClockImpl())
         )
         let game = MetadataFixtures.game(emulatorID: "pcsx2", title: "Time Crisis 2", consoleKey: "ps2")
         let outcome = await source.search("time crisis", for: game)
@@ -203,7 +204,7 @@ final class MatchSearchTests: XCTestCase {
     }
 
     func testLibretroRateLimitIsReported() async {
-        let index = LibretroThumbnailIndex(http: StubHTTPClient([rootURL: .status(403)]), cacheDirectory: temporaryDirectory(), fs: fs, now: { Date() })
+        let index = LibretroThumbnailIndex(http: StubHTTPClient([rootURL: .status(403)]), cacheDirectory: temporaryDirectory(), fs: fs, clock: DateClockImpl())
         let result = await index.names(system: "Sony - PlayStation 2")
         guard case .failure(.unreachable(let message)) = result else { return XCTFail("expected failure") }
         XCTAssertTrue(message.contains("limit"))
@@ -229,16 +230,16 @@ final class MatchSearchTests: XCTestCase {
     func testGameTDBListCachesToDiskAndServesStaleWhenOffline() async {
         let cacheFile = temporaryDirectory().appendingPathComponent("gametdb-ps3.json")
         let online = StubHTTPClient([GameTDBTitleList.url.absoluteString: .ok(Data(gameTDBList.utf8))])
-        let first = await GameTDBTitleList(http: online, cacheFile: cacheFile, fs: fs, now: { Date() }).entries()
+        let first = await GameTDBTitleList(http: online, cacheFile: cacheFile, fs: fs, clock: DateClockImpl()).entries()
         XCTAssertEqual(first.count, 3)
 
         let offline = StubHTTPClient()
-        let fresh = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: fs, now: { Date() }).entries()
+        let fresh = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: fs, clock: DateClockImpl()).entries()
         XCTAssertEqual(fresh, first)
         XCTAssertEqual(offline.requestedURLs, [])
 
         let later = Date().addingTimeInterval(30 * 24 * 3600)
-        let stale = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: fs, now: { later }).entries()
+        let stale = await GameTDBTitleList(http: offline, cacheFile: cacheFile, fs: fs, clock: StubDateClock { later }).entries()
         XCTAssertEqual(stale, first)
         XCTAssertEqual(offline.requestedURLs, [GameTDBTitleList.url.absoluteString])
     }

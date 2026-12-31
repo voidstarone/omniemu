@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 import XCTest
 @testable import OmniEmu
@@ -56,7 +57,7 @@ final class CoverDragTests: XCTestCase {
 
     func testADragOnThePageTurnsTheBoxToItsBack() throws {
         let game = GameDefinition.fixture(shortName: "jak", title: "Jak X", emulatorID: "pcsx2", consoleKey: "ps2", consoleTitle: "PS2")
-        let history = PlayHistoryStore(paths: .fixture, fs: FakeFS(), now: Date.init)
+        let history = PlayHistoryStore(paths: .fixture, fs: FakeFS(), clock: DateClockImpl())
         let model = HomeModel.fixture(boxScans: PlainScans())
         let home = HomeViewController(model: model, history: history)
         defer { home.tearDown() }

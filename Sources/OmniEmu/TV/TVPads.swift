@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// What a press on a pad does in the TV app.
@@ -64,7 +65,7 @@ final class TVPadsImpl: TVPadsAnswering {
     private let route: PadRouteTVFollowing
     private let source: GamepadSource
     private let homeButton: HomeButtonMonitor
-    private let uptime: () -> TimeInterval
+    private let clock: UptimeClock
     private let sleep: @MainActor (Duration) async -> Void
     private var listeners: [String: Listener] = [:]
     /// The TV opened last has the pads.
@@ -75,12 +76,12 @@ final class TVPadsImpl: TVPadsAnswering {
 
     init(
         route: PadRouteTVFollowing, source: GamepadSource, homeButton: HomeButtonMonitor,
-        uptime: @escaping () -> TimeInterval, sleep: @escaping @MainActor (Duration) async -> Void
+        clock: UptimeClock, sleep: @escaping @MainActor (Duration) async -> Void
     ) {
         self.route = route
         self.source = source
         self.homeButton = homeButton
-        self.uptime = uptime
+        self.clock = clock
         self.sleep = sleep
         homeButton.onPressed = { [weak self] in self?.menuPresses += 1 }
         route.onChange = { [weak self] in self?.readIfNeeded() }
@@ -114,11 +115,11 @@ final class TVPadsImpl: TVPadsAnswering {
     private func news(for key: String, knowing known: String?) async -> [[String]] {
         let turn = arrive(key)
         defer { leave(key, turn: turn) }
-        let end = uptime() + Self.longestWait
+        let end = clock.now + Self.longestWait
         while listeners[key]?.turn == turn {
             let presses = owner == key ? takePresses() : []
             let line = placeLine(for: key)
-            if !presses.isEmpty || line.last != known || uptime() >= end {
+            if !presses.isEmpty || line.last != known || clock.now >= end {
                 return [line] + presses.map { ["press", $0.rawValue] }
             }
             await sleep(Self.pause)
@@ -183,7 +184,7 @@ final class TVPadsImpl: TVPadsAnswering {
         guard isReading else { return [] }
         let pressed = source.pollButtonPresses()
         var presses = Self.buttons.filter { pressed.contains($0.number) }.map(\.press)
-        if let step = steps.step(source.dpad, at: uptime()) { presses.append(step) }
+        if let step = steps.step(source.dpad, at: clock.now) { presses.append(step) }
         if menuPresses > 0 { presses.append(.menu) }
         menuPresses = 0
         return presses

@@ -1,3 +1,4 @@
+import Clocks
 @testable import LibretroPlayerLib
 import PlayerControl
 import XCTest
@@ -157,7 +158,7 @@ final class FastForwardTests: XCTestCase {
     /// How many frames of that length run.
     private func frames(lasting length: Double, until last: Int = .max) -> Int {
         var time = 0.0, frames = 0
-        FastForward(now: { time }).run(while: { frames < last }, frame: {
+        FastForward(clock: StubUptimeClock { time }).run(while: { frames < last }, frame: {
             time += length
             frames += 1
         })

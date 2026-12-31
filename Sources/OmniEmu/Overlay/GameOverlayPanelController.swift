@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 
 /// Takes the keyboard without activating OmniEmu: activating would switch
@@ -40,17 +41,17 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
     private var pid: Int32?
     private var panel: NSPanel?
     private var view: GameOverlayView?
-    private var clock: Timer?
+    private var timeUpdates: Timer?
     /// The window the panel is a child of.
     private var host: (any GameOverlayHostWindow)?
     /// The panel could not take the keyboard yet, or lost it with the window
     /// when that was minimised.
     private var awaitsKeyboard = false
 
-    private let now: () -> Date
+    private let clock: DateClock
 
-    init(artworkLoader: ArtworkImageLoader, placing: GameOverlayPlacing, pictures: StatePictureLoading, now: @escaping () -> Date) {
-        self.now = now
+    init(artworkLoader: ArtworkImageLoader, placing: GameOverlayPlacing, pictures: StatePictureLoading, clock: DateClock) {
+        self.clock = clock
         self.placing = placing
         self.pictures = pictures
         self.artworkLoader = artworkLoader
@@ -66,7 +67,7 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
         let view = GameOverlayView(session: session, items: menu.items, pictures: pictures)
         view.onChoose = { [weak self] in self?.onChoose?($0) }
         view.update(menu)
-        view.updateTimes(now: now())
+        view.updateTimes(now: clock.now)
         self.view = view
 
         let panel = GameOverlayPanel(
@@ -90,10 +91,10 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
         pid = session.pid
         put(panel, at: place)
 
-        clock = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak view] _ in
+        timeUpdates = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self, weak view] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                view?.updateTimes(now: self.now())
+                view?.updateTimes(now: self.clock.now)
             }
         }
         Task { [weak view, artworkLoader] in
@@ -114,8 +115,8 @@ final class GameOverlayPanelController: GameOverlayDisplaying {
     }
 
     func hide() {
-        clock?.invalidate()
-        clock = nil
+        timeUpdates?.invalidate()
+        timeUpdates = nil
         let hadKeyboard = panel?.isKeyWindow == true, host = host
         leaveHost()
         panel?.close()

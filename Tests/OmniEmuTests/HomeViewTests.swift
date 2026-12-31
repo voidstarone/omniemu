@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 import XCTest
 @testable import OmniEmu
@@ -151,11 +152,11 @@ final class HomeViewTests: XCTestCase {
     func testHistoryOutlivesTheStoreAndFollowsAGameToAnotherEmulator() {
         let fs = FakeFS()
         let date = Date(timeIntervalSince1970: 1000)
-        let store = PlayHistoryStore(paths: .fixture, fs: fs, now: { date })
+        let store = PlayHistoryStore(paths: .fixture, fs: fs, clock: StubDateClock { date })
         var notified = 0
         store.addObserver { notified += 1 }
         store.recordPlay(of: "pcsx2:jak")
-        XCTAssertEqual(PlayHistoryStore(paths: .fixture, fs: fs, now: { date }).lastPlayed, ["pcsx2:jak": date])
+        XCTAssertEqual(PlayHistoryStore(paths: .fixture, fs: fs, clock: StubDateClock { date }).lastPlayed, ["pcsx2:jak": date])
         store.carry([GameDataMove(
             from: GameIdentity(emulatorID: "pcsx2", shortName: "jak"), to: GameIdentity(emulatorID: "libretro", shortName: "jak")
         )])

@@ -1,3 +1,4 @@
+import Clocks
 import XCTest
 @testable import OmniEmu
 
@@ -369,7 +370,7 @@ final class MetadataSourcesTests: XCTestCase {
         func makeIndex(coverage: String?, build: @escaping @Sendable () throws -> [String: Int]) -> DownloadedIndex<[String: Int]> {
             DownloadedIndex(
                 label: "test", cacheFile: URL(fileURLWithPath: "/fake/cache/coverage.json"),
-                maxAge: 1000, coverage: coverage, fs: fs, now: { Date() }, build: { try build() }
+                maxAge: 1000, coverage: coverage, fs: fs, clock: DateClockImpl(), build: { try build() }
             )
         }
         @Sendable func offline() throws -> [String: Int] { throw DownloadedIndexError.parse("offline") }
@@ -395,7 +396,7 @@ final class MetadataSourcesTests: XCTestCase {
         let fs = StrictMemoryFS()
         let file = URL(fileURLWithPath: "/cache/index.json")
         func makeIndex() -> DownloadedIndex<[String: Int]> {
-            DownloadedIndex(label: "test", cacheFile: file, maxAge: 100, retryDelay: 50, fs: fs, now: { clock.now }) {
+            DownloadedIndex(label: "test", cacheFile: file, maxAge: 100, retryDelay: 50, fs: fs, clock: StubDateClock { clock.now }) {
                 builder.calls += 1
                 if builder.fails { throw DownloadedIndexError.download("offline") }
                 return ["v": builder.calls]

@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 
 /// Draws one crosshair sprite per tracked cursor device (light guns,
@@ -11,7 +12,7 @@ final class CursorOverlayView: NSView {
     }
 
     private var flashTimes: [UInt64: TimeInterval] = [:]
-    private let uptime: () -> TimeInterval
+    private let clock: UptimeClock
     /// Stable sprite slot per device id, assigned on first sight. Keeping it
     /// keyed by id means attaching/detaching another device cannot recolor or
     /// relabel the remaining crosshairs.
@@ -23,8 +24,8 @@ final class CursorOverlayView: NSView {
         .systemPurple, .systemOrange, .systemPink, .systemBlue,
     ]
 
-    init(frame: NSRect, uptime: @escaping () -> TimeInterval) {
-        self.uptime = uptime
+    init(frame: NSRect, clock: UptimeClock) {
+        self.clock = clock
         super.init(frame: frame)
     }
 
@@ -45,7 +46,7 @@ final class CursorOverlayView: NSView {
             // been read; the slot number is only a fallback.
             let label = cursor.player.map { "P\($0)" } ?? "P\(slot + 1)"
             drawCursor(at: center, color: color, label: label)
-            if let flash = flashTimes[cursor.id], uptime() - flash < 0.18 {
+            if let flash = flashTimes[cursor.id], clock.now - flash < 0.18 {
                 drawFlash(at: center, color: color)
             }
         }
@@ -64,7 +65,7 @@ final class CursorOverlayView: NSView {
     /// Records a button press so the sprite flashes even after the armed
     /// flag is consumed.
     func noteTrigger(_ cursor: CursorState) {
-        flashTimes[cursor.id] = uptime()
+        flashTimes[cursor.id] = clock.now
         needsDisplay = true
     }
 

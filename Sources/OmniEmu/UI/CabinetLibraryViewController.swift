@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 
 /// Full-screen game browser for cabinet mode. Deliberately separate layout
@@ -18,7 +19,7 @@ final class CabinetLibraryViewController: GameGridViewController {
     // category's option chips.
     private let stripsStack = NSStackView()
     private var strips: [FilterChipStripView] = []
-    private let uptime: () -> TimeInterval
+    private let clock: UptimeClock
 
     init(
         library: GameLibrary,
@@ -27,9 +28,9 @@ final class CabinetLibraryViewController: GameGridViewController {
         scanProgress: LibraryScanProgress?,
         accessibility: AccessibilityReading,
         notifications: NotificationCenter,
-        uptime: @escaping () -> TimeInterval
+        clock: UptimeClock
     ) {
-        self.uptime = uptime
+        self.clock = clock
         super.init(
             library: library, favorites: favorites, artworkLoader: artworkLoader, scanProgress: scanProgress,
             accessibility: accessibility, notifications: notifications
@@ -149,7 +150,7 @@ final class CabinetLibraryViewController: GameGridViewController {
             view.removeFromSuperview()
         }
         strips = filterModel.rows.map { chips in
-            let strip = FilterChipStripView(uptime: uptime)
+            let strip = FilterChipStripView(clock: clock)
             strip.translatesAutoresizingMaskIntoConstraints = false
             strip.configure(chips: chips, onActivate: onActivate)
             // Add to the stack first: constraints that reference the stack

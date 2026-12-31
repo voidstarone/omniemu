@@ -1,3 +1,4 @@
+import HIDAccess
 import Foundation
 
 /// Which elements of a HID device drive a cursor, as indices into the
@@ -9,7 +10,7 @@ struct PointerDeviceLayout: Equatable, Sendable {
         let logicalMin: Int
         let logicalMax: Int
         /// Absolute axes (guns) report positions, relative ones (mice)
-        /// report deltas; see `IOHIDDeviceInfo.isAbsolute`.
+        /// report deltas; see `HIDElementDescription.isAbsolute`.
         let isAbsolute: Bool
     }
 

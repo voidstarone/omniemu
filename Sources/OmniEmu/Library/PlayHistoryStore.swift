@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// Told about every game that starts.
@@ -20,17 +21,17 @@ protocol PlayHistoryReading: AnyObject {
 @MainActor
 final class PlayHistoryStore: PlayRecording, PlayHistoryReading {
     private let file: JSONFileStore<[String: Date]>
-    private let now: () -> Date
+    private let clock: DateClock
     private(set) var lastPlayed: [String: Date]
     private var observers = ObserverRegistry<Void>()
 
-    init(paths: AppPaths, fs: FileSystem, now: @escaping () -> Date) {
+    init(paths: AppPaths, fs: FileSystem, clock: DateClock) {
         file = JSONFileStore(
             fileURL: paths.supportDirectory.appendingPathComponent("play-history.json"),
             fs: fs,
             label: "PlayHistoryStore"
         )
-        self.now = now
+        self.clock = clock
         lastPlayed = file.load() ?? [:]
     }
 
@@ -44,7 +45,7 @@ final class PlayHistoryStore: PlayRecording, PlayHistoryReading {
     }
 
     func recordPlay(of gameID: String) {
-        lastPlayed[gameID] = now()
+        lastPlayed[gameID] = clock.now
         changed()
     }
 

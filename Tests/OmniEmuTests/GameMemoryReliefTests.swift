@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 import XCTest
 @testable import OmniEmu
@@ -109,7 +110,7 @@ final class GameMemoryReliefTests: XCTestCase {
         let fs = FakeFS()
         let builds = Cache()
         let index = DownloadedIndex<[String: String]>(
-            label: "test", cacheFile: URL(fileURLWithPath: "/fake/cache/test.json"), maxAge: 3600, fs: fs, now: { Date() },
+            label: "test", cacheFile: URL(fileURLWithPath: "/fake/cache/test.json"), maxAge: 3600, fs: fs, clock: DateClockImpl(),
             build: { await builds.emptyMemory(); return ["a": "b"] }
         )
         _ = await index.index()
@@ -144,7 +145,7 @@ final class GameMemoryReliefTests: XCTestCase {
     func testTheShelvesLetGoOfTheirPicturesInAWindowNobodySees() async throws {
         let stills = Stills()
         let fs = FakeFS()
-        let history = PlayHistoryStore(paths: .fixture, fs: fs, now: { Date(timeIntervalSince1970: 0) })
+        let history = PlayHistoryStore(paths: .fixture, fs: fs, clock: StubDateClock { Date(timeIntervalSince1970: 0) })
         let model = HomeModel.fixture(fs: fs, history: history, boxStills: stills)
         let home = HomeViewController(model: model, history: history)
         defer { home.tearDown() }

@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// libretro's DOS dat, kept in the cache directory. Scans read the cached
@@ -28,7 +29,7 @@ struct DOSGameDatabaseImpl: DOSGameDatabase {
         cacheDirectory: URL,
         http: HTTPClient,
         fs: FileSystem,
-        now: @escaping @Sendable () -> Date
+        clock: DateClock
     ) {
         downloaded = DownloadedIndex(
             label: "libretro DOS",
@@ -36,7 +37,7 @@ struct DOSGameDatabaseImpl: DOSGameDatabase {
             cacheFile: cacheDirectory.appendingPathComponent("libretro-dos-dat.v1.json"),
             maxAge: Self.maxAge,
             fs: fs,
-            now: now,
+            clock: clock,
             build: { try await Self.download(http: http) }
         )
     }

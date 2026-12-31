@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import PlayerControl
 
@@ -20,21 +21,21 @@ public final class MicrophoneInput: MicrophoneReading, @unchecked Sendable {
     /// Everything below belongs to it; starting and stopping take a moment.
     let queue = DispatchQueue(label: "OmniEmuPlayer.microphone")
     private let access: CaptureAccess
-    private let now: @Sendable () -> TimeInterval
+    private let clock: UptimeClock
     private var session: CaptureSession?
     private lazy var buffer = MicrophoneBuffer(
-        sampleRate: Self.rate, now: now,
+        sampleRate: Self.rate, clock: clock,
         start: { [weak self, queue] in queue.async { [weak self] in self?.access.use { [weak self] in self?.listen() } } }
     )
 
     /// - Parameter now: seconds since any moment.
     public init(
         source: CaptureSource, finder: CaptureDeviceFinding, authorizer: CaptureAuthorizing,
-        now: @escaping @Sendable () -> TimeInterval, makeSession: @escaping SessionMaking
+        clock: UptimeClock, makeSession: @escaping SessionMaking
     ) {
         self.source = source
         self.finder = finder
-        self.now = now
+        self.clock = clock
         self.makeSession = makeSession
         access = CaptureAccess(kind: .microphone, authorizer: authorizer, queue: queue)
         // Made here, as the core may read on any thread.

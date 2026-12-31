@@ -1,3 +1,4 @@
+import HIDAccess
 import AppKit
 import GunCalibrationLib
 import GunWatchdogLib
@@ -137,7 +138,7 @@ struct LaunchServicesFactory {
             makeMatchSearch: { [host, http] config in
                 MatchSearchCatalog.standard(
                     config: config, http: http, downloader: host.network, extractor: host.zips, fs: host.files,
-                    dosEvidence: host.gameFiles.dosEvidence, now: host.clock.now
+                    dosEvidence: host.gameFiles.dosEvidence, clock: host.clock
                 )
             },
             progress: scanProgress
@@ -203,10 +204,10 @@ struct LaunchServicesFactory {
         let padRoute = PadRouteImpl(player: host.playerWindows)
         let homeButton = SharedHomeButton(monitor: CombinedHomeButtonMonitorImpl(
             monitors: [
-                HIDHomeButtonMonitorImpl(),
+                HIDHomeButtonMonitorImpl(access: .live(HIDHomeButtonMonitorImpl.matches)),
                 GameControllerHomeButtonMonitorImpl(notifications: desktop.notifications),
             ],
-            uptime: desktop.uptime
+            clock: desktop.clock
         ))
         let cabinetController = makeCabinet(
             padRoute: padRoute,
@@ -225,7 +226,7 @@ struct LaunchServicesFactory {
                 placing: GameOverlayPlacingImpl(
                     windows: host.playerWindows, screenFrame: { GameOverlayPlacingImpl.frameOfScreen(showing: $0) }
                 ),
-                pictures: StatePictureLoaderImpl(files: files), now: host.clock.now
+                pictures: StatePictureLoaderImpl(files: files), clock: host.clock
             ),
             menuShortcuts: host.menuShortcuts(for: config),
             suspension: suspension.games,
@@ -247,7 +248,7 @@ struct LaunchServicesFactory {
                     work()
                 }
             },
-            now: host.clock.now,
+            clock: host.clock,
             quitGame: { [weak launchService] in launchService?.terminateRunningGames() }
         )
         let tvPlayer = TVPlayer(launchService: launchService)
@@ -313,7 +314,7 @@ struct LaunchServicesFactory {
                     route: padRoute,
                     source: MFiGamepadSource(notifications: desktop.notifications, sticksAreDpad: true),
                     homeButton: homeButton.monitor { padRoute.place == .tv },
-                    uptime: desktop.uptime, sleep: { try? await Task.sleep(for: $0) }
+                    clock: desktop.clock, sleep: { try? await Task.sleep(for: $0) }
                 )
             ),
             padRoute: padRoute,
@@ -361,7 +362,7 @@ struct LaunchServicesFactory {
     private var controlsPaneServices: ControlsPaneServices {
         ControlsPaneServices(
             makePadMonitor: { PadPressMonitorImpl() },
-            makeGunMonitor: { GunPressMonitorImpl() },
+            makeGunMonitor: { GunPressMonitorImpl(access: .live(GunPressMonitorImpl.matches)) },
             makeMouseCapture: { MouseCaptureImpl() },
             makeJoystickObserver: { HIDDeviceMonitorImpl(matching: .playable, on: CFRunLoopGetMain()) },
             mice: host.devices.mice,
@@ -407,7 +408,7 @@ struct LaunchServicesFactory {
         let gameMappings = MAMEGameMappingStore(paths: config.paths, fs: files)
         return Stores(
             favorites: favorites,
-            playHistory: PlayHistoryStore(paths: config.paths, fs: files, now: host.clock.now),
+            playHistory: PlayHistoryStore(paths: config.paths, fs: files, clock: host.clock),
             infoOverrides: infoOverrides,
             fetchedMetadata: FetchedMetadataStore(paths: config.paths, fs: files),
             gameMappings: gameMappings,
@@ -473,7 +474,7 @@ struct LaunchServicesFactory {
 
     private func makeLibraryRepository() -> LibraryRepository {
         let fs = files
-        let repository = SQLiteLibraryRepository.openOrRecover(at: config.paths.libraryDatabase, fs: fs, now: host.clock.now)
+        let repository = SQLiteLibraryRepository.openOrRecover(at: config.paths.libraryDatabase, fs: fs, clock: host.clock)
         LibraryRepositoryMigration.importLegacy(
             from: JSONLibraryRepository(fileURL: config.paths.legacyLibraryCache, fs: fs),
             into: repository,
@@ -495,7 +496,7 @@ struct LaunchServicesFactory {
     }
 
     private func makeVolumeTracker() -> @Sendable () -> LibraryVolumeTracker {
-        { [files, paths = config.paths, clock = host.clock] in LibraryVolumeTracker(paths: paths, fs: files, now: clock.now) }
+        { [files, paths = config.paths, clock = host.clock] in LibraryVolumeTracker(paths: paths, fs: files, clock: clock) }
     }
 
     private func makeVolumePrompt(library: GameLibrary) -> LibraryVolumePrompt {
@@ -516,13 +517,20 @@ struct LaunchServicesFactory {
     private func makeCursors() -> MultiCursorController {
         MultiCursorController(
             deviceTracker: CursorDeviceTracker(
+                access: .live([.genericDesktop]),
+                permission: InputMonitoringPermissionImpl(),
+                axisPoller: AxisPollerImpl(rateHz: AxisPollerImpl.gunRateHz),
+                cursorPinner: SystemCursorPinnerImpl(
+                    currentCursorLocation: { CGEvent(source: nil)?.location },
+                    primaryScreenFrame: { NSScreen.screens.first?.frame },
+                    warp: { CGWarpMouseCursorPosition($0) }
+                ),
                 pinSystemCursor: config.pinsSystemCursor,
                 ignoreRealGunPIDs: config.usesGunDriver,
                 classifier: GunPlayerClassifier(
                     store: GunPlayerStore(directory: config.paths.supportDirectory, fileSystem: files, log: { NSLog("%@", $0) })
                 ),
-                uptime: desktop.uptime,
-                currentCursorLocation: { CGEvent(source: nil)?.location }
+                clock: desktop.clock
             ),
             systemTracker: SystemCursorTracker()
         )
@@ -756,12 +764,12 @@ struct LaunchServicesFactory {
             app: desktop.app,
             accessibility: desktop.accessibility,
             notifications: desktop.notifications,
-            uptime: desktop.uptime,
+            clock: desktop.clock,
             menuBarHeight: desktop.menuBarHeight,
             propModels: SelectorPropModels(resources: host.bundle),
             gamepad: GamepadController(
                 sources: [
-                    HIDGamepadSource(),
+                    HIDGamepadSource(access: .live([.genericDesktop])),
                     RoutedGamepadSource(MFiGamepadSource(notifications: desktop.notifications)) { padRoute.place == .mac },
                 ]
             ),

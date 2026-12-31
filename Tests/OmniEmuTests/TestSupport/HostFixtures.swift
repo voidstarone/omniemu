@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import PlayerControl
 @testable import OmniEmu
@@ -79,7 +80,7 @@ extension MetadataSourceServices {
     static func fake() -> MetadataSourceServices {
         .standard(
             cacheDirectory: AppPaths.fixture.cacheDirectory, service: nil, credentials: NoCredentials(),
-            network: OfflineNetwork(), extractor: UnreadableArchives(), fs: FakeFS(), now: { Date() }
+            network: OfflineNetwork(), extractor: UnreadableArchives(), fs: FakeFS(), clock: DateClockImpl()
         )
     }
 }
@@ -102,7 +103,7 @@ extension HostServices {
             region: .unitedStates,
             locale: Locale(identifier: "en_US"),
             chip: MacChip(name: nil),
-            clock: HostClock(now: { Date() }, sleep: { _ in }),
+            clock: StubWaitingClock(),
             processes: ScriptedProcessRunner.failingToLaunch(),
             makeProcessLauncher: { IdleProcess() },
             makePlayerLauncher: { IdleProcess() },
@@ -160,7 +161,7 @@ extension DesktopServices {
             fileRevealer: { _ in NoFileRevealer() }, visibleWindows: { [] }, menuBarHeight: { 24 },
             screenCovering: RecordingScreenCovering(),
             defaults: UserDefaults(suiteName: "omniemu-tests")!, notifications: NotificationCenter(),
-            helperSignals: DistributedNotificationCenter(), uptime: { 0 }
+            helperSignals: DistributedNotificationCenter(), clock: StubUptimeClock { 0 }
         )
     }
 }

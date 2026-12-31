@@ -1,3 +1,4 @@
+import Clocks
 import XCTest
 @testable import OmniEmu
 
@@ -51,7 +52,7 @@ final class GameLibraryScanTests: XCTestCase {
         let fs = FakeFS()
         let dir = URL(fileURLWithPath: "/omniemu-tests", isDirectory: true)
         let paths = AppPaths(supportDirectory: dir.appendingPathComponent("Support"), cacheDirectory: dir.appendingPathComponent("Caches"))
-        let repository = repository ?? (try! SQLiteLibraryRepository(now: { Date() }))
+        let repository = repository ?? (try! SQLiteLibraryRepository(clock: DateClockImpl()))
         if !cached.isEmpty {
             repository.replaceAll(with: cached, scanRevision: cachedRevision)
         }
@@ -296,7 +297,7 @@ final class GameLibraryScanTests: XCTestCase {
     }
 
     func testPartialRescanKeepsAStaleLibraryStale() {
-        let repository = try! SQLiteLibraryRepository(now: { Date() })
+        let repository = try! SQLiteLibraryRepository(clock: DateClockImpl())
         let library = makeLibrary(
             providers: [FakeProvider(id: "a"), FakeProvider(id: "b")],
             cached: [game("old", emulator: "b")],

@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// The Total DOS Collection's file listing as a `DOSFingerprintIndex`,
@@ -36,7 +37,7 @@ struct DOSFingerprintDatabaseImpl: DOSFingerprintDatabase {
         downloader: FileDownloading,
         extractor: ZipExtracting,
         fs: FileSystem & FilePartReading,
-        now: @escaping @Sendable () -> Date
+        clock: DateClock
     ) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
@@ -54,7 +55,7 @@ struct DOSFingerprintDatabaseImpl: DOSFingerprintDatabase {
             maxAge: Self.maxAge,
             format: .binaryPropertyList,
             fs: fs,
-            now: now,
+            clock: clock,
             build: {
                 try await download.withExtractedFile { file in
                     NSLog("DOSBox Staging: indexing the Total DOS Collection dat")

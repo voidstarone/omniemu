@@ -1,4 +1,6 @@
+import Clocks
 import AppKit
+import Clocks
 import GunCalibrationLib
 import SindenHelperLib
 
@@ -29,10 +31,10 @@ struct DesktopServices {
     /// Notifications to and from OmniEmu's helpers and player.
     let helperSignals: DistributedNotificationCenter
     /// Seconds since the Mac started, the clock input events carry.
-    let uptime: () -> TimeInterval
+    let clock: UptimeClock
 
     static func live() -> DesktopServices {
-        let app = NSApplication.shared, workspace = NSWorkspace.shared, process = ProcessInfo.processInfo
+        let app = NSApplication.shared, workspace = NSWorkspace.shared
         let links = LinkOpenerImpl(workspace: workspace)
         return DesktopServices(
             app: AppActivatorImpl(app: app),
@@ -53,26 +55,26 @@ struct DesktopServices {
             defaults: .standard,
             notifications: .default,
             helperSignals: .default(),
-            uptime: { process.systemUptime }
+            clock: UptimeClockImpl()
         )
     }
 
     /// The windows the built-in player's games are shown in.
-    func makePlayerWindows(files: FileSystem) -> PlayerWindowHosting {
+    func makePlayerWindows(files: FileSystem, clock: DateClock) -> PlayerWindowHosting {
         let permission = InputMonitoringPermissionImpl()
         let services = PlayerWindowController.Services(
             app: app, menuHost: menuHost, notifications: notifications, defaults: defaults,
             duplicate: DuplicateMemoryImpl(defaults: defaults), covering: screenCovering,
             hosting: LayerHostingImpl(), makePointerLock: { PointerLockImpl() },
-            makeKeyboardReader: { KeyboardReaderImpl(permission: permission) },
-            makeMouseReader: { MouseReaderImpl(permission: permission) }, settings: SystemSettingsOpenerImpl(links: links),
+            makeKeyboardReader: { KeyboardReaderImpl(access: .live(KeyboardReaderImpl.matches), permission: permission) },
+            makeMouseReader: { MouseReaderImpl(access: .live(MouseReaderImpl.matches), permission: permission) }, settings: SystemSettingsOpenerImpl(links: links),
             keyNames: KeyNamingImpl(), stateLoadPrompt: StateLoadPromptImpl(pictures: StatePictureLoaderImpl(files: files)),
             screen: { NSScreen.main ?? NSScreen.screens.first }
         )
         return PlayerWindowsImpl(
             makeWindow: { PlayerWindowController($0, style: $1, services: services, send: $2) },
             forceQuit: { kill($0, SIGKILL) },
-            now: { Date() }
+            clock: clock
         )
     }
 }

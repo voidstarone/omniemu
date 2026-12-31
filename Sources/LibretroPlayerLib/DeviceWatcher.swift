@@ -1,3 +1,4 @@
+import HIDAccess
 import PlayerControl
 
 /// Knows the keyboards and mice, and which one a computer's game is typed on.

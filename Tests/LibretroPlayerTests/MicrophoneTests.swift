@@ -1,3 +1,4 @@
+import Clocks
 import os
 import PlayerControl
 import XCTest
@@ -7,7 +8,7 @@ final class MicrophoneTests: XCTestCase {
     func testTheMicrophoneRunsOnlyWhileTheGameListens() {
         let time = OSAllocatedUnfairLock(initialState: 100.0), starts = OSAllocatedUnfairLock(initialState: 0)
         let buffer = MicrophoneBuffer(
-            sampleRate: 100, now: { time.withLock { $0 } }, start: { starts.withLock { $0 += 1 } }
+            sampleRate: 100, clock: StubUptimeClock { time.withLock { $0 } }, start: { starts.withLock { $0 += 1 } }
         )
         func pass(_ seconds: Double) { time.withLock { $0 += seconds } }
         func read(_ count: Int) -> [Int16] {

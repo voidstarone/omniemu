@@ -31,7 +31,7 @@ actor LibraryVolumeSurvey {
         // A referenced volume the registry has never seen mounted (first run
         // with the drive unplugged) still gets a prompt entry, named from
         // its mount path and counted from the cached entries.
-        missing += LibraryVolumeTracker.missingPlaceholders(
+        missing += tracker.missingPlaceholders(
             referencedRoots: roots,
             entries: entries,
             mountedRootPaths: mounted.roots,

@@ -1,18 +1,11 @@
+import HIDAccess
+import Clocks
 import FileAccess
 import Foundation
 import GameContents
 import GameController
 import GunIdentity
 import PlayerControl
-
-/// The time, and a way to let some of it pass.
-struct HostClock: Sendable {
-    let now: @Sendable () -> Date
-    /// Holds up the calling thread, so never the main one.
-    let sleep: @Sendable (TimeInterval) -> Void
-
-    static func live() -> HostClock { HostClock(now: { Date() }, sleep: { Thread.sleep(forTimeInterval: $0) }) }
-}
 
 /// What reads the insides of game files.
 struct GameFileReaders: Sendable {
@@ -91,7 +84,7 @@ struct HostServices {
     let locale: Locale
     /// How fast the Mac is.
     let chip: MacChip
-    let clock: HostClock
+    let clock: WaitingClock
     let processes: ProcessRunner
     /// Each launcher runs one game at a time, so each gets its own.
     let makeProcessLauncher: @MainActor () -> ProcessLaunching
@@ -105,12 +98,12 @@ struct HostServices {
     let desktop: DesktopServices
 
     static func live() -> HostServices {
-        let files = FileSystemImpl()
+        let files = FileSystemImpl(), clock = DateClockImpl()
         let processes = ProcessRunnerImpl(fs: files)
         let desktop = DesktopServices.live()
         let devices = ConnectedDevices.live(processes: processes)
         let padNames = PadOwnNamesImpl(pads: devices.hidPads, bluetooth: devices.bluetoothNames)
-        let playerWindows = desktop.makePlayerWindows(files: files)
+        let playerWindows = desktop.makePlayerWindows(files: files, clock: clock)
         return HostServices(
             files: files,
             bundle: .main,
@@ -119,7 +112,7 @@ struct HostServices {
             region: Locale.current.region,
             locale: .current,
             chip: .live(),
-            clock: .live(),
+            clock: clock,
             processes: processes,
             makeProcessLauncher: { ProcessLauncherImpl() },
             makePlayerLauncher: {
@@ -162,7 +155,7 @@ struct HostServices {
             network: network,
             extractor: zips,
             fs: files,
-            now: clock.now
+            clock: clock
         )
     }
 

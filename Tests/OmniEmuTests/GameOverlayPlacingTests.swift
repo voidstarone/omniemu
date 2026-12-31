@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 import PlayerControl
 import XCTest
@@ -71,7 +72,7 @@ final class GameOverlayPanelTests: XCTestCase {
     private let host = HostWindow()
     private lazy var controller: GameOverlayPanelController = {
         let resolver = ArtworkResolver(artworkDirectories: [:], paths: .fixture, fs: FakeFS())
-        return GameOverlayPanelController(artworkLoader: ArtworkImageLoader(resolver: resolver), placing: placing, pictures: FakePictures(), now: { Date() })
+        return GameOverlayPanelController(artworkLoader: ArtworkImageLoader(resolver: resolver), placing: placing, pictures: FakePictures(), clock: DateClockImpl())
     }()
     private var panel: NSWindow? { host.childWindows?.first }
 

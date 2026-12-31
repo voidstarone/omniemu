@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// Plays games off network drives from this Mac's own disk.
@@ -65,6 +66,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
     private let root: URL
     private let recovered: URL
     private let disk: GameCopyingDisk
+    private let clock: DateClock
     private let isRemote: @Sendable (URL) -> Bool
     private let freeSpace: @Sendable (URL) -> Int64
     private let limit: (LocalGameRetention) -> Int64?
@@ -81,6 +83,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         root: URL,
         recovered: URL,
         disk: GameCopyingDisk,
+        clock: DateClock,
         processID: Int32,
         isRemote: @escaping @Sendable (URL) -> Bool,
         freeSpace: @escaping @Sendable (URL) -> Int64,
@@ -90,6 +93,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
         self.root = root
         self.recovered = recovered
         self.disk = disk
+        self.clock = clock
         self.isRemote = isRemote
         self.freeSpace = freeSpace
         session = root.appendingPathComponent(String(processID), isDirectory: true)
@@ -131,9 +135,9 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
             try await makeRoom(for: set, title: game.displayTitle)
             let directory = session.appendingPathComponent(UUID().uuidString, isDirectory: true)
             let title = game.displayTitle
-            let copy = try await Self.offMain { [disk] in
+            let copy = try await Self.offMain { [disk, clock] in
                 var last = ContinuousClock.now - .seconds(1)
-                return try LocalGameCopy.make(of: set, game: source.path, title: title, in: directory, on: disk) { step in
+                return try LocalGameCopy.make(of: set, game: source.path, title: title, in: directory, on: disk, at: clock.now) { step in
                     guard ContinuousClock.now - last > .milliseconds(200) else { return }
                     last = .now
                     Task { @MainActor in progress(step) }
@@ -246,7 +250,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
     private func saveChanges(of entry: Entry) async -> Entry? {
         let recovered = recovered
         do {
-            let (saved, hasRecovered) = try await Self.offMain { [disk] in
+            let (saved, hasRecovered) = try await Self.offMain { [disk, clock] in
                 var entry = entry
                 let hasRecovered = try entry.copy.saveChanges(from: entry.directory, recovered: recovered, on: disk)
                 return (entry, hasRecovered)
@@ -261,9 +265,9 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
 
     private func markPlayed(_ entry: Entry) async -> Entry {
         do {
-            return try await Self.offMain { [disk] in
+            return try await Self.offMain { [disk, clock] in
                 var entry = entry
-                try entry.copy.markPlayed(in: entry.directory, on: disk)
+                try entry.copy.markPlayed(at: clock.now, in: entry.directory, on: disk)
                 return entry
             }
         } catch {

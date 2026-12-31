@@ -1,3 +1,4 @@
+import Clocks
 import CoreVideo
 import Metal
 import QuartzCore
@@ -16,9 +17,9 @@ final class StreamPictureTarget: PictureTarget {
     private let encoder: FrameEncoding
     private let connection: StreamSending
     private let pool: CVPixelBufferPool
-    private let now: () -> Double
+    private let clock: UptimeClock
 
-    init(size: CGSize, device: MTLDevice, encoder: FrameEncoding, connection: StreamSending, now: @escaping () -> Double) throws {
+    init(size: CGSize, device: MTLDevice, encoder: FrameEncoding, connection: StreamSending, clock: UptimeClock) throws {
         let attributes: [CFString: Any] = [
             kCVPixelBufferWidthKey: Int(size.width), kCVPixelBufferHeightKey: Int(size.height),
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
@@ -32,7 +33,7 @@ final class StreamPictureTarget: PictureTarget {
         self.encoder = encoder
         self.connection = connection
         self.pool = pool
-        self.now = now
+        self.clock = clock
     }
 
     /// The TV's picture does not depend on any window.
@@ -46,8 +47,8 @@ final class StreamPictureTarget: PictureTarget {
             connection.releaseFrame()
             return nil
         }
-        return PicturePlace(texture: picture.texture) { [encoder, now] in
-            Self.encode(picture.buffer, with: encoder, after: $0, drawnAt: now())
+        return PicturePlace(texture: picture.texture) { [encoder, clock] in
+            Self.encode(picture.buffer, with: encoder, after: $0, drawnAt: clock.now)
         }
     }
 

@@ -1,3 +1,4 @@
+import Clocks
 import CLibretro
 import Foundation
 import os
@@ -28,20 +29,20 @@ public final class MicrophoneBuffer: Sendable {
     private static let patience = 2.0
 
     public let sampleRate: Int
-    private let now: @Sendable () -> TimeInterval
+    private let clock: UptimeClock
     private let start: @Sendable () -> Void
     private let state = OSAllocatedUnfairLock(initialState: State())
 
     /// - Parameter start: starts the microphone, also one that fell silent.
     ///   Must not wait for it.
-    public init(sampleRate: Int, now: @escaping @Sendable () -> TimeInterval, start: @escaping @Sendable () -> Void) {
+    public init(sampleRate: Int, clock: UptimeClock, start: @escaping @Sendable () -> Void) {
         self.sampleRate = sampleRate
-        self.now = now
+        self.clock = clock
         self.start = start
     }
 
     public func read(into samples: UnsafeMutableBufferPointer<Int16>) -> Int {
-        let now = now()
+        let now = clock.now
         let (count, needsStart) = state.withLockUnchecked { state in
             state.lastRead = now
             let needsStart = !state.isRunning || now - state.lastSign > Self.patience
@@ -61,7 +62,7 @@ public final class MicrophoneBuffer: Sendable {
     /// Returns false when nothing has read for a while: the microphone
     /// should stop then.
     public func append(_ heard: [Int16]) -> Bool {
-        let now = now(), most = Int(Double(sampleRate) * Self.longest)
+        let now = clock.now, most = Int(Double(sampleRate) * Self.longest)
         return state.withLock { state in
             guard state.isRunning, now - state.lastRead <= Self.patience else {
                 state = State()

@@ -1,6 +1,7 @@
 import Foundation
 import IOKit.hid
 import GunCalibrationLib
+import HIDAccess
 
 // gun-buttons: interactive dev tool for identifying the buttons on a
 // light gun. Opens every OmniEmu gun device (physical RetroShooter and
@@ -25,20 +26,18 @@ final class GunButtonProbe: @unchecked Sendable {
     // nonisolated closures hold the reference and hop back to the main
     // actor before touching anything.
 
-    /// Matches by vendor, not usage page: one vendor match catches every
-    /// interface of the composite guns (mouse, keyboard, joystick) plus
-    /// the OmniEmuGunHID virtual devices, which reuse vendor 0x0483.
+    /// To every interface of the composite guns (mouse, keyboard, joystick)
+    /// and the OmniEmuGunHID virtual devices, which have the same vendor.
     /// addDevice then filters to known gun PIDs so real keyboards and
-    /// mice never join the probe. Lazy so the handlers can capture self
-    /// after full initialization.
-    private lazy var monitor = HIDDeviceMonitor(
-        matching: [kIOHIDVendorIDKey: 0x0483],
-        requestsListenAccess: true,
-        openFailurePolicy: .abandon,
-        onAttach: { [weak self] device in self?.addDevice(device) },
-        onDetach: { [weak self] device in self?.removeDevice(device) }
-    )
-    private var sessions: [HIDDeviceSession<GunButtonProbe>] = []
+    /// mice never join the probe.
+    private let access: HIDDeviceAccessing
+    private var devices: [HIDDevice] = []
+
+    init(access: HIDDeviceAccessing) {
+        self.access = access
+        access.onAttach = { [weak self] in self?.addDevice($0) }
+        access.onDetach = { [weak self] in self?.removeDevice($0) }
+    }
 
     private static let clock = Date.FormatStyle()
         .hour(.twoDigits(amPM: .omitted))
@@ -49,33 +48,31 @@ final class GunButtonProbe: @unchecked Sendable {
     /// Starts matching; false (with a hint printed) when the HID manager
     /// cannot open, typically for lack of Input Monitoring permission.
     func start() -> Bool {
-        let openResult = monitor.start()
-        if openResult != kIOReturnSuccess {
-            print(String(format: "HID manager open failed (%#x). Grant this terminal Input Monitoring permission, then try again.", openResult))
+        if let error = access.start() {
+            access.stop()
+            print(String(format: "HID manager open failed (%#x). Grant this terminal Input Monitoring permission, then try again.", error.status))
             return false
         }
         return true
     }
 
     func stop() {
-        guard monitor.isRunning else { return }
-        monitor.stop()
-        for session in sessions {
-            session.close()
-        }
-        sessions.removeAll()
+        guard access.isRunning else { return }
+        access.stop()
+        devices.forEach { $0.close() }
+        devices.removeAll()
     }
 
     func listDevices() {
-        if sessions.isEmpty {
+        if devices.isEmpty {
             print("No gun devices matched yet — plug the guns in.")
             return
         }
         print("Gun devices:")
-        for (index, session) in sessions.enumerated() {
-            let pid = IOHIDDeviceInfo.productID(of: session.device)
+        for (index, device) in devices.enumerated() {
+            let pid = Int32(truncatingIfNeeded: device.info.productID)
             let model = GunModel.classify(pid: pid)
-            print(String(format: "  [%d] %@  (PID 0x%04X, %@)", index + 1, deviceLabel(for: session.device), pid, model.displayName))
+            print(String(format: "  [%d] %@  (PID 0x%04X, %@)", index + 1, deviceLabel(for: device), pid, model.displayName))
         }
     }
 
@@ -84,24 +81,17 @@ final class GunButtonProbe: @unchecked Sendable {
     /// Dumps every output element of every device: report id, usage, size
     /// and range. LED reports on the guns hide here.
     func listOutputElements() {
-        for (index, session) in sessions.enumerated() {
-            print(String(format: "[%d] %@", index + 1, deviceLabel(for: session.device)))
-            let elements = IOHIDDeviceCopyMatchingElements(session.device, nil, IOOptionBits(kIOHIDOptionsTypeNone))
-                as? [IOHIDElement] ?? []
-            let outputs = elements.filter { IOHIDElementGetType($0) == kIOHIDElementTypeOutput }
+        for (index, device) in devices.enumerated() {
+            print(String(format: "[%d] %@", index + 1, deviceLabel(for: device)))
+            let outputs = device.elements.filter { $0.kind == .output }
             if outputs.isEmpty {
                 print("    (no output elements)")
             }
             for element in outputs {
-                let size = IOHIDElementGetReportSize(element)
-                let count = IOHIDElementGetReportCount(element)
+                let report = element.report ?? HIDElementDescription.Report(number: 0, bits: 0, count: 0)
                 print(String(format: "    report %02d  page 0x%04X usage 0x%04X  bits %d x %d  min %d max %d",
-                             IOHIDElementGetReportID(element),
-                             IOHIDElementGetUsagePage(element),
-                             IOHIDElementGetUsage(element),
-                             size, count,
-                             IOHIDElementGetLogicalMin(element),
-                             IOHIDElementGetLogicalMax(element)))
+                             report.number, element.usagePage, element.usage, report.bits, report.count,
+                             element.logicalMin, element.logicalMax))
             }
         }
     }
@@ -109,17 +99,10 @@ final class GunButtonProbe: @unchecked Sendable {
     /// Writes an output report. The first byte must be the report id
     /// (use 0x00 for devices without report ids).
     func writeOutput(deviceIndex: Int, bytes: [UInt8]) {
-        let session = sessions[deviceIndex]
-        let reportID = Int(bytes[0])
-        let result = IOHIDDeviceSetReport(
-            session.device,
-            kIOHIDReportTypeOutput,
-            reportID,
-            bytes,
-            bytes.count
-        )
+        let device = devices[deviceIndex]
+        let result = device.output.send(bytes, report: Int(bytes[0]))
         if result == kIOReturnSuccess {
-            print("Wrote \(bytes.map { String(format: "%02X", $0) }.joined(separator: " ")) to [\(deviceIndex + 1)] \(deviceLabel(for: session.device))")
+            print("Wrote \(bytes.map { String(format: "%02X", $0) }.joined(separator: " ")) to [\(deviceIndex + 1)] \(deviceLabel(for: device))")
         } else {
             print(String(format: "Write to [%d] failed: %#x", deviceIndex + 1, result))
         }
@@ -138,7 +121,7 @@ final class GunButtonProbe: @unchecked Sendable {
         case "o", "outputs":
             listOutputElements()
         case "w", "write":
-            guard parts.count >= 3, let index = Int(parts[1]), sessions.indices.contains(index - 1) else {
+            guard parts.count >= 3, let index = Int(parts[1]), devices.indices.contains(index - 1) else {
                 print("Usage: w <deviceIndex> <hex bytes...> — e.g. \"w 1 02 01\"")
                 return
             }
@@ -168,34 +151,30 @@ final class GunButtonProbe: @unchecked Sendable {
 
     // MARK: - Device attach/detach
 
-    private func addDevice(_ device: IOHIDDevice) {
-        guard !sessions.contains(where: { $0.device === device }) else { return }
-        let pid = IOHIDDeviceInfo.productID(of: device)
-        guard GunModel.classify(pid: pid) != .unknown else { return }
+    private func addDevice(_ device: HIDDevice) {
+        let pid = Int32(truncatingIfNeeded: device.info.productID)
+        guard !devices.contains(where: { $0 === device }), GunModel.classify(pid: pid) != .unknown else { return }
 
         let label = deviceLabel(for: device)
-        let session = HIDDeviceSession(device: device, owner: self) { probe, snapshot in
-            guard let decoded = Self.decode(
-                usagePage: snapshot.usagePage,
-                usage: snapshot.usage,
-                value: snapshot.intValue
-            ) else { return }
-            let time = Date().formatted(Self.clock)
-            print("[\(time)] \(label): \(decoded)")
-        }
-        guard session.open() == kIOReturnSuccess else {
+        do {
+            try device.open { value in
+                guard let decoded = Self.decode(
+                    usagePage: value.element.usagePage, usage: value.element.usage, value: value.value
+                ) else { return }
+                print("[\(Date().formatted(Self.clock))] \(label): \(decoded)")
+            }
+        } catch {
             print("\(label): open failed")
             return
         }
-        sessions.append(session)
+        devices.append(device)
         print("Found: \(label)  (PID \(String(format: "0x%04X", pid)))")
     }
 
-    private func removeDevice(_ device: IOHIDDevice) {
-        guard let index = sessions.firstIndex(where: { $0.device === device }) else { return }
-        let label = deviceLabel(for: sessions[index].device)
-        sessions.remove(at: index).close()
-        print("Removed: \(label)")
+    private func removeDevice(_ device: HIDDevice) {
+        guard let index = devices.firstIndex(where: { $0 === device }) else { return }
+        devices.remove(at: index).close()
+        print("Removed: \(deviceLabel(for: device))")
     }
 
     // MARK: - Decoding
@@ -300,14 +279,14 @@ final class GunButtonProbe: @unchecked Sendable {
     }
 
     /// Stable per-interface label shown on each event line.
-    private func deviceLabel(for device: IOHIDDevice) -> String {
-        let pid = IOHIDDeviceInfo.productID(of: device)
+    private func deviceLabel(for device: HIDDevice) -> String {
+        let pid = Int32(truncatingIfNeeded: device.info.productID)
         if let slot = GunModel.virtualSlot(pid: pid) {
             let kind = GunModel.classify(pid: pid) == .virtualGunMouse ? "mouse" : "stick"
             return "Gun \(slot) \(kind)"
         }
-        let name = IOHIDDeviceInfo.productName(of: device) ?? "gun"
-        return "\(name) (\(Self.interfaceName(primaryUsage: IOHIDDeviceInfo.primaryUsage(of: device))))"
+        let name = device.info.name ?? "gun"
+        return "\(name) (\(Self.interfaceName(primaryUsage: device.info.primaryUsage ?? 0)))"
     }
 
     private static func interfaceName(primaryUsage: Int) -> String {
@@ -345,7 +324,11 @@ final class LineParser: @unchecked Sendable {
     }
 }
 
-let probe = GunButtonProbe()
+// Without the permission macOS lists no devices and says nothing.
+IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+let probe = GunButtonProbe(access: HIDDeviceAccessImpl(
+    matching: [.vendor(0x0483)], on: CFRunLoopGetMain(), opensAll: true, delivery: .afterwards
+))
 guard probe.start() else {
     exit(1)
 }

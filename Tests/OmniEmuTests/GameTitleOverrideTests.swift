@@ -1,3 +1,4 @@
+import Clocks
 import XCTest
 @testable import OmniEmu
 
@@ -119,7 +120,7 @@ final class GameTitleOverrideTests: XCTestCase {
         let fs = FakeFS()
         let dir = URL(fileURLWithPath: "/omniemu-tests", isDirectory: true)
         let paths = AppPaths(supportDirectory: dir.appendingPathComponent("Support"), cacheDirectory: dir.appendingPathComponent("Caches"))
-        let repository = try! SQLiteLibraryRepository(now: { Date() })
+        let repository = try! SQLiteLibraryRepository(clock: DateClockImpl())
         repository.replaceAll(with: [game("Alpha"), game("Bravo"), game("The Charlie")], scanRevision: GameLibrary.scanRevision)
         let overrides = GameInfoOverridesStore(paths: paths, fs: fs)
         let library = GameLibrary(

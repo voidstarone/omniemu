@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// What an install put in place: the package's header and the .rap
@@ -56,7 +57,7 @@ protocol SupervisedProcessLaunching: Sendable {
 }
 
 struct SupervisedProcessLauncherImpl: SupervisedProcessLaunching {
-    let clock: HostClock
+    let clock: WaitingClock
 
     func launch(executable: String, arguments: [String]) throws -> SupervisedProcess {
         let process = Process()
@@ -86,10 +87,10 @@ extension Process: StoppableProcess {
 
 final class SupervisedProcessImpl: SupervisedProcess, @unchecked Sendable {
     private let process: StoppableProcess
-    private let clock: HostClock
+    private let clock: WaitingClock
     private let killGracePeriod: TimeInterval = 5
 
-    init(_ process: StoppableProcess, clock: HostClock) {
+    init(_ process: StoppableProcess, clock: WaitingClock) {
         self.process = process
         self.clock = clock
     }
@@ -99,9 +100,9 @@ final class SupervisedProcessImpl: SupervisedProcess, @unchecked Sendable {
     func stop() {
         guard process.isRunning else { return }
         process.terminate()
-        let deadline = clock.now().addingTimeInterval(killGracePeriod)
-        while process.isRunning, clock.now() < deadline {
-            clock.sleep(0.1)
+        let deadline = clock.now.addingTimeInterval(killGracePeriod)
+        while process.isRunning, clock.now < deadline {
+            clock.sleep(for: 0.1)
         }
         if process.isRunning {
             process.kill()
@@ -190,7 +191,7 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
     /// Large games copied from a network volume take a while.
     var timeout: TimeInterval = 60 * 60
     var pollInterval: TimeInterval = 1
-    let clock: HostClock
+    let clock: WaitingClock
     let readPackage: @Sendable (URL) -> PS3PackageInfo?
 
     static func arguments(for package: URL) -> [String] {
@@ -202,7 +203,7 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
         guard let info = readPackage(package) else { throw PackageInstallError.notAPackage(name) }
 
         // Whole seconds: file modification dates can be truncated.
-        let launchedAt = Date(timeIntervalSince1970: clock.now().timeIntervalSince1970.rounded(.down))
+        let launchedAt = Date(timeIntervalSince1970: clock.now.timeIntervalSince1970.rounded(.down))
         let process: SupervisedProcess
         do {
             process = try launcher.launch(executable: executable, arguments: Self.arguments(for: package))
@@ -220,8 +221,8 @@ struct RPCS3PackageInstallerImpl: PackageInstalling {
                 break
             }
             guard running else { throw PackageInstallError.closedEarly(name) }
-            guard clock.now() < deadline else { throw PackageInstallError.timedOut(name) }
-            clock.sleep(pollInterval)
+            guard clock.now < deadline else { throw PackageInstallError.timedOut(name) }
+            clock.sleep(for: pollInterval)
         }
 
         let copied = try copyLicences(for: info, besidePackage: package)

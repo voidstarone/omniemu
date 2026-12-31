@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// Listens to several Home button sources at once. A pad seen by more than
@@ -9,15 +10,15 @@ final class CombinedHomeButtonMonitorImpl: HomeButtonMonitor {
 
     var onPressed: (() -> Void)?
     private let monitors: [HomeButtonMonitor]
-    private let uptime: () -> TimeInterval
+    private let clock: UptimeClock
     private var lastPress: TimeInterval?
 
     init(
         monitors: [HomeButtonMonitor],
-        uptime: @escaping () -> TimeInterval
+        clock: UptimeClock
     ) {
         self.monitors = monitors
-        self.uptime = uptime
+        self.clock = clock
         for monitor in monitors {
             monitor.onPressed = { [weak self] in self?.pressed() }
         }
@@ -33,7 +34,7 @@ final class CombinedHomeButtonMonitorImpl: HomeButtonMonitor {
     }
 
     private func pressed() {
-        let now = uptime()
+        let now = clock.now
         if let lastPress, now - lastPress < Self.duplicateWindow { return }
         lastPress = now
         onPressed?()

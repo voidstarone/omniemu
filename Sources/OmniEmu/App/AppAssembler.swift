@@ -1,3 +1,4 @@
+import HIDAccess
 import AppKit
 import PlayerControl
 import GunCalibrationLib
@@ -164,6 +165,7 @@ final class AppAssemblerImpl: AppAssembling {
             root: paths.cacheDirectory.appendingPathComponent("Local Games", isDirectory: true),
             recovered: paths.supportDirectory.appendingPathComponent("Recovered Game Files", isDirectory: true),
             disk: host.files,
+            clock: host.clock,
             processID: host.processID,
             isRemote: VolumeInspector.isNetwork,
             freeSpace: LocalGameStoreImpl.availableSpace

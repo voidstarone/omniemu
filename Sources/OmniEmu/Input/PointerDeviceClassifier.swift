@@ -1,6 +1,6 @@
 import Foundation
 import IOKit.hid
-import GunCalibrationLib
+import HIDAccess
 
 /// Decides from a device's element descriptions which elements are its
 /// pointer axes and buttons, and whether each axis is absolute. Pure: it
@@ -28,7 +28,7 @@ enum PointerDeviceClassifier {
             elementIndex: index,
             logicalMin: element.logicalMin,
             logicalMax: element.logicalMax,
-            isAbsolute: IOHIDDeviceInfo.isAbsolute(logicalMin: element.logicalMin, logicalMax: element.logicalMax)
+            isAbsolute: element.isAbsolute
         )
     }
 }

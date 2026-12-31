@@ -1,5 +1,4 @@
 import AppKit
-import IOKit.hid
 import GunCalibrationLib
 import OnGunCalibrationLib
 
@@ -25,7 +24,7 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
 
     private var windowPresented = false
     private var screenIndex = 0
-    private let monitor = GunTriggerMonitor()
+    private let monitor: GunTriggerMonitor
     private let registry: OnGunCalibrationRegistry
 
     private var seenPIDs: Set<Int32> = []
@@ -49,7 +48,8 @@ final class CalibrationOverlayController: NSWindowController, NSWindowDelegate, 
     /// gun whose save failed does not count.
     var savedAny: Bool { round.savedAny }
 
-    init(registry: OnGunCalibrationRegistry, app: NSApplication) {
+    init(registry: OnGunCalibrationRegistry, monitor: GunTriggerMonitor, app: NSApplication) {
+        self.monitor = monitor
         self.app = app
         self.registry = registry
         let window = CalibrationWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
@@ -506,151 +506,6 @@ final class CalibrationOverlayView: NSView {
         let string = text as NSString
         let width = string.size(withAttributes: attrs).width
         string.draw(at: NSPoint(x: (bounds.width - width) / 2, y: y), withAttributes: attrs)
-    }
-}
-
-/// Raw HID trigger monitor: reports primary-trigger presses per gun PID.
-/// Runs its own IOHIDManager with device-level input callbacks (manager
-/// callbacks never fire for directly-opened devices, and identical guns
-/// share element cookies, so routing is per device). Physical guns are
-/// recognized through `GunModel`, so the monitor follows the same
-/// classification table as the front end.
-@MainActor
-final class GunTriggerMonitor {
-    private final class Record {
-        let device: IOHIDDevice
-        let pid: Int32
-        let name: String
-        var buttons: UInt32 = 0
-        /// Owns the device's open/close and callback lifecycle.
-        var session: HIDDeviceSession<GunTriggerMonitor>?
-
-        init(device: IOHIDDevice, pid: Int32, name: String) {
-            self.device = device
-            self.pid = pid
-            self.name = name
-        }
-    }
-
-    /// Every Generic Desktop device; `addDevice` keeps the ones whose PID
-    /// `GunModel` classifies as a physical gun. A failed open is ignored
-    /// and the monitor keeps running. Lazy so the handlers can capture
-    /// self after full initialization.
-    private lazy var hidMonitor = HIDDeviceMonitor(
-        matching: [kIOHIDDeviceUsagePageKey: 0x01],
-        onAttach: { [weak self] device in self?.addDevice(device) },
-        onDetach: { [weak self] device in self?.removeDevice(device) }
-    )
-    private var records: [Record] = []
-    private var labels: [Int32: String] = [:]
-    private var vendors: [Int32: Int] = [:]
-
-    var onTrigger: ((Int32) -> Void)?
-    /// Button 2 (the gun's side button) pressed.
-    var onCancel: ((Int32) -> Void)?
-    /// The gun's raw aim moved; normalized 0...1, top-left origin.
-    var onAim: ((Int32, Double, Double) -> Void)?
-    private var aim: [Int32: (x: Double, y: Double)] = [:]
-    /// Fired when a gun first attaches, so the overlay can prompt for it.
-    var onGunSeen: ((Int32, String) -> Void)?
-
-    func start() {
-        hidMonitor.start()
-    }
-
-    /// Owners must call `stop()` before releasing the monitor: the HID
-    /// callbacks hold an unretained context and the device sessions must
-    /// be closed while the monitor is still alive.
-    func stop() {
-        guard hidMonitor.isRunning else { return }
-        hidMonitor.stop()
-        for record in records {
-            record.session?.close()
-            record.session = nil
-        }
-        records.removeAll()
-    }
-
-    private func addDevice(_ device: IOHIDDevice) {
-        let pid = IOHIDDeviceInfo.productID(of: device)
-        // The filter is PID-only: every Generic Desktop interface of a
-        // physical gun (mouse, joystick, keyboard) carries the gun's PID
-        // and is opened, while virtual devices and unrelated keyboards
-        // and mice are skipped. No USB-location dedupe: a composite gun
-        // whose interfaces all report button 1 would raise one trigger
-        // per interface (unverified on hardware).
-        guard GunModel.classify(pid: pid).isPhysicalGun else { return }
-        guard !records.contains(where: { $0.device === device }) else { return }
-        let name = IOHIDDeviceInfo.productName(of: device) ?? ""
-        let record = Record(device: device, pid: pid, name: name)
-        let session = HIDDeviceSession(device: device, owner: self) { owner, snapshot in
-            owner.handleValue(device: device, snapshot: snapshot)
-        }
-        guard session.open() == kIOReturnSuccess else {
-            NSLog("OmniEmu calibrator: open failed for %@", name)
-            return
-        }
-        record.session = session
-        records.append(record)
-
-        let label = Self.label(forName: name, pid: pid)
-        labels[pid] = label
-        vendors[pid] = IOHIDDeviceInfo.vendorID(of: device)
-        NSLog("OmniEmu calibrator: gun attached %@ (pid=%d)", name, pid)
-        onGunSeen?(pid, label)
-    }
-
-    private func removeDevice(_ device: IOHIDDevice) {
-        guard let index = records.firstIndex(where: { $0.device === device }) else { return }
-        let record = records.remove(at: index)
-        record.session?.close()
-        record.session = nil
-        NSLog("OmniEmu calibrator: gun removed %@", record.name)
-    }
-
-    private func handleValue(device: IOHIDDevice, snapshot: HIDValueSnapshot) {
-        guard let record = records.first(where: { $0.device === device }) else { return }
-        if snapshot.usagePage == 0x01, snapshot.usage == 0x30 || snapshot.usage == 0x31,
-           let value = snapshot.normalized {
-            var point = aim[record.pid] ?? (0.5, 0.5)
-            if snapshot.usage == 0x30 { point.x = value } else { point.y = value }
-            aim[record.pid] = point
-            onAim?(record.pid, point.x, point.y)
-            return
-        }
-        guard snapshot.usagePage == 0x09, snapshot.usage == 1 || snapshot.usage == 2 else { return }
-        let bit: UInt32 = 1 << (snapshot.usage - 1)
-        if snapshot.intValue != 0 {
-            if record.buttons & bit == 0 {
-                if snapshot.usage == 1 {
-                    onTrigger?(record.pid)
-                } else {
-                    onCancel?(record.pid)
-                }
-            }
-            record.buttons |= bit
-        } else {
-            record.buttons &= ~bit
-        }
-    }
-
-    func vendorID(forPID pid: Int32) -> Int {
-        vendors[pid] ?? 0
-    }
-
-    func label(forPID pid: Int32) -> String {
-        labels[pid] ?? String(localized: "Gun \(String(pid))")
-    }
-
-    private static func label(forName name: String, pid: Int32) -> String {
-        if let player = GunModel.productPlayer(pid: pid) {
-            return String(localized: "Player \(player)")
-        }
-        // "3A-3H Retro Shooter 1" -> "Gun 1"; fall back to the PID.
-        if let suffix = name.split(separator: " ").last, suffix.allSatisfy(\.isNumber) {
-            return String(localized: "Gun \(String(suffix))")
-        }
-        return String(localized: "Gun \(String(pid))")
     }
 }
 

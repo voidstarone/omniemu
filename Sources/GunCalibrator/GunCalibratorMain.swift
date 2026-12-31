@@ -1,5 +1,6 @@
 import AppKit
 import GunCalibrationLib
+import HIDAccess
 import OnGunCalibrationLib
 
 /// Gun calibration helper. Two ways to run it:
@@ -36,12 +37,18 @@ enum GunCalibratorMain {
         return Int(arguments[index + 1])
     }
 
+    static func makeTriggerMonitor() -> GunTriggerMonitor {
+        GunTriggerMonitor(access: HIDDeviceAccessImpl(
+            matching: [.genericDesktop], on: CFRunLoopGetMain(), opensAll: true, delivery: .afterwards
+        ))
+    }
+
     private static func runHelper(initialScreen: Int?, registry: OnGunCalibrationRegistry) {
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
 
         let signals = DistributedNotificationCenter.default()
-        let overlay = CalibrationOverlayController(registry: registry, app: app)
+        let overlay = CalibrationOverlayController(registry: registry, monitor: makeTriggerMonitor(), app: app)
         let service = CalibrationService(
             display: overlay,
             observer: GunCalibrationNotificationObserver(center: signals),

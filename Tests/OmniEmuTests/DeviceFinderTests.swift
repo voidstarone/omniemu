@@ -1,3 +1,4 @@
+import HIDAccess
 import IOKit.hid
 @testable import OmniEmu
 import PlayerControl
@@ -8,7 +9,7 @@ final class DeviceFinderTests: XCTestCase {
     private struct Devices: HIDDeviceListing {
         let devices: [HIDDeviceInfo]
         let expected: Set<HIDUsage>
-        enum HIDUsage: Hashable { case usage(Int), primary(Int), model(Int, Int) }
+        enum HIDUsage: Hashable { case usage(Int), primary(Int), model(Int, Int), other }
 
         init(_ devices: [HIDDeviceInfo], expecting expected: Set<HIDUsage>) {
             self.devices = devices
@@ -21,6 +22,7 @@ final class DeviceFinderTests: XCTestCase {
                 case .model(let vendor, let product): .model(vendor, product)
                 case .usage(let usage): .usage(usage)
                 case .primaryUsage(let usage): .primary(usage)
+                case .usageOnPage, .vendor, .genericDesktop: .other
                 }
             })
             XCTAssertEqual(asked, expected)

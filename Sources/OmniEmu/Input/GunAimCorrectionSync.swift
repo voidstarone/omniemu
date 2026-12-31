@@ -1,3 +1,4 @@
+import HIDAccess
 import Foundation
 import GunCalibrationLib
 import GunIdentity

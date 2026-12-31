@@ -1,6 +1,6 @@
 import Foundation
 import IOKit.hid
-import GunCalibrationLib
+import HIDAccess
 
 /// Which elements of a HID device drive gamepad navigation, as indices
 /// into the element list the layout was classified from.
@@ -45,7 +45,7 @@ enum GamepadElementClassifier {
             } else if usagePage == kHIDPage_GenericDesktop, dpadUsages.contains(usage) {
                 layout.dpadIndices[usage] = index
             } else if usagePage == kHIDPage_GenericDesktop, usage == kHIDUsage_GD_X || usage == kHIDUsage_GD_Y {
-                if IOHIDDeviceInfo.isAbsolute(logicalMin: element.logicalMin, logicalMax: element.logicalMax) {
+                if element.isAbsolute {
                     layout.hasAbsolutePointerAxes = true
                 }
             } else if usagePage == kHIDPage_Button, buttonUsages.contains(usage) {

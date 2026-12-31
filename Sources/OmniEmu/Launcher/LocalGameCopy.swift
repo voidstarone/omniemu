@@ -41,11 +41,11 @@ struct LocalGameCopy: Codable, Sendable {
     /// Copies `set` into `directory`, which must not exist yet. Leaves
     /// nothing there when it fails or is cancelled.
     static func make(
-        of set: GameFileSet, game: String, title: String, in directory: URL, on disk: GameCopyingDisk, progress: (LocalCopyProgress) -> Void
+        of set: GameFileSet, game: String, title: String, in directory: URL, on disk: GameCopyingDisk, at date: Date, progress: (LocalCopyProgress) -> Void
     ) throws -> LocalGameCopy {
         do {
             let folder = files(in: directory, source: set.folder)
-            var copy = LocalGameCopy(title: title, game: game, lastPlayed: Date(), source: set.folder, originals: set.files)
+            var copy = LocalGameCopy(title: title, game: game, lastPlayed: date, source: set.folder, originals: set.files)
             copy.copies = try set.copy(to: folder, on: disk, progress: progress)
             try copy.record(in: directory, on: disk)
             return copy
@@ -76,8 +76,8 @@ struct LocalGameCopy: Codable, Sendable {
         return copies.allSatisfy { disk.fileExists(atPath: folder.appendingPathComponent($0.path).path) }
     }
 
-    mutating func markPlayed(in directory: URL, on disk: FileWriting) throws {
-        lastPlayed = Date()
+    mutating func markPlayed(at date: Date, in directory: URL, on disk: FileWriting) throws {
+        lastPlayed = date
         try record(in: directory, on: disk)
     }
 

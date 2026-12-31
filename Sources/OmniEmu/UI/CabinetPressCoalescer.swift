@@ -1,3 +1,4 @@
+import Clocks
 import CoreGraphics
 import Foundation
 
@@ -11,12 +12,12 @@ struct PressCoalescer<Press> {
     /// How long after an accepted press a matching one counts as its echo.
     let window: TimeInterval
     private let isDuplicate: (_ press: Press, _ accepted: Press) -> Bool
-    private let clock: () -> TimeInterval
+    private let clock: UptimeClock
     private var last: (press: Press, time: TimeInterval)?
 
     init(
         window: TimeInterval,
-        clock: @escaping () -> TimeInterval,
+        clock: UptimeClock,
         isDuplicate: @escaping (_ press: Press, _ accepted: Press) -> Bool
     ) {
         self.window = window
@@ -34,7 +35,7 @@ struct PressCoalescer<Press> {
     /// panel rebuild) delays the echo's delivery well past `window`, but not
     /// its timestamp. Without it the injected clock stands in.
     mutating func accept(_ press: Press, at time: TimeInterval? = nil) -> Bool {
-        let now = time ?? clock()
+        let now = time ?? clock.now
         if let last, now - last.time < window, isDuplicate(press, last.press) {
             return false
         }
@@ -49,7 +50,7 @@ extension PressCoalescer where Press == CGPoint {
     static func nearby(
         window: TimeInterval,
         radius: CGFloat,
-        clock: @escaping () -> TimeInterval
+        clock: UptimeClock
     ) -> PressCoalescer<CGPoint> {
         PressCoalescer(window: window, clock: clock) { press, accepted in
             abs(press.x - accepted.x) < radius && abs(press.y - accepted.y) < radius
@@ -61,7 +62,7 @@ extension PressCoalescer where Press: Equatable {
     /// Presses count as echoes when they equal the last accepted press.
     static func identical(
         window: TimeInterval,
-        clock: @escaping () -> TimeInterval
+        clock: UptimeClock
     ) -> PressCoalescer<Press> {
         PressCoalescer(window: window, clock: clock) { press, accepted in press == accepted }
     }

@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// GameTDB's list of every PS3 title id, disc and PSN alike, downloaded
@@ -15,20 +16,20 @@ struct GameTDBTitleList: Sendable {
     let http: HTTPClient
     let cacheFile: URL
     let fs: FileSystem
-    var now: @Sendable () -> Date
+    var clock: DateClock
 
     /// The list from the disk cache while it is fresh, else GameTDB; a
     /// stale cache still answers when GameTDB does not. Empty
     /// when neither has it.
     func entries() async -> [DiscCatalogEntry] {
         let cached = readCache()
-        if let cached, now().timeIntervalSince(cached.fetched) < Self.maxAge {
+        if let cached, clock.now.timeIntervalSince(cached.fetched) < Self.maxAge {
             return Self.parse(cached.text)
         }
         if case .ok(let data) = await http.get(Self.url), let text = String(data: data, encoding: .utf8) {
             let entries = Self.parse(text)
             if !entries.isEmpty {
-                writeCache(CacheFile(fetched: now(), text: text))
+                writeCache(CacheFile(fetched: clock.now, text: text))
                 return entries
             }
         }

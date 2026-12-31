@@ -1,3 +1,4 @@
+import Clocks
 import Dispatch
 import LibretroPlayerLib
 import QuartzCore
@@ -9,11 +10,11 @@ final class StreamClockImpl: FrameClock {
     private var pacer = FramePacer(framesPerSecond: 60)
     private var timer: DispatchSourceTimer?
 
-    private let now: () -> Double
+    private let clock: UptimeClock
 
-    init(refreshesPerSecond: Int, now: @escaping () -> Double) {
+    init(refreshesPerSecond: Int, clock: UptimeClock) {
         interval = 1 / Double(refreshesPerSecond)
-        self.now = now
+        self.clock = clock
     }
 
     func start(framesPerSecond: @escaping () -> Double, onTick: @escaping (_ frames: Int, _ speed: Double) -> Void) {
@@ -25,7 +26,7 @@ final class StreamClockImpl: FrameClock {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.pacer.framesPerSecond = framesPerSecond()
-                let frames = self.pacer.framesToRun(at: self.now(), refreshInterval: self.interval)
+                let frames = self.pacer.framesToRun(at: self.clock.now, refreshInterval: self.interval)
                 onTick(frames, self.pacer.speed)
             }
         }

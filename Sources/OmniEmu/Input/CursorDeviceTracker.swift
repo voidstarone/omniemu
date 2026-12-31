@@ -1,32 +1,30 @@
+import Clocks
 import Foundation
-import AppKit
-import IOKit.hid
 import GunCalibrationLib
+import HIDAccess
 
 /// Tracks a cursor per USB/HID pointer device (light guns presenting as
 /// mice or joysticks, touchscreens) via IOKit HID. Owns the device
 /// registry and routes each device's input to its cursor; the parts with
 /// their own reasons to change live elsewhere:
 ///
-/// - `HIDDeviceMonitor`: the IOHIDManager lifecycle.
+/// - `HIDDeviceAccessing`: which devices there are, and their input.
 /// - `PointerAttachPolicy` / `PointerDeviceClassifier`: which devices get
 ///   a cursor and which of their elements drive it.
 /// - `PointerAxis` / `AxisNormalizer` / `AxisFilter`: axis maths.
-/// - `AxisPoller`: off-main axis reads.
-/// - `SystemCursorPinner`: keeping gun aim off the macOS pointer.
+/// - `AxisPolling`: off-main axis reads.
+/// - `CursorPinning`: keeping gun aim off the macOS pointer.
 /// - `GunPlayerClassifier`: player identity.
 @MainActor
 final class CursorDeviceTracker {
+    @MainActor
     final class DeviceRecord {
-        let device: IOHIDDevice
+        let device: HIDDevice
         let id: UInt64
         let name: String
         /// USB product ID; the RetroShooter player switch keeps the PID
         /// stable per gun, so it keys the persisted player classification.
         let pid: Int32
-        /// The axis elements, read by the poller.
-        let xElement: IOHIDElement?
-        let yElement: IOHIDElement?
         /// Axis state (range, mode, position, noise filter); nil for an
         /// axis the device lacks. Fresh on attach, so a re-plugged gun
         /// starts at its true position.
@@ -43,8 +41,6 @@ final class CursorDeviceTracker {
         var triggerArmed = false
         /// Device report time of the press that armed the trigger.
         var triggerTime: TimeInterval?
-        /// Owns the device's open/close and callback lifecycle.
-        var session: HIDDeviceSession<CursorDeviceTracker>?
         /// Player number from the gun's switch (1/2), nil until observed
         /// or restored from the store.
         var player: Int?
@@ -56,20 +52,19 @@ final class CursorDeviceTracker {
         /// never feeds the filter twice.
         var axesDeliveredByCallback = false
 
-        init(device: IOHIDDevice, id: UInt64, name: String, pid: Int32,
-             xElement: IOHIDElement?, yElement: IOHIDElement?,
+        init(device: HIDDevice, id: UInt64, name: String, pid: Int32,
              xAxis: PointerAxis?, yAxis: PointerAxis?,
              elementCookies: Set<UInt32>) {
             self.device = device
             self.id = id
             self.name = name
             self.pid = pid
-            self.xElement = xElement
-            self.yElement = yElement
             self.xAxis = xAxis
             self.yAxis = yAxis
             self.elementCookies = elementCookies
         }
+
+        var locationID: UInt64? { device.info.usbLocation }
 
         /// Normalized cursor position, top-left origin; centred on an axis
         /// the device lacks or that has not reported yet.
@@ -103,53 +98,42 @@ final class CursorDeviceTracker {
     var onGunTriggerPressed: ((GunTriggerEvent) -> Void)?
 
     private var devices: [UInt64: DeviceRecord] = [:]
-    /// Matches every device with a Generic Desktop usage. That includes
-    /// keyboards (Generic Desktop / Keyboard); they, and every other
-    /// device without X/Y pointer axes, are dropped in `addDevice` by the
-    /// element classification. Lazy so the handlers can capture self
-    /// after full initialization.
-    private lazy var monitor = HIDDeviceMonitor(
-        matching: [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop],
-        requestsListenAccess: true,
-        openFailurePolicy: .keepRunning,
-        onAttach: { [weak self] device in self?.addDevice(device) },
-        onDetach: { [weak self] device in self?.removeDevice(device) }
-    )
+    /// Every device of the generic desktop page, keyboards too. Those without
+    /// X/Y pointer axes are dropped in `addDevice`.
+    private let access: HIDDeviceAccessing
+    private let permission: InputMonitoringPermission
     /// HIDDriverKit never delivers axis element values of the virtual
     /// mice through the runloop input callback (buttons arrive, axes do
-    /// not), so axes are read by polling `IOHIDDeviceGetValue` from a
-    /// dedicated queue. The callback keeps handling buttons and the guns'
-    /// keyboard usages. Lazy so the poller's callback can capture self
-    /// after full initialization.
-    private lazy var axisPoller = AxisPoller(rateHz: Self.axisPollRateHz) { [weak self] samples in
-        self?.applyPolledSamples(samples)
-    }
+    /// not), so axes are polled as well. The callback keeps handling buttons
+    /// and the guns' keyboard usages.
+    private let axisPoller: AxisPolling
     /// Warp the system cursor to a safe spot whenever a gun reports
     /// movement, so gun aim never drags the macOS pointer.
     var pinSystemCursor: Bool
-    private let cursorPinner: SystemCursorPinner
+    private let cursorPinner: CursorPinning
     /// True in virtual-HID daemon mode: the daemon seizes the real guns,
     /// so they must not be opened here; the virtual devices (PIDs
     /// 0x6001/0x6002) provide the crosshairs instead.
     private var ignoreRealGunPIDs: Bool
     private let classifier: GunPlayerClassifier?
-    private let uptime: () -> TimeInterval
+    private let clock: UptimeClock
 
-    /// 125 Hz device rate: 8 ms reads a fresh value most ticks without
-    /// burning the runloop.
-    private static let axisPollRateHz: Double = 125
+    /// For devices that say neither what nor where they are.
+    private var unknownDevices: UInt64 = 0
 
-    /// - Parameter currentCursorLocation: Where the system cursor is right
-    ///   now, in Quartz global coordinates; nil when it cannot be read.
-    ///   Injected so the pin decision never depends on remembered state.
-    init(pinSystemCursor: Bool, ignoreRealGunPIDs: Bool, classifier: GunPlayerClassifier?,
-         uptime: @escaping () -> TimeInterval,
-         currentCursorLocation: @escaping () -> CGPoint?) {
+    /// - Parameter access: to `HIDDeviceMatch.genericDesktop`.
+    init(access: HIDDeviceAccessing, permission: InputMonitoringPermission, axisPoller: AxisPolling, cursorPinner: CursorPinning,
+         pinSystemCursor: Bool, ignoreRealGunPIDs: Bool, classifier: GunPlayerClassifier?, clock: UptimeClock) {
+        self.access = access
+        self.permission = permission
+        self.axisPoller = axisPoller
+        self.cursorPinner = cursorPinner
         self.pinSystemCursor = pinSystemCursor
         self.ignoreRealGunPIDs = ignoreRealGunPIDs
         self.classifier = classifier
-        self.uptime = uptime
-        self.cursorPinner = SystemCursorPinner(currentCursorLocation: currentCursorLocation)
+        self.clock = clock
+        access.onAttach = { [weak self] in self?.addDevice($0) }
+        access.onDetach = { [weak self] in self?.removeDevice($0) }
     }
 
     /// Pure snapshot of every tracked device cursor, ordered by device id.
@@ -162,27 +146,23 @@ final class CursorDeviceTracker {
         }
     }
 
-    /// Owners must call `stop()` before releasing the tracker: the HID
-    /// callbacks hold unretained contexts and the device sessions must be
-    /// closed while the tracker is still alive.
+    /// Owners must call `stop()` before releasing the tracker, so that its
+    /// devices are closed.
     func start() {
-        guard !monitor.isRunning else { return }
-        let openResult = monitor.start()
-        if openResult != kIOReturnSuccess {
-            // Typically the Input Monitoring permission was denied or the
-            // prompt was dismissed: no matching callbacks will ever fire.
-            NSLog("OmniEmu cursor manager open failed (%#x) — Input Monitoring may be denied", openResult)
+        guard !access.isRunning else { return }
+        // Without the permission macOS lists no devices and says nothing;
+        // asking shows its prompt on the first run.
+        permission.request()
+        if let error = access.start() {
+            NSLog("OmniEmu cursor manager open failed (%#x) — Input Monitoring may be denied", error.status)
         }
-        axisPoller.start()
+        axisPoller.start { [weak self] in self?.applyPolledSamples($0) }
     }
 
     func stop() {
         axisPoller.stop()
-        monitor.stop()
-        // Devices were opened directly, so the manager does not close them.
-        for record in devices.values {
-            closeDevice(record)
-        }
+        access.stop()
+        for record in devices.values { record.device.close() }
         devices.removeAll()
     }
 
@@ -191,7 +171,7 @@ final class CursorDeviceTracker {
     func setIgnoresRealGuns(_ ignores: Bool) {
         guard ignores != ignoreRealGunPIDs else { return }
         ignoreRealGunPIDs = ignores
-        guard monitor.isRunning else { return }
+        guard access.isRunning else { return }
         let removed = Array(devices.values)
         stop()
         removed.forEach(reportDetached)
@@ -202,7 +182,7 @@ final class CursorDeviceTracker {
     private func reportDetached(_ record: DeviceRecord) {
         guard PointerAttachPolicy.isGun(pid: record.pid) else { return }
         onGunDetached?(GunDetachEvent(id: record.id, pid: record.pid,
-                                      locationID: IOHIDDeviceInfo.locationID(of: record.device)))
+                                      locationID: record.locationID))
     }
 
     // MARK: - Trigger arming
@@ -226,38 +206,40 @@ final class CursorDeviceTracker {
 
     /// Attach pipeline: identity checks, element classification, open,
     /// register. Each step logs its own rejection.
-    private func addDevice(_ device: IOHIDDevice) {
-        let id = IOHIDDeviceInfo.registryID(of: device, locationFallback: true)
-        guard devices[id] == nil, passesInterfaceCheck(device) else { return }
-        guard let elements = IOHIDDeviceCopyMatchingElements(device, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] else {
-            return
-        }
-        let pid = IOHIDDeviceInfo.productID(of: device)
-        guard passesGunCheck(device, pid: pid) else { return }
+    private func addDevice(_ device: HIDDevice) {
+        let id = trackingID(of: device.info), pid = Int32(truncatingIfNeeded: device.info.productID)
+        guard devices[id] == nil, passesInterfaceCheck(device.info), passesGunCheck(device.info, pid: pid) else { return }
         // The daemon writes player assignments into the shared store;
         // re-read when a virtual device attaches so its player is fresh.
-        if GunModel.virtualGunMousePIDs.contains(pid), classifier != nil {
-            classifier?.reload()
-        }
-        let name = IOHIDDeviceInfo.productName(of: device) ?? "Pointer \(devices.count + 1)"
-        guard let record = makeRecord(device: device, id: id, name: name, pid: pid, elements: elements),
-              openSession(for: record) else { return }
-        register(record)
+        if GunModel.virtualGunMousePIDs.contains(pid) { classifier?.reload() }
+        let name = device.info.name ?? "Pointer \(devices.count + 1)", elements = device.elements
+        let layout = PointerDeviceClassifier.layout(of: elements)
+        guard let record = makeRecord(device: device, id: id, name: name, pid: pid, elements: elements, layout: layout),
+              open(record) else { return }
+        register(record, x: layout.x.map { elements[$0.elementIndex] }, y: layout.y.map { elements[$0.elementIndex] })
+    }
+
+    /// The same for every interface of a composite device without a registry
+    /// ID, as they share the place they are plugged in.
+    private func trackingID(of info: HIDDeviceInfo) -> UInt64 {
+        if let known = info.registryID ?? info.usbLocation { return known }
+        unknownDevices += 1
+        return UInt64.max - unknownDevices
     }
 
     /// Gamepads and second interfaces of an already tracked composite
     /// device never get a cursor.
-    private func passesInterfaceCheck(_ device: IOHIDDevice) -> Bool {
+    private func passesInterfaceCheck(_ info: HIDDeviceInfo) -> Bool {
         let rejection = PointerAttachPolicy.interfaceRejection(
-            primaryUsage: IOHIDDeviceInfo.primaryUsage(of: device),
-            locationID: IOHIDDeviceInfo.locationID(of: device),
-            trackedLocationIDs: devices.values.map { IOHIDDeviceInfo.locationID(of: $0.device) }
+            primaryUsage: info.primaryUsage ?? 0,
+            locationID: info.usbLocation,
+            trackedLocationIDs: devices.values.map(\.locationID)
         )
         switch rejection {
         case nil:
             return true
         case .duplicateInterface:
-            NSLog("OmniEmu cursor skip (duplicate interface): %@", IOHIDDeviceInfo.productName(of: device) ?? "Pointer")
+            NSLog("OmniEmu cursor skip (duplicate interface): %@", info.name ?? "Pointer")
             return false
         case .gamepad, .daemonSeizedGun, .virtualGunStick:
             return false
@@ -267,12 +249,12 @@ final class CursorDeviceTracker {
     /// Real guns the daemon owns and the virtual joysticks never get a
     /// cursor: one gun must not grow two crosshairs (the LocationID
     /// dedupe in `passesInterfaceCheck` is a second guard).
-    private func passesGunCheck(_ device: IOHIDDevice, pid: Int32) -> Bool {
+    private func passesGunCheck(_ info: HIDDeviceInfo, pid: Int32) -> Bool {
         switch PointerAttachPolicy.gunRejection(pid: pid, ignoreRealGunPIDs: ignoreRealGunPIDs) {
         case nil:
             return true
         case .daemonSeizedGun:
-            NSLog("OmniEmu cursor skip (daemon-seized gun): %@", IOHIDDeviceInfo.productName(of: device) ?? "gun")
+            NSLog("OmniEmu cursor skip (daemon-seized gun): %@", info.name ?? "gun")
             return false
         case .virtualGunStick, .gamepad, .duplicateInterface:
             return false
@@ -281,10 +263,8 @@ final class CursorDeviceTracker {
 
     /// Classifies the device's elements; nil for a device that gets no
     /// device cursor.
-    private func makeRecord(device: IOHIDDevice, id: UInt64, name: String, pid: Int32,
-                            elements: [IOHIDElement]) -> DeviceRecord? {
-        let descriptions = elements.map { HIDElementDescription($0) }
-        let layout = PointerDeviceClassifier.layout(of: descriptions)
+    private func makeRecord(device: HIDDevice, id: UInt64, name: String, pid: Int32,
+                            elements: [HIDElementDescription], layout: PointerDeviceLayout) -> DeviceRecord? {
         switch layout.tracking {
         case .notAPointer:
             return nil
@@ -299,65 +279,50 @@ final class CursorDeviceTracker {
         }
         let record = DeviceRecord(
             device: device, id: id, name: name, pid: pid,
-            xElement: layout.x.map { elements[$0.elementIndex] },
-            yElement: layout.y.map { elements[$0.elementIndex] },
             xAxis: layout.x.map { PointerAxis($0, invertsRelativeDeltas: false) },
             yAxis: layout.y.map { PointerAxis($0, invertsRelativeDeltas: true) },
-            elementCookies: Set(layout.routedElementIndices.map { descriptions[$0].cookie })
+            elementCookies: Set(layout.routedElementIndices.map { elements[$0].cookie })
         )
         record.player = classifier?.player(forPID: pid)
         return record
     }
 
     /// Opens the device without seizing it; false (logged) on failure.
-    private func openSession(for record: DeviceRecord) -> Bool {
-        let device = record.device
-        let session = HIDDeviceSession(device: device, owner: self) { owner, snapshot in
-            owner.handleValue(device: device, snapshot: snapshot)
-        }
-        guard session.open() == kIOReturnSuccess else {
+    private func open(_ record: DeviceRecord) -> Bool {
+        do {
+            try record.device.open { [weak self, weak record] value in
+                if let record { self?.handle(value, of: record) }
+            }
+            return true
+        } catch {
             NSLog("Cursor device open failed: %@", record.name)
             return false
         }
-        record.session = session
-        return true
     }
 
-    private func register(_ record: DeviceRecord) {
+    private func register(_ record: DeviceRecord, x: HIDElementDescription?, y: HIDElementDescription?) {
         devices[record.id] = record
-        axisPoller.register(id: record.id, device: record.device,
-                            xElement: record.xElement, yElement: record.yElement)
+        axisPoller.register(id: record.id, x: x.flatMap(record.device.reader), y: y.flatMap(record.device.reader))
         onCursorsChanged?()
         if PointerAttachPolicy.isGun(pid: record.pid) {
             onGunAttached?(GunAttachEvent(id: record.id, name: record.name, pid: record.pid,
-                                          locationID: IOHIDDeviceInfo.locationID(of: record.device),
+                                          locationID: record.locationID,
                                           player: record.player))
         }
         NSLog("Cursor device attached: %@", record.name)
     }
 
-    private func removeDevice(_ device: IOHIDDevice) {
-        // Use the ID captured at attach time; re-deriving it could produce a
-        // different random fallback and leave the record behind forever.
-        guard let record = record(for: device) else { return }
+    private func removeDevice(_ device: HIDDevice) {
+        guard let record = devices.values.first(where: { $0.device === device }) else { return }
         devices.removeValue(forKey: record.id)
-        // Stop polling before the session closes: unregister returns only
+        // Stop polling before the device closes: unregister returns only
         // once no poll tick is reading this device, so a concurrent
         // GetValue cannot race the close.
         axisPoller.unregister(id: record.id)
-        closeDevice(record)
+        device.close()
         reportDetached(record)
         onCursorsChanged?()
         NSLog("Cursor device removed: %@", record.name)
-    }
-
-    private func record(for device: IOHIDDevice) -> DeviceRecord? {
-        devices.values.first(where: { $0.device === device })
-    }
-
-    private func closeDevice(_ record: DeviceRecord) {
-        record.session?.close()
-        record.session = nil
     }
 
     // MARK: - Input handling
@@ -367,7 +332,7 @@ final class CursorDeviceTracker {
     /// here.
     private func applyPolledSamples(_ samples: [UInt64: (x: Int?, y: Int?)]) {
         guard !samples.isEmpty else { return }
-        let now = uptime()
+        let now = clock.now
         var changed = false
         for (id, sample) in samples {
             guard let record = devices[id] else { continue }
@@ -400,26 +365,24 @@ final class CursorDeviceTracker {
         NSLog("OmniEmu cursor input: %@ x=%.4f y=%.4f", record.name, record.x, record.y)
     }
 
-    private func handleValue(device: IOHIDDevice, snapshot: HIDValueSnapshot) {
-        // Two identical guns share every element cookie value, so routing
-        // must start from the source device the session was registered on;
-        // the cookie only confirms the element belongs to this record's
-        // registered set (its mouse axes, not a second collection's).
-        guard let record = record(for: device) else { return }
-        let kind = PointerInputKind(usagePage: snapshot.usagePage, usage: snapshot.usage)
-        guard record.elementCookies.contains(snapshot.cookie) else {
+    private func handle(_ value: HIDInputValue, of record: DeviceRecord) {
+        guard devices[record.id] === record else { return }
+        let usage = value.element.usage
+        let kind = PointerInputKind(usagePage: value.element.usagePage, usage: usage)
+        // Only its mouse's axes, for example, not a second collection's.
+        guard record.elementCookies.contains(value.element.cookie) else {
             // Keyboard usages lie outside the registered set and carry the
             // gun's player switch.
-            if kind == .keyboard, snapshot.intValue != 0 {
-                classifyPlayerSwitch(usage: snapshot.usage, of: record)
+            if kind == .keyboard, value.value != 0 {
+                classifyPlayerSwitch(usage: usage, of: record)
             }
             return
         }
         switch kind {
         case .axis(let axis):
-            applyCallbackAxis(axis, raw: snapshot.intValue, of: record)
+            applyCallbackAxis(axis, raw: value.value, of: record)
         case .button(let number):
-            applyButton(number, pressed: snapshot.intValue != 0, at: snapshot.uptime, of: record)
+            applyButton(number, pressed: value.value != 0, at: value.uptime, of: record)
         case .otherButton, .keyboard, .other:
             break
         }
@@ -445,7 +408,7 @@ final class CursorDeviceTracker {
             record.axesDeliveredByCallback = true
             axisPoller.unregister(id: record.id)
         }
-        record[axis: axis]?.apply(raw, time: uptime())
+        record[axis: axis]?.apply(raw, time: clock.now)
         pinCursorIfNeeded()
         logFirstInput(record)
     }
@@ -473,4 +436,9 @@ final class CursorDeviceTracker {
         guard pinSystemCursor else { return }
         cursorPinner.pinIfNeeded()
     }
+}
+
+extension HIDDeviceInfo {
+    /// Where it is plugged in; nil when it does not say.
+    var usbLocation: UInt64? { locationID == 0 ? nil : UInt64(truncatingIfNeeded: locationID) }
 }

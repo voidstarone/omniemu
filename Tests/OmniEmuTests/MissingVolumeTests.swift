@@ -1,3 +1,4 @@
+import Clocks
 import FileAccess
 import XCTest
 @testable import OmniEmu
@@ -153,7 +154,7 @@ final class MissingVolumeTests: XCTestCase {
         try fs.writeData(
             JSONEncoder().encode([record]), to: AppPaths.fixture.supportDirectory.appendingPathComponent("volumes.json"), options: []
         )
-        let check = GameVolumeCheckImpl(disk: fs) { LibraryVolumeTracker(paths: .fixture, fs: fs, now: { Date() }) }
+        let check = GameVolumeCheckImpl(disk: fs) { LibraryVolumeTracker(paths: .fixture, fs: fs, clock: DateClockImpl()) }
         let known = await check.missingVolume(of: URL(fileURLWithPath: "/Volumes/media/a.zip"))
         XCTAssertEqual(known, MissingVolume(name: "Media", rootPath: "/Volumes/media", shareURL: share))
         let unknown = await check.missingVolume(of: URL(fileURLWithPath: "/Volumes/usb/a.zip"))
@@ -172,14 +173,14 @@ final class MissingVolumeTests: XCTestCase {
         let fs = FakeFS()
         let old = #"[{"biosCount":0,"gameCount":2,"isNetwork":true,"lastSeen":0,"name":"media","rootPath":"\/Volumes\/media"}]"#
         fs.write(AppPaths.fixture.supportDirectory.appendingPathComponent("volumes.json").path, old)
-        let tracker = LibraryVolumeTracker(paths: .fixture, fs: fs, now: { Date() })
+        let tracker = LibraryVolumeTracker(paths: .fixture, fs: fs, clock: DateClockImpl())
         XCTAssertEqual(tracker.volume(at: "/Volumes/media")?.gameCount, 2)
         XCTAssertNil(tracker.volume(at: "/Volumes/media")?.shareURL)
 
         tracker.refresh(from: [game()], referencedRoots: ["/Volumes/media"]) { [share] _ in
             VolumeInspector.Descriptor(rootPath: "/Volumes/media", name: "media", uuid: nil, isNetwork: true, shareURL: share)
         }
-        XCTAssertEqual(LibraryVolumeTracker(paths: .fixture, fs: fs, now: { Date() }).volume(at: "/Volumes/media")?.shareURL, share)
+        XCTAssertEqual(LibraryVolumeTracker(paths: .fixture, fs: fs, clock: DateClockImpl()).volume(at: "/Volumes/media")?.shareURL, share)
     }
 
     // MARK: - Connecting

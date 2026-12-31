@@ -17,11 +17,13 @@ public struct HIDDeviceInfo: Equatable, Sendable {
     public var isBuiltIn: Bool
     /// What it is most of all, of the generic desktop page.
     public var primaryUsage: Int?
+    /// Tells it from every other device for as long as it is connected.
+    public var registryID: UInt64?
 
     public init(
         name: String? = nil, manufacturer: String? = nil, serial: String? = nil, transport: String? = nil,
         vendorID: Int = 0, productID: Int = 0, version: Int = 0, locationID: Int = 0, isBuiltIn: Bool = false,
-        primaryUsage: Int? = nil
+        primaryUsage: Int? = nil, registryID: UInt64? = nil
     ) {
         self.name = name
         self.manufacturer = manufacturer
@@ -33,15 +35,21 @@ public struct HIDDeviceInfo: Equatable, Sendable {
         self.locationID = locationID
         self.isBuiltIn = isBuiltIn
         self.primaryUsage = primaryUsage
+        self.registryID = registryID
     }
 }
 
-/// Which devices are meant. Usages are those of the generic desktop page.
+/// Which devices are meant. Usages are those of the generic desktop page
+/// unless they come with another one.
 public enum HIDDeviceMatch: Equatable, Sendable {
     case model(vendorID: Int, productID: Int)
     /// It has this usage among others.
     case usage(Int)
     case primaryUsage(Int)
+    case usageOnPage(Int, usage: Int)
+    case vendor(Int)
+    /// Pointers, keyboards, gamepads and everything else of that page.
+    case genericDesktop
 }
 
 /// Lists the input devices that are connected now.
@@ -159,13 +167,13 @@ public final class HIDDeviceMonitorImpl: HIDDeviceMonitoring {
 }
 
 extension IOHIDManager {
-    fileprivate static func make(matching matches: [HIDDeviceMatch]) -> IOHIDManager {
+    static func make(matching matches: [HIDDeviceMatch]) -> IOHIDManager {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         IOHIDManagerSetDeviceMatchingMultiple(manager, matches.map(\.properties) as CFArray)
         return manager
     }
 
-    fileprivate var connected: Set<IOHIDDevice> { IOHIDManagerCopyDevices(self) as? Set<IOHIDDevice> ?? [] }
+    var connected: Set<IOHIDDevice> { IOHIDManagerCopyDevices(self) as? Set<IOHIDDevice> ?? [] }
 }
 
 extension HIDDeviceMatch {
@@ -174,6 +182,9 @@ extension HIDDeviceMatch {
         case .model(let vendorID, let productID): [kIOHIDVendorIDKey: vendorID, kIOHIDProductIDKey: productID]
         case .usage(let usage): [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop, kIOHIDDeviceUsageKey: usage]
         case .primaryUsage(let usage): [kIOHIDPrimaryUsagePageKey: kHIDPage_GenericDesktop, kIOHIDPrimaryUsageKey: usage]
+        case .usageOnPage(let page, let usage): [kIOHIDDeviceUsagePageKey: page, kIOHIDDeviceUsageKey: usage]
+        case .vendor(let vendorID): [kIOHIDVendorIDKey: vendorID]
+        case .genericDesktop: [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop]
         }
     }
 }
@@ -186,7 +197,8 @@ extension HIDDeviceInfo {
             serial: property(kIOHIDSerialNumberKey), transport: property(kIOHIDTransportKey),
             vendorID: property(kIOHIDVendorIDKey) ?? 0, productID: property(kIOHIDProductIDKey) ?? 0,
             version: property(kIOHIDVersionNumberKey) ?? 0, locationID: property(kIOHIDLocationIDKey) ?? 0,
-            isBuiltIn: property(kIOHIDBuiltInKey) ?? false, primaryUsage: property(kIOHIDPrimaryUsageKey)
+            isBuiltIn: property(kIOHIDBuiltInKey) ?? false, primaryUsage: property(kIOHIDPrimaryUsageKey),
+            registryID: property("RegistryEntryID")
         )
     }
 }

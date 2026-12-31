@@ -1,3 +1,4 @@
+import HIDAccess
 import IOKit.hid
 
 /// A keyboard that can be given to a player.

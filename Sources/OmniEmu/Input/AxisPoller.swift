@@ -1,7 +1,22 @@
 import Foundation
-import IOKit.hid
+import HIDAccess
 
-/// Polls `IOHIDDeviceGetValue` on a dedicated queue. HIDDriverKit never
+/// Where a device's pointer axes are, by device; nil for an axis it lacks or
+/// that does not answer.
+typealias AxisSamples = [UInt64: (x: Int?, y: Int?)]
+
+/// Asks devices again and again where their pointer axes are.
+protocol AxisPolling: AnyObject {
+    func start(onSamples: @escaping @MainActor (AxisSamples) -> Void)
+    /// On return no device is being read and none will be, so the caller may
+    /// close them all. They are forgotten.
+    func stop()
+    func register(id: UInt64, x: HIDElementReading?, y: HIDElementReading?)
+    /// On return the device is not being read, so the caller may close it.
+    func unregister(id: UInt64)
+}
+
+/// Polls on a queue of its own. HIDDriverKit never
 /// delivers the virtual mice's axis elements through the runloop input
 /// callback, so axes must be read; each read is a synchronous UserClient
 /// round-trip into the dext, which on the main runloop makes ticks
@@ -13,13 +28,12 @@ import IOKit.hid
 /// lock, so the main actor never blocks on HID IPC while the poller runs.
 /// The one exception is removal: `unregister` and `stop` wait for an
 /// in-flight tick, because the caller closes the device right after and
-/// a tick still inside `IOHIDDeviceGetValue` would race that close.
-final class AxisPoller {
+/// a tick still inside a read would race that close.
+final class AxisPollerImpl: AxisPolling {
     private struct Target {
         let id: UInt64
-        let device: IOHIDDevice
-        let xElement: IOHIDElement?
-        let yElement: IOHIDElement?
+        let x: HIDElementReading?
+        let y: HIDElementReading?
     }
 
     private let queue = DispatchQueue(label: "com.tlee.OmniEmu.axisPoll", qos: .userInteractive)
@@ -30,27 +44,26 @@ final class AxisPoller {
     private var targets: [UInt64: Target] = [:]
     private var timer: DispatchSourceTimer?
     private let rateHz: Double
-    private let onSamples: @MainActor ([UInt64: (x: Int?, y: Int?)]) -> Void
 
-    init(rateHz: Double, onSamples: @escaping @MainActor ([UInt64: (x: Int?, y: Int?)]) -> Void) {
+    /// 8 ms reads a fresh value of a 125 Hz gun most times.
+    static let gunRateHz = 125.0
+
+    init(rateHz: Double) {
         self.rateHz = rateHz
-        self.onSamples = onSamples
         queue.setSpecific(key: queueKey, value: true)
     }
 
-    func start() {
+    func start(onSamples: @escaping @MainActor (AxisSamples) -> Void) {
         guard timer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 1.0 / rateHz, leeway: .milliseconds(1))
         timer.setEventHandler { [weak self] in
-            self?.tick()
+            self?.tick(onSamples)
         }
         timer.resume()
         self.timer = timer
     }
 
-    /// Stops polling. On return no tick is running and none will start,
-    /// so the caller may close every registered device.
     func stop() {
         timer?.cancel()
         timer = nil
@@ -60,14 +73,12 @@ final class AxisPoller {
         waitForInFlightTick()
     }
 
-    func register(id: UInt64, device: IOHIDDevice, xElement: IOHIDElement?, yElement: IOHIDElement?) {
+    func register(id: UInt64, x: HIDElementReading?, y: HIDElementReading?) {
         lock.lock()
-        targets[id] = Target(id: id, device: device, xElement: xElement, yElement: yElement)
+        targets[id] = Target(id: id, x: x, y: y)
         lock.unlock()
     }
 
-    /// Drops a poll target. On return no tick is reading the device and
-    /// no later tick will, so the caller may close it.
     func unregister(id: UInt64) {
         lock.lock()
         targets.removeValue(forKey: id)
@@ -87,27 +98,18 @@ final class AxisPoller {
         queue.sync {}
     }
 
-    private func tick() {
+    private func tick(_ onSamples: @escaping @MainActor (AxisSamples) -> Void) {
         lock.lock()
         let targets = Array(self.targets.values)
         lock.unlock()
         guard !targets.isEmpty else { return }
-        var samples: [UInt64: (x: Int?, y: Int?)] = [:]
+        var samples: AxisSamples = [:]
         samples.reserveCapacity(targets.count)
         for target in targets {
-            samples[target.id] = (readRaw(device: target.device, element: target.xElement),
-                                  readRaw(device: target.device, element: target.yElement))
+            samples[target.id] = (target.x?.value(), target.y?.value())
         }
-        Task { @MainActor [onSamples] in
+        Task { @MainActor in
             onSamples(samples)
         }
-    }
-
-    private func readRaw(device: IOHIDDevice, element: IOHIDElement?) -> Int? {
-        guard let element else { return nil }
-        let pointer = UnsafeMutablePointer<Unmanaged<IOHIDValue>>.allocate(capacity: 1)
-        defer { pointer.deallocate() }
-        guard IOHIDDeviceGetValue(device, element, pointer) == kIOReturnSuccess else { return nil }
-        return IOHIDValueGetIntegerValue(pointer.pointee.takeUnretainedValue())
     }
 }

@@ -1,3 +1,4 @@
+import Clocks
 import PlayerControl
 import XCTest
 @testable import OmniEmu
@@ -39,7 +40,7 @@ final class TVPadsTests: XCTestCase {
     private var leaving: [CheckedContinuation<Void, Never>] = []
     private lazy var route = PadRouteImpl(player: player)
     private lazy var pads = TVPadsImpl(
-        route: route, source: source, homeButton: home, uptime: { [unowned self] in now },
+        route: route, source: source, homeButton: home, clock: StubUptimeClock { [unowned self] in now },
         sleep: { [unowned self] in await sleep($0) }
     )
 

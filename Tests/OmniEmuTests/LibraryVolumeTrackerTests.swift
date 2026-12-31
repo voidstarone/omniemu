@@ -1,3 +1,4 @@
+import Clocks
 import FileAccess
 import XCTest
 @testable import OmniEmu
@@ -93,7 +94,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
     // MARK: - missingPlaceholders
 
     func testPlaceholdersNameUnmountedUnrecordedVolumes() {
-        let placeholders = LibraryVolumeTracker.missingPlaceholders(
+        let placeholders = LibraryVolumeTracker(paths: .fixture, fs: EmptyDisk(), clock: DateClockImpl()).missingPlaceholders(
             referencedRoots: ["/Volumes/media", "/Volumes/plugged"],
             entries: [
                 game("/Volumes/media/roms/a.zip"),
@@ -112,7 +113,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
     }
 
     func testPlaceholdersSkipMountedAndRecordedVolumes() {
-        let placeholders = LibraryVolumeTracker.missingPlaceholders(
+        let placeholders = LibraryVolumeTracker(paths: .fixture, fs: EmptyDisk(), clock: DateClockImpl()).missingPlaceholders(
             referencedRoots: ["/Volumes/media", "/Volumes/recorded"],
             entries: [],
             mountedRootPaths: ["/Volumes/media"],
@@ -221,7 +222,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
                 supportDirectory: URL(fileURLWithPath: "/tmp/support"),
                 cacheDirectory: URL(fileURLWithPath: "/tmp/cache")
             ),
-            fs: fs, now: { Date() }
+            fs: fs, clock: DateClockImpl()
         )
     }
 
@@ -235,7 +236,7 @@ final class LibraryVolumeTrackerTests: XCTestCase {
         let threads = AskedThreads()
         let survey = LibraryVolumeSurvey(
             disk: EmptyDisk(), classifier: { _ in threads.note(); return nil },
-            makeTracker: { threads.note(); return LibraryVolumeTracker(paths: .fixture, fs: EmptyDisk(), now: { Date() }) }
+            makeTracker: { threads.note(); return LibraryVolumeTracker(paths: .fixture, fs: EmptyDisk(), clock: DateClockImpl()) }
         )
         await survey.refresh(from: [.fixture(shortName: "a", mediaPath: "/Volumes/media/a.zip")], referencedRoots: ["/Volumes/media"])
         XCTAssertEqual(threads.wereMain, [false, false])

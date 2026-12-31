@@ -3,19 +3,6 @@ import GunIdentity
 import LibretroPlayerLib
 import PlayerControl
 
-/// The connected gamepads and what is held on them.
-@MainActor
-protocol GamepadReading: AnyObject {
-    /// In the order they came.
-    var connected: [PlayerDevices.Gamepad] { get }
-    /// True when a pad came or went since the last time.
-    @discardableResult
-    func refresh() -> Bool
-    /// `sticksAreDpad` lets the left stick stand in for the d-pad, for
-    /// consoles without sticks. Nil for a pad that is gone.
-    func input(of id: GamepadID, layout: PlayerInputLayout?, sticksAreDpad: Bool) -> PlayerInput?
-}
-
 @MainActor
 final class GamepadInput: GamepadReading, ForceFeeling {
     private static let stickThreshold: Float = 0.5

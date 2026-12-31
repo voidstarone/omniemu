@@ -1,3 +1,4 @@
+import Clocks
 import AVFoundation
 @testable import LibretroPlayerLib
 import os
@@ -118,7 +119,7 @@ final class CaptureDeviceTests: XCTestCase {
         }
         let time = OSAllocatedUnfairLock(initialState: 100.0), log = Log<[Int16]>()
         let microphone = MicrophoneInput(
-            source: .automatic, finder: OneMicrophone(), authorizer: User(.authorized), now: { time.withLock { $0 } }
+            source: .automatic, finder: OneMicrophone(), authorizer: User(.authorized), clock: StubUptimeClock { time.withLock { $0 } }
         ) { device, _, _, send in log.session(device, send) }
         func read() -> [Int16] {
             var samples = [Int16](repeating: 0, count: 8)

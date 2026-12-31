@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// The game a running overlay session belongs to.
@@ -66,7 +67,7 @@ final class GameOverlayCoordinator {
     /// timeout: it may still do so late. Also why saving is offered once
     /// only: a second quit signal makes emulators exit without saving.
     private var saveRequestedAt: Date?
-    private let now: () -> Date
+    private let clock: DateClock
     private var state = State.playing {
         didSet { transition += 1 }
     }
@@ -91,7 +92,7 @@ final class GameOverlayCoordinator {
         keySender: EmulatorKeySending,
         ownPID: Int32,
         schedule: @escaping Scheduler,
-        now: @escaping () -> Date,
+        clock: DateClock,
         quitGame: @escaping @MainActor () -> Void
     ) {
         self.display = display
@@ -106,7 +107,7 @@ final class GameOverlayCoordinator {
         self.keySender = keySender
         self.ownPID = ownPID
         self.schedule = schedule
-        self.now = now
+        self.clock = clock
         self.quitGame = quitGame
 
         hotKey.onPressed = { [weak self] in self?.toggle() }
@@ -126,7 +127,7 @@ final class GameOverlayCoordinator {
             game: game,
             emulatorName: emulator ?? game.emulatorID,
             pid: pid,
-            startedAt: now()
+            startedAt: clock.now
         )
         frontmostApp.start()
         homeButton.start()
@@ -214,7 +215,7 @@ final class GameOverlayCoordinator {
 
     private func saveAndLeave() {
         guard let session else { return }
-        saveRequestedAt = now()
+        saveRequestedAt = clock.now
         state = .saving
         gamepad.stop()
         display.showNotice(GameOverlayText.saving)

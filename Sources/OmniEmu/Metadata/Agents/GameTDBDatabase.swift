@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// Facts about every PS3 title from GameTDB's database (ps3tdb.zip), by
@@ -14,7 +15,7 @@ struct GameTDBDatabase: GameTDBLookup {
 
     private let index: DownloadedIndex<[String: GameMetadata]>
 
-    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem, now: @escaping @Sendable () -> Date) {
+    init(cacheDirectory: URL, downloader: FileDownloading, extractor: ZipExtracting, fs: FileSystem, clock: DateClock) {
         let download = ZippedDatabaseDownload(
             url: Self.url,
             member: Self.member,
@@ -28,7 +29,7 @@ struct GameTDBDatabase: GameTDBLookup {
             cacheFile: cacheDirectory.appendingPathComponent("gametdb-ps3-index.json"),
             maxAge: 7 * 24 * 3600,
             fs: fs,
-            now: now,
+            clock: clock,
             build: {
                 try await download.withExtractedFile { file in
                     let entries = try GameTDBXMLParser.parse(contentsOf: file)

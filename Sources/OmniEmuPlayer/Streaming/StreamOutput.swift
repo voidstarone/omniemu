@@ -1,3 +1,4 @@
+import Clocks
 import CoreGraphics
 import Foundation
 import LibretroPlayerLib
@@ -19,15 +20,15 @@ final class StreamOutput {
     private let guns: SharedStreamGuns
     private let connection: StreamConnectionImpl
     private let encoder: FrameEncoding
-    private let now: @Sendable () -> Double
+    private let uptime: UptimeClock
 
     /// - Parameters:
     ///   - partner: the other board of a linked game.
     ///   - follower: the player that runs it, once started.
-    init(to destination: StreamDestination, partner: StreamPartner?, now: @escaping @Sendable () -> Double, follower: @escaping () -> PlayerFollowing?) throws {
-        self.now = now
+    init(to destination: StreamDestination, partner: StreamPartner?, uptime: UptimeClock, follower: @escaping () -> PlayerFollowing?) throws {
+        self.uptime = uptime
         self.partner = partner
-        let connection = try StreamConnectionImpl(to: destination, size: Self.size, clock: now)
+        let connection = try StreamConnectionImpl(to: destination, size: Self.size, clock: uptime)
         self.connection = connection
         encoder = try FrameEncoderImpl(
             size: Self.size, framesPerSecond: Self.framesPerSecond, bitsPerSecond: Self.bitsPerSecond
@@ -37,15 +38,15 @@ final class StreamOutput {
         sound = StreamSoundImpl(connection: connection, partner: partner)
         let guns = SharedStreamGuns(connection: connection)
         self.guns = guns
-        clock = PreparedClock(clock: StreamClockImpl(refreshesPerSecond: Self.framesPerSecond, now: now)) { guns.read(for: follower()) }
+        clock = PreparedClock(clock: StreamClockImpl(refreshesPerSecond: Self.framesPerSecond, clock: uptime)) { guns.read(for: follower()) }
     }
 
     /// - Parameter duplicate: gets the TV's whole picture, too.
     func makeScreen(cabinet: CabinetPicture?, seat: PlayerSeat, duplicate: PictureDuplicating) throws -> GameScreen {
         try GameScreen(
-            renderer: MetalRenderer(cabinet: cabinet) { [encoder, connection, partner, now] device, _ in
+            renderer: MetalRenderer(cabinet: cabinet) { [encoder, connection, partner, uptime] device, _ in
                 let whole = DuplicatedPictureTarget(
-                    target: try StreamPictureTarget(size: Self.size, device: device, encoder: encoder, connection: connection, now: now),
+                    target: try StreamPictureTarget(size: Self.size, device: device, encoder: encoder, connection: connection, clock: uptime),
                     duplicate: duplicate
                 )
                 guard let partner else { return whole }

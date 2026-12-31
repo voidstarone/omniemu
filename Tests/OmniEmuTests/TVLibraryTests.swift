@@ -1,3 +1,4 @@
+import Clocks
 import PlayerControl
 import XCTest
 @testable import OmniEmu
@@ -392,7 +393,7 @@ final class TVLibraryTests: XCTestCase {
         let connection = Connection()
         let windows = PlayerWindowsImpl(
             makeWindow: { Window(RemotePlayer($0, send: $2)) },
-            forceQuit: { _ in }, now: { Date() }
+            forceQuit: { _ in }, clock: DateClockImpl()
         )
         windows.isOnTV = true
         windows.gameStarted(pid: 7, connection: connection)

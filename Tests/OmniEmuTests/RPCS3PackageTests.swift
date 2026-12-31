@@ -1,3 +1,4 @@
+import Clocks
 import os
 import XCTest
 @testable import OmniEmu
@@ -67,44 +68,45 @@ final class PS3PackageReaderTests: XCTestCase {
     }
 }
 
-extension HostClock {
-    static func simulated() -> HostClock {
-        let time = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_000_000))
-        return HostClock(now: { time.withLock { $0 } }, sleep: { seconds in time.withLock { $0 += seconds } })
-    }
+/// Passes only while someone waits on it.
+final class SimulatedClock: WaitingClock {
+    private let time = OSAllocatedUnfairLock(initialState: Date(timeIntervalSince1970: 1_000_000))
+
+    var now: Date { time.withLock { $0 } }
+    func sleep(for seconds: TimeInterval) { time.withLock { $0 += seconds } }
 }
 
 final class SupervisedProcessTests: XCTestCase {
     private final class Child: StoppableProcess {
-        let clock: HostClock
+        let clock: SimulatedClock
         /// Seconds from being asked to being gone; nil for never.
         let quitsAfter: TimeInterval?
         private var askedAt: Date?
         private(set) var isKilled = false, isWaitedFor = false
 
-        init(clock: HostClock, quitsAfter: TimeInterval?) {
+        init(clock: SimulatedClock, quitsAfter: TimeInterval?) {
             self.clock = clock
             self.quitsAfter = quitsAfter
         }
 
         var isRunning: Bool {
             guard !isKilled, let askedAt, let quitsAfter else { return !isKilled }
-            return clock.now().timeIntervalSince(askedAt) < quitsAfter
+            return clock.now.timeIntervalSince(askedAt) < quitsAfter
         }
 
-        func terminate() { askedAt = clock.now() }
+        func terminate() { askedAt = clock.now }
         func kill() { isKilled = true }
         func waitUntilExit() { isWaitedFor = true }
     }
 
     func testOnlyAProcessThatDoesNotQuitIsKilled() {
         for (seconds, isKilled) in [(1.0, false), (4.5, false), (6, true), (nil, true)] as [(TimeInterval?, Bool)] {
-            let clock = HostClock.simulated(), start = clock.now()
+            let clock = SimulatedClock(), start = clock.now
             let child = Child(clock: clock, quitsAfter: seconds)
             SupervisedProcessImpl(child, clock: clock).stop()
             XCTAssertEqual(child.isKilled, isKilled)
             XCTAssertTrue(child.isWaitedFor)
-            XCTAssertLessThan(clock.now().timeIntervalSince(start), 5.2)
+            XCTAssertLessThan(clock.now.timeIntervalSince(start), 5.2)
         }
     }
 }
@@ -175,7 +177,7 @@ final class RPCS3PackageInstallerTests: XCTestCase {
     }
 
     /// Time that passes only by sleeping.
-    private let clock = HostClock.simulated()
+    private let clock = SimulatedClock()
 
     private func installer(log: String?, running: Bool = true, timeout: TimeInterval = 5) -> (RPCS3PackageInstallerImpl, FakeLauncher) {
         let launcher = FakeLauncher(process: FakeProcess(running: running))

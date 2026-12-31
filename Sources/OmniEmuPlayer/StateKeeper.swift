@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import LibretroPlayerLib
 import PlayerControl
@@ -24,18 +25,18 @@ final class StateKeeper {
     private let clock: RunClock
     /// Nil for a game on one disc.
     private let discs: DiscChanger?
-    private let now: () -> Date
+    private let dates: DateClock
     /// Frames left in which to load the suspended state.
     private var resumeAttempts: Int
     /// Read once, however many attempts it takes.
     private var suspended: KeptState?
 
     init(
-        session: LibretroSession, store: SaveStateStore, clock: RunClock, discs: DiscChanger? = nil, resumes: Bool, now: @escaping () -> Date
+        session: LibretroSession, store: SaveStateStore, clock: RunClock, discs: DiscChanger? = nil, resumes: Bool, dates: DateClock
     ) {
         self.clock = clock
         self.discs = discs
-        self.now = now
+        self.dates = dates
         self.session = session
         self.store = store
         resumeAttempts = resumes ? Self.resumeAttempts : 0
@@ -52,7 +53,7 @@ final class StateKeeper {
     /// Keeps the current state beside the earlier ones.
     @discardableResult
     func keepState() -> Date {
-        let date = now()
+        let date = dates.now
         keepState(from: date)
         return date
     }

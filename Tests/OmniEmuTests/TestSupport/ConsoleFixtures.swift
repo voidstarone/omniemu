@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 @testable import OmniEmu
 
@@ -51,7 +52,7 @@ extension ConsoleBrowser {
         history: PlayHistoryReading? = nil, setup: ConsolePlayerSetup = FakeConsoleSetup()
     ) -> ConsoleBrowser {
         ConsoleBrowser(
-            memory: memory, history: history ?? PlayHistoryStore(paths: paths, fs: fs, now: { Date(timeIntervalSince1970: 0) }),
+            memory: memory, history: history ?? PlayHistoryStore(paths: paths, fs: fs, clock: StubDateClock { Date(timeIntervalSince1970: 0) }),
             icons: NoConsoleIcons(), setup: setup, supported: LibretroSystem.all.map(\.console)
         )
     }

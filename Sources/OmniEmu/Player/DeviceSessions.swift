@@ -1,70 +1,62 @@
 import Foundation
-import GunCalibrationLib
-import IOKit.hid
+import HIDAccess
 
 /// Opens every device of one kind and passes on what each reports by itself.
 @MainActor
 final class DeviceSessions {
-    var onAttach: ((IOHIDDevice) -> Void)?
-    var onDetach: ((IOHIDDevice) -> Void)?
-    var onValue: ((HIDValueSnapshot, IOHIDDevice) -> Void)?
+    var onAttach: ((HIDDevice) -> Void)?
+    var onDetach: ((HIDDevice) -> Void)?
+    var onValue: ((HIDInputValue, HIDDevice) -> Void)?
 
-    private let usage: Int
+    private let access: HIDDeviceAccessing
     private let permission: InputMonitoringPermission
-    private var monitor: HIDDeviceMonitor?
-    private var sessions: [IOHIDDevice: HIDDeviceSession<DeviceSessions>] = [:]
+    private var open: [ObjectIdentifier: HIDDevice] = [:]
 
-    /// - Parameter usage: on the generic desktop page. Devices that are such a
-    ///   thing only besides count, as some send part of their input so.
-    init(usage: Int, permission: InputMonitoringPermission) {
-        self.usage = usage
+    /// - Parameter access: to devices of that kind. Those that are such a thing
+    ///   only besides count, as some send part of their input so.
+    init(access: HIDDeviceAccessing, permission: InputMonitoringPermission) {
+        self.access = access
         self.permission = permission
+        access.onAttach = { [weak self] in self?.attach($0) }
+        access.onDetach = { [weak self] in self?.detach($0) }
     }
 
     /// False when macOS does not let OmniEmu read them. It asks the user then,
     /// unless they answered before.
     func start() -> Bool {
-        guard monitor == nil else { return true }
+        guard !access.isRunning else { return true }
         guard permission.access == .granted else {
             permission.request()
             return false
         }
-        let monitor = HIDDeviceMonitor(
-            matching: [kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop, kIOHIDDeviceUsageKey: usage],
-            onAttach: { [weak self] in self?.attach($0) },
-            onDetach: { [weak self] in self?.detach($0) }
-        )
-        self.monitor = monitor
-        monitor.start()
+        access.start()
         return true
     }
 
     /// Must be called before the sessions are let go.
     func stop() {
-        sessions.values.forEach { $0.close() }
-        sessions = [:]
-        monitor?.stop()
-        monitor = nil
+        open.values.forEach { $0.close() }
+        open = [:]
+        access.stop()
     }
 
-    private func attach(_ device: IOHIDDevice) {
-        guard sessions[device] == nil else { return }
-        let session = HIDDeviceSession(device: device, owner: self) { owner, value in
-            // Values may still arrive after `stop`.
-            if owner.sessions[device] != nil { owner.onValue?(value, device) }
-        }
-        let result = session.open()
-        guard result == kIOReturnSuccess else {
-            NSLog("OmniEmu: cannot read an input device (0x%08x)", UInt32(bitPattern: result))
+    private func attach(_ device: HIDDevice) {
+        guard open[device.id] == nil else { return }
+        do {
+            try device.open { [weak self, weak device] value in
+                if let device { self?.onValue?(value, device) }
+            }
+        } catch {
+            NSLog("OmniEmu: cannot read an input device (0x%08x)", UInt32(bitPattern: error.status))
             return
         }
-        sessions[device] = session
+        open[device.id] = device
         onAttach?(device)
     }
 
-    private func detach(_ device: IOHIDDevice) {
-        guard let session = sessions.removeValue(forKey: device) else { return }
-        session.close()
+    private func detach(_ device: HIDDevice) {
+        guard open.removeValue(forKey: device.id) != nil else { return }
+        device.close()
         onDetach?(device)
     }
 }

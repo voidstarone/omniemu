@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 
 /// A single filter chip in the cabinet filter strip. Shows two orthogonal
@@ -150,10 +151,10 @@ final class FilterChipStripView: NSView {
     /// already delivers one activation per press can inject `.none`.
     var pageScrollCoalescer: FilterPageScrollCoalescer = .mouseModeGunPress
 
-    private let uptime: () -> TimeInterval
+    private let clock: UptimeClock
 
-    init(uptime: @escaping () -> TimeInterval) {
-        self.uptime = uptime
+    init(clock: UptimeClock) {
+        self.clock = clock
         super.init(frame: .zero)
         scrollView.hasHorizontalScroller = false
         scrollView.hasVerticalScroller = false
@@ -229,7 +230,7 @@ final class FilterChipStripView: NSView {
     /// unless `pageScrollCoalescer` drops the activation as the duplicate of
     /// a press it already accepted.
     func pageScroll(direction: Int) {
-        guard pageScrollCoalescer.accept(at: uptime()) else { return }
+        guard pageScrollCoalescer.accept(at: clock.now) else { return }
         let clipWidth = scrollView.contentView.bounds.width
         let maxX = max(0, documentWidth - clipWidth)
         guard maxX > 0 else { return }

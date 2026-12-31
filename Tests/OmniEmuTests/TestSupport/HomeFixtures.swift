@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 @testable import OmniEmu
 
@@ -52,7 +53,7 @@ extension HomeModel {
             boxStills: boxStills ?? BoxStillsImpl(),
             boxScans: boxScans,
             setupPrompts: ConsoleSetupPrompts(setup: setup, icons: NoConsoleIcons()),
-            history: history ?? PlayHistoryStore(paths: paths, fs: fs, now: { Date(timeIntervalSince1970: 0) }),
+            history: history ?? PlayHistoryStore(paths: paths, fs: fs, clock: StubDateClock { Date(timeIntervalSince1970: 0) }),
             info: { _ in GameMetadata() },
             hasSavedPlace: { _ in false },
             accessibility: StillAccessibility()
@@ -63,7 +64,7 @@ extension HomeModel {
 @MainActor
 extension HomeViewController {
     static func fixture(paths: AppPaths = .fixture, fs: FakeFS = FakeFS()) -> HomeViewController {
-        let history = PlayHistoryStore(paths: paths, fs: fs, now: { Date(timeIntervalSince1970: 0) })
+        let history = PlayHistoryStore(paths: paths, fs: fs, clock: StubDateClock { Date(timeIntervalSince1970: 0) })
         return HomeViewController(model: .fixture(paths: paths, fs: fs, history: history), history: history)
     }
 }

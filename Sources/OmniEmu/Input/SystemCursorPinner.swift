@@ -1,4 +1,10 @@
-import AppKit
+import CoreGraphics
+
+/// Puts the system cursor out of the way.
+@MainActor
+protocol CursorPinning {
+    func pinIfNeeded()
+}
 
 /// Keeps gun aim from dragging the macOS pointer. Guns are absolute mice,
 /// so macOS moves the system cursor on every report; this warps it back
@@ -8,22 +14,29 @@ import AppKit
 /// something actually moved the cursor and a trackpad can retake it
 /// between gun movements.
 @MainActor
-final class SystemCursorPinner {
+final class SystemCursorPinnerImpl: CursorPinning {
     /// Where the system cursor is right now, in Quartz global coordinates;
     /// nil when it cannot be read. Injected so the pin decision never
     /// depends on remembered state.
     private let currentCursorLocation: () -> CGPoint?
 
-    init(currentCursorLocation: @escaping () -> CGPoint?) {
+    /// The primary display's, not that of the key window's screen, so that the
+    /// pin point is stable; nil without a display.
+    private let primaryScreenFrame: () -> CGRect?
+    private let warp: (CGPoint) -> Void
+
+    init(
+        currentCursorLocation: @escaping () -> CGPoint?, primaryScreenFrame: @escaping () -> CGRect?, warp: @escaping (CGPoint) -> Void
+    ) {
         self.currentCursorLocation = currentCursorLocation
+        self.primaryScreenFrame = primaryScreenFrame
+        self.warp = warp
     }
 
     func pinIfNeeded() {
-        // NSScreen.main is the key-window screen, not the primary display;
-        // use the primary screen so the pin point is stable.
-        guard let screen = NSScreen.screens.first else { return }
-        let point = CursorPinPolicy.pinPoint(primaryScreenFrame: screen.frame)
+        guard let frame = primaryScreenFrame() else { return }
+        let point = CursorPinPolicy.pinPoint(primaryScreenFrame: frame)
         guard CursorPinPolicy.shouldWarp(current: currentCursorLocation(), pin: point) else { return }
-        CGWarpMouseCursorPosition(point)
+        warp(point)
     }
 }

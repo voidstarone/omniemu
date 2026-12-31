@@ -1,6 +1,7 @@
 import Foundation
 import IOKit.hid
 import GunCalibrationLib
+import HIDAccess
 
 /// Reads d-pad/hat-switch and face-button state from raw HID game
 /// controllers (gamepads, arcade sticks, gun handles with d-pads). Devices
@@ -19,7 +20,7 @@ import GunCalibrationLib
 @MainActor
 final class HIDGamepadSource: GamepadSource {
     private final class DeviceRecord {
-        let device: IOHIDDevice
+        let device: HIDDevice
         let name: String
         /// Which elements are the hat, d-pad and buttons. A device with
         /// absolute pointer axes is a cursor device: opened
@@ -33,10 +34,8 @@ final class HIDGamepadSource: GamepadSource {
         var hatValue: Int = -1
         var dpadPressed: Set<Int> = []
         var buttons: Set<Int> = []
-        /// Owns the device's open/close and callback lifecycle.
-        var session: HIDDeviceSession<HIDGamepadSource>?
 
-        init(device: IOHIDDevice, name: String, layout: GamepadElementLayout, elementCookies: Set<UInt32>) {
+        init(device: HIDDevice, name: String, layout: GamepadElementLayout, elementCookies: Set<UInt32>) {
             self.device = device
             self.name = name
             self.layout = layout
@@ -68,15 +67,10 @@ final class HIDGamepadSource: GamepadSource {
         0x057E, // Nintendo
     ]
 
-    /// Every Generic Desktop device; `addDevice` keeps the ones with a hat
-    /// switch or d-pad. Lazy so the handlers can capture self after full
-    /// initialization.
-    private lazy var monitor = HIDDeviceMonitor(
-        matching: [kIOHIDDeviceUsagePageKey: 0x01],
-        onAttach: { [weak self] device in self?.addDevice(device) },
-        onDetach: { [weak self] device in self?.removeDevice(device) }
-    )
-    private var devices: [UInt64: DeviceRecord] = [:]
+    /// Every device of the generic desktop page; `addDevice` keeps those with
+    /// a hat switch or d-pad.
+    private let access: HIDDeviceAccessing
+    private var devices: [ObjectIdentifier: DeviceRecord] = [:]
     /// Skip the seized real guns in daemon mode (they already fail to
     /// open, but the log stays clean).
     var excludeRealGunPIDs = false
@@ -88,27 +82,26 @@ final class HIDGamepadSource: GamepadSource {
     /// `pollButtonPresses`.
     private var armedButtons: Set<Int> = []
 
+    /// - Parameter access: to `HIDDeviceMatch.genericDesktop`.
+    init(access: HIDDeviceAccessing) {
+        self.access = access
+        access.onAttach = { [weak self] in self?.addDevice($0) }
+        access.onDetach = { [weak self] in self?.removeDevice($0) }
+    }
+
     // MARK: - Lifecycle
 
-    /// Owners must call `stop()` before releasing the source: the HID
-    /// callbacks hold unretained contexts, and the device sessions must be
-    /// closed while the source is still alive.
+    /// Owners must call `stop()` before releasing the source, so that its
+    /// devices are closed.
     func start() {
-        guard !monitor.isRunning else { return }
-        // A failed open is only logged: the monitor keeps running.
-        let openResult = monitor.start()
-        let matched = monitor.matchedDevices()
-        NSLog("OmniEmu hid gamepad start: manager open=%#x matched=%d%@", openResult, matched.count,
-              matched.map { " [" + (IOHIDDeviceInfo.productName(of: $0) ?? "?") + "]" }.joined())
+        guard !access.isRunning else { return }
+        let error = access.start()
+        NSLog("OmniEmu hid gamepad start: manager open=%#x", error?.status ?? kIOReturnSuccess)
     }
 
     func stop() {
-        monitor.stop()
-        // Devices were opened (and possibly seized) directly, so the manager
-        // does not close them for us.
-        for record in devices.values {
-            closeDevice(record)
-        }
+        access.stop()
+        for record in devices.values { record.device.close() }
         devices.removeAll()
         dpad = (0, 0)
         armedButtons.removeAll()
@@ -118,14 +111,11 @@ final class HIDGamepadSource: GamepadSource {
 
     /// Attach pipeline: identity check, element classification, open,
     /// register. Each step logs its own outcome.
-    private func addDevice(_ device: IOHIDDevice) {
-        let id = IOHIDDeviceInfo.registryID(of: device)
-        guard devices[id] == nil, shouldTrack(pid: IOHIDDeviceInfo.productID(of: device)) else { return }
-        guard let elements = IOHIDDeviceCopyMatchingElements(device, nil, IOOptionBits(kIOHIDOptionsTypeNone)) as? [IOHIDElement] else {
-            return
-        }
-        guard let record = parseElements(elements, of: device), openSession(for: record) else { return }
-        register(record, id: id)
+    private func addDevice(_ device: HIDDevice) {
+        guard devices[device.id] == nil, shouldTrack(pid: Int32(truncatingIfNeeded: device.info.productID)),
+              let record = makeRecord(of: device), open(record) else { return }
+        devices[device.id] = record
+        NSLog("OmniEmu hid gamepad attached: %@", record.name)
     }
 
     /// Virtual gun devices (OmniEmuGunHID dext) must never be claimed as
@@ -138,94 +128,63 @@ final class HIDGamepadSource: GamepadSource {
 
     /// Classifies the device's elements and logs the candidate; nil for an
     /// MFi-managed pad or a device without hat switch or d-pad.
-    private func parseElements(_ elements: [IOHIDElement], of device: IOHIDDevice) -> DeviceRecord? {
-        let descriptions = elements.map { HIDElementDescription($0) }
-        let layout = GamepadElementClassifier.layout(of: descriptions)
-        let name = IOHIDDeviceInfo.productName(of: device) ?? "?"
+    private func makeRecord(of device: HIDDevice) -> DeviceRecord? {
+        let info = device.info, elements = device.elements
+        let layout = GamepadElementClassifier.layout(of: elements)
+        let name = info.name ?? "?"
         NSLog("OmniEmu hid gamepad candidate: %@ vid=%#06x pid=%#06x transport=%@ elements=%d hat=%@ dpad=%d buttons=%d",
-              name, IOHIDDeviceInfo.vendorID(of: device), IOHIDDeviceInfo.productID(of: device), IOHIDDeviceInfo.transport(of: device) ?? "?",
+              name, info.vendorID, info.productID, info.transport ?? "?",
               elements.count, layout.hatIndex != nil ? "yes" : "no",
               layout.dpadIndices.count, layout.buttonIndices.count)
 
         // Pads the Game Controller framework manages deliver no usable
         // button reports to raw HID clients; MFiGamepadSource owns them.
-        if Self.mfiManagedVendorIDs.contains(IOHIDDeviceInfo.vendorID(of: device)) {
+        if Self.mfiManagedVendorIDs.contains(info.vendorID) {
             NSLog("OmniEmu hid gamepad skip (MFi-managed): %@", name)
             return nil
         }
         guard layout.isGamepad else { return nil }
         return DeviceRecord(device: device, name: name, layout: layout,
-                            elementCookies: Set(layout.routedElementIndices.map { descriptions[$0].cookie }))
+                            elementCookies: Set(layout.routedElementIndices.map { elements[$0].cookie }))
     }
 
     /// Seizes the device (falling back to a shared open for devices that
     /// refuse it) unless it is a cursor device, which both sources share;
     /// see `GamepadElementClassifier.shouldSeize`. False (logged) when no
     /// open succeeded.
-    private func openSession(for record: DeviceRecord) -> Bool {
+    private func open(_ record: DeviceRecord) -> Bool {
         let device = record.device
-        let session = HIDDeviceSession(device: device, owner: self) { owner, snapshot in
-            owner.handleValue(device: device, snapshot: snapshot)
+        let onValue: @MainActor (HIDInputValue) -> Void = { [weak self, weak record] value in
+            if let record { self?.handle(value, of: record) }
         }
-        let shouldSeize = GamepadElementClassifier.shouldSeize(
-            record.layout, primaryUsage: IOHIDDeviceInfo.primaryUsage(of: device))
-        var openResult = kIOReturnError
-        let seized: Bool
-        if shouldSeize {
-            openResult = session.open(options: IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
-            seized = openResult == kIOReturnSuccess
-            if !seized {
-                openResult = session.open()
-            }
-        } else {
-            openResult = session.open()
-            seized = false
+        let shouldSeize = GamepadElementClassifier.shouldSeize(record.layout, primaryUsage: device.info.primaryUsage ?? 0)
+        if shouldSeize, (try? device.open(exclusively: true, onValue: onValue)) != nil {
+            NSLog("OmniEmu hid gamepad open ok (seize=yes): %@", record.name)
+            return true
         }
-        guard openResult == kIOReturnSuccess else {
-            // Only the shared open can have failed last: either the seize
-            // was tried and refused first, or it was skipped on purpose.
-            NSLog("OmniEmu hid gamepad open failed (%#x, seize %@): %@", openResult,
+        do {
+            try device.open(onValue: onValue)
+            NSLog("OmniEmu hid gamepad open ok (seize=no): %@", record.name)
+            return true
+        } catch {
+            NSLog("OmniEmu hid gamepad open failed (%#x, seize %@): %@", error.status,
                   shouldSeize ? "failed" : "skipped for cursor device", record.name)
             return false
         }
-        NSLog("OmniEmu hid gamepad open ok (seize=%@): %@", seized ? "yes" : "no", record.name)
-        record.session = session
-        return true
     }
 
-    private func register(_ record: DeviceRecord, id: UInt64) {
-        devices[id] = record
-        NSLog("OmniEmu hid gamepad attached: %@", record.name)
-    }
-
-    private func removeDevice(_ device: IOHIDDevice) {
-        // Look the record up by device identity: re-deriving the registry
-        // id can hit the random fallback, miss the map, and leave the pad
-        // open and seized forever.
-        guard let id = devices.first(where: { $0.value.device === device })?.key,
-              let record = devices.removeValue(forKey: id) else { return }
-        closeDevice(record)
+    private func removeDevice(_ device: HIDDevice) {
+        guard let record = devices.removeValue(forKey: device.id) else { return }
+        device.close()
         rebuildDpad()
-        NSLog("OmniEmu hid gamepad removed: %@", IOHIDDeviceInfo.productName(of: device) ?? "?")
-    }
-
-    private func closeDevice(_ record: DeviceRecord) {
-        record.session?.close()
-        record.session = nil
+        NSLog("OmniEmu hid gamepad removed: %@", record.name)
     }
 
     // MARK: - Input handling
 
-    private func handleValue(device: IOHIDDevice, snapshot: HIDValueSnapshot) {
-        let cookie = snapshot.cookie
-        let usagePage = snapshot.usagePage
-        let usage = Int(snapshot.usage)
-        let intValue = snapshot.intValue
-        // Two identical guns share every element cookie value; route by the
-        // device this callback was registered on, then confirm the element
-        // belongs to this record's registered set.
-        guard let record = devices.values.first(where: { $0.device === device }),
-              record.elementCookies.contains(cookie) else { return }
+    private func handle(_ value: HIDInputValue, of record: DeviceRecord) {
+        guard devices[record.device.id] === record, record.elementCookies.contains(value.element.cookie) else { return }
+        let usagePage = value.element.usagePage, usage = Int(value.element.usage), intValue = value.value
 
         if usagePage == 0x01, usage == 0x39 {
             record.hatValue = intValue

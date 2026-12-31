@@ -42,10 +42,12 @@ targets:
       - path: NOTICE.md
         buildPhase: resources
     dependencies:
+      - target: Clocks
       - target: FileAccess
       - target: GameContents
       - target: SindenHelperLib
       - target: GunIdentity
+      - target: HIDAccess
       - target: GunCalibrationLib
       - target: GunWatchdogLib
       - target: PlayerControl
@@ -121,6 +123,17 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_HARDENED_RUNTIME: YES
 
+  # The time behind protocols, and the Mac's own. Dependency-free.
+  Clocks:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/Clocks
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: Clocks
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
   # The disk behind protocols, and the one implementation that reaches the
   # real one. Dependency-free, for every other target.
   FileAccess:
@@ -131,6 +144,18 @@ targets:
     settings:
       base:
         PRODUCT_MODULE_NAME: FileAccess
+        SWIFT_INSTALL_OBJC_HEADER: NO
+
+  # Keyboards, mice, pads, wheels and light guns behind protocols, and the one
+  # implementation that reaches the real ones. Dependency-free.
+  HIDAccess:
+    type: library.static
+    platform: macOS
+    sources:
+      - Sources/HIDAccess
+    settings:
+      base:
+        PRODUCT_MODULE_NAME: HIDAccess
         SWIFT_INSTALL_OBJC_HEADER: NO
 
   # What a game's archive or folder holds, told without unpacking it, and which
@@ -233,6 +258,7 @@ targets:
       - Sources/GunCalibrator
     dependencies:
       - target: GunIdentity
+      - target: HIDAccess
       - target: GunCalibrationLib
       - target: OnGunCalibrationLib
     settings:
@@ -267,6 +293,7 @@ targets:
       - Sources/GunButtonProbe
     dependencies:
       - target: GunIdentity
+      - target: HIDAccess
       - target: GunCalibrationLib
     settings:
       base:
@@ -328,10 +355,12 @@ targets:
       - Tests/SharedSupport
     dependencies:
       - target: OmniEmu
+      - target: Clocks
       - target: FileAccess
       - target: GameContents
       - target: SindenHelperLib
       - target: GunIdentity
+      - target: HIDAccess
       - target: GunCalibrationLib
       - target: OnGunCalibrationLib
       - target: GunWatchdogLib
@@ -366,6 +395,8 @@ targets:
     platform: macOS
     sources:
       - Sources/PlayerControl
+    dependencies:
+      - target: HIDAccess
     settings:
       base:
         PRODUCT_MODULE_NAME: PlayerControl
@@ -381,9 +412,11 @@ targets:
       - Sources/LibretroPlayerLib
       - Sources/CLibretro
     dependencies:
+      - target: Clocks
       - target: FileAccess
       - target: GameContents
       - target: GunIdentity
+      - target: HIDAccess
       - target: PlayerControl
     settings:
       base:
@@ -446,9 +479,11 @@ targets:
         buildPhase: resources
     dependencies:
       - target: LibretroPlayerLib
+      - target: Clocks
       - target: FileAccess
       - target: GameContents
       - target: GunIdentity
+      - target: HIDAccess
       - target: PlayerControl
       # For the RPCS3 core, which finds it in the app that opens it. Its
       # nightly builds have looked for it under both names.
@@ -510,9 +545,11 @@ targets:
       - Tests/OmniEmuTests/TestSupport/FakeFS.swift
     dependencies:
       - target: LibretroPlayerLib
+      - target: Clocks
       - target: FileAccess
       - target: GameContents
       - target: GunIdentity
+      - target: HIDAccess
       - target: PlayerControl
       # Opened at run time, as real cores are.
       - target: FakeLibretroCore

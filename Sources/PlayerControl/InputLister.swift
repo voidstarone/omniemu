@@ -1,3 +1,5 @@
+import HIDAccess
+
 /// Lists the keyboards that are connected now.
 public protocol KeyboardListing: Sendable {
     func keyboards() -> [ConnectedKeyboard]

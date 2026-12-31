@@ -1,3 +1,4 @@
+import HIDAccess
 import IOKit.hid
 import PlayerControl
 
@@ -25,18 +26,22 @@ final class MouseReaderImpl: MouseReading {
     var onMove: ((MouseID, Double, Double) -> Void)?
 
     private let sessions: DeviceSessions
-    private var mice = HeldMice<IOHIDDevice>()
+    private var mice = HeldMice<ObjectIdentifier>()
     private var reporting: Task<Void, Never>?
 
-    init(permission: InputMonitoringPermission) {
-        sessions = DeviceSessions(usage: kHIDUsage_GD_Mouse, permission: permission)
-        sessions.onAttach = { [weak self] in self?.mice.add($0, of: ComputerKeyboard.Candidate(HIDDeviceInfo($0)).unit) }
-        sessions.onDetach = { [weak self] device in self?.update { $0.remove(device) } }
+    static let matches = [HIDDeviceMatch.usage(kHIDUsage_GD_Mouse)]
+
+    /// - Parameter access: to `matches`.
+    init(access: HIDDeviceAccessing, permission: InputMonitoringPermission) {
+        sessions = DeviceSessions(access: access, permission: permission)
+        sessions.onAttach = { [weak self] in self?.mice.add($0.id, of: ComputerKeyboard.Candidate($0.info).unit) }
+        sessions.onDetach = { [weak self] device in self?.update { $0.remove(device.id) } }
         sessions.onValue = { [weak self] value, device in
             guard let event = MouseEvent(
-                usagePage: value.usagePage, usage: value.usage, value: value.intValue, isRelative: value.logicalMin < 0
+                usagePage: value.element.usagePage, usage: value.element.usage, value: value.value,
+                isRelative: value.element.logicalMin < 0
             ) else { return }
-            self?.update { $0.take(event, from: device) }
+            self?.update { $0.take(event, from: device.id) }
         }
     }
 
@@ -49,7 +54,7 @@ final class MouseReaderImpl: MouseReading {
         mice = HeldMice()
     }
 
-    private func update(_ work: (inout HeldMice<IOHIDDevice>) -> Void) {
+    private func update(_ work: (inout HeldMice<ObjectIdentifier>) -> Void) {
         let before = mice.buttons
         work(&mice)
         if mice.buttons != before { onButtons?(mice.buttons) }

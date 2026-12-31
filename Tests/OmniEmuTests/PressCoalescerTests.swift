@@ -1,3 +1,4 @@
+import Clocks
 import XCTest
 @testable import OmniEmu
 
@@ -9,7 +10,7 @@ final class PressCoalescerTests: XCTestCase {
 
     func testEchoAtSameSpotWithinWindowIsDropped() {
         let clock = Clock()
-        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24) { clock.now }
+        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24, clock: StubUptimeClock { clock.now })
 
         XCTAssertTrue(coalescer.accept(CGPoint(x: 100, y: 100)))
         clock.now += 0.05
@@ -18,7 +19,7 @@ final class PressCoalescerTests: XCTestCase {
 
     func testPressAfterWindowIsAccepted() {
         let clock = Clock()
-        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24) { clock.now }
+        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24, clock: StubUptimeClock { clock.now })
 
         XCTAssertTrue(coalescer.accept(CGPoint(x: 100, y: 100)))
         clock.now += 0.12
@@ -27,7 +28,7 @@ final class PressCoalescerTests: XCTestCase {
 
     func testPressOutsideRadiusIsAccepted() {
         let clock = Clock()
-        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24) { clock.now }
+        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24, clock: StubUptimeClock { clock.now })
 
         XCTAssertTrue(coalescer.accept(CGPoint(x: 100, y: 100)))
         clock.now += 0.01
@@ -36,7 +37,7 @@ final class PressCoalescerTests: XCTestCase {
 
     func testDroppedEchoDoesNotExtendTheWindow() {
         let clock = Clock()
-        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24) { clock.now }
+        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24, clock: StubUptimeClock { clock.now })
 
         XCTAssertTrue(coalescer.accept(CGPoint(x: 0, y: 0)))
         clock.now += 0.10
@@ -47,7 +48,7 @@ final class PressCoalescerTests: XCTestCase {
 
     func testIdenticalCoalescerOnlyDropsTheSameValue() {
         let clock = Clock()
-        var coalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(window: 0.12) { clock.now }
+        var coalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(window: 0.12, clock: StubUptimeClock { clock.now })
 
         XCTAssertTrue(coalescer.accept(.select))
         clock.now += 0.05
@@ -59,7 +60,7 @@ final class PressCoalescerTests: XCTestCase {
 
     func testEchoDeliveredLateStillCoalescesByInputTime() {
         let clock = Clock()
-        var coalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(window: 0.12) { clock.now }
+        var coalescer = PressCoalescer<CabinetBezelView.PanelControl>.identical(window: 0.12, clock: StubUptimeClock { clock.now })
 
         XCTAssertTrue(coalescer.accept(.swapPanel(direction: 1), at: 100))
         // The handler stalled the main thread; the echo is handled 0.4 s
@@ -70,7 +71,7 @@ final class PressCoalescerTests: XCTestCase {
 
     func testDistinctPressesByInputTimeAreAccepted() {
         let clock = Clock()
-        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24) { clock.now }
+        var coalescer = PressCoalescer<CGPoint>.nearby(window: 0.12, radius: 24, clock: StubUptimeClock { clock.now })
 
         XCTAssertTrue(coalescer.accept(CGPoint(x: 0, y: 0), at: 100))
         clock.now = 100.4

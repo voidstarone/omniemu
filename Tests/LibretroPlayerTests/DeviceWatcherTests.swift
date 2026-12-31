@@ -1,3 +1,4 @@
+import HIDAccess
 import IOKit.hid
 @testable import LibretroPlayerLib
 import PlayerControl

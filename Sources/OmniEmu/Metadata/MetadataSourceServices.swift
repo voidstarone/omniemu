@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// The long-lived objects behind the sources that keep a downloaded
@@ -19,10 +20,10 @@ struct MetadataSourceServices: Sendable {
         network: HTTPRequestSending & FileDownloading,
         extractor: ZipExtracting,
         fs: FileSystem,
-        now: @escaping @Sendable () -> Date
+        clock: DateClock
     ) -> MetadataSourceServices {
-        let launchBox = LaunchBoxDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs, now: now)
-        let gameTDB = GameTDBDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs, now: now)
+        let launchBox = LaunchBoxDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs, clock: clock)
+        let gameTDB = GameTDBDatabase(cacheDirectory: cacheDirectory, downloader: network, extractor: extractor, fs: fs, clock: clock)
         return MetadataSourceServices(
             gameTDB: gameTDB,
             launchBox: launchBox,

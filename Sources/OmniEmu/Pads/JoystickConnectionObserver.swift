@@ -1,3 +1,4 @@
+import HIDAccess
 import IOKit.hid
 import PlayerControl
 

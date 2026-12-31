@@ -1,8 +1,10 @@
 import AppKit
+import Clocks
 import FileAccess
 import GameContents
 import GameController
 import GunIdentity
+import HIDAccess
 import LibretroPlayerLib
 import PlayerControl
 
@@ -16,6 +18,7 @@ private func fail(_ message: String) -> Never {
 }
 
 let disk = FileSystemImpl()
+private let uptime = UptimeClockImpl()
 
 do {
     if let question = try CoreQuestion(arguments: Array(CommandLine.arguments.dropFirst())) {
@@ -60,7 +63,7 @@ let app = NSApplication.shared
 /// Set up before the second board is started, which fails sooner.
 private let stream: StreamOutput?
 do {
-    stream = try isFollower ? nil : destination.map { try StreamOutput(to: $0, partner: partner, now: { CACurrentMediaTime() }) { follower } }
+    stream = try isFollower ? nil : destination.map { try StreamOutput(to: $0, partner: partner, uptime: uptime) { follower } }
 } catch {
     fail(showing: error.localizedDescription)
 }
@@ -97,6 +100,12 @@ private let cabinet = options.cabinet.flatMap { framing in
 // OmniEmu is the app in front, and pads must work all the same.
 GCController.shouldMonitorBackgroundEvents = true
 
+/// At once, as every frame counts: the player only takes note of what it hears.
+@MainActor
+private func hidAccess(to matches: [HIDDeviceMatch], opensAll: Bool) -> HIDDeviceAccessing {
+    HIDDeviceAccessImpl(matching: matches, on: CFRunLoopGetMain(), opensAll: opensAll, delivery: .immediately)
+}
+
 private let leaderClock = LeaderClockImpl()
 let player: GamePlayer
 do {
@@ -108,7 +117,9 @@ do {
     let screens = options.screenControl?.choice(kept: settings.screens, onTV: destination != nil)
     if let screens, let told = options.screenControl?.coreOptions(for: screens.screens) { options.coreOptions.merge(told) { $1 } }
     let devices = DeviceInput(
-        gamepads: JoinedGamepads([GamepadInput(), WheelInput()]),
+        gamepads: JoinedGamepads([
+            GamepadInput(), WheelInput(access: hidAccess(to: WheelInput.matches, opensAll: false), log: { NSLog("%@", $0) }),
+        ]),
         layouts: options.inputLayouts, playerCount: options.playerCount,
         takesMouse: !options.usesGuns, keyboard: options.keyboard, settings: settings,
         hardware: DeviceWatcherImpl(
@@ -130,7 +141,7 @@ do {
         launchFiles: options.launchFiles?.maker(disk: disk, archives: ZipDirectoryReaderImpl()),
         room: RoomSenses(
             microphone: options.capture[.microphone].map {
-                MicrophoneInput(source: $0, finder: captureFinder, authorizer: captureAuthorizer, now: CACurrentMediaTime) {
+                MicrophoneInput(source: $0, finder: captureFinder, authorizer: captureAuthorizer, clock: uptime) {
                     try MicrophoneSessionImpl(device: $0, rate: $1, queue: $2, onSound: $3)
                 }
             },
@@ -188,7 +199,7 @@ do {
     } else if let side {
         StreamGunsImpl(source: side.guns, layouts: options.gunLayouts)
     } else {
-        GunInput(layouts: options.gunLayouts)
+        GunInput(access: hidAccess(to: GunInput.matches, opensAll: true), layouts: options.gunLayouts, log: { NSLog("%@", $0) })
     }
     player = GamePlayer(
         session: session,
@@ -196,13 +207,13 @@ do {
         settings: settings,
         states: StateKeeper(
             session: session, store: SaveStateStore(files: options.stateFiles, disk: disk), clock: runClock,
-            discs: discs, resumes: options.resumes, now: { Date() }
+            discs: discs, resumes: options.resumes, dates: DateClockImpl()
         ),
         runClock: runClock,
         runWatch: RunWatch(
             session: session, hasStart: options.keyboard != .computer, disc: options.discActivity, chosen: settings.runHolds
         ),
-        fastForward: FastForward(now: CACurrentMediaTime),
+        fastForward: FastForward(clock: uptime),
         discs: discs,
         screen: screen,
         windowScreen: windowScreen,
@@ -214,7 +225,7 @@ do {
         clock: clock,
         coinPrinter: coinPrinter,
         follower: follower,
-        now: CACurrentMediaTime,
+        uptime: uptime,
         makeCommands: { onCommand in
             PlayerCommandReceiver(
                 pid: ProcessInfo.processInfo.processIdentifier, center: .default(), onCommand: onCommand

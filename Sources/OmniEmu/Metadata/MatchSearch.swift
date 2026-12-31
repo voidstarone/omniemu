@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// One entry a source knows, offered in Get Info's "Find Match" search.
@@ -86,7 +87,7 @@ struct MatchSearchCatalog: Sendable {
         extractor: ZipExtracting,
         fs: FileSystem & UserFolderLocating & FilePartReading,
         dosEvidence: DOSGameEvidenceReading,
-        now: @escaping @Sendable () -> Date
+        clock: DateClock
     ) -> MatchSearchCatalog {
         let thumbnails = LibretroThumbnailsAgent(thumbnailSystems: config.thumbnailSystems)
         let means = MatchSourceMeans(
@@ -99,7 +100,7 @@ struct MatchSearchCatalog: Sendable {
         return MatchSearchCatalog(sources: emulatorSources + [
             DOSDatMatchSource(
                 catalogs: DOSGameCatalogStore.standard(
-                    cacheDirectory: config.paths.cacheDirectory, http: http, downloader: downloader, extractor: extractor, fs: fs, now: now
+                    cacheDirectory: config.paths.cacheDirectory, http: http, downloader: downloader, extractor: extractor, fs: fs, clock: clock
                 ),
                 evidenceReader: dosEvidence,
                 artworkAgentID: thumbnails.id
@@ -111,7 +112,7 @@ struct MatchSearchCatalog: Sendable {
                     http: http,
                     cacheFile: config.paths.cacheDirectory.appendingPathComponent("gametdb-ps3.json"),
                     fs: fs,
-                    now: now
+                    clock: clock
                 ).entries),
                 missingHint: String(localized: "GameTDB's PS3 title list could not be downloaded."),
                 covers: GameTDBAgent(database: NoGameTDBLookup())
@@ -122,7 +123,7 @@ struct MatchSearchCatalog: Sendable {
                     http: http,
                     cacheDirectory: config.paths.cacheDirectory.appendingPathComponent("libretro-index", isDirectory: true),
                     fs: fs,
-                    now: now
+                    clock: clock
                 )
             ),
         ])

@@ -1,3 +1,4 @@
+import Clocks
 import GameContents
 import XCTest
 @testable import OmniEmu
@@ -260,7 +261,7 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
             cacheDirectory: cache,
             downloader: Downloader(response: .ok(Data())),
             extractor: Extractor(text: DOSCenterDatParserTests.sample),
-            fs: RealDisk.files, now: { Date() }
+            fs: RealDisk.files, clock: DateClockImpl()
         )
 
         let before = await database.cachedIndex()
@@ -271,7 +272,7 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
             cacheDirectory: cache,
             downloader: Downloader(response: .failed("offline")),
             extractor: Extractor(text: ""),
-            fs: RealDisk.files, now: { Date() }
+            fs: RealDisk.files, clock: DateClockImpl()
         )
         let cached = await reopened.cachedIndex()
         XCTAssertEqual(cached?.releases.map(\.title), ["Abuse"])
@@ -284,7 +285,7 @@ final class DOSFingerprintDatabaseTests: XCTestCase {
             cacheDirectory: cache,
             downloader: Downloader(response: .failed("App Transport Security")),
             extractor: Extractor(text: DOSCenterDatParserTests.sample),
-            fs: RealDisk.files, now: { Date() }
+            fs: RealDisk.files, clock: DateClockImpl()
         )
         let index = await database.index()
         XCTAssertNil(index)

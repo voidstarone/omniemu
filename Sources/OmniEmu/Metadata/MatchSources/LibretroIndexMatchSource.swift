@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 
 /// The image names libretro-thumbnails has for one system, with the
@@ -36,14 +37,14 @@ actor LibretroThumbnailIndex {
     private let http: HTTPClient
     private let cacheDirectory: URL
     private let fs: FileSystem
-    private let now: @Sendable () -> Date
+    private let clock: DateClock
     private var loaded: [String: [LibretroThumbnailName]] = [:]
 
-    init(http: HTTPClient, cacheDirectory: URL, fs: FileSystem, now: @escaping @Sendable () -> Date) {
+    init(http: HTTPClient, cacheDirectory: URL, fs: FileSystem, clock: DateClock) {
         self.http = http
         self.cacheDirectory = cacheDirectory
         self.fs = fs
-        self.now = now
+        self.clock = clock
     }
 
     /// Every image name for a libretro system directory
@@ -52,14 +53,14 @@ actor LibretroThumbnailIndex {
     func names(system: String) async -> Result<[LibretroThumbnailName], Failure> {
         if let names = loaded[system] { return .success(names) }
         let cached = readCache(system: system)
-        if let cached, now().timeIntervalSince(cached.fetched) < Self.maxAge {
+        if let cached, clock.now.timeIntervalSince(cached.fetched) < Self.maxAge {
             loaded[system] = cached.names
             return .success(cached.names)
         }
         switch await fetch(system: system) {
         case .success(let names):
             loaded[system] = names
-            writeCache(CacheFile(fetched: now(), names: names), system: system)
+            writeCache(CacheFile(fetched: clock.now, names: names), system: system)
             return .success(names)
         case .failure(let failure):
             guard let cached else { return .failure(failure) }

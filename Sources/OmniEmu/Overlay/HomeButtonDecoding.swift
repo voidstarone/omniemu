@@ -29,11 +29,11 @@ enum HomeButtonEncoding: Equatable, Sendable {
 }
 
 /// Finds the PS button in Sony input reports. `report` starts with the
-/// report ID, as IOKit delivers it.
+/// report ID, as `HIDDevice` delivers it.
 enum SonyHomeButtonReport {
     /// Whether the PS button is down; nil for a report that does not carry
     /// the buttons.
-    static func isPressed(in report: UnsafeBufferPointer<UInt8>, encoding: HomeButtonEncoding) -> Bool? {
+    static func isPressed(in report: [UInt8], encoding: HomeButtonEncoding) -> Bool? {
         guard let id = report.first,
               let offset = buttonOffset(reportID: id, length: report.count, encoding: encoding),
               offset < report.count else { return nil }

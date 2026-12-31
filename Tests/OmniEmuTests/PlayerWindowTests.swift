@@ -1,3 +1,4 @@
+import Clocks
 import AppKit
 import PlayerControl
 import XCTest
@@ -64,7 +65,7 @@ final class PlayerWindowsTests: XCTestCase {
                 return window
             },
             forceQuit: { self.killed.append($0) },
-            now: { self.time }
+            clock: StubDateClock { self.time }
         )
     }
 
@@ -104,7 +105,7 @@ final class PlayerWindowsTests: XCTestCase {
 
     func testTheTouchScreensWindowComesAndGoesWithTheChoice() throws {
         let desktop = DesktopServices.fake()
-        let windows = desktop.makePlayerWindows(files: FakeFS())
+        let windows = desktop.makePlayerWindows(files: FakeFS(), clock: DateClockImpl())
         let before = Set(NSApp.windows.map(ObjectIdentifier.init))
         windows.isOnTV = true
         windows.gameStarted(pid: 7, connection: connection)
@@ -126,7 +127,7 @@ final class PlayerWindowsTests: XCTestCase {
 
     func testTheTVMenuShowsTheSameOnTheMacAndRemembersIt() throws {
         let desktop = DesktopServices.fake()
-        let windows = desktop.makePlayerWindows(files: FakeFS())
+        let windows = desktop.makePlayerWindows(files: FakeFS(), clock: DateClockImpl())
         let chooser = MacViewChooserImpl(games: windows, memory: DuplicateMemoryImpl(defaults: desktop.defaults))
         XCTAssertEqual(chooser.macViews, [.nothing, .duplicate])
         XCTAssertEqual(chooser.macView, .nothing)
@@ -160,7 +161,7 @@ final class PlayerWindowsTests: XCTestCase {
     }
 
     func testAGameInAWindowOfItsOwnHasNothingForTheTVMenu() {
-        let windows = DesktopServices.fake().makePlayerWindows(files: FakeFS())
+        let windows = DesktopServices.fake().makePlayerWindows(files: FakeFS(), clock: DateClockImpl())
         windows.gameStarted(pid: 7, connection: connection)
         connection.report?(.started(gameDescription()))
         XCTAssertNil(windows.macViewOfTVGame)

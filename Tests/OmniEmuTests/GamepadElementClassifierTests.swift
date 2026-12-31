@@ -1,3 +1,4 @@
+import HIDAccess
 import XCTest
 import IOKit.hid
 @testable import OmniEmu
