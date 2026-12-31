@@ -1,5 +1,6 @@
 import AppKit
 import GunCalibrationLib
+import HIDAccess
 @testable import OmniEmu
 
 /// Pretends to start emulators; none is ever running.
@@ -25,6 +26,10 @@ struct NoPads: SystemPads, PadFinder, HIDPadListing {
     nonisolated init() {}
     nonisolated func pads(seenBy emulator: PadEmulator, executable: String) -> [ConnectedPad] { [] }
     nonisolated func attached() -> [ConnectedPad] { [] }
+}
+
+struct NoInputs: HIDDeviceListing {
+    func devices(matching matches: [HIDDeviceMatch]) -> [HIDDeviceInfo] { [] }
 }
 
 struct NoSerialPorts: PortScanning {

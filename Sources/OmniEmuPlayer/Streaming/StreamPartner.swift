@@ -12,6 +12,8 @@ final class StreamPartner {
     private(set) var picture: IOSurfaceRef?
     /// Told how many it took so far.
     var onCoins: ((Int) -> Void)?
+    /// It lets one of the TV's pads shake: its slot, and how strongly.
+    var onShake: ((Int, Double) -> Void)?
 
     func read(_ data: Data) {
         for packet in reader.read(data) {
@@ -24,6 +26,7 @@ final class StreamPartner {
                 picture = surfaces[id] ?? picture
             case .sound(let samples): mixer.add(samples)
             case .coins(let coins): onCoins?(coins)
+            case .shake(let slot, let strength): onShake?(slot, strength)
             }
         }
     }
@@ -33,39 +36,7 @@ final class StreamPartner {
     }
 }
 
-/// Guns plugged into the TV, by slot, see `StreamSending.takeGuns`.
-@MainActor
-protocol StreamedGunSource: AnyObject {
-    func takeGuns() -> [Int: StreamedGun]
-}
-
-/// Reads the TV's guns once a frame, for both boards.
-@MainActor
-final class SharedStreamGuns: StreamedGunSource {
-    private let connection: StreamSending
-    private var latest: [Int: StreamedGun] = [:]
-
-    init(connection: StreamSending) { self.connection = connection }
-
-    func read(for follower: PlayerFollowing?) {
-        let guns = connection.takeGuns()
-        if guns != latest { follower?.send(.guns(guns.values.sorted { $0.slot < $1.slot })) }
-        latest = guns
-    }
-
-    func takeGuns() -> [Int: StreamedGun] { latest }
-}
-
-/// The same as the right board hears of them.
-@MainActor
-final class ForwardedStreamGuns: StreamedGunSource {
-    private var latest: [Int: StreamedGun] = [:]
-
-    func take(_ guns: [StreamedGun]) { latest = Dictionary(guns.map { ($0.slot, $0) }) { $1 } }
-    func takeGuns() -> [Int: StreamedGun] { latest }
-}
-
-/// Does something before each tick, such as handing the guns over, so that
+/// Does something before each tick, such as handing the guns and pads over, so that
 /// both boards run the frame with the same.
 @MainActor
 final class PreparedClock: FrameClock {

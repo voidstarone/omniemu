@@ -116,10 +116,18 @@ do {
     if let speed = options.speedControl?.coreOptions(for: settings.speed) { options.coreOptions.merge(speed) { $1 } }
     let screens = options.screenControl?.choice(kept: settings.screens, onTV: destination != nil)
     if let screens, let told = options.screenControl?.coreOptions(for: screens.screens) { options.coreOptions.merge(told) { $1 } }
+    // Each reader knows how its devices are reached, and nothing behind it does.
+    let tvInput: (StreamedGunSource & StreamedPadSource)? = stream?.input ?? side?.input
+    let tvPads = tvInput.flatMap { input in
+        (stream?.shaker ?? side?.shaker).map { StreamGamepads(source: input, shaker: $0) }
+    }
+    let macPads = GatedGamepads(JoinedGamepads([
+        GamepadInput(),
+        GameCubeAdapterInput(access: hidAccess(to: GameCubeAdapter.matches, opensAll: false), log: { NSLog("%@", $0) }),
+        WheelInput(access: hidAccess(to: WheelInput.matches, opensAll: false), log: { NSLog("%@", $0) }),
+    ]))
     let devices = DeviceInput(
-        gamepads: JoinedGamepads([
-            GamepadInput(), WheelInput(access: hidAccess(to: WheelInput.matches, opensAll: false), log: { NSLog("%@", $0) }),
-        ]),
+        gamepads: JoinedGamepads([macPads] + (tvPads.map { [$0] } ?? [])),
         layouts: options.inputLayouts, playerCount: options.playerCount,
         takesMouse: !options.usesGuns, keyboard: options.keyboard, settings: settings,
         hardware: DeviceWatcherImpl(
@@ -192,15 +200,11 @@ do {
             heading: cabinet.framing.art.coinPanel.flatMap { coinPrinter.heading(size: $0.heading.size) }
         ))
     }
-    let guns: GunReading? = if !options.usesGuns {
-        nil
-    } else if let stream {
-        stream.guns(layouts: options.gunLayouts)
-    } else if let side {
-        StreamGunsImpl(source: side.guns, layouts: options.gunLayouts)
-    } else {
-        GunInput(access: hidAccess(to: GunInput.matches, opensAll: true), layouts: options.gunLayouts, log: { NSLog("%@", $0) })
-    }
+    let guns = options.usesGuns ? JoinedGuns(
+        (tvInput.map { [StreamGuns(source: $0, layouts: options.gunLayouts)] } ?? []) + [
+            GunInput(access: hidAccess(to: GunInput.matches, opensAll: true), layouts: options.gunLayouts, log: { NSLog("%@", $0) }),
+        ]
+    ) : nil
     player = GamePlayer(
         session: session,
         options: options,
@@ -221,6 +225,7 @@ do {
         host: host,
         audio: sound,
         devices: devices,
+        padGate: macPads,
         guns: guns,
         clock: clock,
         coinPrinter: coinPrinter,
@@ -247,8 +252,8 @@ let delegate = PlayerAppDelegate(player: player, app: app, process: .processInfo
     }
     guard isFollower else { return await window.listen { player.receive($0) } }
     await LeadingPlayer(input: .standardInput).listen { message in
-        if case .guns(let guns) = message {
-            side?.guns.take(guns)
+        if case .tvInput(let input) = message {
+            side?.input.take(input)
         } else if case .run(let frames, let speed) = message {
             leaderClock.run(frames: frames, speed: speed)
         } else {

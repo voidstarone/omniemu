@@ -16,7 +16,7 @@ final class GamepadMotor: ForceOutput, @unchecked Sendable {
     }
 
     func apply(_ forces: WheelForces) {
-        let strength = Float(abs(forces.jolt))
+        let strength = Float(forces.shaking)
         do {
             guard strength > 0 else {
                 try shaking?.stop(atTime: CHHapticTimeImmediate)
@@ -29,7 +29,7 @@ final class GamepadMotor: ForceOutput, @unchecked Sendable {
                 CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: strength, relativeTime: 0),
             ], atTime: CHHapticTimeImmediate)
         } catch {
-            // The pad may be gone, or its engine asleep; the next jolt tries again.
+            // The pad may be gone, or its engine asleep; the next shake tries again.
             shaking = nil
         }
     }

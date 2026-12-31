@@ -11,6 +11,7 @@ typedef struct {
     mac_link *mac;
     int runs, is_away;
     pad_place place;
+    int lends; // the Mac wants to hear of the TV's own pads
     pad_presses pressed; // not taken yet
 } pad_link;
 
@@ -18,4 +19,5 @@ int pad_link_start(pad_link *l, mac_link *mac); // 0 on success; `l` and `mac` h
 void pad_link_stop(pad_link *l);
 void pad_link_rest(pad_link *l, int is_away); // while the app is not in front, the Mac has its pads
 pad_place pad_link_place(pad_link *l);
+int pad_link_lends(pad_link *l);
 pad_presses pad_link_take(pad_link *l);

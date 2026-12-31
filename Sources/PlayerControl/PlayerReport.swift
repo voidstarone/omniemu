@@ -20,6 +20,9 @@ public enum PlayerReport: Codable, Equatable, Sendable {
     case runHold(RunHold?)
     /// Another disc is in the drive, also after a save state was loaded.
     case disc(Int)
+    /// The game shakes pads, this strongly. Sent once; some cores find out
+    /// only while the game runs.
+    case vibration(ForceFeedback)
     /// How many coins the players have put into an arcade game so far.
     case coins(Int)
     /// The game could not start, and the player ends.

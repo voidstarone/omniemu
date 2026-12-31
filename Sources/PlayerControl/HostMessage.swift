@@ -20,6 +20,7 @@ public enum HostMessage: Codable, Equatable, Sendable {
     case duplicate(Bool)
     case performance(PerformancePreset)
     case forceFeedback(ForceFeedback)
+    case vibration(ForceFeedback)
     /// Gives a player, counted from 1, something to play with; nil leaves
     /// them to the settings.
     case assign(InputDevice?, player: Int)

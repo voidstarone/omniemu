@@ -15,6 +15,8 @@ public struct JoypadState: Equatable, Sendable {
         for button in pressed { self[button] = true }
     }
 
+    init(mask: UInt16) { self.mask = mask }
+
     public subscript(button: JoypadButton) -> Bool {
         get { mask & (1 << button.rawValue) != 0 }
         set {

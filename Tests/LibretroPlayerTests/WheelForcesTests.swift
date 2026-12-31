@@ -1,4 +1,5 @@
 import os
+import PlayerControl
 import XCTest
 @testable import LibretroPlayerLib
 
@@ -31,6 +32,27 @@ final class LogitechForceCommandsTests: XCTestCase {
     func testAMotorNeverGetsMoreThanItCanDo() {
         XCTAssertEqual(WheelForces(centring: 5, damping: -1, push: -.infinity, jolt: .nan), WheelForces(centring: 1))
         XCTAssertEqual(WheelForces(centring: 1, push: -1).scaled(by: 0.25), WheelForces(centring: 0.25, push: -0.25))
+    }
+
+    func testAShakeDoesNotTurnARealWheel() {
+        var wheel = LogitechForceCommands()
+        XCTAssertEqual(wheel.commands(for: WheelForces(shake: 1)), [])
+        XCTAssertEqual(WheelForces(shake: 1).shaking, 1)
+        XCTAssertEqual(WheelForces(jolt: -0.5, shake: 0.25).shaking, 0.5)
+    }
+
+    func testEveryoneFeelsWhatIsTheirsAsStronglyAsTheyWant() {
+        var mixer = ForceMixer(forceFeedback: .off, vibration: .strong)
+        XCTAssertEqual(mixer.forces(wheel: nil, shakes: [1, 0, 0.5]), [WheelForces(shake: 1), .none, WheelForces(shake: 0.5)])
+        XCTAssertEqual(mixer.forces(wheel: nil, shakes: []), [])
+        let wheel = WheelForces(centring: 1, jolt: -1)
+        XCTAssertEqual(mixer.forces(wheel: wheel, shakes: [1, 1]), [.none, WheelForces(shake: 1)], "the wheel is off, also as a shake")
+        mixer.forceFeedback = .medium
+        mixer.vibration = .gentle
+        XCTAssertEqual(mixer.forces(wheel: wheel, shakes: [1, 1]), [WheelForces(centring: 0.5, jolt: -0.5), WheelForces(shake: 0.25)])
+        mixer.vibration = .off
+        XCTAssertEqual(mixer.forces(wheel: nil, shakes: [1]), [])
+        XCTAssertEqual(mixer.forces(wheel: wheel, shakes: []), [WheelForces(centring: 0.5, jolt: -0.5)])
     }
 
     func testOnlySomeLogitechWheelsTakeThem() {

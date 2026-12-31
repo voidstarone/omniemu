@@ -84,22 +84,38 @@ struct TVControllerSettings: TVGameSettingMaking {
         switch device {
         case nil: "automatic"
         case .some(.none): "none"
-        case .gamepad(let id)?: "\(id.kind)-\(id.number)"
+        case .gamepad(let id)?: "\(id.kind)-\(id.number)" + (id.place.map { "-" + $0.rawValue } ?? "")
         case .keyboard?, .keyboardAndMouse?, .oneKeyboard?, .oneKeyboardAndMouse?: nil
         }
     }
 }
 
-/// How strongly wheels and pads pull and shake.
+/// How strongly wheels pull and pads shake for them.
 struct TVForceFeedbackSetting: TVGameSettingMaking {
     func settings(of player: PlayerControlling) -> [TVGameSetting] {
-        guard let current = player.forceFeedback else { return [] }
-        return [TVGameSetting(
-            id: "forceFeedback", title: String(localized: "Force Feedback"), value: current.title,
-            choices: ForceFeedback.allCases.map { strength in
-                .init(token: strength.rawValue, title: strength.title) { player.forceFeedback = strength }
-            },
+        player.forceFeedback.map {
+            [.strength(id: "forceFeedback", title: String(localized: "Force Feedback"), $0) { player.forceFeedback = $0 }]
+        } ?? []
+    }
+}
+
+/// How strongly pads shake in console games.
+struct TVVibrationSetting: TVGameSettingMaking {
+    func settings(of player: PlayerControlling) -> [TVGameSetting] {
+        player.vibration.map {
+            [.strength(id: "vibration", title: String(localized: "Vibration"), $0) { player.vibration = $0 }]
+        } ?? []
+    }
+}
+
+private extension TVGameSetting {
+    static func strength(
+        id: String, title: String, _ current: ForceFeedback, choose: @escaping @MainActor (ForceFeedback) -> Void
+    ) -> TVGameSetting {
+        TVGameSetting(
+            id: id, title: title, value: current.title,
+            choices: ForceFeedback.allCases.map { strength in .init(token: strength.rawValue, title: strength.title) { choose(strength) } },
             chosen: current.rawValue
-        )]
+        )
     }
 }

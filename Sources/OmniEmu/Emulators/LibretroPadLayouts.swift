@@ -39,7 +39,7 @@ enum LibretroPadLayouts {
     private static func layout(of player: PlayerPad, without reserved: Set<RetroPad>) -> PlayerInputLayout {
         var sources: [Int: Set<Int>] = [:]
         for (input, targets) in targets(forControllerKey: player.controllerKey) {
-            let numbers = player.inputs(for: input).compactMap(number)
+            let numbers = player.inputs(for: input).compactMap { number(of: $0, on: player.pad.reference.family) }
             for target in targets.subtracting(reserved) { sources[target.rawValue, default: []].formUnion(numbers) }
         }
         let reference = player.pad.reference
@@ -51,14 +51,27 @@ enum LibretroPadLayouts {
         )
     }
 
-    private static func number(of input: PadInput) -> Int? {
+    private static func number(of input: PadInput, on family: PadFamily) -> Int? {
         switch input {
-        case .control(let control): RetroPad(control).rawValue
+        case .control(let control): family.number(of: control)
         case .key(let key): key.code
         case .mouse(let mouse): mouse.source.number
         case .joystick: nil
         }
     }
+}
+
+extension PadFamily {
+    /// GameCube controllers are read by their letters, which sit elsewhere
+    /// than on the RetroPad.
+    private static let gameCubeLetters: [PadControl: RetroPad] = [.south: .a, .west: .b, .east: .x, .north: .y]
+
+    /// What the built-in player calls a control of this kind of pad.
+    func number(of control: PadControl) -> Int {
+        ((self == .gameCube ? Self.gameCubeLetters[control] : nil) ?? RetroPad(control)).rawValue
+    }
+
+    func control(numbered number: Int) -> PadControl? { PadControl.allCases.first { self.number(of: $0) == number } }
 }
 
 private extension MouseInput {

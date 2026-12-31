@@ -1,6 +1,7 @@
 import Foundation
 
-/// What the motor in an arcade cabinet's steering wheel does.
+/// What the motors in an arcade cabinet's steering wheel or in a console's
+/// controller do.
 public struct WheelForces: Equatable, Sendable {
     /// How strongly the wheel is drawn to the middle, and slowed down; from 0
     /// to 1.
@@ -9,14 +10,21 @@ public struct WheelForces: Equatable, Sendable {
     /// A lasting push and a short jolt, from -1 to 1, right being positive.
     public var push: Double
     public var jolt: Double
+    /// From 0 to 1, for what is held in the hands. It has no direction, so
+    /// that a real wheel leaves it alone instead of turning to one side.
+    public var shake: Double
+
+    /// What it comes to for motors that can only shake.
+    public var shaking: Double { max(abs(jolt), shake) }
 
     public static let none = WheelForces()
 
-    public init(centring: Double = 0, damping: Double = 0, push: Double = 0, jolt: Double = 0) {
+    public init(centring: Double = 0, damping: Double = 0, push: Double = 0, jolt: Double = 0, shake: Double = 0) {
         self.centring = Self.fit(centring, 0 ... 1)
         self.damping = Self.fit(damping, 0 ... 1)
         self.push = Self.fit(push, -1 ... 1)
         self.jolt = Self.fit(jolt, -1 ... 1)
+        self.shake = Self.fit(shake, 0 ... 1)
     }
 
     /// Motors must never get what is not a number.
@@ -25,7 +33,9 @@ public struct WheelForces: Equatable, Sendable {
     }
 
     public func scaled(by share: Double) -> WheelForces {
-        WheelForces(centring: centring * share, damping: damping * share, push: push * share, jolt: jolt * share)
+        WheelForces(
+            centring: centring * share, damping: damping * share, push: push * share, jolt: jolt * share, shake: shake * share
+        )
     }
 }
 

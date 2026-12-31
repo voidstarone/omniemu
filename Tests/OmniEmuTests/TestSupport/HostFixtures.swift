@@ -148,7 +148,7 @@ struct NoMice: MouseListing {
 @MainActor
 extension ConnectedDevices {
     static let none = ConnectedDevices(
-        systemPads: NoPads(), hidPads: NoPads(), bluetoothNames: NoBluetoothNames(), keyboards: NoKeyboards(), mice: NoMice(), captureDevices: NoCaptureDevices(), wiiRemotes: NoWiiRemotes(), serialPorts: NoSerialPorts(),
+        systemPads: NoPads(), hidPads: NoPads(), inputs: NoInputs(), bluetoothNames: NoBluetoothNames(), keyboards: NoKeyboards(), mice: NoMice(), captureDevices: NoCaptureDevices(), wiiRemotes: NoWiiRemotes(), serialPorts: NoSerialPorts(),
         makeSerialPort: { FakeSerialPort() }
     )
 }

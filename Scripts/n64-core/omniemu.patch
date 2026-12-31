@@ -1,0 +1,305 @@
+diff --git a/Makefile.common b/Makefile.common
+index 72aef3a..bae80bf 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -58,6 +58,7 @@ SOURCES_C = \
+ 	$(CORE_DIR)/src/device/controllers/paks/biopak.c \
+ 	$(CORE_DIR)/src/device/controllers/paks/mempak.c \
+ 	$(CORE_DIR)/src/device/controllers/paks/rumblepak.c \
++	$(CORE_DIR)/src/device/controllers/paks/dualpak.c \
+ 	$(CORE_DIR)/src/device/controllers/paks/transferpak.c \
+ 	$(CORE_DIR)/src/device/dd/dd_controller.c \
+ 	$(CORE_DIR)/src/device/dd/disk.c \
+diff --git a/custom/dependencies/libpng/pngpriv.h b/custom/dependencies/libpng/pngpriv.h
+index 7216050..591cac8 100644
+--- a/custom/dependencies/libpng/pngpriv.h
++++ b/custom/dependencies/libpng/pngpriv.h
+@@ -509,7 +509,7 @@
+ #  include <float.h>
+ 
+ #  if (defined(__MWERKS__) && defined(macintosh)) || defined(applec) || \
+-    defined(THINK_C) || defined(__SC__) || defined(TARGET_OS_MAC)
++    defined(THINK_C) || defined(__SC__)
+    /* We need to check that <math.h> hasn't already been included earlier
+     * as it seems it doesn't agree with <fp.h>, yet we should really use
+     * <fp.h> if possible.
+diff --git a/custom/dependencies/libzlib/zutil.h b/custom/dependencies/libzlib/zutil.h
+index 24ab06b..0b74a70 100644
+--- a/custom/dependencies/libzlib/zutil.h
++++ b/custom/dependencies/libzlib/zutil.h
+@@ -118,7 +118,7 @@ extern z_const char * const z_errmsg[10]; /* indexed by 2-zlib_error */
+ #  endif
+ #endif
+ 
+-#if defined(MACOS) || defined(TARGET_OS_MAC)
++#if defined(MACOS)
+ #  define OS_CODE  0x07
+ #  ifndef Z_SOLO
+ #    if defined(__MWERKS__) && __dest_os != __be_os && __dest_os != __win32_os
+diff --git a/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c b/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
+index 8a132d4..a0f7ac9 100644
+--- a/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
++++ b/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
+@@ -229,7 +229,7 @@ EXPORT void CALL inputControllerCommand(int Control, unsigned char *Command)
+             }
+             break;
+         case RD_WRITEPAK:
+-            if (controller[Control].control->Plugin == PLUGIN_RAW)
++            if (controller[Control].control->Plugin == PLUGIN_RAW || controller[Control].control->Plugin == PLUGIN_DUAL_PAK)
+             {
+                 unsigned int dwAddress = (Command[3] << 8) + (Command[4] & 0xE0);
+                 Data[32] = DataCRC( Data, 32 );
+@@ -405,6 +405,8 @@ EXPORT void CALL inputInitiateControllers(CONTROL_INFO ControlInfo)
+           controller[i].control->Plugin = PLUGIN_MEMPAK;
+        else if (pad_pak_types[i] == PLUGIN_RAW)
+           controller[i].control->Plugin = PLUGIN_RAW;
++       else if (pad_pak_types[i] == PLUGIN_DUAL_PAK)
++          controller[i].control->Plugin = PLUGIN_DUAL_PAK;
+        else if (pad_pak_types[i] == PLUGIN_TRANSFER_PAK)
+           controller[i].control->Plugin = PLUGIN_TRANSFER_PAK;
+        else
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 4a9f129..6423d8f 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -773,6 +773,12 @@ void update_controllers()
+         else if (!strcmp(var.value, "transfer"))
+             p1_pak = PLUGIN_TRANSFER_PAK;
+ 
++        var.key = CORE_NAME "-pak1-rumble";
++        var.value = NULL;
++        if (p1_pak == PLUGIN_MEMPAK && environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
++            !strcmp(var.value, "enabled"))
++            p1_pak = PLUGIN_DUAL_PAK;
++
+         // If controller struct is not initialised yet, set pad_pak_types instead
+         // which will be looked at when initialising the controllers.
+         if (controller[0].control)
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index fb39aa9..d0d7cd1 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -1676,6 +1676,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+         },
+         "memory"
+     },
++    {
++        CORE_NAME "-pak1-rumble",
++        "Player 1 Rumbles Too",
++        NULL,
++        "With \"memory\" as Player 1 Pak, a Rumble Pak is there as well: whichever the game looks for answers.",
++        NULL,
++        "input",
++        {
++            {"disabled", NULL},
++            {"enabled", NULL},
++            { NULL, NULL },
++        },
++        "disabled"
++    },
+     {
+         CORE_NAME "-pak2",
+         "Player 2 Pak",
+diff --git a/mupen64plus-core/src/api/m64p_plugin.h b/mupen64plus-core/src/api/m64p_plugin.h
+index 76671fd..191cccd 100644
+--- a/mupen64plus-core/src/api/m64p_plugin.h
++++ b/mupen64plus-core/src/api/m64p_plugin.h
+@@ -36,6 +36,7 @@ extern "C" {
+ #define PLUGIN_TRANSFER_PAK         4 /* not implemented for non raw data */
+ #define PLUGIN_RAW                  5 /* the controller plugin is passed in raw data */
+ #define PLUGIN_BIO_PAK              6
++#define PLUGIN_DUAL_PAK             7 /* PLUGIN_MEMPAK and PLUGIN_RAW at once */
+ 
+ /***** Structures *****/
+ typedef struct {
+diff --git a/mupen64plus-core/src/device/controllers/paks/dualpak.c b/mupen64plus-core/src/device/controllers/paks/dualpak.c
+new file mode 100644
+index 0000000..96db77f
+--- /dev/null
++++ b/mupen64plus-core/src/device/controllers/paks/dualpak.c
+@@ -0,0 +1,83 @@
++/* A Controller Pak and a Rumble Pak in one, for OmniEmu.
++ * GPL-2.0-or-later, as the rest of Mupen64Plus.
++ *
++ * The console has one slot per controller, and players had to swap the paks.
++ * Games address them apart: the memory is below 0x8000, the motor at 0xc000,
++ * and a Rumble Pak is found by writing to 0x8000 and reading that back. So
++ * whichever a game looks for is there, and what is meant for the motor never
++ * gets into the memory. */
++
++#include "dualpak.h"
++
++#include <string.h>
++
++#include "device/controllers/game_controller.h"
++#include "mempak.h"
++#include "rumblepak.h"
++
++enum { MEMORY_END = 0x8000, PROBE_END = 0x9000, RUMBLE_ID = 0x80 };
++
++void init_dualpak(struct dualpak* dpk, struct mempak* mpk, struct rumblepak* rpk)
++{
++    dpk->mpk = mpk;
++    dpk->rpk = rpk;
++    dpk->probe = 0;
++}
++
++static void plug_dualpak(void* pak)
++{
++    struct dualpak* dpk = (struct dualpak*)pak;
++
++    dpk->probe = 0;
++    g_imempak.plug(dpk->mpk);
++    g_irumblepak.plug(dpk->rpk);
++}
++
++static void unplug_dualpak(void* pak)
++{
++    struct dualpak* dpk = (struct dualpak*)pak;
++
++    g_irumblepak.unplug(dpk->rpk);
++    g_imempak.unplug(dpk->mpk);
++}
++
++static void read_dualpak(void* pak, uint16_t address, uint8_t* data, size_t size)
++{
++    struct dualpak* dpk = (struct dualpak*)pak;
++
++    if (address < MEMORY_END)
++    {
++        g_imempak.read(dpk->mpk, address, data, size);
++    }
++    else
++    {
++        /* only for who asks for it: a game that selects a bank of the memory
++         * writes here too, and must not take it for a Rumble Pak */
++        memset(data, (address < PROBE_END && dpk->probe == RUMBLE_ID) ? RUMBLE_ID : 0x00, size);
++    }
++}
++
++static void write_dualpak(void* pak, uint16_t address, const uint8_t* data, size_t size)
++{
++    struct dualpak* dpk = (struct dualpak*)pak;
++
++    if (address < MEMORY_END)
++    {
++        g_imempak.write(dpk->mpk, address, data, size);
++        return;
++    }
++    if (address < PROBE_END)
++    {
++        dpk->probe = data[size - 1];
++    }
++    g_irumblepak.write(dpk->rpk, address, data, size);
++}
++
++const struct pak_interface g_idualpak =
++{
++    "Memory and rumble pak",
++    plug_dualpak,
++    unplug_dualpak,
++    read_dualpak,
++    write_dualpak
++};
+diff --git a/mupen64plus-core/src/device/controllers/paks/dualpak.h b/mupen64plus-core/src/device/controllers/paks/dualpak.h
+new file mode 100644
+index 0000000..ae8942e
+--- /dev/null
++++ b/mupen64plus-core/src/device/controllers/paks/dualpak.h
+@@ -0,0 +1,23 @@
++/* A Controller Pak and a Rumble Pak in one, for OmniEmu.
++ * GPL-2.0-or-later, as the rest of Mupen64Plus. */
++#ifndef M64P_DEVICE_SI_DUALPAK_H
++#define M64P_DEVICE_SI_DUALPAK_H
++
++#include <stdint.h>
++
++struct mempak;
++struct rumblepak;
++
++struct dualpak
++{
++    struct mempak* mpk;
++    struct rumblepak* rpk;
++    /* what was written last where a Rumble Pak is switched on */
++    uint8_t probe;
++};
++
++void init_dualpak(struct dualpak* dpk, struct mempak* mpk, struct rumblepak* rpk);
++
++extern const struct pak_interface g_idualpak;
++
++#endif
+diff --git a/mupen64plus-core/src/main/main.c b/mupen64plus-core/src/main/main.c
+index 620f4ce..14e058d 100644
+--- a/mupen64plus-core/src/main/main.c
++++ b/mupen64plus-core/src/main/main.c
+@@ -57,6 +57,7 @@
+ #include "device/device.h"
+ #include "device/dd/disk.h"
+ #include "device/controllers/vru_controller.h"
++#include "device/controllers/paks/dualpak.h"
+ #include "device/controllers/paks/biopak.h"
+ #include "device/controllers/paks/mempak.h"
+ #include "device/controllers/paks/rumblepak.h"
+@@ -141,11 +142,12 @@ static int   l_FrameAdvance = 0;         // variable to check if we pause on nex
+ static int   l_MainSpeedLimit = 1;       // insert delay during vi_interrupt to keep speed at real-time
+ 
+ /* compatible paks */
+-enum { PAK_MAX_SIZE = 5 };
++enum { PAK_MAX_SIZE = 6 };
+ static size_t l_paks_idx[GAME_CONTROLLERS_COUNT];
+ static void* l_paks[GAME_CONTROLLERS_COUNT][PAK_MAX_SIZE];
+ static const struct pak_interface* l_ipaks[PAK_MAX_SIZE];
+-static size_t l_pak_type_idx[6];
++static struct dualpak l_dualpaks[GAME_CONTROLLERS_COUNT];
++static size_t l_pak_type_idx[8];
+ 
+ /* PRNG state - used for Mempaks ID generation */
+ struct xoshiro256pp_state l_mpk_idgen;
+@@ -1473,6 +1475,11 @@ m64p_error main_run(void)
+         l_ipaks[k] = &g_itransferpak;
+         ++k;
+     }
++    if (ROM_SETTINGS.mempak && ROM_SETTINGS.rumble) {
++        l_pak_type_idx[PLUGIN_DUAL_PAK] = k;
++        l_ipaks[k] = &g_idualpak;
++        ++k;
++    }
+     l_pak_type_idx[PLUGIN_NONE] = k;
+     l_ipaks[k] = NULL;
+ 
+@@ -1486,6 +1493,10 @@ m64p_error main_run(void)
+     if (!ROM_SETTINGS.transferpak) {
+         l_pak_type_idx[PLUGIN_TRANSFER_PAK] = k;
+     }
++    if (!ROM_SETTINGS.mempak || !ROM_SETTINGS.rumble) {
++        /* whichever the game knows, if any */
++        l_pak_type_idx[PLUGIN_DUAL_PAK] = l_pak_type_idx[ROM_SETTINGS.mempak ? PLUGIN_MEMPAK : PLUGIN_RAW];
++    }
+ 
+     /* open storage files, provide default content if not present */
+     open_mpk_file(&mpk);
+@@ -1625,6 +1636,11 @@ m64p_error main_run(void)
+                         l_paks_idx[i] = k;
+                     }
+                 }
++                /* Memory and Rumble Pak in one; both are set up above */
++                else if (l_ipaks[k] == &g_idualpak) {
++                    init_dualpak(&l_dualpaks[i], &g_dev.mempaks[i], &g_dev.rumblepaks[i]);
++                    l_paks[i][k] = &l_dualpaks[i];
++                }
+                 /* Transfer Pak */
+                 else if (l_ipaks[k] == &g_itransferpak) {
+ 
+@@ -1659,6 +1675,10 @@ m64p_error main_run(void)
+                 }
+             }
+ 
++            if (Controls[i].Plugin == PLUGIN_DUAL_PAK) {
++                l_paks_idx[i] = l_pak_type_idx[PLUGIN_DUAL_PAK];
++            }
++
+             /* init game_controller */
+             init_game_controller(&g_dev.controllers[i],
+                     cont_flavor,

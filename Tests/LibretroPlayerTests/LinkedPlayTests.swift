@@ -269,9 +269,9 @@ final class LinkedPlayTests: XCTestCase {
         let packet = StreamPacket(session: 1, kind: .gun, payload: Data([2, 1, 0xFF, 0x0F, 0, 0, 0, 0, 0, 0, 1, 2]))
         let gun = try XCTUnwrap(StreamedGun(packet))
         var reader = SeatMessageReader()
-        let sent: [SeatMessage] = [.guns([gun]), .guns([])]
+        let sent: [SeatMessage] = [.tvInput(StreamedInput(guns: [gun])), .tvInput(StreamedInput())]
         XCTAssertTrue(reader.read(sent.reduce(Data()) { $0 + $1.data }) == sent)
-        let late: [SeatMessage] = [.run(frames: 1, speed: 1), .guns([gun]), .run(frames: 1, speed: 1)]
-        XCTAssertTrue(late.joiningRuns() == [.guns([gun]), .run(frames: 2, speed: 1)])
+        let late: [SeatMessage] = [.run(frames: 1, speed: 1), .tvInput(StreamedInput(guns: [gun])), .run(frames: 1, speed: 1)]
+        XCTAssertTrue(late.joiningRuns() == [.tvInput(StreamedInput(guns: [gun])), .run(frames: 2, speed: 1)])
     }
 }

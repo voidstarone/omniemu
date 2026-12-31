@@ -549,7 +549,8 @@ final class ControlsPaneController: NSViewController {
         self.ownNames = ownNames
         connectedMice = mice
         let joysticks = connected.filter(\.isJoystick)
-        connected = pads
+        // Nobody could tell apart what is the same in everything.
+        connected = pads.enumerated().filter { !pads[..<$0.offset].contains($0.element) }.map(\.element)
         updateControllerPopupState()
         reloadPadPopup()
         if joysticks != pads.filter(\.isJoystick) { watchJoysticks() }

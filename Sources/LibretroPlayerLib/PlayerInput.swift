@@ -59,6 +59,22 @@ extension PlayerInput: InputSourceReading {
     }
 }
 
+extension PlayerInput {
+    /// As a layout has it, nil leaving everything as it is.
+    /// - Parameter sticksAreDpad: lets the left stick stand in for the d-pad,
+    ///   unless the layout uses it for something else.
+    public func arranged(by layout: PlayerInputLayout?, sticksAreDpad: Bool) -> PlayerInput {
+        var input = layout?.input(from: self) ?? self
+        guard sticksAreDpad, layout?.usesLeftStickAsSource != true else { return input }
+        let stick = analog.left
+        if stick.y > Self.stickThreshold { input.buttons[.up] = true }
+        if stick.y < -Self.stickThreshold { input.buttons[.down] = true }
+        if stick.x < -Self.stickThreshold { input.buttons[.left] = true }
+        if stick.x > Self.stickThreshold { input.buttons[.right] = true }
+        return input
+    }
+}
+
 extension PlayerInputLayout {
     private static let leftStick = 16, rightStick = 20
 

@@ -12,7 +12,9 @@ import PlayerControl
 struct SideOutput {
     let sound: SoundPlaying
     let host: PlayerHostReporting
-    let guns = ForwardedStreamGuns()
+    let input = ForwardedStreamInput()
+    /// The left board passes it on to the TV.
+    let shaker: PadShaking
     private let sender: SideSender
     private let size: CGSize
 
@@ -25,6 +27,7 @@ struct SideOutput {
         self.size = size
         sound = SideSoundImpl(sender: sender)
         host = SideHostImpl(sender: sender)
+        shaker = SidePadShakerImpl(sender: sender)
     }
 
     func makeScreen(cabinet: CabinetPicture?, seat: PlayerSeat) throws -> GameScreen {
@@ -122,6 +125,12 @@ final class SidePictureTarget: PictureTarget {
             sender.send(.picture(id))
         }
     }
+}
+
+private struct SidePadShakerImpl: PadShaking {
+    let sender: SideSender
+
+    func shake(_ slot: Int, strength: Double) { sender.send(.shake(slot: slot, strength: strength)) }
 }
 
 /// The left board speaks for both, and only has to know of the coins.

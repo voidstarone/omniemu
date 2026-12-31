@@ -53,7 +53,7 @@ private final class TVGameStates: SavedStateControlling {
             savedStates = states
             self.hasQuickState = hasQuickState
         case .canUseStates(let can): canUseStates = can
-        case .started, .layer, .devices, .timer, .runHold, .disc, .coins, .failed: break
+        case .started, .layer, .devices, .timer, .runHold, .disc, .vibration, .coins, .failed: break
         }
     }
 

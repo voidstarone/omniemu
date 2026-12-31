@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 sdl_functions sdl;
+sdl_pad_functions sdl_pad;
 ttf_functions ttf;
 SDL_Surface *(*img_load)(SDL_RWops *from, int frees);
 
@@ -29,6 +30,14 @@ static SDL_bool (*set_tv_pointer)(SDL_bool shows); // only the TV's SDL has it
 void sdl_show_pointer(int shows) {
     sdl.ShowCursor(shows ? SDL_ENABLE : SDL_DISABLE);
     if (set_tv_pointer) set_tv_pointer(shows ? SDL_TRUE : SDL_FALSE);
+}
+
+int sdl_pad_load(void) {
+    void *core = library(SDL_LIBRARY);
+    if (!core) return 0;
+#define LOAD_PAD(name) if (!find(core, "SDL_" #name, &sdl_pad.name)) return 0;
+    SDL_PAD_FUNCTIONS(LOAD_PAD)
+    return 1;
 }
 
 int sdl_load(void) {

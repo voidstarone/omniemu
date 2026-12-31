@@ -1,5 +1,6 @@
 import Clocks
 import Foundation
+import PlayerControl
 
 /// What a press on a pad does in the TV app.
 enum TVPadPress: String, Sendable {
@@ -65,6 +66,8 @@ final class TVPadsImpl: TVPadsAnswering {
     private let route: PadRouteTVFollowing
     private let source: GamepadSource
     private let homeButton: HomeButtonMonitor
+    /// Hears of the TV's own pads.
+    private let lending: TVPadLending
     private let clock: UptimeClock
     private let sleep: @MainActor (Duration) async -> Void
     private var listeners: [String: Listener] = [:]
@@ -75,24 +78,30 @@ final class TVPadsImpl: TVPadsAnswering {
     private var menuPresses = 0
 
     init(
-        route: PadRouteTVFollowing, source: GamepadSource, homeButton: HomeButtonMonitor,
+        route: PadRouteTVFollowing, source: GamepadSource, homeButton: HomeButtonMonitor, lending: TVPadLending,
         clock: UptimeClock, sleep: @escaping @MainActor (Duration) async -> Void
     ) {
         self.route = route
         self.source = source
         self.homeButton = homeButton
+        self.lending = lending
         self.clock = clock
         self.sleep = sleep
         homeButton.onPressed = { [weak self] in self?.menuPresses += 1 }
         route.onChange = { [weak self] in self?.readIfNeeded() }
     }
 
-    /// `GET /pads?place=<what the TV knows>` waits for news;
-    /// `POST /pads/tv` and `/pads/mac` move the pads.
+    /// `GET /pads?place=<what the TV knows>&lends=<1 while it does>` waits for
+    /// news; `POST /pads/tv` and `/pads/mac` move the pads. After the line
+    /// "lend", the TV tells of its own pads: `POST /pads/held?state=<reports>`,
+    /// in hexadecimal digits with commas between them.
     func answer(_ request: TVRequest, from key: String) async -> [[String]]? {
         switch (request.method, request.path.dropFirst().first) {
         case ("GET", nil):
-            return await news(for: key, knowing: request.query["place"])
+            return await news(for: key, knowing: request.query["place"], lends: request.query["lends"].map { $0 == "1" })
+        case ("POST", "held"):
+            lending.take((request.query["state"] ?? "").split(separator: ",").compactMap(PadReport.init(hex:)), from: key)
+            return lendLines
         case ("POST", let name?):
             guard let place = PadPlace(rawValue: name) else { return nil }
             if place == .tv { owner = key }
@@ -112,19 +121,22 @@ final class TVPadsImpl: TVPadsAnswering {
 
     // MARK: - The TV's questions
 
-    private func news(for key: String, knowing known: String?) async -> [[String]] {
+    private var lendLines: [[String]] { lending.isWanted ? [["lend"]] : [] }
+
+    /// - Parameter lends: nil for a TV app that does not know of it.
+    private func news(for key: String, knowing known: String?, lends: Bool?) async -> [[String]] {
         let turn = arrive(key)
         defer { leave(key, turn: turn) }
         let end = clock.now + Self.longestWait
         while listeners[key]?.turn == turn {
             let presses = owner == key ? takePresses() : []
             let line = placeLine(for: key)
-            if !presses.isEmpty || line.last != known || clock.now >= end {
-                return [line] + presses.map { ["press", $0.rawValue] }
+            if !presses.isEmpty || line.last != known || lends == !lending.isWanted || clock.now >= end {
+                return [line] + (lends == nil ? [] : lendLines) + presses.map { ["press", $0.rawValue] }
             }
             await sleep(Self.pause)
         }
-        return [placeLine(for: key)]
+        return [placeLine(for: key)] + (lends == nil ? [] : lendLines)
     }
 
     private func placeLine(for key: String) -> [String] {

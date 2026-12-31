@@ -126,6 +126,16 @@ final class RemotePlayer: PlayerControlling, MacViewChoosing {
         }
     }
 
+    private var knownVibration: ForceFeedback?
+
+    var vibration: ForceFeedback? {
+        get { knownVibration }
+        set {
+            knownVibration = newValue
+            if let newValue { send(.vibration(newValue)) }
+        }
+    }
+
     init(_ description: PlayerDescription, send: @escaping (HostMessage) -> Void) {
         filters = description.filters
         filter = description.filter
@@ -168,6 +178,11 @@ final class RemotePlayer: PlayerControlling, MacViewChoosing {
     func learn(_ timer: RunTimer) {
         runTimer = timer
         onTimerChange?(timer)
+    }
+
+    func learn(vibration: ForceFeedback) {
+        knownVibration = vibration
+        onChange?()
     }
 
     func learn(disc: Int) {

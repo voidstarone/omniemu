@@ -22,13 +22,19 @@ enum class PadPress(private val word: String) {
 }
 
 /** What the Mac tells of its pads. TVPads.swift in OmniEmu writes it. */
-data class PadNews(val place: PadPlace, val presses: List<PadPress>) {
+data class PadNews(
+    val place: PadPlace,
+    val presses: List<PadPress>,
+    /** One of its screens sets controls and wants to hear of this device's pads. */
+    val lends: Boolean = false,
+) {
     companion object {
         /** Null if it says nothing of pads. */
         fun parse(text: String): PadNews? {
             val lines = lines(text).toList()
             val place = PadPlace.of(lines.firstOrNull { it[0] == "pads" }?.getOrNull(1)) ?: return null
-            return PadNews(place, lines.filter { it.size == 2 && it[0] == "press" }.mapNotNull { PadPress.of(it[1]) })
+            val presses = lines.filter { it.size == 2 && it[0] == "press" }.mapNotNull { PadPress.of(it[1]) }
+            return PadNews(place, presses, lends = lines.any { it[0] == "lend" })
         }
     }
 }

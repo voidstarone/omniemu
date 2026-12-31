@@ -12,6 +12,8 @@
 #include "http.h"
 #include "keys.h"
 #include "macs.h"
+#include "gamecube.h"
+#include "pad_loan.h"
 #include "pads.h"
 #include "sound_buffer.h"
 #include "turn.h"
@@ -112,12 +114,43 @@ static void test_bar(void) {
     library_free(all);
 }
 
+static void test_shakes(void) {
+    pad_board b;
+    pad_state idle = {0};
+    assert(pad_board_init(&b) == 0 && !pad_board_has_shakes(&b));
+    pad_board_put(&b, 7, &idle); pad_board_put(&b, 9, &idle);
+    pad_board_shake(&b, (uint8_t[PAD_SLOTS]){10, 200});
+    assert(pad_board_strength(&b, 7) == 10 && pad_board_strength(&b, 9) == 200 && !pad_board_strength(&b, 8) && pad_board_has_shakes(&b));
+    pad_board_remove(&b, 9); pad_board_put(&b, 8, &idle);
+    assert(!pad_board_strength(&b, 8)); // the slot's next pad
+    pad_board_rest(&b);
+    assert(!pad_board_strength(&b, 7) && !pad_board_has_shakes(&b));
+
+    uint8_t told[GAMECUBE_SHAKE] = {0};
+    assert(gamecube_shake((uint8_t[]){0, 0, 0, 0}, told) && !gamecube_shake((uint8_t[]){31, 0, 0, 0}, told));
+    assert(gamecube_shake((uint8_t[]){0, 32, 0, 255}, told) && memcmp(told, (uint8_t[]){0x11, 0, 1, 0, 1}, sizeof told) == 0);
+}
+
+// TVPadsTests.swift reads the same.
+static void test_loan(void) {
+    pad_slot pads[PAD_SLOTS] = {0};
+    char path[LOAN_PATH];
+    pad_loan_path(pads, path); assert(strcmp(path, "/pads/held?state=") == 0);
+    pads[1] = (pad_slot){.is_there = 1, .state = {.model = PAD_GAMECUBE, .buttons = 1 << PAD_A | 1 << PAD_START, .sticks = {32767, -32767}, .triggers = {255}}};
+    pad_loan_path(pads, path); assert(strcmp(path, "/pads/held?state=02030801ff7f018000000000ff00") == 0);
+    for (int i = 0; i < PAD_SLOTS; i++) pads[i] = pads[1];
+    pad_loan_path(pads, path); assert(strlen(path) == 17 + 8 * 29 - 1);
+}
+
 static void test_pads(void) {
     pad_presses p = {0};
     char text[] = "pads\ttv\npress\tright\npress\tok\npress\tnonsense\npress\tback\n", other[] = "omniemu\t1\n", odd[] = "pads\tmoon\n";
-    assert(pad_news_parse(text, &p) == PADS_ON_TV && p.count == 3 && strcmp(pad_place_word(PADS_ON_MAC), "mac") == 0);
+    int lends = 1;
+    assert(pad_news_parse(text, &p, &lends) == PADS_ON_TV && !lends && p.count == 3 && strcmp(pad_place_word(PADS_ON_MAC), "mac") == 0);
     pad_presses none = {0};
-    assert(pad_news_parse(other, &none) == PADS_UNKNOWN && pad_news_parse(odd, &none) == PADS_UNKNOWN && !none.count);
+    assert(pad_news_parse(other, &none, &lends) == PADS_UNKNOWN && pad_news_parse(odd, &none, &lends) == PADS_UNKNOWN && !none.count);
+    char wanted[] = "pads\tmac\nlend\n";
+    assert(pad_news_parse(wanted, &none, &lends) == PADS_ON_MAC && lends);
     input in = {0};
     pads_use(&p, PADS_DO_ALL, &in); assert(in.across == 1 && in.ok && in.remote_back && !in.menu);
     in = (input){0}; pads_use(&p, PADS_STAY, &in); assert(in.ok && !in.back);
@@ -371,6 +404,8 @@ int main(void) {
     test_library();
     test_bar();
     test_pads();
+    test_shakes();
+    test_loan();
     test_menu_settings();
     test_gun_choice();
     test_macs();

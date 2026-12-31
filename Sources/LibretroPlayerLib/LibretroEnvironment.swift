@@ -21,6 +21,7 @@ final class LibretroEnvironment {
     /// Nil when the core is to do without.
     let microphone: CoreMicrophone?
     let camera: CoreCamera?
+    let rumble = CoreRumble()
 
     private let systemDirectory: CString
     private let savesDirectory: CString
@@ -104,6 +105,8 @@ final class LibretroEnvironment {
             data.storeBytes(of: CoreMicrophone.interface(open: openMicrophoneCallback), as: retro_microphone_interface.self)
         case UInt32(RETRO_ENVIRONMENT_GET_CAMERA_INTERFACE):
             return camera?.connect(to: data.assumingMemoryBound(to: retro_camera_callback.self)) ?? false
+        case UInt32(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE):
+            rumble.connect(to: data.assumingMemoryBound(to: retro_rumble_interface.self))
         case UInt32(RETRO_ENVIRONMENT_SET_VARIABLES):
             setOptions(data.assumingMemoryBound(to: retro_variable.self))
         case UInt32(RETRO_ENVIRONMENT_GET_VARIABLE):

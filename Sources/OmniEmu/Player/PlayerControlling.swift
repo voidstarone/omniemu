@@ -66,10 +66,17 @@ protocol ForceFeedbackControlling: AnyObject {
     var forceFeedback: ForceFeedback? { get set }
 }
 
+/// How strongly pads shake in the players' hands.
+@MainActor
+protocol VibrationControlling: AnyObject {
+    /// Nil for a game that does not shake them, as far as is known.
+    var vibration: ForceFeedback? { get set }
+}
+
 /// What the control bar can do to the game.
 @MainActor
 protocol PlayerControlling: RunTimerControlling, FilmControlling, DiscControlling, SavedStateControlling, PerformanceControlling,
-    ForceFeedbackControlling, Sendable {
+    ForceFeedbackControlling, VibrationControlling, Sendable {
     /// Called when the game was paused, continued, its volume changed or
     /// states became possible or impossible.
     var onChange: (() -> Void)? { get set }

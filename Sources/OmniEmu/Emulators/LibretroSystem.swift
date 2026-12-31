@@ -174,7 +174,14 @@ struct LibretroSystem: Equatable, Sendable {
         make("n64", .mupen64PlusNext, ["n64", "z64", "v64"]) {
             $0.playerCount = 4
             $0.folderNames = ["n64", "nintendo64"]
-            $0.options = ["mupen64plus-rdp-plugin": "angrylion", "mupen64plus-rsp-plugin": "cxd4"]
+            // The first player has the Controller Pak, where games keep their
+            // saves, and in our build of the core a Rumble Pak in the same
+            // place; see Scripts/n64-core. The others only shake.
+            $0.options = [
+                "mupen64plus-rdp-plugin": "angrylion", "mupen64plus-rsp-plugin": "cxd4",
+                "mupen64plus-pak1": "memory", "mupen64plus-pak1-rumble": "enabled",
+                "mupen64plus-pak2": "rumble", "mupen64plus-pak3": "rumble", "mupen64plus-pak4": "rumble",
+            ]
         },
         // SwanStation is faster but aims both guns at one spot.
         make("psx", .beetlePSX, ["cue", "chd", "pbp"]) {

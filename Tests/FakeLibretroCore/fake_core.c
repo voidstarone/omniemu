@@ -13,7 +13,9 @@
 // file; one named "x" cannot be read. One starting with "MIC" shows in the
 // second row what the microphone gives: its rate, how many samples, and the
 // first two of them. One starting with "CAM" shows there the size, the bytes
-// per row and the last pixel of what the camera saw.
+// per row and the last pixel of what the camera saw. One starting with "RUM"
+// shakes: on its first frame the first pad strongly for a moment only and the
+// second one weakly for good.
 #include "libretro.h"
 
 #include <string.h>
@@ -32,6 +34,7 @@ static retro_input_state_t input_state;
 static unsigned char save_memory[16];
 static bool ends_at_once;
 static bool pulls_wheel;
+static struct retro_rumble_interface motors;
 static bool option_ok;
 static unsigned gun_port_device;
 static bool has_keyboard;
@@ -135,6 +138,8 @@ EXPORT bool retro_load_game(const struct retro_game_info *game) {
     if (game == NULL || game->size < 3 || memcmp(game->data, "BAD", 3) == 0) return false;
     ends_at_once = memcmp(game->data, "END", 3) == 0;
     pulls_wheel = memcmp(game->data, "WHE", 3) == 0;
+    motors.set_rumble_state = NULL;
+    if (memcmp(game->data, "RUM", 3) == 0 && !environment(RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE, &motors)) return false;
     has_keyboard = memcmp(game->data, "KEY", 3) == 0;
     last_key = keys_down = 0;
     struct retro_keyboard_callback keyboard = {key_event};
@@ -160,6 +165,12 @@ EXPORT void retro_run(void) {
     bool has_new_options = false;
     if (environment(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &has_new_options) && has_new_options) read_option();
     input_poll();
+    if (motors.set_rumble_state && save_memory[0] == 0) {
+        motors.set_rumble_state(0, RETRO_RUMBLE_STRONG, 0xFFFF);
+        motors.set_rumble_state(0, RETRO_RUMBLE_STRONG, 0);
+        motors.set_rumble_state(1, RETRO_RUMBLE_WEAK, 0xFFFF);
+        motors.set_rumble_state(99, RETRO_RUMBLE_WEAK, 0xFFFF);
+    }
     save_memory[0]++;
     if (ends_at_once) environment(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
 

@@ -250,7 +250,7 @@ final class LocalGameStoreImpl: LocalGameStoring, LocalGameDisposing {
     private func saveChanges(of entry: Entry) async -> Entry? {
         let recovered = recovered
         do {
-            let (saved, hasRecovered) = try await Self.offMain { [disk, clock] in
+            let (saved, hasRecovered) = try await Self.offMain { [disk] in
                 var entry = entry
                 let hasRecovered = try entry.copy.saveChanges(from: entry.directory, recovered: recovered, on: disk)
                 return (entry, hasRecovered)

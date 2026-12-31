@@ -10,6 +10,17 @@ public protocol GunReading: AnyObject {
     func use(_ layouts: [Int: GunButtonLayout])
 }
 
+/// Guns from several places as one, those of the first before the others.
+@MainActor
+public final class JoinedGuns: GunReading {
+    private let readers: [GunReading]
+
+    public init(_ readers: [GunReading]) { self.readers = readers }
+
+    public func states() -> [GunState] { readers.flatMap { $0.states() } }
+    public func use(_ layouts: [Int: GunButtonLayout]) { readers.forEach { $0.use(layouts) } }
+}
+
 /// Reads the light guns through the virtual sticks of the OmniEmuGunHID
 /// driver, which carry aim already corrected by OmniEmu's calibration. Lives
 /// as long as the process.

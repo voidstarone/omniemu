@@ -23,7 +23,7 @@ final class ControlsMenu: LiveMenu {
             submenu.items = choices(for: person, in: devices, player: player)
             item.submenu = submenu
             return item
-        } + forceFeedback(of: player)
+        } + motors(of: player)
         if player.isInputBlocked {
             return players + [
                 .separator(),
@@ -34,11 +34,18 @@ final class ControlsMenu: LiveMenu {
         return players + [.separator(), Self.note(Self.pointerHelp)]
     }
 
-    /// How strongly wheels and pads pull and shake, in games that make them.
-    private func forceFeedback(of player: PlayerControlling) -> [NSMenuItem] {
-        guard let current = player.forceFeedback else { return [] }
-        return [.separator(), .sectionHeader(title: String(localized: "Force Feedback"))] + ForceFeedback.allCases.map { strength in
-            let item = ActionItem(strength.title) { [weak player] in player?.forceFeedback = strength }
+    /// How strongly wheels pull and pads shake, in games that make them.
+    private func motors(of player: PlayerControlling) -> [NSMenuItem] {
+        strengths(String(localized: "Force Feedback"), player.forceFeedback) { [weak player] in player?.forceFeedback = $0 }
+            + strengths(String(localized: "Vibration"), player.vibration) { [weak player] in player?.vibration = $0 }
+    }
+
+    private func strengths(
+        _ title: String, _ current: ForceFeedback?, choose: @escaping @MainActor (ForceFeedback) -> Void
+    ) -> [NSMenuItem] {
+        guard let current else { return [] }
+        return [.separator(), .sectionHeader(title: title)] + ForceFeedback.allCases.map { strength in
+            let item = ActionItem(strength.title) { choose(strength) }
             item.state = strength == current ? .on : .off
             return item
         }

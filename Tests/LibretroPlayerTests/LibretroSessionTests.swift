@@ -24,14 +24,38 @@ final class LibretroSessionTests: XCTestCase {
     }
 
     func testTheCoreTellsWhatTheWheelDoes() throws {
-        for (game, forces) in [("WHEEL", WheelForces(centring: 0.5, damping: 0.25, push: -1, jolt: 1)), ("GAME", .none)] {
+        for (game, forces) in [("WHEEL", WheelForces(centring: 0.5, damping: 0.25, push: -1, jolt: 1)), ("GAME", nil)] as [(String, WheelForces?)] {
             let session = try makeSession(options(game: game))
             _ = session.runFrame()
             XCTAssertTrue(session.hasWheelForces)
             XCTAssertEqual(session.wheelForces, forces, game)
             try session.close()
-            XCTAssertEqual(session.wheelForces, .none, "after the end")
+            XCTAssertNil(session.wheelForces, "after the end")
         }
+    }
+
+    func testTheCoreShakesControllers() throws {
+        let session = try makeSession(options(game: "RUMBLE"))
+        XCTAssertTrue(session.hasShakes)
+        let start = try session.state()
+        _ = session.runFrame()
+        XCTAssertEqual(session.takeShakes(), [1, 0.5], "however short")
+        _ = session.runFrame()
+        XCTAssertEqual(session.takeShakes(), [0, 0.5], "it lasts")
+        let middle = try session.state()
+        try session.load(state: middle)
+        XCTAssertEqual(session.takeShakes(), [], "the core may never end one from before")
+        try session.load(state: start)
+        _ = session.runFrame()
+        session.reset()
+        XCTAssertEqual(session.takeShakes(), [])
+        try session.close()
+
+        let still = try makeSession(options())
+        _ = still.runFrame()
+        XCTAssertFalse(still.hasShakes)
+        XCTAssertEqual(still.takeShakes(), [])
+        try still.close()
     }
 
     func testAComputersCoreHearsOfEveryKeyAndTheMouse() throws {

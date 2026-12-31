@@ -1,5 +1,6 @@
 // What the user does, whether with the remote's buttons, its pointer or a light gun.
 #pragma once
+#include <SDL2/SDL.h>
 #include "gun_board.h"
 
 typedef struct {
@@ -20,4 +21,7 @@ typedef struct {
     gun_view gun[GUN_SLOTS];
 } input;
 
-void input_wait(gun_board *board, int wait_ms, input *out);
+// Hears of every event of SDL's, too.
+typedef struct { void (*on_event)(void *context, const SDL_Event *e); void *context; } event_listener;
+
+void input_wait(gun_board *board, int wait_ms, event_listener also, input *out);

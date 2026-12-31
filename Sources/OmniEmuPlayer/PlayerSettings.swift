@@ -24,6 +24,9 @@ protocol PlayerSettings: AnyObject {
     var performance: PerformancePreset { get set }
     /// The same for every game: it depends on the wheel.
     var forceFeedback: ForceFeedback { get set }
+    /// The same for every game. Pads shake as on the console until told
+    /// otherwise; unlike a wheel, they cannot hurt anybody.
+    var vibration: ForceFeedback { get set }
     /// What the speedrun timer waits for; kept per game, as the signs of it
     /// mislead in some.
     var runHolds: Set<RunHold> { get set }
@@ -37,6 +40,7 @@ protocol PlayerSettings: AnyObject {
 final class PlayerSettingsImpl: PlayerSettings {
     private static let volumeKey = "volume"
     private static let forceFeedbackKey = "forceFeedback"
+    private static let vibrationKey = "vibration"
 
     private let defaults: UserDefaults
     private let filterKey: String
@@ -93,6 +97,11 @@ final class PlayerSettingsImpl: PlayerSettings {
     var forceFeedback: ForceFeedback {
         get { defaults.string(forKey: Self.forceFeedbackKey).flatMap(ForceFeedback.init) ?? .off }
         set { defaults.set(newValue == .off ? nil : newValue.rawValue, forKey: Self.forceFeedbackKey) }
+    }
+
+    var vibration: ForceFeedback {
+        get { defaults.string(forKey: Self.vibrationKey).flatMap(ForceFeedback.init) ?? .strong }
+        set { defaults.set(newValue == .strong ? nil : newValue.rawValue, forKey: Self.vibrationKey) }
     }
 
     var runHolds: Set<RunHold> {

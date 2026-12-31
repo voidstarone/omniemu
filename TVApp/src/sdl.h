@@ -11,9 +11,17 @@
     X(RenderFlush) X(GL_GetProcAddress) \
     X(OpenAudioDevice) X(PauseAudioDevice) X(CloseAudioDevice) X(GetCurrentAudioDriver)
 
+// Its part for gamepads, which the app does without if need be.
+#define SDL_PAD_FUNCTIONS(X) \
+    X(InitSubSystem) X(GameControllerOpen) X(GameControllerClose) X(GameControllerName) X(GameControllerGetVendor) \
+    X(GameControllerGetType) X(GameControllerGetButton) X(GameControllerGetAxis) X(GameControllerRumble) \
+    X(GameControllerGetJoystick) X(JoystickInstanceID) X(JoystickGetDeviceVendor)
+
 #define SDL_FIELD(name) __typeof__(&SDL_##name) name;
 typedef struct { SDL_FUNCTIONS(SDL_FIELD) } sdl_functions;
 extern sdl_functions sdl;
+typedef struct { SDL_PAD_FUNCTIONS(SDL_FIELD) } sdl_pad_functions;
+extern sdl_pad_functions sdl_pad;
 
 // SDL_ttf and SDL_image, as far as the app uses them.
 typedef struct TTF_Font TTF_Font;
@@ -29,4 +37,5 @@ extern ttf_functions ttf;
 extern SDL_Surface *(*img_load)(SDL_RWops *from, int frees);
 
 int sdl_load(void); // 0 on success
+int sdl_pad_load(void); // after that; 1 on success
 void sdl_show_pointer(int shows); // the TV's own

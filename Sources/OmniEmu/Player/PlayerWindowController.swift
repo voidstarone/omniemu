@@ -187,6 +187,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         case .timer(let timer): player.learn(timer)
         case .runHold(let hold): player.learn(hold)
         case .disc(let disc): player.learn(disc: disc)
+        case .vibration(let vibration): player.learn(vibration: vibration)
         case .started, .coins, .failed: break
         }
     }

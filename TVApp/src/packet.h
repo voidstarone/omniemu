@@ -17,7 +17,9 @@ enum {
 typedef enum {
     PACKET_HELLO = 1, PACKET_VIDEO = 2, PACKET_SOUND = 3, PACKET_BYE = 4, // from the Mac
     PACKET_CAMERA_WANTED = 5, // repeated while the game looks
+    PACKET_PAD_SHAKES = 6, // how strongly each pad shakes, by slot; repeated like the last one
     PACKET_STATUS = 16, PACKET_QUIT = 17, PACKET_GUN = 18, PACKET_CAMERA = 19, // from the TV; the last one is part of a JPEG
+    PACKET_PAD = 20, // also from the TV, the report of `pad.h`
 } packet_type;
 enum { FLAG_KEY_FRAME = 1 };
 

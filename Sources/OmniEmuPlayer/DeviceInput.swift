@@ -8,10 +8,6 @@ import PlayerControl
 final class DeviceInput {
     /// Called when a pad came or went, or somebody got another device.
     var onChange: (() -> Void)?
-    /// False while the pads play something elsewhere.
-    var takesPads = true {
-        didSet { if !takesPads { stopForces() } }
-    }
     private let gamepads: GamepadReading & ForceFeeling
     private let layouts: [PlayerInputLayout]
     private let playerCount: Int
@@ -140,8 +136,7 @@ final class DeviceInput {
         let ownKeyboards = seating.ownKeyboards, ownMice = seating.ownMice
         return seating.seats.map { seat in
             let pad = seat.gamepad.flatMap { id in
-                guard takesPads else { return nil }
-                return gamepads.input(of: id, layout: layout(of: seat.player, for: id), sticksAreDpad: sticksAreDpad)
+                gamepads.input(of: id, layout: layout(of: seat.player, for: id), sticksAreDpad: sticksAreDpad)
             } ?? PlayerInput()
             let held = seat.ownKeyboard.map { held.on($0) } ?? held.besides(ownKeyboards)
             let used = seat.ownMouse.map { held.on(mouse: $0) } ?? held.besides(mice: ownMice)
@@ -150,10 +145,12 @@ final class DeviceInput {
         }
     }
 
-    /// Lets the player at `seat` feel the game's wheel; to be called every frame.
-    func feel(_ forces: WheelForces, at seat: PlayerSeat) {
-        guard takesPads, let pad = seat.own(of: seating.seats).first?.gamepad else { return }
-        gamepads.feel(forces, on: pad)
+    /// Lets the players at `seat` feel the game, each what is theirs; to be
+    /// called every frame.
+    func feel(_ forces: [WheelForces], at seat: PlayerSeat) {
+        for (player, forces) in zip(seat.own(of: seating.seats), forces) {
+            if let pad = player.gamepad { gamepads.feel(forces, on: pad) }
+        }
     }
 
     /// Returns once all motors rest.

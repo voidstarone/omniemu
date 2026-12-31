@@ -9,7 +9,9 @@
 
 enum { STATUS_EVERY_FRAMES = 15, STATUS_EVERY_MS = 250, KEY_REQUEST_EVERY_MS = 40, SILENT_AFTER_MS = 2000, GIVE_UP_AFTER_MS = 15000,
        RECEIVE_BUFFER = 4 << 20, TIMEOUT_MS = 20, PACKETS_AT_ONCE = 16,
-       GUN_MOVES_EVERY_MS = 4, GUN_REPEATS_EVERY_MS = 50, GUNS_FOLLOW_EVERY_MS = 50, CAMERA_WANTED_FOR_MS = 1500 };
+       GUN_MOVES_EVERY_MS = 4, PAD_REPEATS_EVERY_MS = 50, GUN_REPEATS_EVERY_MS = 50, GUNS_FOLLOW_EVERY_MS = 50, CAMERA_WANTED_FOR_MS = 1500,
+       SHAKES_FOR_MS = 1000,
+       FIRST_GUN = 2 }; // of what is watched, after the network and the pads
 
 static int64_t now_ms(void) {
     struct timespec t;
@@ -61,6 +63,21 @@ static void send_guns(receiver *r, const gun_change changes[GUN_SLOTS]) {
     }
 }
 
+// As with the guns.
+static void send_pads(receiver *r) {
+    pad_slot pads[PAD_SLOTS];
+    pad_board_take(r->pads, pads);
+    int64_t now = now_ms();
+    for (int i = 0; i < PAD_SLOTS; i++) {
+        if (!pads[i].is_there || (!pads[i].has_changed && now - r->last_pad_ms[i] < PAD_REPEATS_EVERY_MS)) continue;
+        pad_gate_pass(&r->pad_gates[i], atomic_load(&r->pauses), &pads[i].state);
+        uint8_t payload[PAD_REPORT];
+        pad_report(&pads[i].state, i + 1, payload);
+        send_numbered(r, PACKET_PAD, ++r->pad_number, payload, sizeof payload);
+        r->last_pad_ms[i] = now;
+    }
+}
+
 static void send_status(receiver *r) {
     uint8_t s[STATUS_PAYLOAD] = {0};
     int queued = r->is_open ? r->decoder->queued() : -1;
@@ -75,6 +92,11 @@ static void send_status(receiver *r) {
     r->last_status_ms = now_ms();
 }
 
+static void rest_pads(receiver *r) {
+    r->shakes_ms = 0;
+    pad_board_rest(r->pads);
+}
+
 static void end_game(receiver *r, int tell_mac) {
     if (!r->has_session) return;
     for (int i = 0; tell_mac && i < 3; i++) send_packet(r, PACKET_QUIT, NULL, 0);
@@ -82,6 +104,7 @@ static void end_game(receiver *r, int tell_mac) {
     fprintf(stderr, "ended: %u frames, %u lost\n", r->frames.delivered, r->frames.lost);
     r->is_open = r->has_session = 0;
     r->camera_wanted_ms = 0;
+    rest_pads(r);
     r->ended_session = r->session;
     atomic_store(&r->state, RECEIVER_WAITING);
 }
@@ -110,11 +133,13 @@ static void on_hello(receiver *r, const packet *p, const struct sockaddr_in *fro
     if (r->ended_session && r->ended_session == p->session) return; // it has not heard yet
     if (r->is_open) r->decoder->close();
     r->is_open = 0;
+    rest_pads(r); // of the game before
     r->session = p->session;
     r->mac = *from;
     r->has_session = 1;
     assembler_reset(&r->frames);
     for (int i = 0; i < GUN_SLOTS; i++) r->gates[i].is_shut = 1;
+    for (int i = 0; i < PAD_SLOTS; i++) r->pad_gates[i].is_shut = 1;
     video_format format = {read_u32(p->payload), read_u32(p->payload + 4), (video_codec)read_u32(p->payload + 8)};
     if (!format.width || !format.height || format.width > 3840 || format.height > 2160 ||
         (format.codec != VIDEO_H264 && format.codec != VIDEO_HEVC)) return;
@@ -135,6 +160,11 @@ static void on_packet(receiver *r, const packet *p, const struct sockaddr_in *fr
     case PACKET_SOUND: sound_buffer_write(r->sound, p->payload, p->size / 4); break;
     case PACKET_BYE: end_game(r, 0); break;
     case PACKET_CAMERA_WANTED: r->camera_wanted_ms = now_ms(); break;
+    case PACKET_PAD_SHAKES:
+        if (p->size < PAD_SLOTS) break;
+        pad_board_shake(r->pads, p->payload);
+        r->shakes_ms = now_ms();
+        break;
     }
 }
 
@@ -142,16 +172,18 @@ static void *run(void *argument) {
     receiver *r = argument;
     uint8_t data[PACKET_HEADER + PACKET_PAYLOAD + 1];
     while (atomic_load(&r->running)) {
-        struct pollfd watched[1 + GUN_NODES] = {{.fd = r->socket, .events = POLLIN}};
-        int guns_watched = guns_watch(&r->guns, watched + 1);
-        poll(watched, (nfds_t)(1 + guns_watched), TIMEOUT_MS);
+        struct pollfd watched[FIRST_GUN + GUN_NODES] = {{.fd = r->socket, .events = POLLIN}, {.fd = r->pads->wake[0], .events = POLLIN}};
+        int guns_watched = guns_watch(&r->guns, watched + FIRST_GUN);
+        poll(watched, (nfds_t)(FIRST_GUN + guns_watched), TIMEOUT_MS);
 
         // First, as the Mac waits for them and there is little to read.
         gun_change changes[GUN_SLOTS];
-        guns_read(&r->guns, watched + 1, guns_watched, changes);
+        guns_read(&r->guns, watched + FIRST_GUN, guns_watched, changes);
         for (int i = 0; i < GUN_SLOTS; i++) if (gun_hold_taps(&r->guns.guns[i], now_ms())) changes[i] = GUN_PRESSED;
         gun_board_put(&r->board, &r->guns);
         if (r->has_session) send_guns(r, changes);
+        if (r->has_session) send_pads(r);
+        else { pad_slot unused[PAD_SLOTS]; pad_board_take(r->pads, unused); }
         if (atomic_exchange(&r->quits, 0)) end_game(r, 1);
 
         struct sockaddr_in from;
@@ -168,6 +200,7 @@ static void *run(void *argument) {
             r->last_guns_follow_ms = now_ms();
         }
         send_camera(r);
+        if (r->shakes_ms && now_ms() - r->shakes_ms > SHAKES_FOR_MS) rest_pads(r); // nobody left to end it
         if (!r->has_session) continue;
         int64_t now = now_ms();
         if (r->told_pause != atomic_load(&r->pauses)) send_status(r);

@@ -66,7 +66,7 @@ final class ControllerModelTests: XCTestCase {
         for family in PadFamily.allCases {
             XCTAssertEqual(
                 Set(family.model.controls.flatMap(\.inputs).map(\.id)),
-                Set(PadControl.allCases.map(\.rawValue)),
+                Set(PadControl.allCases.filter { !family.missing.contains($0) }.map(\.rawValue)),
                 family.rawValue
             )
         }

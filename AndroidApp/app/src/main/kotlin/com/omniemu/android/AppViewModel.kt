@@ -6,6 +6,7 @@ import com.omniemu.android.mac.LinkState
 import com.omniemu.android.mac.Mac
 import com.omniemu.android.mac.MacLink
 import com.omniemu.android.mac.PadLink
+import com.omniemu.android.mac.PadLoan
 import com.omniemu.android.mac.Pictures
 import com.omniemu.android.protocol.Game
 import com.omniemu.android.protocol.GameOptions
@@ -16,6 +17,7 @@ import com.omniemu.android.protocol.PlayState
 import com.omniemu.android.protocol.SavedState
 import com.omniemu.android.stream.GameCamera
 import com.omniemu.android.stream.GameStream
+import com.omniemu.android.stream.PadReports
 import com.omniemu.android.stream.StreamState
 import com.omniemu.android.stream.TouchGun
 import kotlin.coroutines.CoroutineContext
@@ -75,6 +77,8 @@ class AppViewModel(
     val camera: GameCamera,
     private val stopping: CoroutineContext,
     private val pads: PadLink,
+    private val ownPads: PadReports,
+    private val loan: PadLoan,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AppState())
     private var starting: Job? = null
@@ -112,6 +116,9 @@ class AppViewModel(
     /** While the app is in front, which the Mac goes by. */
     suspend fun followPads(keys: RemoteKeys) = pads.run { take(it, keys) }
 
+    /** While the app is in front. */
+    suspend fun lendPads() = loan.run()
+
     fun movePads(place: PadPlace) {
         viewModelScope.launch { pads.move(place) }
     }
@@ -120,7 +127,7 @@ class AppViewModel(
         val state = mutableState.value
         val isPlaying = stream.state.value is StreamState.Playing
         when {
-            press == PadPress.MENU -> if (isPlaying) if (state.menu == null) openMenu() else closeMenu()
+            press == PadPress.MENU -> toggleMenu()
             // The game on the Mac has it already.
             isPlaying && state.menu == null -> Unit
             // A pad could not open the app again.
@@ -128,6 +135,16 @@ class AppViewModel(
             else -> keys.press(press)
         }
     }
+
+    /** Over a game. */
+    fun toggleMenu() {
+        if (stream.state.value !is StreamState.Playing) return
+        if (mutableState.value.menu == null) openMenu() else closeMenu()
+    }
+
+    /** A game or a screen of the Mac has the pads of this device; otherwise they work the app as Android has it. */
+    val arePadsTaken: Boolean
+        get() = pads.lends.value || stream.state.value is StreamState.Playing && mutableState.value.menu == null
 
     fun leaveFront() {
         if (stream.state.value is StreamState.Playing) openMenu()
@@ -213,6 +230,7 @@ class AppViewModel(
         starting?.cancel()
         wasPlayed = true
         gun.isShut = false
+        ownPads.isShut = false
         stream.gun = gun.takeIf { mutableState.value.game?.isLightGun == true }
         mutableState.update { it.copy(isStarting = false, failure = null, bill = null) }
     }
@@ -255,6 +273,7 @@ class AppViewModel(
     private fun hold(isHeld: Boolean) {
         stream.isPaused = isHeld
         gun.isShut = isHeld
+        ownPads.isShut = isHeld
     }
 
     private fun change(path: String) {

@@ -3,12 +3,18 @@ package com.omniemu.android
 import com.omniemu.android.mac.MacAnswer
 import com.omniemu.android.mac.MacConnection
 import com.omniemu.android.mac.PadLink
+import com.omniemu.android.mac.PadLoan
 import com.omniemu.android.protocol.GameOptions
 import com.omniemu.android.protocol.PadNews
 import com.omniemu.android.protocol.PadPlace
 import com.omniemu.android.protocol.PadPress
+import com.omniemu.android.stream.PadButton
+import com.omniemu.android.stream.PadModel
+import com.omniemu.android.stream.PadState
+import com.omniemu.android.stream.Pads
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
@@ -63,10 +69,33 @@ class PadLinkTest {
         backgroundScope.launch { link.run(pressed::add) }
         advanceTimeBy(100)
         assertEquals(listOf(PadPress.LEFT, PadPress.OK), pressed)
-        assertEquals(listOf("/pads", "/pads?place=tv", "/pads?place=tv", "/pads?place=mac"), mac.asked)
+        assertEquals(listOf("/pads?place=&lends=0", "/pads?place=tv&lends=0", "/pads?place=tv&lends=0", "/pads?place=mac&lends=0"), mac.asked)
         assertEquals(PadPlace.MAC, link.place.value)
         link.move(PadPlace.TV)
         assertEquals("/pads/tv", mac.asked.last())
+    }
+
+    @Test
+    fun `pads are lent only while the Mac wants them`() = runTest {
+        val mac = Mac()
+        val wanted = MutableStateFlow(false)
+        val pads = Pads()
+        backgroundScope.launch { PadLoan({ mac }, wanted, pads).run() }
+        val start = PadState(PadModel.GAMECUBE, setOf(PadButton.A, PadButton.START), leftX = 1f, leftY = -1f, leftTrigger = 1f)
+        pads.put("other", PadState())
+        pads.put("cube", start)
+        pads.remove("other")
+        advanceTimeBy(300)
+        assertEquals(emptyList<String>(), mac.asked)
+        wanted.value = true
+        advanceTimeBy(100)
+        assertEquals("what TVPadsTests.swift reads", listOf("/pads/held?state=02030801ff7f018000000000ff00"), mac.asked)
+        advanceTimeBy(500)
+        assertEquals("it repeats itself", 2, mac.asked.size)
+        wanted.value = false
+        advanceTimeBy(2_000)
+        assertEquals(2, mac.asked.size)
+        assertEquals(PadNews(PadPlace.MAC, emptyList(), lends = true), PadNews.parse("pads\tmac\nlend\n"))
     }
 
     @Test

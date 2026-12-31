@@ -15,8 +15,8 @@ public enum SeatMessage: Equatable, Sendable {
     case deleteState(String)
     case volume(Float)
     case filter(PictureFilter)
-    /// The guns plugged into the TV, for the next frame.
-    case guns([StreamedGun])
+    /// The guns and pads plugged into the TV, for the next frame.
+    case tvInput(StreamedInput)
     /// Passed on from OmniEmu: the window's size and the mouse's aim.
     case host(HostMessage)
 
@@ -29,7 +29,7 @@ public enum SeatMessage: Equatable, Sendable {
         case .deleteState(let name): "delete \(name)"
         case .volume(let volume): "volume \(volume)"
         case .filter(let filter): "filter \(filter.rawValue)"
-        case .guns(let guns): "guns " + (guns.isEmpty ? "none" : guns.map(\.text).joined(separator: " "))
+        case .tvInput(let input): "tv " + input.text
         case .host(let message): "host " + String(decoding: MessageLine.data(message).dropLast(), as: UTF8.self)
         }
     }
@@ -46,7 +46,7 @@ public enum SeatMessage: Equatable, Sendable {
         case "delete": .deleteState(value)
         case "volume": Float(value).map(Self.volume)
         case "filter": PictureFilter(rawValue: value).map(Self.filter)
-        case "guns": .guns(value.split(separator: " ").compactMap(StreamedGun.init(text:)))
+        case "tv": .tvInput(StreamedInput(text: value))
         case "host": MessageLine.message(in: Data(value.utf8)).map(Self.host)
         default: nil
         }
@@ -87,12 +87,43 @@ public extension [SeatMessage] {
         reduce(into: []) { joined, message in
             if case .run(let more, let speed) = message, case .run(let frames, _) = joined.last {
                 joined[joined.count - 1] = .run(frames: frames + more, speed: speed)
-            } else if case .run(let more, let speed) = message, case .guns(let guns) = joined.last,
+            } else if case .run(let more, let speed) = message, case .tvInput(let input) = joined.last,
                       case .run(let frames, _) = joined.dropLast().last {
-                joined.replaceSubrange(joined.count - 2 ..< joined.count, with: [.guns(guns), .run(frames: frames + more, speed: speed)])
+                joined.replaceSubrange(joined.count - 2 ..< joined.count, with: [.tvInput(input), .run(frames: frames + more, speed: speed)])
             } else {
                 joined.append(message)
             }
         }
+    }
+}
+
+/// "gun:0201ff… pad:0103…", or "none".
+extension StreamedInput {
+    private static let gun = "gun", pad = "pad"
+
+    var text: String {
+        let parts = guns.map { (Self.gun, $0.bytes) } + pads.map { (Self.pad, $0.bytes) }
+        guard !parts.isEmpty else { return "none" }
+        return parts.map { name, bytes in name + ":" + bytes.map { String(format: "%02x", $0) }.joined() }.joined(separator: " ")
+    }
+
+    init(text: String) {
+        self.init()
+        for part in text.split(separator: " ") {
+            let halves = part.split(separator: ":")
+            guard halves.count == 2, let bytes = Self.bytes(halves[1]) else { continue }
+            switch String(halves[0]) {
+            case Self.gun: StreamedGun(bytes: bytes).map { guns.append($0) }
+            case Self.pad: StreamedPad(bytes: bytes).map { pads.append($0) }
+            default: break
+            }
+        }
+    }
+
+    private static func bytes(_ text: Substring) -> [UInt8]? {
+        let digits = Array(text)
+        guard digits.count.isMultiple(of: 2) else { return nil }
+        let bytes = stride(from: 0, to: digits.count, by: 2).compactMap { UInt8(String(digits[$0 ... $0 + 1]), radix: 16) }
+        return bytes.count == digits.count / 2 ? bytes : nil
     }
 }

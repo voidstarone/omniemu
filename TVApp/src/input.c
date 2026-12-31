@@ -92,10 +92,13 @@ static void on_gun(const gun_view *g, int slot, input *out) {
     out->clicked = shot;
 }
 
-void input_wait(gun_board *board, int wait_ms, input *out) {
+void input_wait(gun_board *board, int wait_ms, event_listener also, input *out) {
     memset(out, 0, sizeof *out);
     SDL_Event e;
-    for (int more = wait_ms ? sdl.WaitEventTimeout(&e, wait_ms) : sdl.PollEvent(&e); more; more = sdl.PollEvent(&e)) on_event(&e, out);
+    for (int more = wait_ms ? sdl.WaitEventTimeout(&e, wait_ms) : sdl.PollEvent(&e); more; more = sdl.PollEvent(&e)) {
+        on_event(&e, out);
+        also.on_event(also.context, &e);
+    }
     gun_board_take(board, out->gun);
     for (int i = 0; i < GUN_SLOTS; i++) {
         if (!out->gun[i].is_there) continue;

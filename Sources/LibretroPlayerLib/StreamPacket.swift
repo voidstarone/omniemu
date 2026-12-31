@@ -6,9 +6,10 @@ import GunIdentity
 /// together.
 public struct StreamPacket: Equatable, Sendable {
     public enum Kind: UInt8, Sendable {
-        /// `cameraWanted` is repeated while the game looks.
-        case hello = 1, video, sound, bye, cameraWanted
-        case status = 16, quit, gun, camera
+        /// `cameraWanted` is repeated while the game looks, and so is
+        /// `padShakes`: a strength from 0 to 255 for each slot.
+        case hello = 1, video, sound, bye, cameraWanted, padShakes
+        case status = 16, quit, gun, camera, pad
     }
 
     public static let port: UInt16 = 48110
@@ -113,7 +114,8 @@ public struct StreamStatus: Equatable, Sendable {
 }
 
 /// What a light gun plugged into the TV does.
-public struct StreamedGun: Equatable, Sendable {
+public struct StreamedGun: StreamedReport {
+    public static let kind = StreamPacket.Kind.gun
     /// Counted from 1.
     public let slot: Int
     /// As the OmniEmuGunHID driver's virtual stick gives it, see `GunState`.
@@ -121,29 +123,29 @@ public struct StreamedGun: Equatable, Sendable {
     private static let buttons = 9 ... 10
 
     public init?(_ packet: StreamPacket) {
-        guard packet.kind == .gun, packet.payload.count >= 12, let slot = packet.payload.first,
-              VirtualGunIdentity.slots.contains(Int(slot)) else { return nil }
-        self.slot = Int(slot)
-        report = Data(packet.payload.dropFirst().prefix(11))
+        guard packet.kind == Self.kind else { return nil }
+        self.init(bytes: Array(packet.payload))
     }
 
-    /// For the other board of a linked game: "2:01ff…".
-    var text: String { "\(slot):" + report.map { String(format: "%02x", $0) }.joined() }
-
-    init?(text: some StringProtocol) {
-        let parts = text.split(separator: ":")
-        guard parts.count == 2, let slot = Int(parts[0]), parts[1].count.isMultiple(of: 2) else { return nil }
-        let digits = Array(parts[1])
-        let bytes = stride(from: 0, to: digits.count, by: 2).compactMap { UInt8(String(digits[$0 ... $0 + 1]), radix: 16) }
-        guard bytes.count == digits.count / 2, bytes.count > Self.buttons.upperBound else { return nil }
-        self.slot = slot
-        report = Data(bytes)
+    /// The slot, then the report.
+    init?(bytes: [UInt8]) {
+        guard bytes.count >= 12, VirtualGunIdentity.slots.contains(Int(bytes[0])) else { return nil }
+        slot = Int(bytes[0])
+        report = Data(bytes[1 ..< 12])
     }
+
+    var bytes: [UInt8] { [UInt8(slot)] + report }
 
     /// The same with the buttons held that `other` holds.
     public func holding(buttonsOf other: StreamedGun) -> StreamedGun {
         var gun = self
         for byte in Self.buttons { gun.report[byte] |= other.report[byte] }
+        return gun
+    }
+
+    public var released: StreamedGun {
+        var gun = self
+        for byte in Self.buttons { gun.report[byte] = 0 }
         return gun
     }
 }

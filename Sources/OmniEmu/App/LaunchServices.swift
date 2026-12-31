@@ -106,10 +106,11 @@ struct LaunchServicesFactory {
     func make() -> LaunchServices {
         let stores = makeStores()
         let suspension = makeSuspension()
-        let padFinder = KeyboardPadFinderImpl(pads: MousePadFinderImpl(pads: PadFinderImpl(
+        let tvPads = TVLentPadsImpl(sleep: { try? await Task.sleep(for: $0) })
+        let padFinder = KeyboardPadFinderImpl(pads: MousePadFinderImpl(pads: GameCubePadFinderImpl(pads: PadFinderImpl(
             runner: host.processes, fs: files, helper: padLister,
             systemPads: host.devices.hidPads, environment: host.padListerEnvironment
-        )), keyboards: host.devices.keyboards)
+        ), devices: host.devices.inputs)), keyboards: host.devices.keyboards)
         let coinPrice = CoinPriceTag(price: host.coinPricing.price(for: config.coinPrice))
         let librarySources = LibrarySourcesFactory(
             host: host,
@@ -171,10 +172,11 @@ struct LaunchServicesFactory {
             store: stores.padLayouts,
             finder: padFinder,
             watcher: JoystickWatcherImpl(fs: files, helper: padLister, environment: host.padListerEnvironment),
+            tvPads: tvPads,
             executables: config.availableExecutables(fs: files).mapValues(\.path),
             consoleNames: consoleNames,
             emulatorSelection: config.emulatorSelection,
-            paneServices: controlsPaneServices
+            paneServices: controlsPaneServices(tvPads: tvPads)
         )
         features.follow(.lightGuns, as: padLayouts) { [weak padLayouts] in padLayouts?.offersLightGuns = $0 }
         let pictures = GamePictureLibrary(finder: metadata, paths: config.paths, fs: files)
@@ -314,6 +316,7 @@ struct LaunchServicesFactory {
                     route: padRoute,
                     source: MFiGamepadSource(notifications: desktop.notifications, sticksAreDpad: true),
                     homeButton: homeButton.monitor { padRoute.place == .tv },
+                    lending: tvPads,
                     clock: desktop.clock, sleep: { try? await Task.sleep(for: $0) }
                 )
             ),
@@ -349,7 +352,7 @@ struct LaunchServicesFactory {
             menu: TVGameMenuImpl(
                 playing: player, states: host.playerWindows, player: host.playerWindows, layouts: layouts,
                 controls: host.playerWindows,
-                settings: [TVScreensSetting(), TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting()],
+                settings: [TVScreensSetting(), TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting(), TVVibrationSetting()],
                 sleep: { try? await Task.sleep(for: $0) }
             ),
             pads: pads
@@ -359,12 +362,22 @@ struct LaunchServicesFactory {
     private var files: HostFileSystem { host.files }
     private var desktop: DesktopServices { host.desktop }
     private var consoleNames: ConsoleNames { host.consoleNaming.names(for: config) }
-    private var controlsPaneServices: ControlsPaneServices {
+    private func controlsPaneServices(tvPads: TVPadReading) -> ControlsPaneServices {
         ControlsPaneServices(
-            makePadMonitor: { PadPressMonitorImpl() },
+            makePadMonitor: {
+                JoinedPadPressMonitorImpl([
+                    PadPressMonitorImpl(), GameCubePressMonitorImpl(access: .live(GameCubeAdapter.matches)),
+                    TVPadPressMonitorImpl(tv: tvPads),
+                ])
+            },
             makeGunMonitor: { GunPressMonitorImpl(access: .live(GunPressMonitorImpl.matches)) },
             makeMouseCapture: { MouseCaptureImpl() },
-            makeJoystickObserver: { HIDDeviceMonitorImpl(matching: .playable, on: CFRunLoopGetMain()) },
+            makeJoystickObserver: {
+                JoinedConnectionObserverImpl([
+                    HIDDeviceMonitorImpl(matching: .playable + GameCubeAdapter.matches, on: CFRunLoopGetMain()),
+                    TVPadConnectionObserverImpl(tv: tvPads),
+                ])
+            },
             mice: host.devices.mice,
             captureDevices: host.devices.captureDevices,
             bluetoothNames: host.devices.bluetoothNames,

@@ -31,7 +31,9 @@ enum ConsoleInputCatalog {
     static func defaultBindings(forConsoleKey key: String, kind: PadKind) -> PadBindings {
         let gamepad = defaultBindings(forConsoleKey: key)
         switch kind {
-        case .gamepad: return gamepad
+        case .gamepad(let family):
+            guard !family.missing.isEmpty else { return gamepad }
+            return gamepad.mapValues { $0.filter { input in input.padControl.map(family.missing.contains) != true } }
         case .joystick(let model): return JoystickProfile.profile(for: model).bindings(translating: gamepad)
         case .mouse: return MouseInput.bindings(for: gamepad.keys)
         case .keyboard: return KeyInput.bindings(translating: gamepad)

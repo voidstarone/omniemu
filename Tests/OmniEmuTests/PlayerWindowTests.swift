@@ -254,7 +254,7 @@ final class RemotePlayerTests: XCTestCase {
         let states = [SavedState(file: URL(fileURLWithPath: "/s/Ünï\n.state"), date: Date(timeIntervalSinceReferenceDate: 1.5))]
         let reports: [PlayerReport] = [
             .started(gameDescription(guns: true)), .layer(SharedLayer(contextID: 9, start: 0.5, width: 0.5)),
-            .states(states, hasQuickState: true), .canUseStates(false), .timer(RunTimer(seconds: 12.5, isRunning: true)), .runHold(.film), .runHold(nil), .disc(2), .failed(title: "A", reason: "line\nbreak"),
+            .states(states, hasQuickState: true), .canUseStates(false), .timer(RunTimer(seconds: 12.5, isRunning: true)), .runHold(.film), .runHold(nil), .disc(2), .vibration(.gentle), .failed(title: "A", reason: "line\nbreak"),
             .devices(PlayerDevices(
                 players: [.init(number: 1, choice: .keyboard, usesKeyboard: true, specialKeys: [4: [13]]), .init(number: 2, choice: InputDevice.none)],
                 gamepads: [.init(id: GamepadID(kind: "dualSense", number: 2), name: "Pad")]
@@ -859,6 +859,24 @@ final class ControlsMenuTests: XCTestCase {
         XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Gentle"])
         XCTAssertEqual(sent, [.forceFeedback(.gentle)])
         withExtendedLifetime(player) {}
+    }
+
+    func testVibrationIsOfferedOnceTheGameShakesPads() throws {
+        var sent: [HostMessage] = []
+        let player = RemotePlayer(gameDescription()) { sent.append($0) }
+        let menu = ControlsMenu(player: player, keyNames: Codes()), tv = TVVibrationSetting()
+        menu.refill()
+        XCTAssertFalse(menu.items.contains { $0.title == "Vibration" })
+        XCTAssertTrue(tv.settings(of: player).isEmpty)
+        player.learn(vibration: .strong)
+        XCTAssertEqual(sent, [], "the player knows")
+        menu.refill()
+        XCTAssertEqual(menu.items.suffix(5).map(\.title), ["Vibration", "Off", "Gentle", "Medium", "Strong"])
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Strong"])
+        press(menu.items.first { $0.title == "Off" })
+        XCTAssertEqual(tv.settings(of: player).map(\.value), ["Off"])
+        tv.settings(of: player).first?.choices.first { $0.token == "medium" }?.choose()
+        XCTAssertEqual(sent, [.vibration(.off), .vibration(.medium)])
     }
 
     func testPlayersWhoShareTheKeyboardAreToldTheirKeys() {

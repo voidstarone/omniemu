@@ -3,15 +3,25 @@
 public struct GamepadID: Codable, Hashable, Sendable {
     /// The kind of all driving wheels.
     public static let wheelKind = "wheel"
+    /// The kind of all GameCube controllers.
+    public static let gameCubeKind = "gameCube"
+
+    /// What a pad is connected to, if not the Mac.
+    public enum Place: String, Codable, Sendable {
+        case tv
+    }
 
     /// As `PlayerInputLayout.Device.gamepad` names it.
     public var kind: String
-    /// Counted from 1 among the pads of its kind.
+    /// Counted from 1 among the pads of its kind at that place.
     public var number: Int
+    /// Nil for the Mac, as in choices saved before there were others.
+    public var place: Place?
 
-    public init(kind: String, number: Int) {
+    public init(kind: String, number: Int, place: Place? = nil) {
         self.kind = kind
         self.number = number
+        self.place = place
     }
 }
 

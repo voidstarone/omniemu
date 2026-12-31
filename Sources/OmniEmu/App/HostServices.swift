@@ -38,6 +38,8 @@ struct ConnectedDevices {
     let systemPads: SystemPads
     /// The same pads by their HID identity.
     let hidPads: PadFinder & HIDPadListing
+    /// Everything there is, also what is no gamepad to macOS.
+    let inputs: HIDDeviceListing
     /// What the user called them.
     let bluetoothNames: BluetoothNameReading
     let keyboards: KeyboardListing
@@ -54,6 +56,7 @@ struct ConnectedDevices {
         return ConnectedDevices(
             systemPads: SystemPadsImpl(),
             hidPads: SystemPadFinderImpl(devices: HIDDeviceListerImpl(accepting: { GCController.supportsHIDDevice($0) })),
+            inputs: inputs,
             bluetoothNames: BluetoothNamesImpl(runner: processes),
             keyboards: keyboardsAndMice,
             mice: keyboardsAndMice,

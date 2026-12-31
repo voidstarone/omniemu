@@ -54,7 +54,7 @@ final class BuiltInControlsTests: XCTestCase {
         defaults.removePersistentDomain(forName: name)
         defaults.set(console, forKey: "controls.lastConsole")
         return PadLayoutPresenter(
-            store: store, finder: FakeFinder(pads: [.keyboard]), watcher: NoWatcher(),
+            store: store, finder: FakeFinder(pads: [.keyboard]), watcher: NoWatcher(), tvPads: TVLentPadsImpl(sleep: { _ in }),
             executables: Dictionary(uniqueKeysWithValues: emulators.map { ($0, "/\($0)") }), consoleNames: .standard,
             emulatorSelection: ConsoleEmulatorSelection(
                 picks: [:], emulators: emulators.map { EmulatorConfig(id: $0, displayName: $0, executable: "/\($0)") }

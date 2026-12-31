@@ -48,6 +48,8 @@ class StreamReceiver(
     private val decoders: VideoDecoderFactory,
     private val speaker: Speaker,
     private val camera: GameCamera,
+    private val pads: PadReports,
+    private val motors: PadShaking,
 ) : GameStream {
     private class Session(val id: Int, val mac: SocketAddress, val address: InetAddress, val format: VideoFormat)
 
@@ -81,6 +83,11 @@ class StreamReceiver(
     private var lastStatus = 0L
     private var lastGun = 0L
     private var gunNumber = 0
+    private var lastPads = 0L
+    private var padNumber = 0
+
+    /** When the Mac last told of the motors; null for not at all. */
+    private var lastShakes: Long? = null
     private var isLooking = false
     private var cameraWanted = 0L
     private var imageNumber = 0
@@ -121,7 +128,10 @@ class StreamReceiver(
         val datagram = DatagramPacket(ByteArray(Packet.HEADER + Packet.PAYLOAD + 1), Packet.HEADER + Packet.PAYLOAD + 1)
         while (isRunning) {
             sendGun(socket)
+            sendPads(socket)
             sendCamera(socket)
+            // Nobody is left to end it.
+            lastShakes?.let { if (now() - it > SHAKES_FOR_MS) restPads() }
             if (quits) {
                 quits = false
                 endGame(socket)
@@ -148,6 +158,7 @@ class StreamReceiver(
             Packet.SOUND -> sound.write(packet)
             Packet.BYE -> forgetGame()
             Packet.CAMERA_WANTED -> look()
+            Packet.PAD_SHAKES -> shake(packet)
         }
     }
 
@@ -266,6 +277,25 @@ class StreamReceiver(
         lastGun = now()
     }
 
+    /** As with the gun. */
+    private fun sendPads(socket: DatagramSocket) {
+        val session = session ?: return
+        while (true) send(socket, session, Packet.PAD, ++padNumber, pads.nextChange() ?: break)
+        if (now() - lastPads < PADS_EVERY_MS) return
+        lastPads = now()
+        for (report in pads.all()) send(socket, session, Packet.PAD, ++padNumber, report)
+    }
+
+    private fun shake(packet: Packet) {
+        lastShakes = now()
+        motors.shake(List(packet.size) { packet.data[packet.offset + it].toInt() and 0xFF })
+    }
+
+    private fun restPads() {
+        lastShakes = null
+        motors.rest()
+    }
+
     private fun look() {
         cameraWanted = now()
         if (!isLooking) camera.start()
@@ -299,6 +329,7 @@ class StreamReceiver(
         synchronized(screen) { closeDecoder() }
         speaker.stop()
         lookAway()
+        restPads()
         // A failure stays until the next game.
         if (state.value is StreamState.Playing) state.value = StreamState.Waiting
     }
@@ -316,7 +347,9 @@ class StreamReceiver(
         const val SILENT_AFTER_MS = 2_000L
         const val GIVE_UP_AFTER_MS = 15_000L
         const val GUN_EVERY_MS = 8L
+        const val PADS_EVERY_MS = 50L
         const val CAMERA_WANTED_FOR_MS = 1_500L
+        const val SHAKES_FOR_MS = 1_000L
         const val FIRST_PLAYER: Byte = 1
     }
 }

@@ -5,8 +5,6 @@ import PlayerControl
 
 @MainActor
 final class GamepadInput: GamepadReading, ForceFeeling {
-    private static let stickThreshold: Float = 0.5
-
     private var pads: [(id: GamepadID, controller: GCController)] = []
     /// Made when first needed; nil for a pad without motors.
     private var motors: [GamepadID: ExpiringForces?] = [:]
@@ -37,6 +35,8 @@ final class GamepadInput: GamepadReading, ForceFeeling {
 
     func feel(_ forces: WheelForces, on id: GamepadID) {
         guard let pad = pads.first(where: { $0.id == id }) else { return }
+        // Making one takes time, so not for rest.
+        guard motors[id] != nil || forces != .none else { return }
         let motor = motors[id] ?? GamepadMotor(haptics: pad.controller.haptics).map { ExpiringForces(output: $0) }
         motors[id] = .some(motor)
         motor?.feel(forces)
@@ -54,15 +54,7 @@ final class GamepadInput: GamepadReading, ForceFeeling {
     }
 
     private static func input(of pad: GCExtendedGamepad, layout: PlayerInputLayout?, sticksAreDpad: Bool) -> PlayerInput {
-        let own = PlayerInput(buttons: state(of: pad), analog: analog(of: pad))
-        var input = layout?.input(from: own) ?? own
-        guard sticksAreDpad, layout?.usesLeftStickAsSource != true else { return input }
-        let stick = pad.leftThumbstick
-        if stick.yAxis.value > stickThreshold { input.buttons[.up] = true }
-        if stick.yAxis.value < -stickThreshold { input.buttons[.down] = true }
-        if stick.xAxis.value < -stickThreshold { input.buttons[.left] = true }
-        if stick.xAxis.value > stickThreshold { input.buttons[.right] = true }
-        return input
+        PlayerInput(buttons: state(of: pad), analog: analog(of: pad)).arranged(by: layout, sticksAreDpad: sticksAreDpad)
     }
 
     /// The gun driver also publishes each gun as a stick and as a pad, for

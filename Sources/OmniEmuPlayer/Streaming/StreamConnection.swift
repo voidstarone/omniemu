@@ -27,14 +27,11 @@ protocol StreamSending: AnyObject, Sendable {
     func send(sound samples: [Int16])
     /// Sound the TV has not played yet, in milliseconds; nil before it told.
     var waitingSound: Int? { get }
-    /// The guns plugged into the TV, by slot, with every button that was held
-    /// since the last time, however short.
-    func takeGuns() -> [Int: StreamedGun]
 }
 
 /// Sends plain UDP: what is late is of no use, so nothing is sent again.
 /// Not encrypted yet, so only for a network at home.
-final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Sendable {
+final class StreamConnectionImpl: StreamSending, StreamTelling, @unchecked Sendable {
     enum SetupError: LocalizedError {
         case noSocket(Int32)
 
@@ -45,14 +42,6 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
         }
     }
 
-    private struct HeardGun {
-        var now: StreamedGun
-        /// With what was held since the player last looked.
-        var sinceTaken: StreamedGun
-        var number: UInt32
-        var heard: Double
-    }
-
     private struct State {
         var isTVThere = false
         var isPaused = false
@@ -60,10 +49,6 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
         var lastHeard = 0.0
         var lastKeyRequest = 0.0
         var drawnAt: [UInt32: Double] = [:]
-        var guns: [Int: HeardGun] = [:]
-        var hasCamera = false
-        var wantsCamera = false
-        var cameraImage: Data?
         var log = StreamLog()
     }
 
@@ -74,8 +59,6 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     /// Being drawn, encoded or sent.
     static let mostFramesUnderWay = 3
     private static let goneAfter = 2.0
-    /// The TV repeats itself every 50 ms, so a trigger is let go when it stops.
-    private static let gunGoneAfter = 0.4
     private static let keyFrameInterval = 0.15
     private static let answeredEvery: UInt32 = 15
 
@@ -84,7 +67,8 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     private let session = UInt32.random(in: 1 ... .max)
     private let descriptor: Int32
     private let hello: Data
-    private let cameraWanted: Data
+    private let listeners: [StreamListening]
+    private let requesters: [StreamRequesting]
     private let state = OSAllocatedUnfairLock(initialState: State())
     private let videoQueue = DispatchQueue(label: "OmniEmuPlayer.stream.video", qos: .userInteractive)
     private let soundQueue = DispatchQueue(label: "OmniEmuPlayer.stream.sound", qos: .userInteractive)
@@ -94,12 +78,18 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     /// Belong to `videoQueue`.
     private var frameNumber: UInt32 = 0
     private var wireIsFreeAt = 0.0
-    /// Belongs to `answerQueue`.
-    private var cameraImages = CameraImageAssembler()
 
     private let clock: UptimeClock
 
-    init(to destination: StreamDestination, size: CGSize, clock: UptimeClock) throws {
+    /// - Parameters:
+    ///   - listeners: get the packets of their kinds.
+    ///   - requesters: have the TV hear what they want.
+    init(
+        to destination: StreamDestination, size: CGSize, clock: UptimeClock,
+        listeners: [StreamListening], requesters: [StreamRequesting]
+    ) throws {
+        self.listeners = listeners
+        self.requesters = requesters
         self.clock = clock
         let descriptor = socket(AF_INET, SOCK_DGRAM, 0)
         guard descriptor >= 0 else { throw SetupError.noSocket(errno) }
@@ -124,7 +114,6 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
         }
         self.descriptor = descriptor
         hello = StreamPacket.hello(width: Int(size.width), height: Int(size.height), session: session).data
-        cameraWanted = StreamPacket(session: session, kind: .cameraWanted).data
         (events, onEvent) = AsyncStream.makeStream()
         answers = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: answerQueue)
         heartbeat = DispatchSource.makeTimerSource(queue: answerQueue)
@@ -208,33 +197,11 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
         }
     }
 
+    func tell(_ request: StreamRequest) {
+        write(StreamPacket(session: session, kind: request.kind, payload: request.payload).data)
+    }
+
     var waitingSound: Int? { state.withLock { $0.log.last?.waitingSoundMilliseconds } }
-
-    func takeGuns() -> [Int: StreamedGun] {
-        let now = clock.now
-        return state.withLock { state in
-            state.guns = state.guns.filter { now - $0.value.heard < Self.gunGoneAfter }
-            defer { state.guns = state.guns.mapValues { HeardGun(now: $0.now, sinceTaken: $0.now, number: $0.number, heard: $0.heard) } }
-            return state.guns.mapValues(\.sinceTaken)
-        }
-    }
-
-    // MARK: - The TV's camera
-
-    var hasCamera: Bool { state.withLock { $0.isTVThere && $0.hasCamera } }
-
-    func setWantsCamera(_ wants: Bool) {
-        state.withLock { $0.wantsCamera = wants }
-        // The TV hears it again with every heartbeat.
-        if wants { write(cameraWanted) }
-    }
-
-    func takeCameraImage() -> Data? {
-        state.withLock { state in
-            defer { state.cameraImage = nil }
-            return state.cameraImage
-        }
-    }
 
     private func waitForWire(bytes: Int) {
         let now = clock.now
@@ -256,12 +223,12 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
     private func beat() {
         write(hello)
         let now = clock.now
-        let (isLost, wantsCamera, line) = state.withLock { state in
+        let (isLost, line) = state.withLock { state in
             let isLost = state.isTVThere && now - state.lastHeard > Self.goneAfter
             if isLost { state.isTVThere = false }
-            return (isLost, state.wantsCamera, state.log.line(at: now))
+            return (isLost, state.log.line(at: now))
         }
-        if wantsCamera { write(cameraWanted) }
+        requesters.flatMap(\.requests).forEach(tell)
         if isLost { onEvent.yield(.tvIsGone) }
         if let line { NSLog("OmniEmuPlayer: stream: %@", line) }
     }
@@ -274,23 +241,10 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
             onEvent.yield(.quit)
             return
         }
-        if packet.kind == .camera {
-            if let image = cameraImages.add(packet) { state.withLock { $0.cameraImage = $0.wantsCamera ? image : nil } }
-            return
-        }
-        let now = clock.now
-        if let gun = StreamedGun(packet) {
-            state.withLock { state in
-                // One packet may overtake another.
-                if let last = state.guns[gun.slot], Int32(bitPattern: packet.number &- last.number) <= 0,
-                   now - last.heard < Self.gunGoneAfter { return }
-                let held = state.guns[gun.slot].map { gun.holding(buttonsOf: $0.sinceTaken) } ?? gun
-                state.guns[gun.slot] = HeardGun(now: gun, sinceTaken: held, number: packet.number, heard: now)
-                state.log.gunReports += 1
-            }
-            return
-        }
+        for listener in listeners where listener.kinds.contains(packet.kind) { listener.take(packet) }
+        if packet.kind != .status { state.withLock { $0.log.reports[packet.kind, default: 0] += 1 } }
         guard let status = StreamStatus(packet) else { return }
+        let now = clock.now
         let (isNew, wantsKeyFrame, changesPause) = state.withLock { state in
             defer {
                 state.isTVThere = true
@@ -298,7 +252,6 @@ final class StreamConnectionImpl: StreamSending, TVCameraReaching, @unchecked Se
                 state.isPaused = status.isPaused
             }
             state.log.last = status
-            state.hasCamera = status.hasCamera
             if let drawnAt = state.drawnAt.removeValue(forKey: status.frame) { state.log.answered.append(now - drawnAt) }
             // Those that never got an answer.
             if state.drawnAt.count > 20 { state.drawnAt.removeAll() }
@@ -317,7 +270,8 @@ struct StreamLog: Sendable {
     private static let interval = 5.0
 
     var skipped = 0
-    var gunReports = 0
+    /// Packets of what is plugged into the TV.
+    var reports: [StreamPacket.Kind: Int] = [:]
     /// Seconds from drawing a frame until the TV's answer to it was here.
     var answered: [Double] = []
     var last: StreamStatus?
@@ -357,7 +311,7 @@ struct StreamLog: Sendable {
                 ", TV got \($0.delivered), lost \($0.lost), waiting \($0.waitingFrames.map(String.init) ?? "?")"
                     + " frames and \($0.waitingSoundMilliseconds) ms of sound"
             } ?? ", no TV")
-            + (gunReports > 0 ? ", \(gunReports) gun reports" : "")
+            + reports.map { ", \($0.value) \($0.key) packets" }.sorted().joined()
             + (failures.isEmpty ? "" : ", errors: \(failures)")
     }
 

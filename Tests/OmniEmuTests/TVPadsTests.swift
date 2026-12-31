@@ -34,13 +34,14 @@ final class TVPadsTests: XCTestCase {
     private let player = FakePlayer()
     private let source = FakeSource()
     private let home = FakeHome()
+    private lazy var lent = TVLentPadsImpl(sleep: { [unowned self] _ in await sleep(.seconds(2)) })
     private var now: TimeInterval = 100
     private var pauses = 0
     private var onPause: (Int) -> Void = { _ in }
     private var leaving: [CheckedContinuation<Void, Never>] = []
     private lazy var route = PadRouteImpl(player: player)
     private lazy var pads = TVPadsImpl(
-        route: route, source: source, homeButton: home, clock: StubUptimeClock { [unowned self] in now },
+        route: route, source: source, homeButton: home, lending: lent, clock: StubUptimeClock { [unowned self] in now },
         sleep: { [unowned self] in await sleep($0) }
     )
 
@@ -108,6 +109,45 @@ final class TVPadsTests: XCTestCase {
         let nothing = try await ask("GET /pads?place=tv")
         XCTAssertEqual(nothing, [["pads", "tv"]])
         XCTAssertEqual(now - start, TVPadsImpl.longestWait, accuracy: 0.02)
+    }
+
+    /// The very digits `TVApp/src/pad.c` and the Android app's `Pad.kt` write.
+    private let gameCubeA = "02030801ff7f018000000000ff00"
+
+    func testTheTVLendsItsPadsWhileAScreenSetsControls() async throws {
+        _ = try await ask("GET /pads?lends=0")
+        let refused = try await ask("POST /pads/held?state=\(gameCubeA)")
+        XCTAssertEqual(refused, [])
+        XCTAssertTrue(lent.pads.isEmpty, "nobody wants to know")
+
+        let monitor = TVPadPressMonitorImpl(tv: lent), observer = TVPadConnectionObserverImpl(tv: lent)
+        var states: [PadState] = [], comings = 0
+        monitor.onChange = { states.append($0) }
+        observer.onChange = { comings += 1 }
+        observer.start()
+        monitor.start()
+        let wanted = try await ask("GET /pads?place=tv&lends=0")
+        XCTAssertEqual(wanted, [["pads", "tv"], ["lend"]])
+        XCTAssertEqual(pauses, 0, "at once")
+        let old = try await ask("GET /pads?place=tv")
+        XCTAssertEqual(old, [["pads", "tv"]], "an older app knows nothing of it")
+        XCTAssertGreaterThan(pauses, 100, "and must not ask without a pause")
+
+        let taken = try await ask("POST /pads/held?state=\(gameCubeA),nonsense")
+        XCTAssertEqual(taken, [["lend"]])
+        _ = try await ask("POST /pads/held?state=\(gameCubeA)")
+        XCTAssertEqual(states, [PadState(pressed: [.gameCube: [.south, .start, .leftStickRight, .leftStickDown, .leftTrigger]])])
+        XCTAssertEqual(comings, 1)
+        await waitUntilGone()
+        XCTAssertTrue(lent.pads.isEmpty)
+        XCTAssertEqual(states.last, PadState())
+        XCTAssertEqual(comings, 2)
+
+        monitor.stop()
+        XCTAssertTrue(lent.isWanted)
+        observer.stop()
+        let over = try await ask("GET /pads?place=tv&lends=1")
+        XCTAssertEqual(over, [["pads", "tv"]])
     }
 
     func testAHeldDirectionRepeats() {

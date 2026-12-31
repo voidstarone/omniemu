@@ -10,14 +10,32 @@ enum PadFamily: String, CaseIterable, Codable, Sendable {
     case dualShock4, dualSense
     /// Xbox pads and everything without a model of its own.
     case standard
+    /// By place: A is the lowest of the four, B left of it, X right of it and
+    /// Y above; Z is the right shoulder.
+    case gameCube
 
     /// `SDL_GamepadType` numbers of the families with their own model.
     init(sdlType: Int) {
         switch sdlType {
         case 5: self = .dualShock4
         case 6: self = .dualSense
+        case 11: self = .gameCube
         default: self = .standard
         }
+    }
+
+    var sdlType: Int {
+        switch self {
+        case .standard: return 1
+        case .dualShock4: return 5
+        case .dualSense: return 6
+        case .gameCube: return 11
+        }
+    }
+
+    /// Controls most pads have and this kind does without.
+    var missing: Set<PadControl> {
+        self == .gameCube ? [.leftShoulder, .select, .leftStickPress, .rightStickPress] : []
     }
 
     var model: ControllerModelDescriptor {
@@ -25,6 +43,7 @@ enum PadFamily: String, CaseIterable, Codable, Sendable {
         case .dualShock4: return .dualShock4
         case .dualSense: return .dualSense
         case .standard: return .xboxPad
+        case .gameCube: return .gameCubePad
         }
     }
 

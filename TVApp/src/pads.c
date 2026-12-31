@@ -12,10 +12,12 @@ static int find(const char *word, const char *const *words, int count) {
 
 const char *pad_place_word(pad_place place) { return places[place]; }
 
-pad_place pad_news_parse(char *text, pad_presses *pressed) {
+pad_place pad_news_parse(char *text, pad_presses *pressed, int *lends) {
     pad_place place = PADS_UNKNOWN;
     char *rest = text, *f[2];
+    *lends = 0;
     for (int fields; (fields = next_line(&rest, f, 2)) >= 0;) {
+        if (fields > 0 && strcmp(f[0], "lend") == 0) *lends = 1;
         if (fields != 2) continue;
         if (strcmp(f[0], "pads") == 0) {
             int known = find(f[1], places, 3);

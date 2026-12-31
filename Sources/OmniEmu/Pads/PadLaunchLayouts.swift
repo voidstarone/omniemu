@@ -46,8 +46,9 @@ extension ControllerChoosing {
 /// moment a game launches.
 @MainActor
 protocol PadLaunchLayouts: GunLaunchLayouts, ControllerChoosing {
-    /// Players whose chosen pad is connected. Players without one are
-    /// left out: the emulator's own settings stand for them.
+    /// Players whose chosen pad is connected, or may still come
+    /// (`PadEmulator.takesPadsLater`). The others are left out: the
+    /// emulator's own settings stand for them.
     func players(for game: GameDefinition, emulator: PadEmulator, executable: String) -> [PlayerPad]
     /// Players who chose the console's real controller, connected or not:
     /// the emulator takes one up whenever it turns up.
@@ -95,23 +96,27 @@ final class PadLaunchLayoutsImpl: PadLaunchLayouts {
         let pads = store.hasPads ? finder.pads(seenBy: emulator, executable: executable) : [.keyboard]
         let indexes = pads.assignedPlayerIndexes
         let scope = game.padLayoutScope
-        return Self.match(
+        let choices: [(player: Int, pad: PadReference)] =
             (1...emulator.playerCount).compactMap { player in
                 let key = store.controllerKey(for: scope, player: player, emulator: emulator)
                 guard let pad = pad(of: player, playing: key, in: game, emulator: emulator), emulator.takes(pad, asController: key) else { return nil }
                 return (player, pad)
-            },
-            to: pads
-        ).map { player, position in
-            let pad = pads[position]
+            }
+        let matched = Self.match(choices, to: pads)
+        let away = choices.filter { choice in
+            emulator.takesPadsLater && choice.pad.isGamepad && !matched.contains { $0.player == choice.player }
+        }
+        let found = matched.map { ($0.player, pads[$0.position], indexes[$0.position], pads[...$0.position]) }
+            + away.map { ($0.player, ConnectedPad(away: $0.pad), -1, []) }
+        return found.sorted { $0.0 < $1.0 }.map { player, pad, index, before in
             let controllerKey = store.controllerKey(for: scope, player: player, emulator: emulator)
             let bindings = store.bindings(for: scope.playedWith(controllerKey), player: player, kind: pad.reference.kind)
             return PlayerPad(
                 player: player,
                 controllerKey: controllerKey,
                 pad: pad,
-                index: indexes[position],
-                nameOrdinal: pads[...position].filter { $0.isGamepad && $0.name == pad.name }.count,
+                index: index,
+                nameOrdinal: max(before.filter { $0.isGamepad && $0.name == pad.name }.count, 1),
                 bindings: pad.isWiiRemote ? SDLWiiRemote.gamepadBindings(bindings) : bindings
             )
         }

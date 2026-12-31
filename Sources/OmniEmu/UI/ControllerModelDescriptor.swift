@@ -33,6 +33,8 @@ struct ControllerModelDescriptor: Equatable, Sendable {
             /// The same on a player's own pad, whose input ids are
             /// `PadControl` raw values ("leftStickUp").
             case gamepadStick
+            /// The same without the click.
+            case fixedGamepadStick
             /// Turned one way or the other: a steering wheel, a dial.
             case turn
             /// Pushed away or pulled back: a throttle.
@@ -56,10 +58,11 @@ struct ControllerModelDescriptor: Equatable, Sendable {
                 return pushes()
             case .pressableStick:
                 return pushes() + [Input(id: "\(id).press", label: Self.pressLabel(of: name), group: name)]
-            case .gamepadStick:
-                return ControlDirection.allCases.map {
+            case .fixedGamepadStick, .gamepadStick:
+                let pushes = ControlDirection.allCases.map {
                     Input(id: id + $0.rawValue.capitalized, label: $0.label(of: name), group: name)
-                } + [Input(id: id + "Press", label: Self.pressLabel(of: name), group: name)]
+                }
+                return kind == .fixedGamepadStick ? pushes : pushes + [Input(id: id + "Press", label: Self.pressLabel(of: name), group: name)]
             case .turn:
                 return pushes([.left, .right])
             case .lever:
@@ -121,6 +124,30 @@ extension ControllerModelDescriptor {
         faceNodes: playStationFaceNodes,
         labels: playStationLabels(select: "Create")
     )
+
+    /// The console's own model, with a player's pad's ids.
+    static let gameCubePad: ControllerModelDescriptor = {
+        let topEdge = ControllerViewAngle(pitch: 50), triggers = ControllerViewAngle(pitch: 60)
+        func control(_ control: PadControl, _ label: LocalizedStringResource, _ node: String, _ angle: ControllerViewAngle? = nil) -> Control {
+            Control(id: control.rawValue, label: label, nodeNames: [node], viewAngle: angle)
+        }
+        return ControllerModelDescriptor(
+            displayName: "GameCube Controller",
+            resourceName: "pad_gamecube",
+            controls: [
+                control(.south, "A", "button_a"), control(.west, "B", "button_b"),
+                control(.east, "X", "button_x"), control(.north, "Y", "button_y"),
+                control(.rightShoulder, "Z", "button_z", topEdge),
+                control(.leftTrigger, "L", "trigger_left", triggers),
+                control(.rightTrigger, "R", "trigger_right", triggers),
+                Control(id: "leftStick", label: "Control Stick", nodeNames: ["stick_left"], kind: .fixedGamepadStick),
+                Control(id: "rightStick", label: "C Stick", nodeNames: ["stick_right"], kind: .fixedGamepadStick),
+                control(.start, "Start/Pause", "button_start"),
+                control(.dpadUp, "D-pad up", "dpad_up"), control(.dpadDown, "D-pad down", "dpad_down"),
+                control(.dpadLeft, "D-pad left", "dpad_left"), control(.dpadRight, "D-pad right", "dpad_right"),
+            ]
+        )
+    }()
 
     private static let playStationFaceNodes = ["button_cross", "button_circle", "button_square", "button_triangle"]
 

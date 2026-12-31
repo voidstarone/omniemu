@@ -44,6 +44,9 @@ class Packet(
         /** Repeated while the game looks through the camera. */
         const val CAMERA_WANTED = 5
 
+        /** How strongly each pad shakes, by slot; repeated like the one above. */
+        const val PAD_SHAKES = 6
+
         // From here.
         const val STATUS = 16
         const val QUIT = 17
@@ -51,6 +54,7 @@ class Packet(
 
         /** Part of a JPEG. */
         const val CAMERA = 19
+        const val PAD = 20
 
         /** One picture of the camera, in packets a network takes whole. */
         fun camera(image: ByteArray, number: Int, session: Int): List<Packet> {

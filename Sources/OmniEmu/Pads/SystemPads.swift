@@ -54,6 +54,30 @@ protocol HIDPadListing: Sendable {
     func attached() -> [ConnectedPad]
 }
 
+extension ConnectedPad {
+    /// A pad of which only the kind is known.
+    init(family: PadFamily) {
+        let (vendorID, productID) = switch family {
+        case .dualShock4: (0x054C, 0x09CC)
+        case .dualSense: (0x054C, 0x0CE6)
+        case .gameCube: (GameCubeAdapter.vendorID, GameCubeAdapter.productID)
+        case .standard: (0, 0)
+        }
+        self = SystemPadFinderImpl.pad(
+            vendorID: vendorID, productID: productID, version: 0, manufacturer: "",
+            product: String(localized: family.model.displayName), serial: nil, type: family.sdlType
+        )
+    }
+
+    /// A gamepad that is not connected to the Mac now.
+    init(away pad: PadReference) {
+        self = SystemPadFinderImpl.pad(
+            vendorID: pad.vendorID, productID: pad.productID, version: 0, manufacturer: "",
+            product: pad.name, serial: pad.serial, type: pad.family.sdlType
+        )
+    }
+}
+
 /// Also for emulators without an SDL library to ask.
 struct SystemPadFinderImpl: PadFinder, HIDPadListing {
     /// Lists only what Apple's framework takes for a controller.
@@ -70,15 +94,16 @@ struct SystemPadFinderImpl: PadFinder, HIDPadListing {
         }
     }
 
+    /// - Parameter type: `SDL_GamepadType`, where the ids do not tell.
     static func pad(
-        vendorID: Int, productID: Int, version: Int, manufacturer: String, product: String, serial: String?
+        vendorID: Int, productID: Int, version: Int, manufacturer: String, product: String, serial: String?, type: Int = 0
     ) -> ConnectedPad {
         ConnectedPad(
             guid: GunSDLIdentity.guid(
                 vendorID: vendorID, productID: productID, version: version, manufacturer: manufacturer, product: product
             ),
             name: product, serial: serial,
-            type: sonyTypes[vendorID << 16 | productID] ?? 0, playerIndex: -1, isGamepad: true
+            type: sonyTypes[vendorID << 16 | productID] ?? type, playerIndex: -1, isGamepad: true
         )
     }
 

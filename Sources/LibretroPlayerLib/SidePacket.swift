@@ -9,6 +9,8 @@ public enum SidePacket: Equatable, Sendable {
     case sound([Int16])
     /// How many it took so far.
     case coins(Int)
+    /// How strongly one of the TV's gamepads is to shake, from 0 to 1.
+    case shake(slot: Int, strength: Double)
 
     private static let head = 5
     /// Far more than a frame has of anything.
@@ -19,6 +21,8 @@ public enum SidePacket: Equatable, Sendable {
         let (kind, payload): (UInt8, Data) = switch self {
         case .picture(let id): (1, Self.bytes(of: [id.littleEndian]))
         case .coins(let coins): (3, Self.bytes(of: [UInt32(clamping: coins).littleEndian]))
+        case .shake(let slot, let strength):
+            (4, Data([UInt8(clamping: slot), UInt8((min(max(strength, 0), 1) * 255).rounded())]))
         case .sound(let samples): (2, Self.bytes(of: samples.map(\.littleEndian)))
         }
         return Data([kind]) + Self.bytes(of: [UInt32(payload.count).littleEndian]) + payload
@@ -36,6 +40,8 @@ public enum SidePacket: Equatable, Sendable {
             self = .picture(Self.number(in: payload))
         case 3 where payload.count == 4:
             self = .coins(Int(Self.number(in: payload)))
+        case 4 where payload.count == 2:
+            self = .shake(slot: Int(payload[payload.startIndex]), strength: Double(payload[payload.startIndex + 1]) / 255)
         case 2 where payload.count.isMultiple(of: 2):
             self = .sound(payload.withUnsafeBytes { bytes in
                 stride(from: 0, to: bytes.count, by: 2).map {

@@ -7,6 +7,7 @@ final class PadLayoutPresenter {
     private let store: PadLayoutStore
     private let finder: PadFinder
     private let watcher: JoystickWatcher
+    private let tvPads: TVPadReading
     private let paneServices: ControlsPaneServices
     /// Whether the buttons of light guns can be set, next to those of pads.
     var offersLightGuns = false
@@ -18,13 +19,14 @@ final class PadLayoutPresenter {
     var emulatorSelection: ConsoleEmulatorSelection
 
     init(
-        store: PadLayoutStore, finder: PadFinder, watcher: JoystickWatcher,
+        store: PadLayoutStore, finder: PadFinder, watcher: JoystickWatcher, tvPads: TVPadReading,
         executables: [String: String], consoleNames: ConsoleNames,
         emulatorSelection: ConsoleEmulatorSelection, paneServices: ControlsPaneServices
     ) {
         self.store = store
         self.finder = finder
         self.watcher = watcher
+        self.tvPads = tvPads
         self.executables = executables
         self.consoleNames = consoleNames
         self.emulatorSelection = emulatorSelection
@@ -102,10 +104,16 @@ final class PadLayoutPresenter {
                 guns: guns, takesPads: false
             )
         }
-        let finder = finder, watcher = watcher
+        let finder = finder, watcher = watcher, tvPads = tvPads
         return ControlsPaneController.Subject(
             scope: scope, title: title, playerCount: emulator.playerCount,
-            listPads: { await Task.detached { finder.pads(seenBy: emulator, executable: executable) }.value },
+            listPads: {
+                let own = await Task.detached { finder.pads(seenBy: emulator, executable: executable) }.value
+                guard emulator.takesPadsLater else { return own }
+                // Layouts go by the kind of pad, so one of each will do.
+                let families = await Set(tvPads.pads.map(\.family)).subtracting(own.filter(\.isPlayable).map(\.reference).filter(\.isGamepad).map(\.family))
+                return own + PadFamily.allCases.filter(families.contains).map(ConnectedPad.init(family:))
+            },
             takes: { emulator.takes($0, asController: $1) },
             takesLayouts: { emulator.takesLayouts(for: $0) },
             watchJoysticks: { watcher.readings(seenBy: emulator, executable: executable) },

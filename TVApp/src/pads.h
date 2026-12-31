@@ -9,7 +9,7 @@ enum { PRESSES_MOST = 16 };
 typedef struct { pad_press all[PRESSES_MOST]; int count; } pad_presses;
 
 const char *pad_place_word(pad_place place); // as the Mac calls it
-pad_place pad_news_parse(char *text, pad_presses *pressed); // adds what was pressed
+pad_place pad_news_parse(char *text, pad_presses *pressed, int *lends); // adds what was pressed
 
 typedef enum {
     PADS_DO_ALL,

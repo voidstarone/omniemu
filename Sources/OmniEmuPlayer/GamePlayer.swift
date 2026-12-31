@@ -24,6 +24,8 @@ final class GamePlayer: NSObject {
     private let session: LibretroSession
     private let audio: SoundPlaying
     private let devices: DeviceInput
+    /// For the Mac's pads, which may play something elsewhere.
+    private let padGate: PadGating
     /// Nil for games played without guns.
     private let guns: GunReading?
     private let options: PlayerOptions
@@ -64,8 +66,10 @@ final class GamePlayer: NSObject {
     /// The same by the window beside the TV, each of which has menus.
     private var isHeldByWindow = false
     private var usesGuns: Bool { options.usesGuns }
-    /// The setting, which is needed every frame.
-    private var forceFeedback: ForceFeedback
+    /// The settings, which are needed every frame.
+    private var forceMixer: ForceMixer
+    /// OmniEmu knows that the game shakes pads.
+    private var hasReportedShakes = false
     /// The preset the core was started with.
     private let startPreset: PerformancePreset
 
@@ -73,7 +77,7 @@ final class GamePlayer: NSObject {
 
     init(
         session: LibretroSession, options: PlayerOptions, settings: PlayerSettings, states: StateKeeper, runClock: RunClock, runWatch: RunWatch,
-        fastForward: FastForward, discs: DiscChanger?, screen: GameScreen, windowScreen: GameScreen? = nil, screens: ScreensChoice? = nil, host: PlayerHostReporting, audio: SoundPlaying, devices: DeviceInput, guns: GunReading?,
+        fastForward: FastForward, discs: DiscChanger?, screen: GameScreen, windowScreen: GameScreen? = nil, screens: ScreensChoice? = nil, host: PlayerHostReporting, audio: SoundPlaying, devices: DeviceInput, padGate: PadGating, guns: GunReading?,
         clock: FrameClock, coinPrinter: CoinPanelPrinting, follower: PlayerFollowing? = nil,
         uptime: UptimeClock, makeCommands: @escaping CommandReceiving
     ) {
@@ -87,7 +91,7 @@ final class GamePlayer: NSObject {
         self.options = options
         self.settings = settings
         startPreset = settings.performance
-        forceFeedback = session.hasWheelForces ? settings.forceFeedback : .off
+        forceMixer = ForceMixer(forceFeedback: settings.forceFeedback, vibration: settings.vibration)
         gunAdapter = options.gunKind.makeAdapter()
         self.states = states
         self.runClock = runClock
@@ -103,6 +107,7 @@ final class GamePlayer: NSObject {
         self.devices = devices
         lastPlayer = devices.lastPlayer
         self.guns = guns
+        self.padGate = padGate
         coins = CoinSlots(coins: options.coins, bootDelay: options.coinDelay)
         hint = options.keyboard.leavesPlayerKeys ? nil : String(localized: "Control + Option shows the controls")
         super.init()
@@ -154,7 +159,7 @@ final class GamePlayer: NSObject {
         case .coins(let coins):
             followerCoins = coins
             reportCoins()
-        case .started, .states, .canUseStates, .devices, .timer, .runHold, .disc, .failed: break
+        case .started, .states, .canUseStates, .devices, .timer, .runHold, .disc, .vibration, .failed: break
         }
     }
 
@@ -213,8 +218,7 @@ final class GamePlayer: NSObject {
 
     /// They end by themselves when this is no longer called, as on a pause.
     private func passOnForces() {
-        guard forceFeedback != .off else { return }
-        devices.feel(session.wheelForces.scaled(by: forceFeedback.share), at: seat)
+        devices.feel(forceMixer.forces(wheel: session.wheelForces, shakes: session.takeShakes()), at: seat)
     }
 
     /// Counts the frame that just ran, unless the timer waits for something.
@@ -259,10 +263,10 @@ final class GamePlayer: NSObject {
 
     // MARK: - What the other player of a linked game did
 
-    /// `run` is for the clock, `guns` for what reads them.
+    /// `run` is for the clock, `tvInput` for what reads it.
     func follow(_ message: SeatMessage) {
         switch message {
-        case .run, .guns: break
+        case .run, .tvInput: break
         case .command(let command): perform(command)
         case .keepState(let date): states.keepState(from: date)
         case .loadState(let name): states.loadState(named: name)
@@ -342,11 +346,16 @@ final class GamePlayer: NSObject {
             follower?.send(.host(message))
         case .forceFeedback(let strength):
             settings.forceFeedback = strength
-            forceFeedback = strength
+            forceMixer.forceFeedback = strength
+            if strength == .off { devices.stopForces() }
+            follower?.send(.host(message))
+        case .vibration(let strength):
+            settings.vibration = strength
+            forceMixer.vibration = strength
             if strength == .off { devices.stopForces() }
             follower?.send(.host(message))
         case .takesPads(let takesPads):
-            devices.takesPads = takesPads
+            padGate.isOpen = takesPads
             follower?.send(.host(message))
         case .gunButtons(let texts):
             guns?.use(GunButtonLayout.layouts(from: texts))
@@ -411,6 +420,10 @@ final class GamePlayer: NSObject {
         if hold != reportedHold {
             reportedHold = hold
             host.report(.runHold(hold))
+        }
+        if session.hasShakes, !hasReportedShakes {
+            hasReportedShakes = true
+            host.report(.vibration(settings.vibration))
         }
     }
 

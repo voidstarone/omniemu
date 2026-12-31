@@ -37,6 +37,11 @@ struct PadEmulator: Sendable {
     /// Whether it reads pads through an SDL library, which then decides
     /// what pads there are.
     var usesSDL = true
+    /// Whether it reads GameCube adapters, on the Mac and on the TV.
+    var readsGameCubeAdapters = false
+    /// Whether it takes up pads that come while it runs, and those of the TV
+    /// it plays on: their layouts go along although they are not there yet.
+    var takesPadsLater = false
 
     struct MouseSupport: Sendable {
         /// Console controllers the mouse can stand in for.
@@ -154,7 +159,8 @@ private extension PadEmulator {
             // A computer's keyboard is the game's own.
             readsKeyboard: system.keyboard == .gamepad,
             takesOtherControllers: !system.controllers.isEmpty || system.isArcade,
-            workingInputs: { Set(LibretroPadLayouts.targets(forControllerKey: $0).keys) }, usesSDL: false
+            workingInputs: { Set(LibretroPadLayouts.targets(forControllerKey: $0).keys) }, usesSDL: false,
+            readsGameCubeAdapters: true, takesPadsLater: true
         )
     }
 }

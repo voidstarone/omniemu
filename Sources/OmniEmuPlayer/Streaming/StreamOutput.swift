@@ -13,11 +13,18 @@ final class StreamOutput {
     private static let bitsPerSecond = 15_000_000
     /// How long the game waits for the TV before it ends.
     private static let patience = Duration.seconds(60)
+    private static let gunGoneAfter = 0.4
+    /// Longer, as others would be handed the pads left over.
+    private static let padGoneAfter = 2.0
 
     let sound: SoundPlaying
     let clock: FrameClock
     private let partner: StreamPartner?
-    private let guns: SharedStreamGuns
+    /// The guns and pads plugged into the TV.
+    let input: StreamedGunSource & StreamedPadSource
+    /// Of those pads.
+    let shaker: PadShaking
+    private let tvCamera: StreamedCamera
     private let connection: StreamConnectionImpl
     private let encoder: FrameEncoding
     private let uptime: UptimeClock
@@ -28,17 +35,27 @@ final class StreamOutput {
     init(to destination: StreamDestination, partner: StreamPartner?, uptime: UptimeClock, follower: @escaping () -> PlayerFollowing?) throws {
         self.uptime = uptime
         self.partner = partner
-        let connection = try StreamConnectionImpl(to: destination, size: Self.size, clock: uptime)
+        let guns = StreamedReports<StreamedGun>(clock: uptime, absence: Self.gunGoneAfter)
+        let pads = StreamedReports<StreamedPad>(clock: uptime, absence: Self.padGoneAfter)
+        let tvCamera = StreamedCamera(clock: uptime)
+        self.tvCamera = tvCamera
+        let shakes = PadShakes()
+        let connection = try StreamConnectionImpl(
+            to: destination, size: Self.size, clock: uptime, listeners: [guns, pads, tvCamera], requesters: [tvCamera, shakes]
+        )
         self.connection = connection
+        let shaker = StreamPadShaker(shakes: shakes, tv: connection)
+        self.shaker = shaker
+        partner?.onShake = { shaker.shake($0, strength: $1) }
         encoder = try FrameEncoderImpl(
             size: Self.size, framesPerSecond: Self.framesPerSecond, bitsPerSecond: Self.bitsPerSecond
         ) { [weak connection] frame in
             if let frame { connection?.send(frame) } else { connection?.releaseFrame() }
         }
         sound = StreamSoundImpl(connection: connection, partner: partner)
-        let guns = SharedStreamGuns(connection: connection)
-        self.guns = guns
-        clock = PreparedClock(clock: StreamClockImpl(refreshesPerSecond: Self.framesPerSecond, clock: uptime)) { guns.read(for: follower()) }
+        let input = SharedStreamInput(guns: guns, pads: pads) { follower()?.send(.tvInput($0)) }
+        self.input = input
+        clock = PreparedClock(clock: StreamClockImpl(refreshesPerSecond: Self.framesPerSecond, clock: uptime)) { input.read() }
     }
 
     /// - Parameter duplicate: gets the TV's whole picture, too.
@@ -58,12 +75,9 @@ final class StreamOutput {
         )
     }
 
-    /// The TV's own guns.
-    func guns(layouts: [Int: GunButtonLayout]) -> GunReading { StreamGunsImpl(source: guns, layouts: layouts) }
-
     /// The TV's camera, or this one while it has none.
     func camera(or macCamera: CameraLooking) -> CameraLooking {
-        NearestCamera(tv: connection, tvCamera: TVCamera(tv: connection), macCamera: macCamera)
+        NearestCamera(tv: tvCamera, tvCamera: TVCamera(tv: tvCamera), macCamera: macCamera)
     }
 
     /// Holds the game while the TV is not there. Returns when it is over.

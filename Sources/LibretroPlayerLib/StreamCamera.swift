@@ -4,7 +4,7 @@ import ImageIO
 
 /// Puts the pictures of the TV's camera, which come as JPEG, back together.
 /// Only the newest one matters.
-public struct CameraImageAssembler {
+public struct CameraImageAssembler: Sendable {
     /// Of 640 x 480 pixels, far more than one needs.
     private static let mostParts = 1000
 

@@ -181,14 +181,21 @@ public final class LibretroSession {
     /// Whether the core knows what the game does to its steering wheel.
     public var hasWheelForces: Bool { core.wheelForces != nil }
 
-    /// What it did to it in the last frame.
-    public var wheelForces: WheelForces {
+    /// What it did to it in the last frame; nil for a game without one.
+    public var wheelForces: WheelForces? {
         var forces = [Float](repeating: 0, count: 4)
-        guard isOpen, core.wheelForces?(&forces) == true else { return .none }
+        guard isOpen, core.wheelForces?(&forces) == true else { return nil }
         return WheelForces(
             centring: Double(forces[0]), damping: Double(forces[1]), push: Double(forces[2]), jolt: Double(forces[3])
         )
     }
+
+    /// Whether the core shakes controllers. Some find out only once they run.
+    public var hasShakes: Bool { environment.rumble.isUsed }
+
+    /// How strongly each player's controller shook since the last call, from
+    /// 0 to 1. Shorter than the number of players if the last ones never did.
+    public func takeShakes() -> [Double] { isOpen ? environment.rumble.take() : [] }
 
     /// Tells the core which keys went up or down since the last frame.
     private func tellKeys() {
@@ -237,6 +244,7 @@ public final class LibretroSession {
         guard isOpen, state.withUnsafeBytes({ core.unserialize($0.baseAddress, $0.count) }) else {
             throw LibretroError.stateRejected
         }
+        environment.rumble.rest()
     }
 
     /// The latest picture as a PNG, in its shape on the screen.
@@ -260,6 +268,7 @@ public final class LibretroSession {
         guard isOpen else { return }
         environment.hardware?.makeCurrent()
         core.reset()
+        environment.rumble.rest()
     }
 
     /// Ends the game, saving first. The core shuts down even when saving
@@ -337,6 +346,7 @@ public final class LibretroSession {
 
     fileprivate var microphone: CoreMicrophone? { environment.microphone }
     fileprivate var camera: CoreCamera? { environment.camera }
+    fileprivate var rumble: CoreRumble { environment.rumble }
 
     fileprivate var framebuffer: UInt { environment.hardware?.framebuffer ?? 0 }
 
@@ -410,6 +420,10 @@ let startCameraCallback: retro_camera_start_t = {
 }
 
 let stopCameraCallback: retro_camera_stop_t = { LibretroSession.active?.camera?.stop() }
+
+let setRumbleCallback: retro_set_rumble_state_t = { port, effect, strength in
+    LibretroSession.active?.rumble.set(effect, to: strength, port: Int(port)) ?? false
+}
 
 private let audioCallback: retro_audio_sample_t = { left, right in
     withUnsafeTemporaryAllocation(of: Int16.self, capacity: 2) { samples in
