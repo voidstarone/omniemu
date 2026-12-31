@@ -16,9 +16,9 @@ protocol PlayerSettings: AnyObject {
     var mice: [Int: MouseID] { get set }
     /// Of the computer the game runs on; kept per game, as each needs another.
     var speed: ComputerSpeed { get set }
-    /// Of a console whose controller has one of its own; kept per game, as
-    /// each puts other things there.
-    var screens: ConsoleScreens { get set }
+    /// Of a console with several; kept per game, as each puts other things
+    /// there. Nil until chosen.
+    var screens: ConsoleScreens? { get set }
     /// Kept per console: what a Mac is fast enough for depends on the console
     /// far more than on the game.
     var performance: PerformancePreset { get set }
@@ -52,7 +52,8 @@ final class PlayerSettingsImpl: PlayerSettings {
     private let usualFilter: PictureFilter
 
     /// A game in a cabinet looks best on a tube, and has a setting apart.
-    /// Whoever plays on the TV is not at the Mac's keyboard, so devices are chosen apart, too.
+    /// Whoever plays on the TV is not at the Mac's keyboard, so devices are chosen apart, too,
+    /// and so are the screens.
     /// - Parameter discSet: what all discs of the game go by, if it has several.
     init(console: String, game: String, discSet: String?, inCabinet: Bool, onTV: Bool, defaults: UserDefaults) {
         self.defaults = defaults
@@ -60,7 +61,7 @@ final class PlayerSettingsImpl: PlayerSettings {
         devicesKey = onTV ? "devices.\(console).tv" : "devices.\(console)"
         miceKey = onTV ? "mice.\(console).tv" : "mice.\(console)"
         speedKey = "speed.\(console).\(game)"
-        screensKey = "screens.\(console).\(game)"
+        screensKey = onTV ? "screens.\(console).\(game).tv" : "screens.\(console).\(game)"
         performanceKey = "performance.\(console)"
         let allDiscs = "\(console).\(discSet ?? game)"
         runHoldsKey = "runHolds.\(allDiscs)"
@@ -79,9 +80,9 @@ final class PlayerSettingsImpl: PlayerSettings {
         set { defaults.set(newValue == .automatic ? nil : newValue.rawValue, forKey: speedKey) }
     }
 
-    var screens: ConsoleScreens {
-        get { defaults.string(forKey: screensKey).flatMap(ConsoleScreens.init) ?? .tv }
-        set { defaults.set(newValue == .tv ? nil : newValue.rawValue, forKey: screensKey) }
+    var screens: ConsoleScreens? {
+        get { defaults.string(forKey: screensKey).flatMap(ConsoleScreens.init) }
+        set { defaults.set(newValue?.rawValue, forKey: screensKey) }
     }
 
     var performance: PerformancePreset {

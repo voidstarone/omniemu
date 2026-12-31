@@ -474,20 +474,105 @@ final class PlayerInputTests: XCTestCase {
 }
 
 final class TouchStateTests: XCTestCase {
-    func testAClickOnThePictureIsATouchAndOneBesideItIsNot() {
-        // Black bars left and right.
-        let picture = PicturePlacement(extent: SIMD2(0.5, 1))
-        var mouse = GunState(x: 0.25, y: -1)
-        XCTAssertEqual(TouchState(mouse, on: picture).value(forID: 2), 0, "only pointing")
-        mouse.trigger = true
-        let touch = TouchState(mouse, on: picture)
-        XCTAssertEqual(touch, TouchState(x: 0.5, y: -1, isPressed: true))
-        XCTAssertEqual(touch.value(forID: 0), 16384)
-        XCTAssertEqual(touch.value(forID: 1), -32767)
-        XCTAssertEqual(touch.value(forID: 2), 1)
-        XCTAssertEqual(touch.value(forID: 3), 1, "one finger")
-        mouse.x = 0.8
-        XCTAssertEqual(TouchState(mouse, on: picture).value(forID: 2), 0)
+    /// Black bars left and right.
+    private let picture = PicturePlacement(extent: SIMD2(0.5, 1))
+
+    private func assertTouch(
+        _ touch: TouchState, at x: Double, _ y: Double, _ message: String = "", file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertTrue(touch.isPressed, message, file: file, line: line)
+        XCTAssertEqual(touch.x, x, accuracy: 0.002, message, file: file, line: line)
+        XCTAssertEqual(touch.y, y, accuracy: 0.002, message, file: file, line: line)
+    }
+
+    func testTheCoreIsToldWhereItsPictureIsTouched() {
+        let touch = TouchState(x: 0.5, y: -1, isPressed: true)
+        XCTAssertEqual((0 ... 3).map { touch.value(forID: $0) }, [16384, -32767, 1, 1])
+        XCTAssertEqual((0 ... 3).map { TouchState().value(forID: $0) }, [0, 0, 0, 0])
+    }
+
+    func testATouchOnThePictureIsFeltAndOneBesideItIsNot() {
+        var touches = TouchTracker()
+        touches.take(ScreenPoint(x: 0.25, y: -0.5))
+        assertTouch(touches.nextFrame(.whole, at: picture), at: 0.5, -0.5)
+        var beside = TouchTracker()
+        beside.take(ScreenPoint(x: 0.8, y: 0))
+        XCTAssertEqual(beside.nextFrame(.whole, at: picture), TouchState())
+        beside.take(ScreenPoint(x: 0, y: 0))
+        XCTAssertEqual(beside.nextFrame(.whole, at: picture), TouchState(), "it did not begin there")
+    }
+
+    func testAShortTapLastsLongEnoughForTheGame() {
+        var touches = TouchTracker()
+        touches.take(ScreenPoint(x: 0, y: 0.5))
+        touches.take(nil)
+        for frame in 1 ... TouchTracker.shortestTouch {
+            assertTouch(touches.nextFrame(.whole, at: picture), at: 0, 0.5, "frame \(frame)")
+        }
+        XCTAssertEqual(touches.nextFrame(.whole, at: picture), TouchState())
+    }
+
+    func testTwoQuickTapsAreNotOne() {
+        var touches = TouchTracker()
+        touches.take(ScreenPoint(x: 0, y: 0))
+        XCTAssertTrue(touches.nextFrame(.whole, at: picture).isPressed)
+        touches.take(nil)
+        touches.take(ScreenPoint(x: 0.25, y: 0))
+        XCTAssertFalse(touches.nextFrame(.whole, at: picture).isPressed)
+        assertTouch(touches.nextFrame(.whole, at: picture), at: 0.5, 0)
+    }
+
+    func testTheTouchScreenIsFoundWhereItIsShown() {
+        let full = PicturePlacement(extent: SIMD2(1, 1))
+        func touch(_ screens: ConsoleScreens, _ x: Double, _ y: Double) -> TouchState {
+            var touches = TouchTracker()
+            touches.take(ScreenPoint(x: x, y: y))
+            return touches.nextFrame(ScreenControl.doubleScreen.arrangement(for: screens), at: full)
+        }
+        // The middle of the lower half of the core's picture, every time.
+        assertTouch(touch(.stacked, 0, 0.5), at: 0, 0.5)
+        assertTouch(touch(.sideBySide, 0.5, 0), at: 0, 0.5)
+        assertTouch(touch(.touch, 0, 0), at: 0, 0.5)
+        XCTAssertFalse(touch(.stacked, 0, -0.5).isPressed, "the upper screen feels nothing")
+        XCTAssertFalse(touch(.sideBySide, -0.5, 0).isPressed)
+        XCTAssertFalse(touch(.top, 0, 0).isPressed)
+        XCTAssertFalse(touch(.apart, 0, 0).isPressed, "the TV shows only the upper one")
+    }
+
+    func testALineDrawnOffTheTouchScreenEndsAtItsEdge() {
+        let full = PicturePlacement(extent: SIMD2(1, 1))
+        var touches = TouchTracker()
+        touches.take(ScreenPoint(x: 0, y: 0.5))
+        _ = touches.nextFrame(.stacked, at: full)
+        touches.take(ScreenPoint(x: 0.5, y: -0.5))
+        assertTouch(touches.nextFrame(.stacked, at: full), at: 0.5, 0)
+        XCTAssertGreaterThan(touches.nextFrame(.stacked, at: full).y, 0, "still on the lower screen")
+    }
+
+    func testTheWindowShowsTheTouchScreenOnlyWhileTheTVShowsTheOther() {
+        let screens = ScreenControl.doubleScreen
+        XCTAssertEqual(screens.windowArrangement(for: .apart), .lowerOnly)
+        XCTAssertEqual(screens.arrangement(for: .apart), .upperOnly)
+        XCTAssertNil(screens.windowArrangement(for: .sideBySide))
+        XCTAssertNil(ScreenControl.cemu.windowArrangement(for: .both))
+    }
+
+    func testScreensCanBeApartOnlyWithATV() {
+        let screens = ScreenControl.doubleScreen
+        XCTAssertFalse(screens.choice(kept: nil, onTV: false).canBeApart)
+        XCTAssertTrue(screens.choice(kept: nil, onTV: true).canBeApart)
+        XCTAssertEqual(screens.choice(kept: .apart, onTV: true).screens, .apart)
+        XCTAssertEqual(screens.choice(kept: .apart, onTV: false).screens, .stacked)
+        XCTAssertEqual(screens.choice(kept: nil, onTV: true).screens, .sideBySide)
+        XCTAssertEqual(ScreenControl.cemu.choice(kept: nil, onTV: true), ScreensChoice(screens: .tv, offered: [.tv, .gamePad, .both]))
+    }
+
+    func testScreensKeepTheirShape() {
+        // 256 by 384 pixels, as the core draws both.
+        let picture = 256.0 / 384
+        for (screens, aspect) in [(ConsoleScreens.stacked, picture), (.sideBySide, 512.0 / 192), (.top, 256.0 / 192), (.touch, 256.0 / 192)] {
+            XCTAssertEqual(picture * ScreenControl.doubleScreen.arrangement(for: screens).shape, aspect, accuracy: 1e-9)
+        }
     }
 
     func testTheCoreHearsWhichScreensToShow() throws {
@@ -852,5 +937,21 @@ final class RunTimerTests: XCTestCase {
         XCTAssertEqual(RunTimer(seconds: 3723.45, starts: 12).text, "1:02:03.45 (12)")
         XCTAssertEqual(RunTimer(seconds: .nan).text, "0:00.00 (0)")
         XCTAssertEqual(RunTimer(seconds: -5).text, "0:00.00 (0)")
+    }
+}
+
+final class DuplicatedInputTests: XCTestCase {
+    func testAFingerOnTheDuplicateLandsWhereTheTVShowsTheSame() {
+        // A TV's picture in a square window has bars above and below.
+        let picture = PicturePlacement(extent: PictureFit.extent(aspectRatio: 16.0 / 9, width: 900, height: 900))
+        let input = HeldInput(keys: [3], mouseButtons: [0], aimX: 1, aimY: 0.9, finger: ScreenPoint(x: 0.5, y: 0.28125))
+        let seen = input.seen(in: picture)
+        XCTAssertEqual(seen.finger?.x ?? 0, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(seen.finger?.y ?? 0, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(seen.aimX, 1, accuracy: 1e-9)
+        XCTAssertGreaterThan(seen.aimY, 1, "on the bar, so off the TV's screen")
+        XCTAssertEqual(seen.keys, [3])
+        XCTAssertEqual(seen.mouseButtons, [0])
+        XCTAssertNil(HeldInput().seen(in: picture).finger)
     }
 }

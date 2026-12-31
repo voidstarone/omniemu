@@ -9,6 +9,8 @@ import QuartzCore
 final class HostedGameView: NSView {
     private static let escapeKey: UInt16 = 53
     private static let tabKey: UInt16 = 48
+    /// How long after a finger macOS may still send clicks made up from it.
+    private static let echoTime: TimeInterval = 0.5
 
     var onQuit: (() -> Void)?
     var onToggleControls: (() -> Void)?
@@ -56,22 +58,33 @@ final class HostedGameView: NSView {
     /// Control and Option are down, and nothing else was since.
     private var isTappingRelease = false
     private var viewport: PlayerViewport?
+    private let takesTouch: Bool
+    /// When a finger was last on the screen, by the events' clock.
+    private var lastFinger = -TimeInterval.infinity
 
     /// - Parameters:
+    ///   - takesTouch: the game has a touch screen, which fingers on the Mac's
+    ///     own work, and the mouse too.
     ///   - keyboards: nil where they are never told apart.
     ///   - mice: likewise.
     init(
-        showsPointer: Bool, keyboard: KeyboardRole = .gamepad, keyboards: KeyboardReading? = nil, mice: MouseReading? = nil,
+        showsPointer: Bool, takesTouch: Bool = false, keyboard: KeyboardRole = .gamepad, keyboards: KeyboardReading? = nil, mice: MouseReading? = nil,
         hosting: LayerHosting, notifications: NotificationCenter, send: @escaping (HostMessage) -> Void
     ) {
         self.keyboards = keyboards
         self.mice = mice
         self.keyboard = keyboard
         self.showsPointer = showsPointer
+        self.takesTouch = takesTouch
         self.hosting = hosting
         self.send = send
         super.init(frame: .zero)
         wantsLayer = true
+        if takesTouch {
+            let recognizer = FingerRecognizer()
+            recognizer.onChange = { [weak self] in self?.feel($0) }
+            addGestureRecognizer(recognizer)
+        }
         layer?.backgroundColor = .black
         // Key-up events go to whichever window has the keyboard, so held
         // keys would stick.
@@ -91,6 +104,9 @@ final class HostedGameView: NSView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var acceptsFirstResponder: Bool { true }
+    /// Beside a game on the TV the window is often not in front, and a tap
+    /// that only brought it there would be lost.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesTouch }
 
     // MARK: - The picture
 
@@ -145,6 +161,28 @@ final class HostedGameView: NSView {
         if notification.object as? NSWindow === window { reportViewport() }
     }
 
+    // MARK: - Fingers
+
+    func feel(_ change: FingerTracker.Change, at time: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        lastFinger = time
+        switch change {
+        case .touch(let point):
+            if point != nil, let window, !window.isKeyWindow { window.makeKey() }
+            self.change { $0.finger = point.flatMap(place) }
+        case .twoFingerTap:
+            self.change { $0.finger = nil }
+            onToggleControls?()
+        }
+    }
+
+    /// Of a point in the view.
+    private func place(of point: CGPoint) -> ScreenPoint? {
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        return ScreenPoint(x: point.x / bounds.width * 2 - 1, y: 1 - point.y / bounds.height * 2)
+    }
+
+    private func isEcho(_ event: NSEvent) -> Bool { takesTouch && (held.finger != nil || event.timestamp - lastFinger < Self.echoTime) }
+
     // MARK: - The mouse
 
     override func updateTrackingAreas() {
@@ -166,13 +204,14 @@ final class HostedGameView: NSView {
     override func otherMouseUp(with event: NSEvent) { release(event) }
 
     private func move(_ event: NSEvent) {
-        guard passesMouse else { return }
+        guard passesMouse, !isEcho(event) else { return }
         change { aim(event, in: &$0) }
         send(.mouseMoved(x: event.deltaX, y: event.deltaY))
     }
 
     private func press(_ event: NSEvent) {
         isTappingRelease = false
+        guard !isEcho(event) else { return }
         guard passesMouse else { return onClickWithoutMouse?() ?? () }
         change {
             aim(event, in: &$0)
@@ -183,10 +222,8 @@ final class HostedGameView: NSView {
     private func release(_ event: NSEvent) { change { $0.mouseButtons.remove(event.buttonNumber) } }
 
     private func aim(_ event: NSEvent, in input: inout HeldInput) {
-        guard bounds.width > 0, bounds.height > 0 else { return }
-        let point = convert(event.locationInWindow, from: nil)
-        input.aimX = point.x / bounds.width * 2 - 1
-        input.aimY = 1 - point.y / bounds.height * 2
+        guard let place = place(of: convert(event.locationInWindow, from: nil)) else { return }
+        (input.aimX, input.aimY) = (place.x, place.y)
     }
 
     // MARK: - The keyboard

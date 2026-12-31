@@ -80,7 +80,7 @@ static void choose_dialog(app *a, uint32_t now) {
     switch (a->news.state) {
     case LINK_SEARCHING:
         say(a, SAYS_WAIT, "Looking for OmniEmu\xE2\x80\xA6", now - a->searching_since < HINT_AFTER_MS ? NULL
-            : "Open OmniEmu on your Mac and turn on Library > Show Library on TV. The Mac and the TV have to be on the same network.");
+            : "Open OmniEmu on your Mac and turn on TV > Show Library on TV. The Mac and the TV have to be on the same network.");
         return;
     case LINK_CHOOSING: ask_mac(a); return;
     case LINK_ASKING:

@@ -49,8 +49,6 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
         let rescanLibrary: Selector
         let fetchMetadata: Selector
         let fetchAllMetadata: Selector
-        let toggleTVLibrary: Selector
-        let toggleTVPads: Selector
         let openDonationPage: Selector
     }
 
@@ -62,12 +60,14 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
     /// Nonisolated so the app delegate can create it as a stored default.
     nonisolated init() {}
 
-    func install(actions: Actions, in host: MenuBarHosting) {
+    /// - Parameter tvMenu: always there, as it is also where TVs are let in.
+    func install(actions: Actions, tvMenu: TVMenu, in host: MenuBarHosting) {
         let mainMenu = NSMenu()
         mainMenu.addItem(submenuItem(Self.makeAppMenu(actions)))
         mainMenu.addItem(submenuItem(Self.makeEditMenu()))
         mainMenu.addItem(submenuItem(makeViewMenu()))
         mainMenu.addItem(submenuItem(Self.makeLibraryMenu(actions)))
+        mainMenu.addItem(submenuItem(tvMenu))
         let gameItem = submenuItem(makeGameMenu(actions))
         gameItem.isHidden = true
         mainMenu.addItem(gameItem)
@@ -207,13 +207,6 @@ final class AppMainMenu: RecoilStatusDisplay, SindenStatusDisplay, CabinetModeDi
         fetchAllItem.isAlternate = true
         fetchAllItem.target = actions.target
         libraryMenu.addItem(fetchAllItem)
-        libraryMenu.addItem(.separator())
-        let tvItem = NSMenuItem(title: String(localized: "Show Library on TV"), action: actions.toggleTVLibrary, keyEquivalent: "")
-        tvItem.target = actions.target
-        libraryMenu.addItem(tvItem)
-        let padsItem = NSMenuItem(title: String(localized: "Use Controllers on TV"), action: actions.toggleTVPads, keyEquivalent: "")
-        padsItem.target = actions.target
-        libraryMenu.addItem(padsItem)
         return libraryMenu
     }
 

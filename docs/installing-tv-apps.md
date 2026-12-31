@@ -10,7 +10,7 @@ run on the Mac, which sends picture and sound over your network.
 
 ## On the Mac
 
-Open OmniEmu and turn on Library > Show Library on TV. The Mac and the TV must be
+Open OmniEmu and turn on TV > Show Library on TV. The Mac and the TV must be
 on the same network. If macOS asks, let OmniEmu use the local network.
 
 ## Android TV
@@ -82,7 +82,7 @@ opens, and the Mac has them back a few seconds after it closes. The d-pad or lef
 stick moves, A (Cross) chooses, B (Circle) goes back, and the PS or Xbox button opens
 the menu over a game. A game that runs on the Mac keeps the controllers.
 
-To move them by hand, use Controllers at the top of the TV app, or Library > Use
+To move them by hand, use Controllers at the top of the TV app, or TV > Use
 Controllers on TV on the Mac. The choice lasts until the TV app closes.
 
 To play with three or more on a console that needs a multitap, such as PlayStation,

@@ -56,7 +56,7 @@ final class StreamPictureTarget: PictureTarget {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm, width: Int(size.width), height: Int(size.height), mipmapped: false
         )
-        descriptor.usage = .renderTarget
+        descriptor.usage = [.renderTarget, .shaderRead]
         return device.makeTexture(descriptor: descriptor, iosurface: surface, plane: 0)
             .map { (PictureBuffer(pixels: pixels), $0) }
     }

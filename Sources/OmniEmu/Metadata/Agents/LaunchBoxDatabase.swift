@@ -134,6 +134,7 @@ enum LaunchBoxPlatforms {
         "gb": "Nintendo Game Boy",
         "gbc": "Nintendo Game Boy Color",
         "gba": "Nintendo Game Boy Advance",
+        "nds": "Nintendo DS",
         "n64": "Nintendo 64",
         "genesis": "Sega Genesis",
         "sms": "Sega Master System",

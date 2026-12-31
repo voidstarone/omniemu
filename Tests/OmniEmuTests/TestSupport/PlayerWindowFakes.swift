@@ -7,6 +7,7 @@ final class NoPlayerWindows: PlayerWindowHosting {
     var isInCabinet = false
     var isOnTV = false
     var frontGamePID: Int32?
+    var macViewOfTVGame: MacViewChoosing?
     var onFrontGameChange: (() -> Void)?
     var onLaunchFailed: ((String, String) -> Void)?
     var onCoins: ((Int) -> Void)?

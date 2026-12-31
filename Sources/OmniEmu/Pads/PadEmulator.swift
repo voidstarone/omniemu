@@ -105,7 +105,7 @@ struct PadEmulator: Sendable {
         usesSDL: false
     )
     static let retroArchHandhelds = PadEmulator(
-        id: BackendID.retroArch, consoleKeys: ["gb", "gbc", "gba", "gamegear", "lynx", "ngp", "ngpc"],
+        id: BackendID.retroArch, consoleKeys: ["gb", "gbc", "gba", "nds", "gamegear", "lynx", "ngp", "ngpc"],
         playerCount: 1, usesSDL: false
     )
 

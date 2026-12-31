@@ -1,4 +1,5 @@
 import AppKit
+import PlayerControl
 import XCTest
 @testable import OmniEmu
 
@@ -68,8 +69,10 @@ final class FeatureTogglesTests: XCTestCase {
         let menu = AppMainMenu(), host = Host(), none = #selector(NSObject.description)
         menu.install(actions: AppMainMenu.Actions(
             target: self, showAbout: none, checkForUpdates: none, showPreferences: none, toggleSindenMode: none,
-            rescanLibrary: none, fetchMetadata: none, fetchAllMetadata: none, toggleTVLibrary: none, toggleTVPads: none, openDonationPage: none
-        ), in: host)
+            rescanLibrary: none, fetchMetadata: none, fetchAllMetadata: none, openDonationPage: none
+        ), tvMenu: TVMenu(macView: RemotePlayer(PlayerDescription(
+            title: "", usesGuns: false, isLinked: false, filters: [], filter: .pixels, volume: 1
+        )) { _ in }), in: host)
         let item = try XCTUnwrap(host.mainMenu?.items.first { $0.submenu?.title == "Game" })
         XCTAssertTrue(item.isHidden)
         menu.showLightGuns(offered: true)

@@ -4,7 +4,7 @@ import LibretroPlayerLib
 import PlayerControl
 import QuartzCore
 
-/// Everything a game needs to play on the TV, without a window on the Mac.
+/// Everything a game needs to play on the TV.
 @MainActor
 final class StreamOutput {
     static let size = CGSize(width: 1920, height: 1080)
@@ -38,10 +38,14 @@ final class StreamOutput {
         clock = PreparedClock(clock: StreamClockImpl(refreshesPerSecond: Self.framesPerSecond)) { guns.read(for: follower()) }
     }
 
-    func makeScreen(cabinet: CabinetPicture?, seat: PlayerSeat) throws -> GameScreen {
+    /// - Parameter duplicate: gets the TV's whole picture, too.
+    func makeScreen(cabinet: CabinetPicture?, seat: PlayerSeat, duplicate: PictureDuplicating) throws -> GameScreen {
         try GameScreen(
             renderer: MetalRenderer(cabinet: cabinet) { [encoder, connection, partner] device, _ in
-                let whole = try StreamPictureTarget(size: Self.size, device: device, encoder: encoder, connection: connection)
+                let whole = DuplicatedPictureTarget(
+                    target: try StreamPictureTarget(size: Self.size, device: device, encoder: encoder, connection: connection),
+                    duplicate: duplicate
+                )
                 guard let partner else { return whole }
                 return try JoinedPictureTarget(
                     whole: whole, partner: partner, device: device, mostInFlight: StreamConnectionImpl.mostFramesUnderWay
@@ -88,19 +92,6 @@ final class StreamOutput {
         Task { [connection] in
             try? await Task.sleep(for: Self.patience)
             if !Task.isCancelled { connection.end() }
-        }
-    }
-}
-
-/// Tells OmniEmu, which has no window to show here, what the TV's menu over
-/// the game needs, the coins, and why a game does not start.
-struct StreamHostImpl: PlayerHostReporting {
-    let omniEmu: PlayerHostReporting
-
-    func report(_ report: PlayerReport) {
-        switch report {
-        case .started, .states, .canUseStates, .devices, .coins, .failed: omniEmu.report(report)
-        case .layer, .timer, .runHold, .disc: break
         }
     }
 }

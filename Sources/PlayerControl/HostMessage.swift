@@ -16,6 +16,8 @@ public enum HostMessage: Codable, Equatable, Sendable {
     case volume(Float)
     case speed(ComputerSpeed)
     case screens(ConsoleScreens)
+    /// Whether OmniEmu's window shows the same as the TV that has the game.
+    case duplicate(Bool)
     case performance(PerformancePreset)
     case forceFeedback(ForceFeedback)
     /// Gives a player, counted from 1, something to play with; nil leaves
@@ -70,6 +72,17 @@ public struct PlayerViewport: Codable, Equatable, Sendable {
     }
 }
 
+/// A place in the whole view, -1...1 from left to right and top to bottom.
+public struct ScreenPoint: Codable, Equatable, Sendable {
+    public var x: Double
+    public var y: Double
+
+    public init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+}
+
 /// What is held on the keyboard and the mouse, and where that points.
 public struct HeldInput: Codable, Equatable, Sendable {
     /// By key position, so layouts do not depend on the language.
@@ -83,10 +96,12 @@ public struct HeldInput: Codable, Equatable, Sendable {
     /// of the whole view.
     public var aimX: Double
     public var aimY: Double
+    /// Where a finger touches the Mac's screen; nil without one.
+    public var finger: ScreenPoint?
 
     public init(
         keys: Set<Int> = [], keyboards: [KeyboardID: Set<Int>]? = nil, mouseButtons: Set<Int> = [],
-        mice: [MouseID: Set<Int>]? = nil, aimX: Double = 0, aimY: Double = 0
+        mice: [MouseID: Set<Int>]? = nil, aimX: Double = 0, aimY: Double = 0, finger: ScreenPoint? = nil
     ) {
         self.keys = keys
         self.keyboards = keyboards
@@ -94,5 +109,6 @@ public struct HeldInput: Codable, Equatable, Sendable {
         self.mouseButtons = mouseButtons
         self.aimX = aimX
         self.aimY = aimY
+        self.finger = finger
     }
 }

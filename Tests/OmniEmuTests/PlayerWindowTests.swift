@@ -3,6 +3,10 @@ import PlayerControl
 import XCTest
 @testable import OmniEmu
 
+private struct PlainLayers: LayerHosting {
+    func layer(showing contextID: UInt32) -> CALayer? { CALayer() }
+}
+
 @MainActor
 private final class FakeConnection: PlayerConnecting {
     private(set) var sent: [HostMessage] = []
@@ -20,6 +24,7 @@ private final class FakeWindow: PlayerWindowShowing {
     var onQuit: (() -> Void)?
     let states: SavedStateControlling = RemotePlayer(gameDescription()) { _ in }
     let controls: PlayerControlling = RemotePlayer(gameDescription()) { _ in }
+    var macView: MacViewChoosing?
     var overlayHost: (any GameOverlayHostWindow)?
     var onOverlayHostChange: (() -> Void)?
     private(set) var reports: [PlayerReport] = []
@@ -81,6 +86,100 @@ final class PlayerWindowsTests: XCTestCase {
         windows.gameEnded(pid: 7)
         XCTAssertEqual(made.first?.window.isShown, false)
         XCTAssertFalse(windows.hostsGame(ofProcess: 7))
+    }
+
+    func testAGameOnTheTVHasAWindowThatNothingElseKnowsOf() {
+        let windows = makeWindows()
+        windows.isOnTV = true
+        windows.gameStarted(pid: 7, connection: connection)
+        connection.report?(.started(gameDescription()))
+        XCTAssertEqual(made.map(\.style), [.besideTV])
+        XCTAssertFalse(windows.states(ofProcess: 7) === made[0].window.states, "the TV loads without the window's question")
+        XCTAssertTrue(windows.controls(ofProcess: 7) === made[0].window.controls)
+        made[0].window.isInFront = true
+        XCTAssertNil(windows.frontGamePID, "the game is on the TV")
+        windows.gameEnded(pid: 7)
+        XCTAssertFalse(made[0].window.isShown)
+    }
+
+    func testTheTouchScreensWindowComesAndGoesWithTheChoice() throws {
+        let desktop = DesktopServices.fake()
+        let windows = desktop.makePlayerWindows(files: FakeFS())
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+        windows.isOnTV = true
+        windows.gameStarted(pid: 7, connection: connection)
+        var game = gameDescription()
+        game.screens = ScreenControl.doubleScreen.choice(kept: nil, onTV: true)
+        connection.report?(.started(game))
+        let window = try XCTUnwrap(NSApp.windows.first { !before.contains(ObjectIdentifier($0)) && $0 is PlayerWindow })
+        XCTAssertFalse(window.isVisible, "both screens are on the TV")
+        let controls = try XCTUnwrap(windows.controls(ofProcess: 7))
+        controls.screens?.screens = .apart
+        XCTAssertTrue(window.isVisible)
+        XCTAssertEqual(window.delegate?.windowShouldClose?(window), false)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(controls.screens?.screens, .sideBySide, "the TV shows both again")
+        XCTAssertFalse(connection.sent.contains(.quit), "the game goes on")
+        XCTAssertEqual(connection.sent.filter { if case .screens = $0 { true } else { false } }, [.screens(.apart), .screens(.sideBySide)])
+        windows.gameEnded(pid: 7)
+    }
+
+    func testTheTVMenuShowsTheSameOnTheMacAndRemembersIt() throws {
+        let desktop = DesktopServices.fake()
+        let windows = desktop.makePlayerWindows(files: FakeFS())
+        let chooser = MacViewChooserImpl(games: windows, memory: DuplicateMemoryImpl(defaults: desktop.defaults))
+        XCTAssertEqual(chooser.macViews, [.nothing, .duplicate])
+        XCTAssertEqual(chooser.macView, .nothing)
+        chooser.macView = .duplicate
+        let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+        func newWindow() throws -> NSWindow {
+            try XCTUnwrap(NSApp.windows.first { !before.contains(ObjectIdentifier($0)) && $0 is PlayerWindow })
+        }
+        windows.isOnTV = true
+        windows.gameStarted(pid: 7, connection: connection)
+        var game = gameDescription()
+        game.screens = ScreenControl.doubleScreen.choice(kept: nil, onTV: true)
+        connection.report?(.started(game))
+        let window = try newWindow()
+        XCTAssertTrue(window.isVisible, "chosen before the game")
+        XCTAssertEqual(connection.sent.first, .duplicate(true))
+        XCTAssertEqual(chooser.macViews, [.nothing, .duplicate, .touchScreen])
+
+        chooser.macView = .touchScreen
+        XCTAssertEqual(windows.controls(ofProcess: 7)?.screens?.screens, .apart)
+        XCTAssertTrue(window.isVisible)
+        chooser.macView = .duplicate
+        XCTAssertEqual(windows.controls(ofProcess: 7)?.screens?.screens, .sideBySide)
+        XCTAssertTrue(window.isVisible)
+
+        XCTAssertEqual(window.delegate?.windowShouldClose?(window), false)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertEqual(chooser.macView, .nothing)
+        windows.gameEnded(pid: 7)
+        XCTAssertEqual(chooser.macView, .nothing, "nor for the next game")
+    }
+
+    func testAGameInAWindowOfItsOwnHasNothingForTheTVMenu() {
+        let windows = DesktopServices.fake().makePlayerWindows(files: FakeFS())
+        windows.gameStarted(pid: 7, connection: connection)
+        connection.report?(.started(gameDescription()))
+        XCTAssertNil(windows.macViewOfTVGame)
+        windows.gameEnded(pid: 7)
+    }
+
+    func testTheTVMenuHasTheLibrarysItemsAndMarksWhatTheMacShows() {
+        var game = gameDescription()
+        game.screens = ScreenControl.doubleScreen.choice(kept: nil, onTV: true)
+        let player = RemotePlayer(game) { _ in }, menu = TVMenu(macView: player)
+        XCTAssertEqual(menu.items.prefix(2).map(\.action), [
+            #selector(TVMenuActions.toggleTVLibrary(_:)), #selector(TVMenuActions.toggleTVPads(_:)),
+        ])
+        XCTAssertNil(menu.items[0].target, "whichever menu bar it is in, the app delegate answers")
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Nothing"])
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "Touch Screen"))
+        menu.menuNeedsUpdate(menu)
+        XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["Touch Screen"])
+        XCTAssertEqual(player.screens?.screens, .apart)
     }
 
     func testAFailureIsToldEvenAfterThePlayerEnded() {
@@ -235,10 +334,6 @@ final class StatesMenuTests: XCTestCase {
 
 @MainActor
 final class HostedGameViewTests: XCTestCase {
-    private struct PlainLayers: LayerHosting {
-        func layer(showing contextID: UInt32) -> CALayer? { CALayer() }
-    }
-
     func testTheGameFillsItsPartAndLearnsTheSize() {
         var sent: [HostMessage] = []
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: .borderless, backing: .buffered, defer: true)
@@ -354,6 +449,85 @@ final class ReleaseTapTests: XCTestCase {
     }
 }
 
+final class FingerTrackerTests: XCTestCase {
+    private let here = CGPoint(x: 1, y: 2), there = CGPoint(x: 3, y: 4)
+
+    func testTheFirstFingerDrawsUntilItIsLifted() {
+        var fingers = FingerTracker()
+        XCTAssertEqual(fingers.began(1, at: here, time: 0), .touch(here))
+        XCTAssertEqual(fingers.moved(1, to: there), .touch(there))
+        XCTAssertNil(fingers.began(2, at: here, time: 1), "a palm")
+        XCTAssertNil(fingers.moved(2, to: there))
+        XCTAssertNil(fingers.ended(2))
+        XCTAssertEqual(fingers.moved(1, to: here), .touch(here))
+        XCTAssertEqual(fingers.ended(1), .touch(nil))
+        XCTAssertFalse(fingers.isTouched)
+        XCTAssertEqual(fingers.began(3, at: here, time: 2), .touch(here))
+    }
+
+    func testTwoFingersTogetherDrawNothing() {
+        var fingers = FingerTracker()
+        _ = fingers.began(1, at: here, time: 0)
+        XCTAssertEqual(fingers.began(2, at: there, time: 0.1), .twoFingerTap)
+        XCTAssertNil(fingers.moved(1, to: there))
+        XCTAssertNil(fingers.ended(1))
+        XCTAssertNil(fingers.ended(2))
+        XCTAssertEqual(fingers.began(1, at: here, time: 1), .touch(here))
+    }
+}
+
+@MainActor
+final class TouchedGameViewTests: XCTestCase {
+    private var sent: [HostMessage] = []
+
+    private func makeView(takesTouch: Bool = true) -> HostedGameView {
+        let view = HostedGameView(
+            showsPointer: true, takesTouch: takesTouch, hosting: PlainLayers(), notifications: NotificationCenter()
+        ) { self.sent.append($0) }
+        view.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        return view
+    }
+
+    private var lastInput: HeldInput? {
+        sent.lazy.reversed().compactMap { if case .input(let input) = $0 { input } else { nil } }.first
+    }
+
+    private func press(at time: TimeInterval) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(
+            with: .leftMouseDown, location: NSPoint(x: 50, y: 50), modifierFlags: [], timestamp: time, windowNumber: 0,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+    }
+
+    func testAFingerGoesToTheGameAndTheClicksMadeUpFromItDoNot() throws {
+        let view = makeView()
+        view.feel(.touch(CGPoint(x: 150, y: 75)), at: 10)
+        XCTAssertEqual(lastInput?.finger, ScreenPoint(x: 0.5, y: -0.5))
+        view.mouseDown(with: try press(at: 10))
+        view.feel(.touch(nil), at: 11)
+        view.mouseDown(with: try press(at: 11.2))
+        XCTAssertEqual(lastInput, HeldInput(aimX: lastInput?.aimX ?? 0, aimY: lastInput?.aimY ?? 0), "nothing is held")
+        view.mouseDown(with: try press(at: 20))
+        XCTAssertEqual(lastInput?.mouseButtons, [0], "a real mouse later on")
+    }
+
+    func testTwoFingersBringTheControls() {
+        let view = makeView()
+        var toggles = 0
+        view.onToggleControls = { toggles += 1 }
+        view.feel(.touch(.zero), at: 1)
+        view.feel(.twoFingerTap, at: 1)
+        XCTAssertEqual(toggles, 1)
+        XCTAssertNotNil(lastInput)
+        XCTAssertNil(lastInput?.finger)
+    }
+
+    func testOnlyGamesWithATouchScreenReadFingers() {
+        XCTAssertEqual(makeView().gestureRecognizers.map(\.allowedTouchTypes), [.direct])
+        XCTAssertTrue(makeView(takesTouch: false).gestureRecognizers.isEmpty)
+    }
+}
+
 @MainActor
 final class ScreensMenuTests: XCTestCase {
     func testTheControllersOwnScreenIsChosen() throws {
@@ -362,7 +536,7 @@ final class ScreensMenuTests: XCTestCase {
         let plain = ScreensMenu(player: RemotePlayer(game) { _ in })
         plain.refill()
         XCTAssertTrue(plain.items.isEmpty, "a console with one screen")
-        game.screens = .tv
+        game.screens = ScreenControl.cemu.choice(kept: nil, onTV: false)
         let player = RemotePlayer(game) { sent.append($0) }
         let menu = ScreensMenu(player: player)
         menu.refill()
@@ -372,7 +546,14 @@ final class ScreensMenuTests: XCTestCase {
         menu.refill()
         menu.update()
         XCTAssertEqual(menu.items.filter { $0.state == .on }.map(\.title), ["GamePad"])
-        XCTAssertEqual(Set(menu.items.map(\.keyEquivalent)).count, ConsoleScreens.allCases.count)
+        for control in ScreenControl.allCases {
+            game.screens = control.choice(kept: nil, onTV: true)
+            let player = RemotePlayer(game) { _ in }
+            let menu = ScreensMenu(player: player)
+            menu.refill()
+            XCTAssertEqual(menu.items.count, control.offered(onTV: true).count)
+            XCTAssertEqual(Set(menu.items.map(\.keyEquivalent)).count, menu.items.count, "a key each")
+        }
     }
 }
 

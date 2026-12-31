@@ -128,6 +128,7 @@ private final class AppearanceOnlyAssembler: AppAssembling {
     var cabinetMemory: CabinetModeMemory { unneeded() }
     let features: FeatureReading & FeatureFollowing & FeatureSwitching = FeatureTogglesImpl()
     var tvSwitch: TVSwitch { unneeded() }
+    var macView: MacViewChoosing { unneeded() }
     var gameFoldersNotice: NoGameFoldersNotice { unneeded() }
     let aimCorrectionSync: GunAimCorrectionSyncing = NoAimCorrection()
     var calibrationHelper: GunCalibrationCommandPosting { unneeded() }

@@ -10,10 +10,12 @@ final class PlayerMenuBar {
     private let shortcuts = ShortcutMenu()
     private var observers: [NSObjectProtocol] = []
 
-    /// `toggleFullScreen` is nil for a game that covers the screen anyway.
+    /// - Parameters:
+    ///   - tvMenu: for a game on the TV.
+    ///   - toggleFullScreen: nil for a game that covers the screen anyway.
     init(
         player: PlayerControlling, keyNames: KeyNaming, timerDisplays: TimerDisplays, notifications: NotificationCenter,
-        toggleFullScreen: (@MainActor () -> Void)?,
+        tvMenu: TVMenu? = nil, toggleFullScreen: (@MainActor () -> Void)?,
         toggleControls: @escaping @MainActor () -> Void
     ) {
         let app = NSMenu()
@@ -29,6 +31,7 @@ final class PlayerMenuBar {
         if player.speed != nil { add(SpeedMenu(player: player)) }
         if player.screens != nil { add(ScreensMenu(player: player)) }
         if player.performance != nil { add(PerformanceMenu(player: player)) }
+        if let tvMenu { add(tvMenu) }
         shortcuts.refresh = { [weak shortcuts] in
             shortcuts?.items.forEach { ($0.submenu as? LiveMenu)?.refill() }
         }

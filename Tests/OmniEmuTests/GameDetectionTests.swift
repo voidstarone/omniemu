@@ -51,6 +51,7 @@ final class GameDetectionTests: XCTestCase {
             ("nes", bytes(40976, [0: text("NES\u{1A}")]), "nes", "nes"),
             ("gb", bytes(32768, [0x104: logo]), "gb", "gb"),
             ("gbc", bytes(32768, [0x104: logo, 0x143: [0xC0]]), "gbc", "gbc"),
+            ("nds", bytes(65536, [0xC0: [0x24, 0xFF, 0xAE, 0x51]]), "nds", "nds"),
             ("gba", bytes(65536, [4: [0x24, 0xFF, 0xAE, 0x51]]), "gba", "gba"),
             ("n64", bytes(65536, [0: [0x37, 0x80, 0x40, 0x12]]), "n64", "v64"),
             ("genesis", bytes(65536, [0x100: text("SEGA GENESIS")]), "genesis", "md"),

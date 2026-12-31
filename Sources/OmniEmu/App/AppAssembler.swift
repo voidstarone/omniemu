@@ -17,6 +17,8 @@ protocol AppAssembling {
     var features: FeatureReading & FeatureFollowing & FeatureSwitching { get }
     /// Whether the library shows on TVs.
     var tvSwitch: TVSwitch { get }
+    /// What the Mac shows of games on the TV.
+    var macView: MacViewChoosing { get }
     var gameFoldersNotice: NoGameFoldersNotice { get }
     var aimCorrectionSync: GunAimCorrectionSyncing { get }
     /// Reaches the on-gun calibration helper (spawned by Preferences) to
@@ -74,6 +76,7 @@ final class AppAssemblerImpl: AppAssembling {
     let cabinetMemory: CabinetModeMemory
     let features: FeatureReading & FeatureFollowing & FeatureSwitching = FeatureTogglesImpl()
     let tvSwitch: TVSwitch
+    let macView: MacViewChoosing
     let gameFoldersNotice: NoGameFoldersNotice
     let aimCorrectionSync: GunAimCorrectionSyncing = GunAimCorrectionSyncImpl()
     let calibrationHelper: GunCalibrationCommandPosting
@@ -91,6 +94,7 @@ final class AppAssemblerImpl: AppAssembling {
         emulatorInstallers = host.emulatorInstallers()
         cabinetMemory = CabinetModeMemoryImpl(defaults: host.desktop.defaults)
         tvSwitch = TVSwitchImpl(defaults: host.desktop.defaults)
+        macView = MacViewChooserImpl(games: host.playerWindows, memory: DuplicateMemoryImpl(defaults: host.desktop.defaults))
         gameFoldersNotice = NoGameFoldersNotice(
             memory: NoGameFoldersMemoryImpl(defaults: host.desktop.defaults), prompt: NoGameFoldersPromptImpl()
         )

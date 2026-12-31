@@ -106,5 +106,13 @@ extension PerformanceTuning {
         quality: ["shadps4_readbacks": "relaxed", "shadps4_upscaling": "enabled"]
     )
 
-    public static let all = [mupen64PlusNext, beetlePSX, beetleSaturn, flycast, ppsspp, pcee2, dolphin, rpcs3, xemu, xemuChihiro, shadPS4, macXenos]
+    /// Nothing is faster than drawing in software, which is also what looks
+    /// most like the console. States load in either renderer.
+    public static let melonDS = PerformanceTuning(
+        "melonds-ds", effect: .atNextStart,
+        balanced: ["melonds_render_mode": "software", "melonds_opengl_resolution": "1"],
+        quality: ["melonds_render_mode": "opengl", "melonds_opengl_resolution": "4"]
+    )
+
+    public static let all = [mupen64PlusNext, beetlePSX, beetleSaturn, flycast, ppsspp, pcee2, dolphin, rpcs3, xemu, xemuChihiro, shadPS4, macXenos, melonDS]
 }

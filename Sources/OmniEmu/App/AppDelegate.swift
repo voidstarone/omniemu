@@ -6,7 +6,7 @@ import GunCalibrationLib
 /// forwards menu, Preferences and termination events to the
 /// coordinators that own them.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, TVMenuActions {
     private let assembler: AppAssembling
     private let menu = AppMainMenu()
     private lazy var sinden = assembler.makeSinden(status: menu)
@@ -54,10 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rescanLibrary: #selector(rescanLibrary(_:)),
             fetchMetadata: #selector(fetchMetadata(_:)),
             fetchAllMetadata: #selector(fetchAllMetadata(_:)),
-            toggleTVLibrary: #selector(toggleTVLibrary(_:)),
-            toggleTVPads: #selector(toggleTVPads(_:)),
             openDonationPage: #selector(openDonationPage(_:))
-        ), in: assembler.menuHost)
+        ), tvMenu: TVMenu(macView: assembler.macView), in: assembler.menuHost)
         assembler.features.follow(.cabinetMode, as: menu) { [weak menu] in menu?.showCabinetMode(offered: $0) }
         assembler.features.follow(.lightGuns, as: menu) { [weak menu] in menu?.showLightGuns(offered: $0) }
         assembler.features.follow(.sinden, as: menu) { [weak menu] in menu?.showSinden(offered: $0) }
@@ -239,13 +237,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         services.metadata.fetchMissing(for: services.library.entries, retryingFailures: true)
     }
 
-    @objc private func toggleTVLibrary(_ sender: Any?) {
+    @objc func toggleTVLibrary(_ sender: Any?) {
         assembler.tvSwitch.isOn.toggle()
         services?.tvLibrary.setEnabled(assembler.tvSwitch.isOn)
     }
 
     /// Until the TV app is closed.
-    @objc private func toggleTVPads(_ sender: Any?) {
+    @objc func toggleTVPads(_ sender: Any?) {
         guard let route = services?.padRoute else { return }
         route.move(to: route.place == .tv ? .mac : .tv)
     }

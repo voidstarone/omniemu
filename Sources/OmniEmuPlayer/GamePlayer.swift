@@ -10,6 +10,12 @@ final class GamePlayer: NSObject {
     private static let batterySaveInterval: TimeInterval = 5
 
     private let screen: GameScreen
+    /// In OmniEmu's window while the TV has the game; nil for a game that is
+    /// not on the TV.
+    private let windowScreen: GameScreen?
+    /// That window is to show the same as the TV, unless the screens are apart.
+    private var wantsDuplicate = false
+    private var screens: ScreensChoice?
     private let host: PlayerHostReporting
     /// The player or the core asked to end the game.
     var onQuit: (() -> Void)?
@@ -53,6 +59,8 @@ final class GamePlayer: NSObject {
     private var isPaused = false
     /// While a menu is open.
     private var isHeld = false
+    /// The same by the window beside the TV, each of which has menus.
+    private var isHeldByWindow = false
     private var usesGuns: Bool { options.usesGuns }
     /// The setting, which is needed every frame.
     private var forceFeedback: ForceFeedback
@@ -63,7 +71,7 @@ final class GamePlayer: NSObject {
 
     init(
         session: LibretroSession, options: PlayerOptions, settings: PlayerSettings, states: StateKeeper, runClock: RunClock, runWatch: RunWatch,
-        fastForward: FastForward, discs: DiscChanger?, screen: GameScreen, host: PlayerHostReporting, audio: SoundPlaying, devices: DeviceInput, guns: GunReading?,
+        fastForward: FastForward, discs: DiscChanger?, screen: GameScreen, windowScreen: GameScreen? = nil, screens: ScreensChoice? = nil, host: PlayerHostReporting, audio: SoundPlaying, devices: DeviceInput, guns: GunReading?,
         clock: FrameClock, coinPrinter: CoinPanelPrinting, follower: PlayerFollowing? = nil,
         makeCommands: @escaping CommandReceiving
     ) {
@@ -85,6 +93,8 @@ final class GamePlayer: NSObject {
         self.discs = discs
         runWatch.looksForFilms = settings.forwardsFilms && runWatch.noticed.contains(.film)
         self.screen = screen
+        self.windowScreen = windowScreen
+        self.screens = screens
         self.host = host
         self.audio = audio
         self.devices = devices
@@ -94,6 +104,7 @@ final class GamePlayer: NSObject {
         hint = options.keyboard.leavesPlayerKeys ? nil : String(localized: "Control + Option shows the controls")
         super.init()
         screen.filter = filter
+        arrange()
         states.onMessage = { [weak self] in self?.screen.flash($0) }
         discs?.onChange = { [weak self] in self?.discChanged(to: $0) }
         discs?.onFailure = { [weak self] in self?.screen.flash(String(localized: "Could not read disc \($0)")) }
@@ -114,7 +125,7 @@ final class GamePlayer: NSObject {
             stateSupport: options.stateSupport, isLinked: options.linked != nil,
             filters: PictureFilter.allCases.filter { $0.drawn(withGuns: usesGuns) == $0 }, filter: filter, volume: volume,
             speed: options.speedControl == nil ? nil : settings.speed,
-            screens: options.screenControl == nil ? nil : settings.screens,
+            screens: screens,
             performance: options.performance.map {
                 PerformanceChoice(preset: $0.offered(settings.performance), presets: $0.presets, effect: $0.effect)
             },
@@ -123,7 +134,7 @@ final class GamePlayer: NSObject {
             sharesTimer: options.discSet == nil ? nil : settings.sharesTimer,
             discs: discs?.discs ?? [], disc: discs?.current, runHolds: [.emulatorPause] + runWatch.noticed, chosenRunHolds: settings.runHolds
         )))
-        host.report(.layer(screen.sharedLayer))
+        host.report(.layer((windowScreen ?? screen).sharedLayer))
         reportStates()
         reportDevices()
         audio.start()
@@ -165,7 +176,7 @@ final class GamePlayer: NSObject {
         // Also while paused, for the menu that hands them out.
         devices.refresh()
         defer { reportChanges() }
-        if isPaused || isHeld {
+        if isPaused || isHeld || isHeldByWindow {
             if !settings.runHolds.contains(.emulatorPause) { countTime(frames: frames) }
             // Still drawn, to show another filter or window size at once.
             showPicture()
@@ -216,6 +227,11 @@ final class GamePlayer: NSObject {
     }
 
     private func showPicture() {
+        showPicture(on: screen)
+        if let windowScreen, isApart { showPicture(on: windowScreen) }
+    }
+
+    private func showPicture(on screen: GameScreen) {
         if let picture = session.hardwareFrame {
             screen.show(picture, aspectRatio: session.aspectRatio)
         } else {
@@ -258,6 +274,36 @@ final class GamePlayer: NSObject {
 
     // MARK: - What OmniEmu's window says
 
+    /// The same for a game on the TV, whose window shows a part of it, the
+    /// same as the TV, or nothing.
+    func receiveFromWindow(_ message: HostMessage) {
+        switch message {
+        case .view(let viewport): windowScreen?.resize(to: viewport)
+        case .input(let input):
+            takeFromWindow(input)
+        case .duplicate(let isWanted):
+            wantsDuplicate = isWanted
+            arrangeWindow()
+        case .held(let isHeld):
+            isHeldByWindow = isHeld
+            if isHeld { tellWhetherStatesWork() }
+        default: receive(message)
+        }
+    }
+
+    private func takeFromWindow(_ input: HeldInput) {
+        guard let windowScreen else { return receive(.input(input)) }
+        // What touches one screen is not kept for the other.
+        windowScreen.take(isApart ? input : HeldInput())
+        var input = windowScreen.duplicates ? windowScreen.inDuplicate(input) : input
+        if isApart { input.finger = nil }
+        receive(.input(input))
+    }
+
+    private func tellWhetherStatesWork() {
+        if options.stateSupport == .whilePlaying { host.report(.canUseStates(states.canSaveNow)) }
+    }
+
     func receive(_ message: HostMessage) {
         switch message {
         case .view(let viewport):
@@ -283,7 +329,7 @@ final class GamePlayer: NSObject {
         case .paused(let isPaused): self.isPaused = isPaused
         case .held(let isHeld):
             self.isHeld = isHeld
-            if isHeld, options.stateSupport == .whilePlaying { host.report(.canUseStates(states.canSaveNow)) }
+            if isHeld { tellWhetherStatesWork() }
         case .filter(let filter): self.filter = filter
         case .volume(let volume): self.volume = volume
         case .speed(let speed): change(to: speed)
@@ -331,6 +377,8 @@ final class GamePlayer: NSObject {
         case .coinPrice(let price):
             printCoinPrice(price)
             follower?.send(.host(message))
+        // Only for the window beside a TV.
+        case .duplicate: break
         case .quit: onQuit?()
         }
     }
@@ -381,6 +429,7 @@ final class GamePlayer: NSObject {
         set {
             settings.filter = newValue
             screen.filter = filter
+            arrangeWindow()
             follower?.send(.filter(newValue))
         }
     }
@@ -401,10 +450,30 @@ final class GamePlayer: NSObject {
     }
 
     private func change(to screens: ConsoleScreens) {
-        guard let control = options.screenControl else { return }
+        guard let control = options.screenControl, self.screens?.offered.contains(screens) == true else { return }
         settings.screens = screens
+        self.screens?.screens = screens
+        arrange()
         session.change(coreOptions: control.coreOptions(for: screens))
     }
+
+    private func arrange() {
+        if let control = options.screenControl, let screens = screens?.screens {
+            screen.arrangement = control.arrangement(for: screens)
+        }
+        arrangeWindow()
+    }
+
+    /// The TV's picture has been through the filter already.
+    private func arrangeWindow() {
+        let part = screens.flatMap { options.screenControl?.windowArrangement(for: $0.screens) }
+        windowScreen?.arrangement = part ?? .whole
+        windowScreen?.filter = part == nil ? .pixels : filter
+        windowScreen?.duplicates = part == nil && wantsDuplicate
+    }
+
+    /// OmniEmu's window shows a part of the game, too.
+    private var isApart: Bool { screens?.screens == .apart }
 
     private func change(to preset: PerformancePreset) {
         guard let tuning = options.performance else { return }
@@ -471,8 +540,10 @@ final class GamePlayer: NSObject {
             coins.take(&pointer, at: slots)
         }
         if options.screenControl != nil {
-            session.touch = devices.steersWithMouse
-                ? TouchState() : TouchState(screen.mouseGun, on: screen.picturePlacement(aspectRatio: session.aspectRatio))
+            let touched = isApart ? windowScreen ?? screen : screen
+            screen.mouseTouches = false
+            touched.mouseTouches = !devices.steersWithMouse
+            session.touch = touched.nextTouch(aspectRatio: session.aspectRatio)
         }
         let glow = coins.press(after: 1 / session.framesPerSecond)
         for (player, light) in glow.enumerated() where light == .coinFalling {

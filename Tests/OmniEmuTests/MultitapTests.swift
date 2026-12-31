@@ -60,7 +60,7 @@ final class MultitapTests: XCTestCase {
             XCTAssertEqual(count(BackendID.retroArch, console), 4, console)
         }
         for (console, players) in [
-            "psx": 8, "ps2": 8, "ps3": 7, "arcade": 8, "genesis": 8, "segacd": 8, "saturn": 12, "snes": 5, "pce": 5, "pcenginecd": 5, "a5200": 2, "lynx": 1, "wiiu": 5, "xbox360": 4,
+            "psx": 8, "ps2": 8, "ps3": 7, "arcade": 8, "genesis": 8, "segacd": 8, "saturn": 12, "snes": 5, "pce": 5, "pcenginecd": 5, "a5200": 2, "lynx": 1, "nds": 1, "wiiu": 5, "xbox360": 4,
             "nes": 4, "n64": 4, "dreamcast": 4, "gamecube": 4, "wii": 4, "xbox": 4, "ps4": 4,
         ] {
             XCTAssertEqual(count(BackendID.libretro, console), players, console)

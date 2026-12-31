@@ -69,6 +69,9 @@ struct CartridgeDetectorImpl: GameDetecting {
     func detect(_ file: URL) -> DetectedGame? {
         guard let size = try? files.describe(file).size,
               let head = (try? files.readPart(of: file, at: 0, count: Self.headLength)).map([UInt8].init) else { return nil }
+        // Its cards hold more than any other. Nintendo's logo, as on the Game
+        // Boy Advance.
+        if Self.bytes(head, at: 0xC0, are: [0x24, 0xFF, 0xAE, 0x51]) { return .certain("nds", fileType: "nds") }
         guard size <= Self.maxCartridgeSize else { return nil }
         return Self.signed(head, fileExtension: file.pathExtension.lowercased())
             ?? Self.sega8Bit(head) ?? Self.superNintendo(head, size: size)

@@ -18,10 +18,10 @@ protocol PlayerControlsFinding: AnyObject {
 /// The windows of games in the built-in player, which runs them in a process
 /// of its own.
 @MainActor
-protocol PlayerWindowHosting: GameOverlayPlacing, PlayerStatesFinding, PlayerControlsFinding, PlayerTelling {
+protocol PlayerWindowHosting: GameOverlayPlacing, PlayerStatesFinding, PlayerControlsFinding, PlayerTelling, MacViewFinding {
     /// The next game starts from cabinet mode and covers the screen.
     var isInCabinet: Bool { get set }
-    /// The next game is played on the TV and has no window here.
+    /// The next game is played on the TV.
     var isOnTV: Bool { get set }
     /// The process of the game whose window the user is in.
     var frontGamePID: Int32? { get }
@@ -48,6 +48,8 @@ protocol PlayerWindowShowing: AnyObject {
     var onQuit: (() -> Void)? { get set }
     var states: SavedStateControlling { get }
     var controls: PlayerControlling { get }
+    /// Nil for a game that is not on the TV.
+    var macView: MacViewChoosing? { get }
     /// What the in-game overlay covers; nil where that is the whole screen.
     var overlayHost: (any GameOverlayHostWindow)? { get }
     /// Called when that changes, or when the window moves, changes size,
@@ -101,6 +103,8 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
 
     func controls(ofProcess pid: Int32) -> PlayerControlling? { game?.pid == pid ? game?.window?.controls : nil }
 
+    var macViewOfTVGame: MacViewChoosing? { game?.window?.macView }
+
     func tell(_ message: HostMessage, toProcess pid: Int32) {
         if game?.pid == pid { game?.connection.send(message) }
     }
@@ -139,9 +143,11 @@ final class PlayerWindowsImpl: PlayerWindowHosting {
     private func open(_ description: PlayerDescription, for game: Game) {
         guard game.window == nil else { return }
         let send: (HostMessage) -> Void = { [connection = game.connection] in connection.send($0) }
-        let window = game.isOnTV
-            ? TVGameImpl(description, send: send)
-            : makeWindow(description, PlayerWindowStyle(for: description, isInCabinet: game.isInCabinet), send)
+        let window = if !game.isOnTV {
+            makeWindow(description, PlayerWindowStyle(for: description, isInCabinet: game.isInCabinet), send)
+        } else {
+            TVGameImpl(description, window: makeWindow(description, .besideTV, send), send: send) as PlayerWindowShowing
+        }
         window.onFrontChange = { [weak self] in self?.onFrontGameChange?() }
         window.onQuit = { [weak self] in self?.quit(pid: game.pid) }
         window.onOverlayHostChange = { [weak self] in self?.onOverlayPlaceChange?() }

@@ -22,7 +22,7 @@ final class ConsoleStorageTests: XCTestCase {
             "Arcade", "Atari 2600", "MS-DOS", "Atari 5200", "NES", "Sega SG-1000", "Sega Master System", "Atari 7800",
             "PC Engine", "Sega Genesis", "PC Engine CD", "Game Boy", "Atari Lynx", "Neo Geo", "Sega Game Gear",
             "Super Nintendo", "Sega CD", "Sega Saturn", "PlayStation", "Nintendo 64", "Game Boy Color", "Neo Geo Pocket",
-            "Sega Dreamcast", "Neo Geo Pocket Color", "PlayStation 2", "Game Boy Advance", "GameCube", "Xbox", "PlayStation Portable",
+            "Sega Dreamcast", "Neo Geo Pocket Color", "PlayStation 2", "Game Boy Advance", "GameCube", "Xbox", "Nintendo DS", "PlayStation Portable",
             "Xbox 360", "PlayStation 3", "Wii", "Wii U", "PlayStation 4",
         ])
     }

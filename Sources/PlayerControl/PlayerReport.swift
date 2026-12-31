@@ -42,8 +42,8 @@ public struct PlayerDescription: Codable, Equatable, Sendable {
     public var volume: Float
     /// Nil for a console, whose speed is not to be changed.
     public var speed: ComputerSpeed?
-    /// Nil for a console with one screen; the others' second takes touches.
-    public var screens: ConsoleScreens?
+    /// Nil for a console with one screen; the others have one that takes touches.
+    public var screens: ScreensChoice?
     /// Nil for a core without presets.
     public var performance: PerformanceChoice?
     /// Nil for a game without a motor in its steering wheel.
@@ -64,7 +64,7 @@ public struct PlayerDescription: Codable, Equatable, Sendable {
     public init(
         title: String, usesGuns: Bool, keyboard: KeyboardRole = .gamepad, stateSupport: StateSupport = .always,
         isLinked: Bool, filters: [PictureFilter], filter: PictureFilter, volume: Float, speed: ComputerSpeed? = nil,
-        screens: ConsoleScreens? = nil,
+        screens: ScreensChoice? = nil,
         performance: PerformanceChoice? = nil, forceFeedback: ForceFeedback? = nil,
         forwardsFilms: Bool? = nil, sharesTimer: Bool? = nil, discs: [Int] = [], disc: Int? = nil,
         runHolds: [RunHold] = [.emulatorPause], chosenRunHolds: Set<RunHold> = RunHold.usual

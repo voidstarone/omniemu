@@ -94,9 +94,10 @@ final class GameLibrary {
     /// player, and saved data follows games to it; 10: the built-in player
     /// runs every console it can unless the user picked another emulator, and
     /// a file lists once; 11: disc games list from folders inside folders;
-    /// 12: a copy on this Mac is preferred to one on a share),
+    /// 12: a copy on this Mac is preferred to one on a share;
+    /// 13: Nintendo DS games list),
     /// so a library stored under the old rules rescans at launch.
-    nonisolated static let scanRevision = 12
+    nonisolated static let scanRevision = 13
     /// Scan revision for entries whose rules are not known.
     nonisolated static let unknownScanRevision = 0
 

@@ -1,13 +1,14 @@
 import AppKit
 import IOSurface
 import LibretroPlayerLib
+import Metal
 import PlayerControl
 import QuartzCore
 
 /// This player's part of the window that OmniEmu shows the game in: what is
 /// drawn there, and what the keyboard and the mouse do.
 @MainActor
-final class GameScreen {
+final class GameScreen: PictureDuplicating {
     enum SetupError: LocalizedError {
         case notShared
 
@@ -20,6 +21,17 @@ final class GameScreen {
         get { renderer.filter }
         set { renderer.filter = newValue }
     }
+    /// Where the parts of the core's picture go.
+    var arrangement: ScreenArrangement {
+        get { renderer.arrangement }
+        set { renderer.arrangement = newValue }
+    }
+    /// Shows finished pictures of another screen, with their size, instead of the game's own.
+    var duplicates = false
+    private var duplicateShape = 1.0
+    /// The mouse stands in for a finger.
+    var mouseTouches = true
+    private var touches = TouchTracker()
     /// In points.
     private var size = CGSize.zero
     private var scale: CGFloat = 1
@@ -58,6 +70,13 @@ final class GameScreen {
         held.hold(input.mice)
         held.mouseButtons = input.mouseButtons
         mouseGun = seat.mouseGun(input)
+        let click = mouseTouches && input.mouseButtons.contains(0) ? ScreenPoint(x: input.aimX, y: input.aimY) : nil
+        touches.take(input.finger ?? click)
+    }
+
+    /// What the console's touch screen feels; call once per frame.
+    func nextTouch(aspectRatio: Double) -> TouchState {
+        isPlaced ? touches.nextFrame(arrangement, at: picturePlacement(aspectRatio: aspectRatio)) : TouchState()
     }
 
     func moveMouse(x: Double, y: Double) { held.motion.move(x: x, y: y) }
@@ -77,6 +96,17 @@ final class GameScreen {
 
     func show(_ surface: IOSurfaceRef, aspectRatio: Double) {
         if isPlaced { renderer.draw(surface, aspectRatio: aspectRatio) }
+    }
+
+    func duplicate(_ picture: MTLTexture, with commands: MTLCommandBuffer) {
+        guard duplicates, isPlaced else { return }
+        duplicateShape = Double(picture.width) / Double(picture.height)
+        renderer.draw(picture, aspectRatio: duplicateShape, with: commands)
+    }
+
+    /// What is held here, as if it were on the screen that is duplicated.
+    func inDuplicate(_ input: HeldInput) -> HeldInput {
+        isPlaced ? input.seen(in: picturePlacement(aspectRatio: duplicateShape)) : input
     }
 
     /// The window tells its size only once it is open.

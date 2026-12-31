@@ -241,4 +241,11 @@ extension LibretroCoreID {
         name: "mgba", displayName: "mGBA",
         credit: SoftwareCredit(authors: ["endrift"], license: "MPL-2.0", website: "https://mgba.io")
     )
+    static let melonDS = LibretroCoreID(
+        name: "melondsds", displayName: "melonDS DS",
+        credit: SoftwareCredit(
+            authors: ["Jesse Talavera", "melonDS team"], license: "GPL-3.0-or-later", website: "https://github.com/JesseTG/melonds-ds"
+        ),
+        performance: .melonDS
+    )
 }

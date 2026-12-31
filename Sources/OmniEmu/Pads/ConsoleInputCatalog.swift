@@ -75,6 +75,10 @@ enum ConsoleInputCatalog {
         "button_a": [.south], "button_b": [.east], "button_x": [.west], "button_y": [.north],
     ]
 
+    private static let superNintendoLetters: PadBindings = [
+        "button_a": [.east], "button_b": [.south], "button_x": [.north], "button_y": [.west],
+    ]
+
     private static let exceptions: [String: PadBindings] = [
         "gamecube": gameCube,
         ConsoleControllerCatalog.gameCubeOnWiiKey: gameCube,
@@ -136,7 +140,10 @@ enum ConsoleInputCatalog {
         ],
         "nes": twoButtons, "gb": twoButtons, "gbc": twoButtons, "gba": twoButtons,
         // Named after letters, but laid out like the pad.
-        "snes": ["button_a": [.east], "button_b": [.south], "button_x": [.north], "button_y": [.west]],
+        "snes": superNintendoLetters,
+        "nds": superNintendoLetters.merging(rightStick("stylus")) { $1 }.merging([
+            "stylus.press": [.rightTrigger, .rightStickPress], "microphone": [.leftStickPress],
+        ]) { $1 },
         "n64": [
             "stick.up": [.leftStickUp], "stick.down": [.leftStickDown],
             "stick.left": [.leftStickLeft], "stick.right": [.leftStickRight],

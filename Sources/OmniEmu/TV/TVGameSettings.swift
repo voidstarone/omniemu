@@ -38,6 +38,21 @@ struct TVPictureSetting: TVGameSettingMaking {
     }
 }
 
+/// Which of a console's screens the TV shows, and whether the Mac shows the
+/// touch screen meanwhile.
+struct TVScreensSetting: TVGameSettingMaking {
+    func settings(of player: PlayerControlling) -> [TVGameSetting] {
+        guard let choice = player.screens else { return [] }
+        return [TVGameSetting(
+            id: "screens", title: String(localized: "Screens"), value: choice.screens.title,
+            choices: choice.offered.map { screens in
+                .init(token: screens.rawValue, title: screens.title) { player.screens?.screens = screens }
+            },
+            chosen: choice.screens.rawValue
+        )]
+    }
+}
+
 /// Who plays with which pad. Nobody at the TV has the Mac's keyboard.
 struct TVControllerSettings: TVGameSettingMaking {
     func settings(of player: PlayerControlling) -> [TVGameSetting] {

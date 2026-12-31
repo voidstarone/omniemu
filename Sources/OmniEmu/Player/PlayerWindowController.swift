@@ -5,11 +5,16 @@ import PlayerControl
 enum PlayerWindowStyle: Equatable, Sendable {
     /// In a window like any other, which can go full screen.
     case window
+    /// The same for a game on the TV, for as long as the Mac is to show
+    /// something of it, see `MacView`.
+    case besideTV
     /// All over the screen, below the menu bar's place at its top edge.
     case screen
     /// All over the screen, for guns that aim by it and must not pull the
     /// menu bar down.
     case screenForGuns
+
+    var coversScreen: Bool { self == .screen || self == .screenForGuns }
 
     init(for game: PlayerDescription, isInCabinet: Bool) {
         self = game.usesGuns ? .screenForGuns : game.isLinked || isInCabinet ? .screen : .window
@@ -48,6 +53,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         let menuHost: MenuBarHosting
         let notifications: NotificationCenter
         let defaults: UserDefaults
+        let duplicate: DuplicateMemory
         let covering: ScreenCovering
         let hosting: LayerHosting
         let makePointerLock: @MainActor () -> PointerLocking
@@ -61,7 +67,9 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
 
     private static let barMargin: CGFloat = 12
     private static let frameName = "PlayerWindow"
-    private static let fullScreenKey = "playerWindowIsFullScreen"
+    /// The window beside a TV has a place of its own.
+    private static let touchFrameName = "TouchScreenWindow"
+    private var fullScreenKey: String { style == .besideTV ? "touchScreenWindowIsFullScreen" : "playerWindowIsFullScreen" }
     private static let statusBarKey = "playerWindowShowsStatusBar"
     private static let timerOverlayKey = "playerWindowShowsTimerInFullScreen"
 
@@ -83,6 +91,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
     /// OmniEmu's, while the game's is shown.
     private var ownMenu: NSMenu?
     private var isClosing = false
+    private var isLeavingFullScreenToHide = false
 
     init(
         _ description: PlayerDescription, style: PlayerWindowStyle, services: Services,
@@ -92,7 +101,8 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         self.services = services
         player = RemotePlayer(description, send: send)
         game = HostedGameView(
-            showsPointer: description.usesGuns || description.screens != nil, keyboard: description.keyboard, keyboards: services.makeKeyboardReader(),
+            showsPointer: description.usesGuns || description.screens != nil, takesTouch: description.screens != nil,
+            keyboard: description.keyboard, keyboards: services.makeKeyboardReader(),
             mice: services.makeMouseReader(), hosting: services.hosting, notifications: services.notifications, send: send
         )
         let statusBar = StatusBar(player: player), timerOverlay = TimerOverlay()
@@ -106,7 +116,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         )
         window = Self.makeWindow(style, on: services.screen())
         super.init()
-        if style == .window { Self.fit(window, to: bar) }
+        if !style.coversScreen { Self.fit(window, to: bar) }
         player.onChange = { [weak self, weak bar, weak statusBar, weak timerOverlay] in
             bar?.refresh()
             statusBar?.showDisc()
@@ -122,11 +132,15 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
             timerOverlay?.show($0)
         }
         view.onFullScreenChange = { [weak statusBarSwitch] in statusBarSwitch?.isUsable = !$0 }
-        view.isFullScreen = style != .window
+        view.isFullScreen = style.coversScreen
         view.showsTimerInFullScreen = overlaySwitch.isOn
         overlaySwitch.onChange = { [weak view] in view?.showsTimerInFullScreen = $0 }
         view.showsStatusBar = statusBarSwitch.isOn
         statusBarSwitch.onChange = { [weak view] in view?.showsStatusBar = $0 }
+        if style == .besideTV {
+            player.isDuplicated = services.duplicate.showsDuplicate
+            player.onMacViewChange = { [weak self] in self?.macViewChanged() }
+        }
         player.onAllowInput = { [settings = services.settings] in settings.open(.inputMonitoring) }
         player.onAskToLoad = { [weak window, prompt = services.stateLoadPrompt] save, answer in
             guard let window, window.attachedSheet == nil else { return answer(false) }
@@ -143,13 +157,15 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
         let toggleFullScreen: @MainActor () -> Void = { [weak window] in window?.toggleFullScreen(nil) }
         menuBar = PlayerMenuBar(
             player: player, keyNames: services.keyNames, timerDisplays: timerDisplays, notifications: services.notifications,
-            toggleFullScreen: style == .window ? toggleFullScreen : nil,
+            tvMenu: style == .besideTV ? TVMenu(macView: player) : nil,
+            toggleFullScreen: style.coversScreen ? nil : toggleFullScreen,
             toggleControls: { [weak view] in view?.toggleControls() }
         )
     }
 
     var states: SavedStateControlling { player }
     var controls: PlayerControlling { player }
+    var macView: MacViewChoosing? { style == .besideTV ? player : nil }
 
     var isInFront: Bool { window.isMainWindow }
 
@@ -176,10 +192,32 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
     }
 
     func show() {
+        if style == .besideTV { showBesideTV() } else { bringUp() }
+    }
+
+    private func macViewChanged() {
+        services.duplicate.showsDuplicate = player.isDuplicated
+        showBesideTV()
+    }
+
+    /// The window comes and goes with what it is to show.
+    private func showBesideTV() {
+        if player.macView != .nothing {
+            if !window.isVisible { bringUp() }
+        } else if window.styleMask.contains(.fullScreen) {
+            // Hidden in full screen, it would leave its empty Space behind.
+            isLeavingFullScreenToHide = true
+            window.toggleFullScreen(nil)
+        } else {
+            window.orderOut(nil)
+        }
+    }
+
+    private func bringUp() {
         services.app.activate()
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(game)
-        if style == .window, services.defaults.bool(forKey: Self.fullScreenKey) { window.toggleFullScreen(nil) }
+        if !style.coversScreen, services.defaults.bool(forKey: fullScreenKey) { window.toggleFullScreen(nil) }
     }
 
     func close() {
@@ -194,7 +232,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
 
     private static func makeWindow(_ style: PlayerWindowStyle, on screen: NSScreen?) -> NSWindow {
         let window: NSWindow
-        if style == .window {
+        if !style.coversScreen {
             window = PlayerWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 960, height: 720),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
@@ -202,7 +240,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
             window.contentMinSize = NSSize(width: 600, height: 450)
             window.collectionBehavior = .fullScreenPrimary
             window.center()
-            window.setFrameAutosaveName(frameName)
+            window.setFrameAutosaveName(style == .besideTV ? touchFrameName : frameName)
         } else {
             // Covers the screen at once, without the animation into a Space
             // of its own, and joins cabinet mode in its Space.
@@ -228,9 +266,14 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
 
     // MARK: - Window delegate
 
-    /// The window goes once the game has saved and ended.
+    /// The window goes once the game has saved and ended. Beside a TV, the
+    /// game goes on there with all its screens.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        player.quit()
+        if style == .besideTV {
+            player.macView = .nothing
+        } else {
+            player.quit()
+        }
         return false
     }
 
@@ -239,7 +282,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
             ownMenu = services.menuHost.mainMenu
             services.menuHost.mainMenu = menuBar.menu
         }
-        if style != .window { services.covering.cover(withMenuBar: style == .screen) }
+        if style.coversScreen { services.covering.cover(withMenuBar: style == .screen) }
         // Above the menu bar's place, also in cabinet mode's Space.
         if style == .screenForGuns { window.level = NSWindow.Level(NSWindow.Level.mainMenu.rawValue + 1) }
         onFrontChange?()
@@ -255,15 +298,22 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
 
     func windowDidEnterFullScreen(_ notification: Notification) {
         view.isFullScreen = true
-        services.defaults.set(true, forKey: Self.fullScreenKey)
+        services.defaults.set(true, forKey: fullScreenKey)
         onOverlayHostChange?()
     }
 
-    func windowDidExitFullScreen(_ notification: Notification) { onOverlayHostChange?() }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        if isLeavingFullScreenToHide {
+            isLeavingFullScreenToHide = false
+            // The choice may have changed again meanwhile.
+            showBesideTV()
+        }
+        onOverlayHostChange?()
+    }
 
     func windowWillExitFullScreen(_ notification: Notification) {
         view.isFullScreen = false
-        if !isClosing { services.defaults.set(false, forKey: Self.fullScreenKey) }
+        if !isClosing, !isLeavingFullScreenToHide { services.defaults.set(false, forKey: fullScreenKey) }
     }
 
     /// Other windows and apps get their menu bar back, and may come above.
@@ -272,7 +322,7 @@ final class PlayerWindowController: NSObject, PlayerWindowShowing, NSWindowDeleg
             services.menuHost.mainMenu = ownMenu
             self.ownMenu = nil
         }
-        if style != .window { services.covering.uncover() }
+        if style.coversScreen { services.covering.uncover() }
         window.level = .normal
         onFrontChange?()
     }

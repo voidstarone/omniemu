@@ -149,6 +149,12 @@ struct LibretroCorePads: Sendable {
     private static let gameBoyAdvance = map(gameBoy.targets, ["shoulder_left": .l, "shoulder_right": .r])
     private static let snes = map(gameBoyAdvance.targets, ["button_x": .x, "button_y": .y])
 
+    /// The right stick moves the stylus, which melonDS DS puts down with R2.
+    private static let nintendoDS = map(snes.targets, [
+        "stylus.up": .rightStickUp, "stylus.down": .rightStickDown, "stylus.left": .rightStickLeft, "stylus.right": .rightStickRight,
+        "stylus.press": .r2, "microphone": .l3,
+    ])
+
     /// Super Nintendo games look for it in the second port.
     private static let snesWithMultitap: LibretroPadMap = {
         var map = snes
@@ -338,6 +344,7 @@ struct LibretroCorePads: Sendable {
         .init("vba_next", "VBA Next", ["gba": gameBoyAdvance]),
         .init("gpsp", "gpSP", ["gba": gameBoyAdvance]),
         .init("mednafen_gba", "Beetle GBA", ["gba": gameBoyAdvance]),
+        .init("melondsds", "melonDS DS", ["nds": nintendoDS]),
 
         .init("genesis_plus_gx", "Genesis Plus GX", genesisPlusGX),
         .init("picodrive", "PicoDrive", picoDrive),

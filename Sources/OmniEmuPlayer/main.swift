@@ -45,7 +45,7 @@ let isFollower = options.linked?.follows ?? false
 /// Of two linked boards, the left one shows both on the TV.
 private let side = destination != nil && isFollower ? SideOutput(output: window.output, size: StreamOutput.size) : nil
 private let partner = destination != nil && options.linked != nil && !isFollower ? StreamPartner() : nil
-private let host: PlayerHostReporting = if let side { side.host } else if destination != nil { StreamHostImpl(omniEmu: window) } else { window }
+private let host: PlayerHostReporting = side?.host ?? window
 
 /// For what the user has to know: OmniEmu shows it. The right half of a
 /// linked game keeps quiet, as the left one has the same reason.
@@ -105,7 +105,8 @@ do {
         inCabinet: options.cabinet != nil, onTV: destination != nil, defaults: .standard
     )
     if let speed = options.speedControl?.coreOptions(for: settings.speed) { options.coreOptions.merge(speed) { $1 } }
-    if let screens = options.screenControl?.coreOptions(for: settings.screens) { options.coreOptions.merge(screens) { $1 } }
+    let screens = options.screenControl?.choice(kept: settings.screens, onTV: destination != nil)
+    if let screens, let told = options.screenControl?.coreOptions(for: screens.screens) { options.coreOptions.merge(told) { $1 } }
     let devices = DeviceInput(
         gamepads: JoinedGamepads([GamepadInput(), WheelInput()]),
         layouts: options.inputLayouts, playerCount: options.playerCount,
@@ -130,10 +131,16 @@ do {
     }
     let discs = DiscChanger(drive: session.discDrive, files: options.discs, current: options.firstDisc)
     let screen: GameScreen
+    /// OmniEmu's window beside the TV.
+    var windowScreen: GameScreen?
     let sound: SoundPlaying
     let clock: FrameClock
     if let stream {
-        screen = try stream.makeScreen(cabinet: cabinet, seat: options.seat)
+        let beside = try GameScreen(
+            renderer: MetalRenderer { SpareLayerTargetImpl(layer: $1) }, seat: .sole, sharing: LayerSharingImpl()
+        )
+        windowScreen = beside
+        screen = try stream.makeScreen(cabinet: cabinet, seat: options.seat, duplicate: beside)
         sound = stream.sound
         clock = stream.clock
     } else if let side {
@@ -178,6 +185,8 @@ do {
         fastForward: FastForward(now: CACurrentMediaTime),
         discs: discs,
         screen: screen,
+        windowScreen: windowScreen,
+        screens: screens,
         host: host,
         audio: sound,
         devices: devices,
@@ -200,7 +209,7 @@ let delegate = PlayerAppDelegate(player: player, app: app, process: .processInfo
     if let stream {
         // The TV's menu over the game goes through OmniEmu. The game ends
         // with the stream, though.
-        let menu = Task { await window.listen { player.receive($0) } }
+        let menu = Task { await window.listen { player.receiveFromWindow($0) } }
         defer { menu.cancel() }
         return await stream.listen { player.receive($0) }
     }

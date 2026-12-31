@@ -1,30 +1,36 @@
 import PlayerControl
 
-/// A game played on the TV, which has no window on the Mac.
+/// A game played on the TV. Its window on the Mac shows as much of it as the
+/// user wants, usually nothing, and to the rest of OmniEmu it has none.
 @MainActor
 final class TVGameImpl: PlayerWindowShowing {
     let isInFront = false
     var onFrontChange: (() -> Void)?
-    var onQuit: (() -> Void)?
+    var onQuit: (() -> Void)? {
+        get { window.onQuit }
+        set { window.onQuit = newValue }
+    }
+    /// The TV's menu loads one without the question the window asks.
     var states: SavedStateControlling { kept }
-    var controls: PlayerControlling { player }
+    var controls: PlayerControlling { window.controls }
+    var macView: MacViewChoosing? { window.macView }
     let overlayHost: (any GameOverlayHostWindow)? = nil
     var onOverlayHostChange: (() -> Void)?
     private let kept: TVGameStates
-    private let player: RemotePlayer
+    private let window: PlayerWindowShowing
 
-    init(_ description: PlayerDescription, send: @escaping (HostMessage) -> Void) {
+    init(_ description: PlayerDescription, window: PlayerWindowShowing, send: @escaping (HostMessage) -> Void) {
         kept = TVGameStates(support: description.stateSupport, send: send)
-        player = RemotePlayer(description, send: send)
+        self.window = window
     }
 
     func receive(_ report: PlayerReport) {
         kept.learn(report)
-        if case .devices(let devices) = report { player.devices = devices }
+        window.receive(report)
     }
 
-    func show() {}
-    func close() {}
+    func show() { window.show() }
+    func close() { window.close() }
 }
 
 /// Its save states. The TV holds the game while its menu is open, so

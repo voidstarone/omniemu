@@ -340,7 +340,7 @@ struct LaunchServicesFactory {
             menu: TVGameMenuImpl(
                 playing: player, states: host.playerWindows, player: host.playerWindows, layouts: layouts,
                 controls: host.playerWindows,
-                settings: [TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting()],
+                settings: [TVScreensSetting(), TVPictureSetting(), TVControllerSettings(), TVForceFeedbackSetting()],
                 sleep: { try? await Task.sleep(for: $0) }
             ),
             pads: pads

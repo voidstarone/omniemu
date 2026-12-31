@@ -12,7 +12,7 @@
     <string name="back">Back</string>
 
     <string name="searching">Looking for OmniEmu…</string>
-    <string name="searching_hint">Open OmniEmu on your Mac and turn on Library &gt; Show Library on TV. The Mac and this device have to be on the same network.</string>
+    <string name="searching_hint">Open OmniEmu on your Mac and turn on TV &gt; Show Library on TV. The Mac and this device have to be on the same network.</string>
     <string name="choose_mac">Choose a Mac</string>
     <string name="search_again">Search Again</string>
     <string name="connecting">Connecting…</string>

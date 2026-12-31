@@ -49,6 +49,8 @@ final class MetalRenderer {
     }
 
     var filter = PictureFilter.pixels
+    /// Where the parts of the core's picture go.
+    var arrangement = ScreenArrangement.whole
     /// How the player holds what is on the cabinet.
     var controls = CabinetControls()
     /// How the cabinet's coin slots are lit, by player.
@@ -69,6 +71,9 @@ final class MetalRenderer {
     private var nextTexture = 0
     private let framing: PictureFraming
     private let cabinet: Cabinet?
+    /// Copies of parts of the picture, by piece. The GPU itself waits until it
+    /// is done with one before it writes the next.
+    private var pieceTextures: [Int: MTLTexture] = [:]
 
     /// Drawn over the picture, with openings to see it through.
     private struct Cabinet {
@@ -139,7 +144,7 @@ final class MetalRenderer {
     }
 
     func placement(aspectRatio: Double, in view: CGSize) -> PicturePlacement {
-        framing.placement(aspectRatio: aspectRatio, in: view)
+        framing.placement(aspectRatio: aspectRatio * arrangement.shape, in: view)
     }
 
     /// Nil without a cabinet, or one without coin slots.
@@ -212,6 +217,23 @@ final class MetalRenderer {
               let place = target.next(),
               let texture = makeTexture(),
               let commands = queue.makeCommandBuffer() else { return }
+        draw(texture, aspectRatio: aspectRatio, through: pipeline, in: place, with: commands)
+        commands.commit()
+    }
+
+    /// Draws a picture that `commands` finish first; the caller sends them off.
+    func draw(_ picture: MTLTexture, aspectRatio: Double, with commands: MTLCommandBuffer) {
+        guard let pipeline = pipelines[filter], let place = target.next() else { return }
+        draw(picture, aspectRatio: aspectRatio, through: pipeline, in: place, with: commands)
+    }
+
+    private func draw(
+        _ texture: MTLTexture, aspectRatio: Double, through pipeline: MTLRenderPipelineState, in place: PicturePlace,
+        with commands: MTLCommandBuffer
+    ) {
+        let pieces = arrangement.pieces.enumerated().compactMap { index, piece in
+            self.texture(of: piece, number: index, from: texture, with: commands).map { (piece, $0) }
+        }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = place.texture
         pass.colorAttachments[0].loadAction = .clear
@@ -219,23 +241,54 @@ final class MetalRenderer {
         pass.colorAttachments[0].storeAction = .store
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         let size = target.size
-        let picture = framing.placement(aspectRatio: aspectRatio, in: size)
-        var uniforms = Uniforms(
-            center: SIMD2(picture.center),
-            extent: SIMD2(picture.extent),
-            outputSize: SIMD2(Float(picture.extent.x * size.width), Float(picture.extent.y * size.height)),
-            lines: Float(PictureFilter.televisionLines(height: texture.height)),
-            stripe: Float(max(1, (size.height / 1440).rounded()))
-        )
+        let picture = placement(aspectRatio: aspectRatio, in: size)
         encoder.setRenderPipelineState(pipeline)
-        encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        encoder.setFragmentTexture(texture, index: 0)
-        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        for (piece, texture) in pieces {
+            let place = piece.placement(in: picture)
+            var uniforms = Uniforms(
+                center: SIMD2(place.center),
+                extent: SIMD2(place.extent),
+                outputSize: SIMD2(Float(place.extent.x * size.width), Float(place.extent.y * size.height)),
+                lines: Float(PictureFilter.televisionLines(height: texture.height)),
+                stripe: Float(max(1, (size.height / 1440).rounded()))
+            )
+            encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+            encoder.setFragmentTexture(texture, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
         if let cabinet { draw(cabinet, aspectRatio: aspectRatio, in: size, with: encoder) }
         encoder.endEncoding()
         place.show(commands)
-        commands.commit()
+    }
+
+    /// The piece as a texture of its own, so that filters do not blend its edge
+    /// with what is beside it.
+    private func texture(
+        of piece: ScreenArrangement.Piece, number: Int, from picture: MTLTexture, with commands: MTLCommandBuffer
+    ) -> MTLTexture? {
+        let width = Int((piece.source.width * Double(picture.width)).rounded())
+        let height = Int((piece.source.height * Double(picture.height)).rounded())
+        guard width != picture.width || height != picture.height else { return picture }
+        guard width > 0, height > 0 else { return nil }
+        if pieceTextures[number]?.width != width || pieceTextures[number]?.height != height {
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: picture.pixelFormat, width: width, height: height, mipmapped: false
+            )
+            descriptor.storageMode = .private
+            pieceTextures[number] = device.makeTexture(descriptor: descriptor)
+        }
+        guard let copy = pieceTextures[number], let blit = commands.makeBlitCommandEncoder() else { return nil }
+        let origin = MTLOrigin(
+            x: Int(piece.source.minX * Double(picture.width)), y: Int(piece.source.minY * Double(picture.height)), z: 0
+        )
+        blit.copy(
+            from: picture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: origin,
+            sourceSize: MTLSize(width: width, height: height, depth: 1),
+            to: copy, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0)
+        )
+        blit.endEncoding()
+        return copy
     }
 
     private func draw(_ cabinet: Cabinet, aspectRatio: Double, in view: CGSize, with encoder: MTLRenderCommandEncoder) {

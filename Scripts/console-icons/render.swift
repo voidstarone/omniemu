@@ -12,7 +12,7 @@ let borrowed = ["ps4": "ds4", "xbox360": "xbox", "pcenginecd": "pce", "neogeo": 
 let consoles = [
     "arcade", "a2600", "dos", "a5200", "nes", "sg1000", "sms", "a7800", "pce", "genesis", "pcenginecd", "gb", "lynx",
     "neogeo", "gamegear", "snes", "segacd", "saturn", "psx", "n64", "gbc", "ngp", "dreamcast", "ngpc", "ps2", "gba",
-    "gamecube", "xbox", "psp", "xbox360", "ps3", "wii", "wiiu", "ps4",
+    "gamecube", "xbox", "nds", "psp", "xbox360", "ps3", "wii", "wiiu", "ps4",
 ]
 /// A picture of something other than the controller seen from the front.
 struct Portrait {

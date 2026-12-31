@@ -442,6 +442,14 @@ enum ConsoleControllerCatalog {
             resourceName: "pad_gba",
             controls: dpad + buttons("A", "B", "Select", "Start") + leftAndRightShoulders
         )),
+        Entry(consoleKeys: ["nds"], model: ControllerModelDescriptor(
+            displayName: "Nintendo DS",
+            resourceName: "pad_nds",
+            controls: dpad + buttons("A", "B", "X", "Y") + leftAndRightShoulders + buttons("Select", "Start") + [
+                stick("stylus", "Stylus", pressable: true),
+                control("microphone", "Blow Into Microphone"),
+            ]
+        )),
         Entry(consoleKeys: ["sg1000"], model: ControllerModelDescriptor(
             displayName: "SG-1000 Joystick (SJ-200)",
             resourceName: "pad_sg1000",

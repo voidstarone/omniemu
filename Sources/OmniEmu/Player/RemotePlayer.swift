@@ -2,7 +2,7 @@ import PlayerControl
 
 /// The game in the player's process, for the controls in its window.
 @MainActor
-final class RemotePlayer: PlayerControlling {
+final class RemotePlayer: PlayerControlling, MacViewChoosing {
     let filters: [PictureFilter]
     var onChange: (() -> Void)?
     var onQuit: (() -> Void)?
@@ -77,11 +77,42 @@ final class RemotePlayer: PlayerControlling {
         }
     }
 
-    var screens: ConsoleScreens? {
+    var screens: ScreensChoice? {
         didSet {
-            if let screens { send(.screens(screens)) }
+            guard let screens else { return }
+            send(.screens(screens.screens))
+            onMacViewChange?()
         }
     }
+
+    // MARK: - Beside a TV
+
+    /// The window shows the same as the TV, unless it has a screen of its own.
+    var isDuplicated = false {
+        didSet {
+            guard isDuplicated != oldValue else { return }
+            send(.duplicate(isDuplicated))
+            onMacViewChange?()
+        }
+    }
+    var onMacViewChange: (() -> Void)?
+
+    var macViews: [MacView] { [.nothing, .duplicate] + (screens?.canBeApart == true ? [.touchScreen] : []) }
+
+    var macView: MacView {
+        get { screens?.screens == .apart ? .touchScreen : isDuplicated ? .duplicate : .nothing }
+        set {
+            guard newValue != .touchScreen else {
+                screens?.screens = .apart
+                return
+            }
+            isDuplicated = newValue == .duplicate
+            // The TV gets both back.
+            if screens?.screens == .apart { screens?.screens = .sideBySide }
+        }
+    }
+
+    // MARK: - More of the game
 
     var performance: PerformanceChoice? {
         didSet {

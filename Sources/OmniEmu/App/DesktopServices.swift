@@ -61,7 +61,8 @@ struct DesktopServices {
     func makePlayerWindows(files: FileSystem) -> PlayerWindowHosting {
         let permission = InputMonitoringPermissionImpl()
         let services = PlayerWindowController.Services(
-            app: app, menuHost: menuHost, notifications: notifications, defaults: defaults, covering: screenCovering,
+            app: app, menuHost: menuHost, notifications: notifications, defaults: defaults,
+            duplicate: DuplicateMemoryImpl(defaults: defaults), covering: screenCovering,
             hosting: LayerHostingImpl(), makePointerLock: { PointerLockImpl() },
             makeKeyboardReader: { KeyboardReaderImpl(permission: permission) },
             makeMouseReader: { MouseReaderImpl(permission: permission) }, settings: SystemSettingsOpenerImpl(links: links),

@@ -109,6 +109,14 @@ struct GamePackaging: Hashable {
         depth: 0.138, coverAspects: sleeveAspects
     )
 
+    /// About 135 by 125 mm, wider than high and 19 deep.
+    static let dsCase = GamePackaging(
+        kind: .keepCase,
+        front: Margins(top: 0.025, left: 0, bottom: 0.025, right: 0.02),
+        back: Margins(top: 0.025, left: 0.02, bottom: 0.025, right: 0),
+        depth: 0.15, coverAspects: 0.95 ... 1.25
+    )
+
     /// - Parameter coverAspect: width per height of the cover.
     static func of(consoleKey: String, coverAspect: CGFloat) -> GamePackaging {
         let usual: GamePackaging = switch consoleKey {
@@ -122,6 +130,7 @@ struct GamePackaging: Hashable {
         case "xbox", "xbox360": .keepCase(.green)
         case "ps3", "ps4": .blurayCase
         case "psp": .keepCase(.clear)
+        case "nds": .dsCase
         default: .carton
         }
         return usual.coverAspects.contains(coverAspect) ? usual : .carton

@@ -83,7 +83,7 @@ protocol PlayerControlling: RunTimerControlling, FilmControlling, DiscControllin
     /// Of the computer the game runs on; nil for a console.
     var speed: ComputerSpeed? { get set }
     /// Those shown of a console with several; nil for one with one.
-    var screens: ConsoleScreens? { get set }
+    var screens: ScreensChoice? { get set }
     /// Who plays with what.
     var devices: PlayerDevices { get }
 

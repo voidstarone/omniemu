@@ -52,6 +52,7 @@ struct ConsoleNames: Equatable, Sendable {
         "gb": RegionalName(standard: "Game Boy", elsewhere: [.southKorea: "Mini Comboy"]),
         "gbc": RegionalName(standard: "Game Boy Color"),
         "gba": RegionalName(standard: "Game Boy Advance"),
+        "nds": RegionalName(standard: "Nintendo DS"),
         "sg1000": RegionalName(standard: "Sega SG-1000"),
         "sms": RegionalName(
             standard: "Sega Master System", elsewhere: [.japan: "Sega Mark III", .southKorea: "Samsung Gam*Boy"]

@@ -352,7 +352,37 @@ final class TVLibraryTests: XCTestCase {
         XCTAssertEqual(sent, [.assign(InputDevice.none, player: 1)])
     }
 
-    func testAGameOnTheTVHasNoWindowButStates() {
+    func testTheTVChoosesWhichScreensItShows() throws {
+        var game = gameDescription()
+        XCTAssertTrue(TVScreensSetting().settings(of: RemotePlayer(game) { _ in }).isEmpty, "a console with one")
+        game.screens = ScreenControl.doubleScreen.choice(kept: nil, onTV: true)
+        var sent: [HostMessage] = []
+        let remote = RemotePlayer(game) { sent.append($0) }
+        let setting = try XCTUnwrap(TVScreensSetting().settings(of: remote).first)
+        XCTAssertEqual(setting.chosen, "sideBySide")
+        try XCTUnwrap(setting.choices.first { $0.token == "apart" }).choose()
+        XCTAssertEqual(sent, [.screens(.apart)])
+        XCTAssertEqual(remote.screens?.screens, .apart)
+    }
+
+    func testAGameOnTheTVHasStatesAndDevices() {
+        final class Window: PlayerWindowShowing {
+            let isInFront = false
+            var onFrontChange: (() -> Void)?
+            var onQuit: (() -> Void)?
+            let player: RemotePlayer
+            var states: SavedStateControlling { player }
+            var controls: PlayerControlling { player }
+            var macView: MacViewChoosing? { player }
+            let overlayHost: (any GameOverlayHostWindow)? = nil
+            var onOverlayHostChange: (() -> Void)?
+            init(_ player: RemotePlayer) { self.player = player }
+            func receive(_ report: PlayerReport) {
+                if case .devices(let devices) = report { player.devices = devices }
+            }
+            func show() {}
+            func close() {}
+        }
         final class Connection: PlayerConnecting {
             var sent: [HostMessage] = []
             var report: (@MainActor (PlayerReport) -> Void)?
@@ -361,7 +391,7 @@ final class TVLibraryTests: XCTestCase {
         }
         let connection = Connection()
         let windows = PlayerWindowsImpl(
-            makeWindow: { _, _, _ in XCTFail("a window opened"); return TVGameImpl(self.gameDescription()) { _ in } },
+            makeWindow: { Window(RemotePlayer($0, send: $2)) },
             forceQuit: { _ in }, now: { Date() }
         )
         windows.isOnTV = true

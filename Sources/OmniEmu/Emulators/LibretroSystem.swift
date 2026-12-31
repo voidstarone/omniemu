@@ -416,6 +416,27 @@ struct LibretroSystem: Equatable, Sendable {
             $0.folderNames = ["gba", "gameboyadvance"]
             $0.hasShortSaves = true
         },
+        // Stands in for the console's BIOS and firmware by itself.
+        make("nds", .melonDS, ["nds"]) {
+            $0.playerCount = 1
+            $0.folderNames = ["nds", "ds", "nintendods"]
+            $0.screenControl = .doubleScreen
+            $0.options = [
+                // The player arranges the screens, so the core's button for it
+                // must do nothing.
+                "melonds_number_of_screen_layouts": "1",
+                "melonds_screen_layout1": "top-bottom",
+                "melonds_screen_gap": "0",
+                "melonds_show_current_layout": "disabled",
+                "melonds_show_bios_warnings": "disabled",
+                // Images for homebrew and the DSi, which no game needs.
+                "melonds_homebrew_sdcard": "disabled",
+                "melonds_dsi_sdcard": "disabled",
+                // Games that want to be blown at get it from a button.
+                "melonds_mic_input": "blow",
+                "melonds_mic_input_active": "hold",
+            ]
+        },
         make("sms", .gearsystem, ["sms"]) {
             $0.folderNames = ["sms", "mastersystem", "segamastersystem"]
         },
