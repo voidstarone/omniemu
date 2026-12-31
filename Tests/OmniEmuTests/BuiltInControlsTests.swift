@@ -48,11 +48,11 @@ final class BuiltInControlsTests: XCTestCase {
         paths: AppPaths(supportDirectory: URL(fileURLWithPath: "/s"), cacheDirectory: URL(fileURLWithPath: "/c")), fs: FakeFS()
     )
 
-    private func presenter(_ emulators: [String], mouse: MouseCapture? = nil) throws -> PadLayoutPresenter {
+    private func presenter(_ emulators: [String], showing console: String = "psx", mouse: MouseCapture? = nil) throws -> PadLayoutPresenter {
         let name = "BuiltInControlsTests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defaults.removePersistentDomain(forName: name)
-        defaults.set("psx", forKey: "controls.lastConsole")
+        defaults.set(console, forKey: "controls.lastConsole")
         return PadLayoutPresenter(
             store: store, finder: FakeFinder(pads: [.keyboard]), watcher: NoWatcher(),
             executables: Dictionary(uniqueKeysWithValues: emulators.map { ($0, "/\($0)") }), consoleNames: .standard,
@@ -66,6 +66,46 @@ final class BuiltInControlsTests: XCTestCase {
     private func press(_ code: Int, in pane: ControlsPaneController) {
         XCTAssertTrue(pane.keyChanged(KeyInput(code: code), flags: [], isDown: true))
         _ = pane.keyChanged(KeyInput(code: code), flags: [], isDown: false)
+    }
+
+    /// The touch screen and the microphone, too, on the 3D model and in the list.
+    func testEverythingOnANintendoDSIsSetOnTheModel() throws {
+        let scope = PadLayoutScope.console(key: "nds")
+        let inputs = ConsoleInputCatalog.inputs(forConsoleKey: "nds"), ids = inputs.map(\.id)
+        XCTAssertEqual(Set(ids).subtracting(["button_a", "button_b", "button_x", "button_y", "button_select", "button_start"]), [
+            "dpad_up", "dpad_down", "dpad_left", "dpad_right", "shoulder_left", "shoulder_right",
+            "stylus.up", "stylus.down", "stylus.left", "stylus.right", "stylus.press", "microphone",
+        ])
+        let core = try XCTUnwrap(LibretroCorePads.all.first { $0.fileName == "melondsds" }?.consoles["nds"])
+        for id in ids { XCTAssertNotNil(core.targets[id], id) }
+        for kind in [PadKind.gamepad(.standard), .keyboard] {
+            let defaults = ConsoleInputCatalog.defaultBindings(forConsoleKey: "nds", kind: kind)
+            for id in ids { XCTAssertFalse(defaults[id, default: []].isEmpty, "\(id) starts out with nothing") }
+        }
+
+        let descriptor = try XCTUnwrap(ConsoleControllerCatalog.controller(forConsoleKey: "nds"))
+        let model = ControllerModelView(descriptor: descriptor, bundle: .omniEmu)
+        model.animatesTurns = false
+        model.translatesAutoresizingMaskIntoConstraints = true
+        model.frame = NSRect(x: 0, y: 0, width: 600, height: 450)
+        for input in inputs {
+            model.selectedControlID = input.controlID
+            let point = try XCTUnwrap(model.point(forInputID: input.id), input.id)
+            XCTAssertEqual(model.inputID(at: point, among: ids), input.id)
+        }
+
+        let pane = try XCTUnwrap(presenter([BackendID.libretro], showing: "nds").makeControlsPane())
+        _ = pane.view
+        pane.toggle(inputs[0])
+        // One after the other, in the list's order.
+        var order: [String] = []
+        for code in ids.indices {
+            order.append(try XCTUnwrap(pane.selectedInput?.id))
+            press(code, in: pane)
+        }
+        XCTAssertEqual(Set(order), Set(ids))
+        let keys = store.bindings(for: scope, player: 1, kind: .keyboard)
+        for (code, id) in order.enumerated() { XCTAssertEqual(keys[id], [.key(KeyInput(code: code))], id) }
     }
 
     /// A Mac with nothing but OmniEmu: once only the light guns were offered.

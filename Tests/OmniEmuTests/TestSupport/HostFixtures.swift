@@ -101,6 +101,7 @@ extension HostServices {
             environment: [:],
             region: .unitedStates,
             locale: Locale(identifier: "en_US"),
+            chip: MacChip(name: nil),
             processes: ScriptedProcessRunner.failingToLaunch(),
             makeProcessLauncher: { IdleProcess() },
             makePlayerLauncher: { IdleProcess() },

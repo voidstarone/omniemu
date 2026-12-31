@@ -75,6 +75,8 @@ struct HostServices {
     let region: Locale.Region?
     /// How the user writes numbers and money.
     let locale: Locale
+    /// How fast the Mac is.
+    let chip: MacChip
     let processes: ProcessRunner
     /// Each launcher runs one game at a time, so each gets its own.
     let makeProcessLauncher: @MainActor () -> ProcessLaunching
@@ -101,6 +103,7 @@ struct HostServices {
             environment: ProcessInfo.processInfo.environment,
             region: Locale.current.region,
             locale: .current,
+            chip: .live(),
             processes: processes,
             makeProcessLauncher: { ProcessLauncherImpl() },
             makePlayerLauncher: {

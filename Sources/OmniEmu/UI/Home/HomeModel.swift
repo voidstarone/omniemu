@@ -74,6 +74,8 @@ final class HomeModel {
     @ObservationIgnored let boxStills: BoxStills
     @ObservationIgnored private let boxScans: BoxScanFinding
     @ObservationIgnored let setupPrompts: ConsoleSetupPrompts
+    /// Nil when nothing tells how games will run.
+    @ObservationIgnored let outlook: GameOutlookReading?
     @ObservationIgnored weak var actions: HomeActions?
     /// Called when a page opens or starts to close.
     @ObservationIgnored var onPageChange: (() -> Void)?
@@ -97,8 +99,10 @@ final class HomeModel {
         history: PlayHistoryReading,
         info: @escaping (GameDefinition) -> GameMetadata,
         hasSavedPlace: @escaping (GameDefinition) -> Bool,
-        accessibility: AccessibilityReading
+        accessibility: AccessibilityReading,
+        outlook: GameOutlookReading? = nil
     ) {
+        self.outlook = outlook
         self.artwork = artwork
         self.pictures = pictures
         self.boxStills = boxStills

@@ -132,7 +132,8 @@ final class LibraryViewController: GameGridViewController, LibrarySearchFocusing
                 needsLocalGames: { [weak self] in self?.needsLocalGames($0) ?? false },
                 isRemote: isRemoteGame,
                 links: links,
-                files: files
+                files: files,
+                outlook: home.model.outlook
             )
             infoPanel?.offersCabinetMode = offersCabinetMode
         }
