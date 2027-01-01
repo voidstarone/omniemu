@@ -1,13 +1,19 @@
 /// The cores with presets. Save states load whichever preset they were made
 /// with; keep it so when changing one.
 extension PerformanceTuning {
-    /// Without the console's own smoothing there is less to work out; keeping
-    /// its threads in step takes much more, and is more exact.
+    /// Our build draws with GLideN64, on the GPU; libretro's, on Intel Macs, with
+    /// Angrylion. Each core passes over the other's options. In Angrylion there
+    /// is less to work out without the console's own smoothing; keeping its
+    /// threads in step takes much more, and is more exact.
     public static let mupen64PlusNext = PerformanceTuning(
-        "mupen64plus-next", effect: .atOnce,
-        balanced: ["mupen64plus-angrylion-vioverlay": "Filtered", "mupen64plus-angrylion-sync": "Low"],
-        performance: ["mupen64plus-angrylion-vioverlay": "Unfiltered"],
-        quality: ["mupen64plus-angrylion-sync": "High"]
+        "mupen64plus-next", effect: .atNextStart,
+        balanced: [
+            "mupen64plus-43screensize": "1280x960",
+            "mupen64plus-angrylion-vioverlay": "Filtered",
+            "mupen64plus-angrylion-sync": "Low",
+        ],
+        performance: ["mupen64plus-43screensize": "640x480", "mupen64plus-angrylion-vioverlay": "Unfiltered"],
+        quality: ["mupen64plus-43screensize": "1920x1440", "mupen64plus-angrylion-sync": "High"]
     )
     public static let beetlePSX = PerformanceTuning(
         "beetle-psx", effect: .atOnce,

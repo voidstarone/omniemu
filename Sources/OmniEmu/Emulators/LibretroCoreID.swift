@@ -79,14 +79,22 @@ extension LibretroCoreID {
         credit: SoftwareCredit(authors: ["Sinamas"], license: "GPL-2.0-only", website: "https://github.com/sinamas/gambatte"),
         expectation: .mature
     )
+    /// Our build: both paks in the first controller, a GPU renderer that works
+    /// on macOS, and no Angrylion, whose license forbids commercial use. See
+    /// Scripts/n64-core. Intel Macs use libretro's, as ours is for Apple
+    /// silicon only.
     static let mupen64PlusNext = LibretroCoreID(
         name: "mupen64plus_next", displayName: "Mupen64Plus-Next",
         credit: SoftwareCredit(
             authors: ["m4xw", "Hacktarux", "gonetz", "GLideN64 Contributors", "Mupen64Plus Team"],
-            license: "GPLv2", website: "https://github.com/libretro/mupen64plus-libretro-nx"
+            license: "GPL-2.0-only", website: "https://github.com/libretro/mupen64plus-libretro-nx"
         ),
+        release: LibretroCoreSource.omniEmu == nil ? nil
+            : .core("mupen64plus_next", build: 1, sha256: "cea112e305e19533db0751024cdec86b4b4b9270ec108cf320e3736e821cce6d", size: 1287038),
+        source: .omniEmu ?? .libretro,
         performance: .mupen64PlusNext,
-        expectation: CoreExpectation(level: .playable, demand: .heavy)
+        expectation: CoreExpectation(level: .playable, demand: .heavy),
+        replacesLibretroBuild: true
     )
     static let beetlePSX = LibretroCoreID(
         name: "mednafen_psx_hw", displayName: "Beetle PSX HW",
@@ -113,8 +121,8 @@ extension LibretroCoreID {
         performance: .ppsspp,
         expectation: CoreExpectation(level: .playable, demand: .light)
     )
-    /// Our build: PCEE2 with the first GunCon, which Cocoto Funfair needs. See
-    /// Scripts/pcee2-core. Intel Macs use libretro's, as ours is for Apple
+    /// Our build: PCEE2 with the first GunCon, which Cocoto Funfair needs, and
+    /// the EyeToy. See Scripts/pcee2-core. Intel Macs use libretro's, as ours is for Apple
     /// silicon only.
     static let pcee2 = LibretroCoreID(
         name: "pcee2", displayName: "PCEE2",
@@ -122,7 +130,7 @@ extension LibretroCoreID {
             authors: ["PCSX2 Team", "WizzardSK"], license: "GPLv3", website: "https://github.com/WizzardSK/pcee2-libretro"
         ),
         release: LibretroCoreSource.omniEmu == nil ? nil
-            : .core("pcee2", build: 1, sha256: "91f0d58d02362555a35b65f61f04bfcb5ea64fc8be5f95e8c59d83a6b7cbae90", size: 11923285),
+            : .core("pcee2", build: 2, sha256: "62c31d6b9456ea29bda696a181823b5e784784a1985d8812da51a7ca3ae85a2b", size: 11929763),
         source: .omniEmu ?? .libretro,
         performance: .pcee2,
         expectation: CoreExpectation(level: .playable, demand: .heavy, list: .pcsx2),

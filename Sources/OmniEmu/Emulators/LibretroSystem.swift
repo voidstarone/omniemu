@@ -169,8 +169,9 @@ struct LibretroSystem: Equatable, Sendable {
     /// Consoles whose cores are fetched once there are games for them: some
     /// are large, and few people play them all.
     static let onDemand: [LibretroSystem] = [
-        // The core's GPU renderer draws nothing on macOS; Angrylion draws
-        // on the CPU, exactly as the console did.
+        // Our build of the core has no Angrylion and draws on the GPU when
+        // asked for it. libretro's draws nothing on the GPU on macOS, so it
+        // needs Angrylion, which draws on the CPU.
         make("n64", .mupen64PlusNext, ["n64", "z64", "v64"]) {
             $0.playerCount = 4
             $0.folderNames = ["n64", "nintendo64"]

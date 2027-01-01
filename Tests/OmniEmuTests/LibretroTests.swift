@@ -369,7 +369,7 @@ final class LibretroProviderTests: XCTestCase {
     #if arch(arm64)
     func testOurOwnCoresComeFromOmniEmusReleases() throws {
         let own = LibretroSystem.all.map(\.core).filter { $0.source == .omniEmu } + [.namcoSystem23, .xemuChihiro]
-        XCTAssertEqual(Set(own.map(\.name)), ["ares", "cemu", "macxenos", "namcos23", "pcee2", "xemu", "xemu_chihiro"])
+        XCTAssertEqual(Set(own.map(\.name)), ["ares", "cemu", "macxenos", "mupen64plus_next", "namcos23", "pcee2", "xemu", "xemu_chihiro"])
         for core in own {
             let release = try XCTUnwrap(core.release, core.name)
             XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: core), release.url)

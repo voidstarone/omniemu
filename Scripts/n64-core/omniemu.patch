@@ -1,5 +1,124 @@
+diff --git a/GLideN64/src/GLideNHQ/TextureFilters.cpp b/GLideN64/src/GLideNHQ/TextureFilters.cpp
+index dac694b..0514b71 100644
+--- a/GLideN64/src/GLideNHQ/TextureFilters.cpp
++++ b/GLideN64/src/GLideNHQ/TextureFilters.cpp
+@@ -763,21 +763,6 @@ void filter_8888(uint32 *src, uint32 srcwidth, uint32 srcheight, uint32 *dest, u
+ 		}
+ 	}
+ 	switch (filter & ENHANCEMENT_MASK) {
+-	case BRZ2X_ENHANCEMENT:
+-		xbrz::scale(2, (const uint32_t *)const_cast<const uint32 *>(src), (uint32_t *)dest, srcwidth, srcheight, xbrz::ColorFormat::ABGR);
+-	return;
+-	case BRZ3X_ENHANCEMENT:
+-		xbrz::scale(3, (const uint32_t *)const_cast<const uint32 *>(src), (uint32_t *)dest, srcwidth, srcheight, xbrz::ColorFormat::ABGR);
+-	return;
+-	case BRZ4X_ENHANCEMENT:
+-		xbrz::scale(4, (const uint32_t *)const_cast<const uint32 *>(src), (uint32_t *)dest, srcwidth, srcheight, xbrz::ColorFormat::ABGR);
+-	return;
+-	case BRZ5X_ENHANCEMENT:
+-		xbrz::scale(5, (const uint32_t *)const_cast<const uint32 *>(src), (uint32_t *)dest, srcwidth, srcheight, xbrz::ColorFormat::ABGR);
+-	return;
+-	case BRZ6X_ENHANCEMENT:
+-		xbrz::scale(6, (const uint32_t *)const_cast<const uint32 *>(src), (uint32_t *)dest, srcwidth, srcheight, xbrz::ColorFormat::ABGR);
+-		return;
+ 	case HQ4X_ENHANCEMENT:
+ 		hq4x_8888((uint8*)src, (uint8*)dest, srcwidth, srcheight, srcwidth, (srcwidth << 4));
+ 	return;
+diff --git a/GLideN64/src/GLideNHQ/TextureFilters.h b/GLideN64/src/GLideNHQ/TextureFilters.h
+index 86a5c5f..9dc6678 100644
+--- a/GLideN64/src/GLideNHQ/TextureFilters.h
++++ b/GLideN64/src/GLideNHQ/TextureFilters.h
+@@ -32,7 +32,6 @@
+ #define _16BPP_HACK 1
+ 
+ #include "TxInternal.h"
+-#include "TextureFilters_xbrz.h"
+ 
+ /* enhancers */
+ void hq4x_8888(unsigned char * pIn, unsigned char * pOut, int Xres, int Yres, int SrcPPL, int BpL);
+diff --git a/GLideN64/src/GLideNHQ/TxFilter.cpp b/GLideN64/src/GLideNHQ/TxFilter.cpp
+index de70b17..15e3b1a 100644
+--- a/GLideN64/src/GLideNHQ/TxFilter.cpp
++++ b/GLideN64/src/GLideNHQ/TxFilter.cpp
+@@ -233,55 +233,6 @@ TxFilter::filter(uint8 *src, int srcwidth, int srcheight, ColorFormat srcformat,
+ 					num_filters++;
+ 				}
+ 			break;
+-			case BRZ3X_ENHANCEMENT:
+-				xbrz::init();
+-				if (srcwidth  <= (_maxwidth / 3) && srcheight <= (_maxheight / 3)) {
+-					filter |= BRZ3X_ENHANCEMENT;
+-					scale = 3;
+-					num_filters++;
+-				} else if (srcwidth  <= (_maxwidth >> 1) && srcheight <= (_maxheight >> 1)) {
+-					filter |= BRZ2X_ENHANCEMENT;
+-					scale = 2;
+-					num_filters++;
+-				}
+-			break;
+-			case BRZ4X_ENHANCEMENT:
+-				xbrz::init();
+-				if (srcwidth <= (_maxwidth >> 2) && srcheight <= (_maxheight >> 2)) {
+-					filter |= BRZ4X_ENHANCEMENT;
+-					scale = 4;
+-					num_filters++;
+-				} else if (srcwidth  <= (_maxwidth >> 1) && srcheight <= (_maxheight >> 1)) {
+-					filter |= BRZ2X_ENHANCEMENT;
+-					scale = 2;
+-					num_filters++;
+-				}
+-			break;
+-			case BRZ5X_ENHANCEMENT:
+-				xbrz::init();
+-				if (srcwidth <= (_maxwidth / 5) && srcheight <= (_maxheight / 5)) {
+-					filter |= BRZ5X_ENHANCEMENT;
+-					scale = 5;
+-					num_filters++;
+-				} else if (srcwidth  <= (_maxwidth >> 1) && srcheight <= (_maxheight >> 1)) {
+-					filter |= BRZ2X_ENHANCEMENT;
+-					scale = 2;
+-					num_filters++;
+-				}
+-			break;
+-			case BRZ6X_ENHANCEMENT:
+-				xbrz::init();
+-				if (srcwidth <= (_maxwidth / 6) && srcheight <= (_maxheight / 6)) {
+-					filter |= BRZ6X_ENHANCEMENT;
+-					scale = 6;
+-					num_filters++;
+-				}
+-				else if (srcwidth <= (_maxwidth >> 1) && srcheight <= (_maxheight >> 1)) {
+-					filter |= BRZ2X_ENHANCEMENT;
+-					scale = 2;
+-					num_filters++;
+-				}
+-				break;
+ 			default:
+ 				if (srcwidth  <= (_maxwidth >> 1) && srcheight <= (_maxheight >> 1)) {
+ 					filter |= enhancement;
+diff --git a/GLideN64/src/Graphics/OpenGLContext/opengl_BufferedDrawer.cpp b/GLideN64/src/Graphics/OpenGLContext/opengl_BufferedDrawer.cpp
+index bf781a2..a9002b4 100644
+--- a/GLideN64/src/Graphics/OpenGLContext/opengl_BufferedDrawer.cpp
++++ b/GLideN64/src/Graphics/OpenGLContext/opengl_BufferedDrawer.cpp
+@@ -29,12 +29,14 @@ BufferedDrawer::BufferedDrawer(const GLInfo & _glinfo, CachedVertexAttribArray *
+ 	m_cachedAttribArray->enableVertexAttribArray(rectAttrib::position, true);
+ 	m_cachedAttribArray->enableVertexAttribArray(rectAttrib::texcoord0, true);
+ 	m_cachedAttribArray->enableVertexAttribArray(rectAttrib::texcoord1, true);
+-	m_cachedAttribArray->enableVertexAttribArray(rectAttrib::barycoords, true);
+ 	glVertexAttribPointer(rectAttrib::position, 4, GL_FLOAT, GL_FALSE, sizeof(RectVertex), (const GLvoid *)(offsetof(RectVertex, x)));
+ 	glVertexAttribPointer(rectAttrib::texcoord0, 2, GL_FLOAT, GL_FALSE, sizeof(RectVertex), (const GLvoid *)(offsetof(RectVertex, s0)));
+ 	glVertexAttribPointer(rectAttrib::texcoord1, 2, GL_FLOAT, GL_FALSE, sizeof(RectVertex), (const GLvoid *)(offsetof(RectVertex, s1)));
+-	if (_glinfo.coverage)
++	// macOS draws nothing while an array without a buffer is enabled.
++	if (_glinfo.coverage) {
++		m_cachedAttribArray->enableVertexAttribArray(rectAttrib::barycoords, true);
+ 		glVertexAttribPointer(rectAttrib::barycoords, 2, GL_FLOAT, GL_FALSE, sizeof(RectVertex), (const GLvoid *)(offsetof(RectVertex, bc0)));
++	}
+ 
+ 	/* Init buffers for triangles */
+ 	glGenVertexArrays(1, &m_trisBuffers.vao);
 diff --git a/Makefile.common b/Makefile.common
-index 72aef3a..bae80bf 100644
+index 72aef3a..310c296 100644
 --- a/Makefile.common
 +++ b/Makefile.common
 @@ -58,6 +58,7 @@ SOURCES_C = \
@@ -10,6 +129,14 @@ index 72aef3a..bae80bf 100644
  	$(CORE_DIR)/src/device/controllers/paks/transferpak.c \
  	$(CORE_DIR)/src/device/dd/dd_controller.c \
  	$(CORE_DIR)/src/device/dd/disk.c \
+@@ -376,7 +377,6 @@ SOURCES_CXX   += \
+ 	$(VIDEODIR_GLIDEN64)/src/GLideNHQ/TextureFilters_2xsai.cpp \
+ 	$(VIDEODIR_GLIDEN64)/src/GLideNHQ/TextureFilters_hq2x.cpp \
+ 	$(VIDEODIR_GLIDEN64)/src/GLideNHQ/TextureFilters_hq4x.cpp \
+-	$(VIDEODIR_GLIDEN64)/src/GLideNHQ/TextureFilters_xbrz.cpp \
+ 	$(VIDEODIR_GLIDEN64)/src/GLideNHQ/TxCache.cpp \
+ 	$(VIDEODIR_GLIDEN64)/src/GLideNHQ/TxDbg.cpp \
+ 	$(VIDEODIR_GLIDEN64)/src/GLideNHQ/TxFilter.cpp \
 diff --git a/custom/dependencies/libpng/pngpriv.h b/custom/dependencies/libpng/pngpriv.h
 index 7216050..591cac8 100644
 --- a/custom/dependencies/libpng/pngpriv.h
@@ -59,7 +186,7 @@ index 8a132d4..a0f7ac9 100644
            controller[i].control->Plugin = PLUGIN_TRANSFER_PAK;
         else
 diff --git a/libretro/libretro.c b/libretro/libretro.c
-index 4a9f129..6423d8f 100644
+index 4a9f129..676181f 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
 @@ -773,6 +773,12 @@ void update_controllers()
@@ -75,11 +202,71 @@ index 4a9f129..6423d8f 100644
          // If controller struct is not initialised yet, set pad_pak_types instead
          // which will be looked at when initialising the controllers.
          if (controller[0].control)
+@@ -923,6 +929,7 @@ static void update_variables(bool startup)
+        bool save_state_in_background = true;
+        //environ_cb(RETRO_ENVIRONMENT_SET_SAVE_STATE_IN_BACKGROUND, &save_state_in_background);
+ 
++       bool angrylion_missing = false;
+        var.key = CORE_NAME "-rdp-plugin";
+        var.value = NULL;
+        if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+@@ -933,7 +940,13 @@ static void update_variables(bool startup)
+           }
+           else if (!strcmp(var.value, "angrylion"))
+           {
++#ifdef HAVE_THR_AL
+              plugin_connect_rdp_api(RDP_PLUGIN_ANGRYLION);
++#else
++             // Not in this build: GLideN64 stands in, with the RSP it goes with.
++             plugin_connect_rdp_api(RDP_PLUGIN_GLIDEN64);
++             angrylion_missing = true;
++#endif
+           }
+           else if (!strcmp(var.value, "parallel"))
+           {
+@@ -949,7 +962,7 @@ static void update_variables(bool startup)
+        var.value = NULL;
+        if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+        {
+-          if (!strcmp(var.value, "hle"))
++          if (angrylion_missing || !strcmp(var.value, "hle"))
+           {
+              // If we use angrylion with hle, we will force parallel if available!
+              if(current_rdp_type != RDP_PLUGIN_ANGRYLION && current_rdp_type != RDP_PLUGIN_PARALLEL)
+@@ -1265,16 +1278,6 @@ static void update_variables(bool startup)
+              txEnhancementMode = 7;
+           else if (!strcmp(var.value, "HQ4X"))
+              txEnhancementMode = 8;
+-          else if (!strcmp(var.value, "2xBRZ"))
+-             txEnhancementMode = 9;
+-          else if (!strcmp(var.value, "3xBRZ"))
+-             txEnhancementMode = 10;
+-          else if (!strcmp(var.value, "4xBRZ"))
+-             txEnhancementMode = 11;
+-          else if (!strcmp(var.value, "5xBRZ"))
+-             txEnhancementMode = 12;
+-          else if (!strcmp(var.value, "6xBRZ"))
+-             txEnhancementMode = 13;
+           else
+              txEnhancementMode = 0;
+        }
 diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
-index fb39aa9..d0d7cd1 100644
+index fb39aa9..14c1a8b 100644
 --- a/libretro/libretro_core_options.h
 +++ b/libretro/libretro_core_options.h
-@@ -1676,6 +1676,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+@@ -900,11 +900,6 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"LQ2X", NULL},
+             {"LQ2XS", NULL},
+             {"HQ4X", NULL},
+-            {"2xBRZ", NULL},
+-            {"3xBRZ", NULL},
+-            {"4xBRZ", NULL},
+-            {"5xBRZ", NULL},
+-            {"6xBRZ", NULL},
+             { NULL, NULL },
+         },
+         "None"
+@@ -1676,6 +1671,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
          },
          "memory"
      },
@@ -231,7 +418,7 @@ index 0000000..ae8942e
 +
 +#endif
 diff --git a/mupen64plus-core/src/main/main.c b/mupen64plus-core/src/main/main.c
-index 620f4ce..14e058d 100644
+index 620f4ce..7381c7a 100644
 --- a/mupen64plus-core/src/main/main.c
 +++ b/mupen64plus-core/src/main/main.c
 @@ -57,6 +57,7 @@
@@ -257,11 +444,15 @@ index 620f4ce..14e058d 100644
  
  /* PRNG state - used for Mempaks ID generation */
  struct xoshiro256pp_state l_mpk_idgen;
-@@ -1473,6 +1475,11 @@ m64p_error main_run(void)
+@@ -1473,6 +1475,15 @@ m64p_error main_run(void)
          l_ipaks[k] = &g_itransferpak;
          ++k;
      }
-+    if (ROM_SETTINGS.mempak && ROM_SETTINGS.rumble) {
++    /* A game that looks for the motor first may then refuse to save, as Super
++     * Bowling does. So both only where saves have a place in the cartridge. */
++    const int takes_dual_pak = ROM_SETTINGS.mempak && ROM_SETTINGS.rumble
++        && ROM_SETTINGS.savetype != SAVETYPE_NONE && ROM_SETTINGS.savetype != SAVETYPE_CONTROLLER_PAK;
++    if (takes_dual_pak) {
 +        l_pak_type_idx[PLUGIN_DUAL_PAK] = k;
 +        l_ipaks[k] = &g_idualpak;
 +        ++k;
@@ -269,18 +460,18 @@ index 620f4ce..14e058d 100644
      l_pak_type_idx[PLUGIN_NONE] = k;
      l_ipaks[k] = NULL;
  
-@@ -1486,6 +1493,10 @@ m64p_error main_run(void)
+@@ -1486,6 +1497,10 @@ m64p_error main_run(void)
      if (!ROM_SETTINGS.transferpak) {
          l_pak_type_idx[PLUGIN_TRANSFER_PAK] = k;
      }
-+    if (!ROM_SETTINGS.mempak || !ROM_SETTINGS.rumble) {
-+        /* whichever the game knows, if any */
++    if (!takes_dual_pak) {
++        /* whichever the game needs, if any */
 +        l_pak_type_idx[PLUGIN_DUAL_PAK] = l_pak_type_idx[ROM_SETTINGS.mempak ? PLUGIN_MEMPAK : PLUGIN_RAW];
 +    }
  
      /* open storage files, provide default content if not present */
      open_mpk_file(&mpk);
-@@ -1625,6 +1636,11 @@ m64p_error main_run(void)
+@@ -1625,6 +1640,11 @@ m64p_error main_run(void)
                          l_paks_idx[i] = k;
                      }
                  }
@@ -292,7 +483,7 @@ index 620f4ce..14e058d 100644
                  /* Transfer Pak */
                  else if (l_ipaks[k] == &g_itransferpak) {
  
-@@ -1659,6 +1675,10 @@ m64p_error main_run(void)
+@@ -1659,6 +1679,10 @@ m64p_error main_run(void)
                  }
              }
  
