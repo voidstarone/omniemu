@@ -12,8 +12,9 @@ struct LibretroCoreID: Hashable, Sendable {
     var supportFolder: String?
     /// The build server's zip with that folder; nil when named the same.
     var supportArchive: String?
-    /// The zip with the core, for one of our own builds.
-    var release: PinnedDownload?
+    /// For a core we build ourselves, the oldest build this OmniEmu can use.
+    /// Newer ones come from the published list; see Scripts/publish-core.sh.
+    var release: LibretroCoreBuild?
     /// The folder of libraries the core loads from beside it, which comes in
     /// the same zip.
     var librariesFolder: String?
@@ -31,19 +32,13 @@ struct LibretroCoreID: Hashable, Sendable {
     var fileName: String { "\(name)_libretro.dylib" }
 }
 
-private extension PinnedDownload {
-    /// A core's zip in OmniEmu's releases. A new build is a new tag, as older
-    /// copies of OmniEmu go on asking for the old one.
-    static func core(_ name: String, build: Int, sha256: String, size: Int64) -> PinnedDownload {
-        PinnedDownload(
-            url: URL(string: "https://github.com/voidstarone/omniemu/releases/download/core-\(name)-\(build)/\(name)_libretro.zip")!,
-            sha256: sha256, size: size
-        )
-    }
-}
-
 /// The cores the built-in player uses.
 extension LibretroCoreID {
+    /// All that OmniEmu fetches. A build of ours can replace any of them,
+    /// those from libretro too.
+    static let downloadable = (LibretroSystem.cores(of: LibretroSystem.all) + LinkedCabinet.all.map(\.core))
+        .filter { $0.source != nil }
+
     #if OMNIEMU_PRIVATE
     private static let nonCommercial = String(localized: "Non-commercial use only")
     #endif

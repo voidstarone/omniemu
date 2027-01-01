@@ -16,6 +16,7 @@ private final class FakeCores: LibretroCoreStore {
     func failure(of core: LibretroCoreID) -> String? { failures[core.name] }
     func isInstalling(_ core: LibretroCoreID) -> Bool { false }
     var outdated: Set<String> = []
+    func updateInstalled(_ cores: [LibretroCoreID]) async {}
     func isOutdated(_ core: LibretroCoreID) -> Bool { outdated.contains(core.name) }
     func addObserver(_ handler: @escaping @MainActor () -> Void) {}
 }
@@ -370,12 +371,13 @@ final class LibretroProviderTests: XCTestCase {
     func testOurOwnCoresComeFromOmniEmusReleases() throws {
         let own = LibretroSystem.all.map(\.core).filter { $0.source == .omniEmu } + [.namcoSystem23, .xemuChihiro]
         XCTAssertEqual(Set(own.map(\.name)), ["ares", "cemu", "macxenos", "mupen64plus_next", "namcos23", "pcee2", "xemu", "xemu_chihiro"])
+        XCTAssertTrue(Set(LibretroCoreID.downloadable).isSuperset(of: own), "each must get its updates")
         for core in own {
             let release = try XCTUnwrap(core.release, core.name)
-            XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: core), release.url)
-            XCTAssertTrue(release.url.path.hasPrefix("/voidstarone/omniemu/releases/download/core-\(core.name)-"), core.name)
-            XCTAssertNotNil(release.sha256.wholeMatch(of: /[0-9a-f]{64}/), core.name)
-            XCTAssertGreaterThan(release.size, 0)
+            XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: core, build: release), release.download.url)
+            XCTAssertTrue(release.download.url.path.hasPrefix("/voidstarone/omniemu/releases/download/core-\(core.name)-"), core.name)
+            XCTAssertNotNil(release.download.sha256.wholeMatch(of: /[0-9a-f]{64}/), core.name)
+            XCTAssertGreaterThan(release.download.size, 0)
         }
     }
     #endif
@@ -414,7 +416,7 @@ final class LibretroProviderTests: XCTestCase {
         // As our own cores are on an Intel Mac.
         var core = LibretroCoreID.cemu
         core.source = nil
-        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: core))
+        XCTAssertNil(LibretroCoreStoreImpl.downloadURL(for: core, build: core.release))
     }
 
     func testDiscConsolesTakeGunsInTheFirstPorts() {
@@ -1156,7 +1158,7 @@ final class LibretroCoreStoreTests: XCTestCase {
     }
 
     func testInstallsACore() async throws {
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs))
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs), builds: PinnedCoreBuildsImpl(), timing: CoreReplacementTimingImpl())
         XCTAssertNil(store.installedCore(core))
         var changes: [Bool] = []
         store.addObserver { [core, unowned store] in changes.append(store.isInstalling(core)) }
@@ -1170,19 +1172,22 @@ final class LibretroCoreStoreTests: XCTestCase {
     func testInstallsTheCoresSupportFilesFirst() async throws {
         let ppsspp = LibretroCoreID.ppsspp
         let system = directory.appendingPathComponent("System")
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs))
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: Downloader(response: .ok(Data())), extractor: Extractor(fs: fs), builds: PinnedCoreBuildsImpl(), timing: CoreReplacementTimingImpl())
         store.install(ppsspp)
         try await waitUntil { store.installedCore(ppsspp) != nil }
         XCTAssertTrue(fs.fileExists(atPath: system.appendingPathComponent("PPSSPP/font.zim").path))
     }
 
     /// A core of ours whose zip is what `Downloader` leaves behind.
-    private func ownCore(zip: String, name: String = "own") -> LibretroCoreID {
+    private func ownCore(zip: String, build: Int = 1, name: String = "own") -> LibretroCoreID {
         let digest = SHA256.hash(data: Data(zip.utf8)).map { String(format: "%02x", $0) }.joined()
         return LibretroCoreID(
             name: name, displayName: "Own", credit: core.credit,
-            release: PinnedDownload(url: URL(string: "https://example.com/own.zip")!, sha256: digest, size: 1),
-            librariesFolder: "own_libretro_libs"
+            release: LibretroCoreBuild(
+                number: build, download: PinnedDownload(url: URL(string: "https://example.com/own.zip")!, sha256: digest, size: 1)
+            ),
+            librariesFolder: "own_libretro_libs",
+            source: LibretroCoreSource(name: "Ours", website: "", downloads: "")
         )
     }
 
@@ -1202,7 +1207,7 @@ final class LibretroCoreStoreTests: XCTestCase {
     private func makeStore(zip: String) -> LibretroCoreStoreImpl {
         LibretroCoreStoreImpl(
             directory: directory, systemDirectory: directory, files: fs,
-            downloader: ZipDownloader(fs: fs, zip: zip), extractor: Extractor(fs: fs)
+            downloader: ZipDownloader(fs: fs, zip: zip), extractor: Extractor(fs: fs), builds: PinnedCoreBuildsImpl(), timing: CoreReplacementTimingImpl()
         )
     }
 
@@ -1215,7 +1220,7 @@ final class LibretroCoreStoreTests: XCTestCase {
     }
 
     func testReplacesItsOwnOlderBuildOnly() async throws {
-        let old = ownCore(zip: "1"), new = ownCore(zip: "2")
+        let old = ownCore(zip: "1"), new = ownCore(zip: "2", build: 2)
         let first = makeStore(zip: "1")
         first.install(old)
         try await waitUntil { first.installedCore(old) != nil && !first.isInstalling(old) }
@@ -1253,14 +1258,14 @@ final class LibretroCoreStoreTests: XCTestCase {
     func testInstallsTheLibrariesACoreBringsBesideIt() async throws {
         let xemu = ownCore(zip: "zip", name: "xemu_chihiro")
         let system = directory.appendingPathComponent("System")
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: ZipDownloader(fs: fs, zip: "zip"), extractor: Extractor(fs: fs))
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: system, files: fs, downloader: ZipDownloader(fs: fs, zip: "zip"), extractor: Extractor(fs: fs), builds: PinnedCoreBuildsImpl(), timing: CoreReplacementTimingImpl())
         store.install(xemu)
         try await waitUntil { store.installedCore(xemu) != nil }
         XCTAssertTrue(fs.fileExists(atPath: directory.appendingPathComponent("own_libretro_libs/font.zim").path))
     }
 
     func testFailedDownloadIsReported() async throws {
-        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, files: fs, downloader: Downloader(response: .status(503)), extractor: Extractor(fs: fs))
+        let store = LibretroCoreStoreImpl(directory: directory, systemDirectory: directory, files: fs, downloader: Downloader(response: .status(503)), extractor: Extractor(fs: fs), builds: PinnedCoreBuildsImpl(), timing: CoreReplacementTimingImpl())
         store.install(core)
         try await waitUntil { store.failure(of: core) != nil }
         XCTAssertNil(store.installedCore(core))

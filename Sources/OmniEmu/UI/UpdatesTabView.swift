@@ -24,6 +24,7 @@ final class UpdatesTabView: NSView {
             checkButton,
             installButton,
             hint,
+            PrefsLayout.hintLabel(String(localized: "While OmniEmu checks for updates automatically, it also keeps the cores of the built-in player up to date.")),
         ] {
             PrefsLayout.addFullWidth(view, to: stack)
         }

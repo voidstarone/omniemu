@@ -79,6 +79,8 @@ struct HostServices {
     let bundle: Bundle
     /// OmniEmu's own.
     let processID: Int32
+    /// Such as "14.6.1".
+    let macOSVersion: String
     /// OmniEmu's own, which the emulators inherit.
     let environment: [String: String]
     /// Where the user is, as set in System Settings.
@@ -111,6 +113,9 @@ struct HostServices {
             files: files,
             bundle: .main,
             processID: ProcessInfo.processInfo.processIdentifier,
+            macOSVersion: {
+                "\($0.majorVersion).\($0.minorVersion).\($0.patchVersion)"
+            }(ProcessInfo.processInfo.operatingSystemVersion),
             environment: ProcessInfo.processInfo.environment,
             region: Locale.current.region,
             locale: .current,
@@ -145,6 +150,14 @@ struct HostServices {
 
     /// The language OmniEmu is shown in, which its player follows.
     var language: String? { bundle.preferredLocalizations.first }
+
+    var appVersion: String { bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
+
+    /// The public half of the key that signs OmniEmu's updates and its list
+    /// of cores. Without one, no list is trusted.
+    var updateKey: Data {
+        (bundle.infoDictionary?["SUPublicEDKey"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
+    }
 
     /// Lists the games in the user's folders.
     var mediaScanner: MediaScanning { MediaScannerImpl(fs: files) }

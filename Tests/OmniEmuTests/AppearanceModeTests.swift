@@ -125,6 +125,7 @@ private final class AppearanceOnlyAssembler: AppAssembling {
     let app: AppActivating = FakeApp()
     let aboutPanel: AboutPanelPresenting = FakeAboutPanel()
     let updates: (UpdateChecking & UpdatePreferences)? = nil
+    var coreUpdates: CoreUpdateChecking { unneeded() }
     var cabinetMemory: CabinetModeMemory { unneeded() }
     let features: FeatureReading & FeatureFollowing & FeatureSwitching = FeatureTogglesImpl()
     var tvSwitch: TVSwitch { unneeded() }

@@ -14,6 +14,8 @@ protocol AppAssembling {
     var appearance: AppearanceSwitching { get }
     /// Nil for a build that does not update itself.
     var updates: (UpdateChecking & UpdatePreferences)? { get }
+    /// Updates the cores, in every build of OmniEmu.
+    var coreUpdates: CoreUpdateChecking { get }
     var cabinetMemory: CabinetModeMemory { get }
     /// Which features are on; set in the config file only.
     var features: FeatureReading & FeatureFollowing & FeatureSwitching { get }
@@ -88,13 +90,27 @@ final class AppAssemblerImpl: AppAssembling {
     let emulatorInstallers: EmulatorInstallerCatalog
 
     private let host: HostServices
+    private let coreBuilds: CoreBuildCatalogImpl
+    private let coreTiming = CoreReplacementTimingImpl()
     private var coreStores: [URL: LibretroCoreStore] = [:]
+    private(set) lazy var coreUpdates: CoreUpdateChecking = CoreUpdaterImpl(
+        cores: LibretroCoreID.downloadable,
+        list: CoreBuildListFetcherImpl(http: host.network, reader: SignedCoreBuildListReader(publicKey: host.updateKey)),
+        catalog: coreBuilds,
+        timing: coreTiming,
+        clock: ContinuousClock(),
+        stores: { [weak self] in self.map { Array($0.coreStores.values) } ?? [] },
+        checksAutomatically: { [weak self] in self?.updates?.checksAutomatically ?? true }
+    )
     private let watchdog: GunWatchdogService = GunWatchdogServiceImpl(
         daemon: LaunchDaemonRegistrationImpl(plistName: GunWatchdogServiceImpl.plistName)
     )
 
     init(host: HostServices) {
         self.host = host
+        coreBuilds = CoreBuildCatalogImpl(host: CoreHost(
+            app: DottedVersion(host.appVersion), macOS: DottedVersion(host.macOSVersion), isAppleSilicon: LibretroCoreSource.omniEmu != nil
+        ))
         emulatorInstallers = host.emulatorInstallers()
         cabinetMemory = CabinetModeMemoryImpl(defaults: host.desktop.defaults)
         tvSwitch = TVSwitchImpl(defaults: host.desktop.defaults)
@@ -219,7 +235,8 @@ final class AppAssemblerImpl: AppAssembling {
         let folders = LibretroPlayerFolders(paths: config.paths)
         if let store = coreStores[folders.root] { return store }
         let store = LibretroCoreStoreImpl(
-            folders: folders, files: host.files, downloader: host.network, extractor: host.zips
+            folders: folders, files: host.files, downloader: host.network, extractor: host.zips,
+            builds: coreBuilds, timing: coreTiming
         )
         coreStores[folders.root] = store
         return store

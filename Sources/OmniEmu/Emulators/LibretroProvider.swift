@@ -514,7 +514,8 @@ extension EmulatorBackend {
             let host = deps.host
             let mediaScanner = deps.mediaScanner(for: BackendID.libretro)
             let cores = deps.libretroCores ?? LibretroCoreStoreImpl(
-                folders: folders, files: host.files, downloader: host.network, extractor: host.zips
+                folders: folders, files: host.files, downloader: host.network, extractor: host.zips,
+                builds: PinnedCoreBuildsImpl(), timing: CoreReplacementTimingImpl()
             )
             let storage = ConsoleStorage(paths: deps.paths)
             return LibretroProvider(

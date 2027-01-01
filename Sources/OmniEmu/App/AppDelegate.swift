@@ -144,6 +144,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, TVMenuActions {
         services.tvLibrary.setEnabled(assembler.tvSwitch.isOn)
         presentLibrary(services)
         assembler.updates?.start(respecting: self)
+        assembler.coreUpdates.start(respecting: self)
     }
 
     private func makeLaunchServices(config: AppConfig) -> LaunchServices {
@@ -255,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, TVMenuActions {
 
     @objc private func checkForUpdates(_ sender: Any?) {
         assembler.updates?.check()
+        assembler.coreUpdates.check()
     }
 
     @objc private func openDonationPage(_ sender: Any?) {

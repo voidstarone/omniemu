@@ -17,6 +17,7 @@ final class FakeSetupCores: LibretroCoreStore {
         installing.insert(core.name)
         observers.forEach { $0() }
     }
+    func updateInstalled(_ cores: [LibretroCoreID]) async {}
     func isOutdated(_ core: LibretroCoreID) -> Bool { false }
     func finish(_ core: LibretroCoreID) {
         installing.remove(core.name)

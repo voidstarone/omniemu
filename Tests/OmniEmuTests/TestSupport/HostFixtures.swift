@@ -99,6 +99,7 @@ extension HostServices {
             files: files,
             bundle: bundle,
             processID: 1,
+            macOSVersion: "14.0.0",
             environment: [:],
             region: .unitedStates,
             locale: Locale(identifier: "en_US"),

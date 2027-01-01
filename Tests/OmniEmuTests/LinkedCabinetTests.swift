@@ -112,7 +112,7 @@ final class LinkedCabinetTests: XCTestCase {
     }
 
     func testOwnCoresComeFromTheirOwnPlace() {
-        XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: .namcoSystem23)?.host, "github.com")
-        XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: .mame)?.host, "buildbot.libretro.com")
+        XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: .namcoSystem23, build: LibretroCoreID.namcoSystem23.release)?.host, "github.com")
+        XCTAssertEqual(LibretroCoreStoreImpl.downloadURL(for: .mame, build: LibretroCoreID.mame.release)?.host, "buildbot.libretro.com")
     }
 }

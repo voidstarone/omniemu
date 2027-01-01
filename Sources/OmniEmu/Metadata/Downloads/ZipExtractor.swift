@@ -47,7 +47,7 @@ struct ZippedDatabaseDownload: Sendable {
     let extractor: ZipExtracting
     let scratchDirectory: URL
 
-    func withExtractedFile<Value>(_ parse: (URL) throws -> Value) async throws -> Value {
+    func withExtractedFile<Value>(_ parse: (URL) async throws -> Value) async throws -> Value {
         let folder = scratchDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? files.removeItem(at: folder) }
         let archive = folder.appendingPathComponent("download.zip")
@@ -60,6 +60,6 @@ struct ZippedDatabaseDownload: Sendable {
             throw DownloadedIndexError.download(message)
         }
         let file = try await extractor.extract(member: member, from: archive, into: folder)
-        return try parse(file)
+        return try await parse(file)
     }
 }

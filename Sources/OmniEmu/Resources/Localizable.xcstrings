@@ -52162,6 +52162,52 @@
         }
       }
     },
+    "While OmniEmu checks for updates automatically, it also keeps the cores of the built-in player up to date." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solange OmniEmu automatisch nach Updates sucht, hält es auch die Cores des eingebauten Players aktuell."
+          }
+        },
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While OmniEmu checks for updates automatically, it also keeps the cores of the built-in player up to date."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mientras OmniEmu busca actualizaciones automáticamente, también mantiene al día los núcleos del reproductor integrado."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tant qu’OmniEmu recherche automatiquement les mises à jour, il garde aussi à jour les cœurs du lecteur intégré."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finché OmniEmu cerca gli aggiornamenti automaticamente, mantiene aggiornati anche i core del lettore integrato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OmniEmu がアップデートを自動で確認する設定の間は、内蔵プレーヤーのコアも最新の状態に保たれます。"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enquanto o OmniEmu procura atualizações automaticamente, ele também mantém atualizados os núcleos do player integrado."
+          }
+        }
+      }
+    },
     "While OmniEmu Is Paused" : {
       "localizations" : {
         "de" : {
